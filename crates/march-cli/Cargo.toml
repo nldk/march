@@ -1,0 +1,12 @@
+[package]
+name = "march-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "march"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
