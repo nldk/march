@@ -113,5 +113,16 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints.
 | E0703 | generated name is empty after sanitising | 3 §5 |
 | W0702 | stale entry in `march.ids.toml` | 3 §4 |
 | E0801 | construct declared twice in one namespace | 4 |
+| E1001 | asset image cannot be decoded as PNG | 3 §1, `march-assets` |
+| E1002 | two asset files produce the same sprite, texture or flag name | 3 §1, `march-assets` |
+| E1003 | asset file name has nothing left after sanitising (e.g. `日本.png`) | 3 §5, `march-assets` |
+| E1004 | flag file name uses characters outside `[A-Za-z0-9_]` | 3 §1, `march-assets` |
+| E1005 | malformed translation CSV (not UTF-8, bad header, syntax, row without key) | 3 §1, `march-assets` |
+| E1006 | key appears twice in a translation CSV (first row wins) | 3 §1, `march-assets` |
+| W1001 | flag image aspect ratio differs from the target size (stretched) | 3 §1, `march-assets` |
+| W1002 | file in an asset folder ignored (not PNG, or no icon kind covers its folder) | 3 §1, `march-assets` |
+| W1003 | translations missing for a language | 3 §1, `march-assets` |
+| W1004 | stale translations (source text changed since translation) | 3 §1, `march-assets` |
+| W1005 | translation table has keys the source no longer has | 3 §1, `march-assets` |
 
 Tracks add codes in their range by editing this table in the same change.

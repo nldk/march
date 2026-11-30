@@ -1,7 +1,56 @@
-//! Assets and localisation tooling (track F).
+//! Assets and localisation tooling (spec §10, contract 3 §1).
+//!
+//! Everything here is game-agnostic: sizes, folders, sprite name patterns
+//! and file formats come in through [`AssetSpec`], which the game pack
+//! builds. All main functions are pure (bytes in, bytes/nodes out, plus
+//! diagnostics); [`fs`] has thin helpers to read asset folders and write
+//! results.
+//!
+//! # Icons (`icons/`)
+//!
+//! [`icons::build_icons`]`(spec, mod_id, images)` → [`icons::IconOutput`]:
+//! one `.dds` texture per PNG ([`dds::encode_dds`]), `.gfx` sprite files as
+//! [`ScriptFile`]s (`spriteTypes = { spriteType = { name = "…" texturefile =
+//! "…" } }`), and an [`icons::IconSprite`] per icon so other stages can
+//! resolve icon references (`key` = path below the group folder without
+//! extension) and check they exist. Names: `<mod_id>__<path parts>` via
+//! `march_project::naming` (`Liège.png` → `GFX_<mod_id>__Liege` with
+//! pattern `GFX_{name}`). Icon kinds (e.g. a `focus/` folder whose sprites
+//! go to their own `.gfx` file, with an extra highlighted sprite) are
+//! [`icons::IconGroup`]s.
+//!
+//! # Flags (`flags/`)
+//!
+//! [`flags::build_flags`]`(spec, images)` → [`flags::FlagOutput`]: per PNG
+//! (`BEL.png`, `BEL_fascism.png`) one uncompressed 32-bit TGA per
+//! [`flags::FlagSize`] at `<dir>/<stem>.tga`, origin per
+//! [`tga::TgaOrigin`]; W1001 when the aspect ratio differs from the first
+//! size.
+//!
+//! # Localisation (`loc/`)
+//!
+//! The translation table [`loc_csv::LocTable`] (key, source text, one column
+//! per language, one `<language>_hash` column per language) is stored as
+//! CSV ([`loc_csv::write_csv`] / [`loc_csv::read_csv`]). Workflow:
+//!
+//! 1. [`loc::export`]`(source, store, languages)` refreshes the table from
+//!    the compiler's default-language [`march_pdx::LocFile`]; write it and
+//!    send it to translators.
+//! 2. [`loc::import`]`(store, incoming)` merges a returned file, recording
+//!    for each changed translation which source text it was made for.
+//! 3. [`loc::to_loc_files`] gives one `LocFile` per other language for the
+//!    build; [`loc::report`] lists missing, stale (source changed since
+//!    translation) and obsolete keys, [`loc::TranslationReport::to_diagnostics`]
+//!    turns that into W1003/W1004/W1005.
+//!
+//! # Diagnostics
+//!
+//! See [`codes`]. Asset diagnostics point at `Span::new(file, 0, 0)` of the
+//! asset file; CSV diagnostics at the byte offset of the offending row.
 
 pub mod dds;
 pub mod flags;
+pub mod fs;
 pub mod icons;
 pub mod loc;
 pub mod loc_csv;
@@ -9,6 +58,13 @@ pub mod tga;
 
 use march_diagnostics::{Diagnostic, FileId, Span};
 use march_pdx::PdxNode;
+
+/// Everything game-specific about assets, provided by the game pack.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AssetSpec {
+    pub icons: icons::IconSpec,
+    pub flags: flags::FlagSpec,
+}
 
 /// Diagnostic codes of this crate (registered in contract 4 §4).
 pub mod codes {
