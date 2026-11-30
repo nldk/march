@@ -28,6 +28,8 @@ pub struct FakePack {
     pub assets: Option<march_assets::AssetSpec>,
     /// `GamePack::check_rules`.
     pub checks: Option<CheckRules>,
+    /// Lowering hooks by name.
+    pub hooks: Vec<(&'static str, Box<dyn LoweringHook>)>,
 }
 
 impl Default for FakePack {
@@ -40,6 +42,7 @@ impl Default for FakePack {
             extra_descriptor: Vec::new(),
             assets: None,
             checks: None,
+            hooks: Vec::new(),
         }
     }
 }
@@ -64,8 +67,11 @@ impl GamePack for FakePack {
     fn lib_dir(&self) -> &Path {
         &self.lib
     }
-    fn hook(&self, _name: &str) -> Option<&dyn LoweringHook> {
-        None
+    fn hook(&self, name: &str) -> Option<&dyn LoweringHook> {
+        self.hooks
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, h)| h.as_ref())
     }
     fn descriptor(&self, manifest: &Manifest, mod_dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
         let id = &manifest.r#mod.id;
