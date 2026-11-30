@@ -44,10 +44,7 @@ impl Parser<'_> {
 
     fn binary(&mut self, min: u8) -> PResult<Expr> {
         let mut lhs = self.unary()?;
-        loop {
-            let Some((op, prec)) = binop(self.peek()) else {
-                break;
-            };
+        while let Some((op, prec)) = binop(self.peek()) {
             if prec < min {
                 break;
             }

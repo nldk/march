@@ -9,7 +9,7 @@ registry.
 | Crate | Holds | Owned by track |
 |---|---|---|
 | `march-diagnostics` | `FileId`, `Span`, `LineIndex`, `Diagnostic`, `Severity`, `Label` | shared (changes need review) |
-| `march-syntax` | `ast` (contract), later lexer + parser + formatter | A |
+| `march-syntax` | `ast` (contract), `lexer`, `parse`, `format` | A |
 | `march-pdx` | `PdxNode`/`PdxValue`/`Fixed`, script + localisation writers; later a Paradox reader for other mods' files | C (reader: G) |
 | `march-ir` | `types` (`Type`, `UnitKind`, `Constness`), `ir` (typed IR, `LoweringInput`), `construct` (`ConstructSchema`, `ConstructRegistry`); later the type checker and comptime evaluator | B |
 | `march-project` | `mod.toml`, `march.lock`, `march.ids.toml`, naming, output layout, source maps | E |
@@ -83,13 +83,14 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints.
 
 | Code | Meaning | Contract |
 |---|---|---|
-| E0101 | unterminated string or raw block | 1 §2.5, §2.7 |
+| E0101 | unterminated string, raw block or block comment | 1 §2.1, §2.5, §2.7 |
 | E0102 | unexpected token | 1 |
 | E0103 | two statements on one line without `;` | 1 §2.8 |
 | E0104 | decimal with more than 3 decimals | 1 §2.4 |
 | E0105 | invalid escape in string | 1 §2.5 |
 | E0106 | unknown attribute | 1 §4 |
 | E0107 | top-level raw block without `@file` | 1 §10 |
+| E0108 | number literal too large (does not fit in 64 bits) | 1 §2.4 |
 | E0201 | unknown name | 1 |
 | W0201 | project module shadows a library name | 1 §3.1 |
 | E0301 | effect/trigger/property not valid in this scope | 1 §7 |

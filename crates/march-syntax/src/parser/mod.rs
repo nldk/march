@@ -15,6 +15,9 @@ use crate::lexer::{self, StrSeg, Token, TokenKind};
 
 type PResult<T> = Result<T, ()>;
 
+/// `@if(cond) {` seen: the condition and the offset of the `@`.
+type GroupStart = (crate::ast::Expr, u32);
+
 /// Attribute names known to the compiler (contract 1 §4).
 const KNOWN_ATTRIBUTES: &[&str] = &[
     "id",
@@ -362,7 +365,7 @@ impl<'a> Parser<'a> {
     /// Attributes before an item/entry/statement. If they end in
     /// `@if(cond) {`, returns the condition and the `@` offset; the caller
     /// parses the group's contents.
-    fn attributes(&mut self) -> PResult<(Vec<Attribute>, Option<(crate::ast::Expr, u32)>)> {
+    fn attributes(&mut self) -> PResult<(Vec<Attribute>, Option<GroupStart>)> {
         let mut attrs = Vec::new();
         while self.at(&TokenKind::At) {
             let start = self.bump().span.start;
