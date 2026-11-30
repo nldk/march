@@ -1,0 +1,90 @@
+# Changelog
+
+All notable changes to MARCH. Versions follow [semver](https://semver.org);
+diagnostic codes are stable once released.
+
+## 0.1.0 — unreleased
+
+First version: a statically typed language for Hearts of Iron IV mods and
+the `march` tool around it. End-to-end builds arrive with the type checker,
+which is being finished; until it is plugged in, `march build`, `check`,
+`install`, `watch`, `preview` and `loc export`/`report` (without `--source`)
+stop with E0906.
+
+### Language
+
+- Braces for blocks, conditions in parentheses with `&&`, `||`, `!`;
+  newline-terminated statements with optional `;`; nested block comments.
+- Types with units: `Int`, `Fixed`, `Percent` (`5%`), `Days` (`70 days`),
+  `Bool`, `String`, `Ident`, `List<T>`, scope types, enums and references
+  from the game pack; unit mismatches such as `stability += 5` are errors.
+- Effects and triggers as properties (`politicalPower += 50`,
+  `stability < 30%`) and calls (`addIdeas(X)`), scope changes
+  (`capital.`, `BEL.`, `State(6).`), iterators (`for (s in ownedStates where (…))`).
+- `effect`, `trigger` and `comptime fn` functions with defaults and named
+  arguments; inlined or emitted as scripted effects/triggers automatically
+  (`@inline`, `@scriptedEffect` to force).
+- Compile-time classes with single inheritance that generate content;
+  `extend Country { var … }` for persistent variables and methods.
+- `const`, `comptime { }` blocks over the game's states and countries,
+  `static assert`.
+- Attributes: `@id`, `@renamedFrom`, `@layout`, `@deprecated`, `@allow`,
+  `@debugOnly`, `@inline`, `@scriptedEffect`, `@if`, `@file`.
+- `extern` declarations for content defined by the base game or other mods.
+- Build variants with `@if(mod("…"))` and `@if(debug)`.
+- `paradox { }` raw script as statement, condition or whole file.
+- Modules (one per file), `import`, `pub`.
+- Player-visible strings with `${…}` interpolation become localisation
+  automatically (UTF-8 with BOM).
+
+### HOI4 game pack
+
+- Constructs `event` (country, news, state and unit leader events; options,
+  `immediate`, `after`, mean time to happen) and `focusTree`/`focus`
+  (prerequisites with `&&`/`||`, mutual exclusion, `available`, `bypass`,
+  rewards).
+- Automatic focus layout with `@layout(below:/rightOf:/leftOf:/x:,y:)`
+  overrides.
+- Typed data for common country and state effects, triggers and properties;
+  `march pack sync` adds every effect and trigger of the installed game
+  version from its documentation.
+- Game data for compile-time code: states (owner, category, manpower, name)
+  and country tags from the installed game.
+
+### Tool
+
+- `march new`, `build`, `check`, `install`, `watch` (with in-game reload
+  hints), `fmt`, `preview` (focus trees as HTML), `lsp`, `pack sync`,
+  `loc export/import/report`, `log`, `check --conflicts`.
+- `mod.toml` with `[mods]` dependencies (Workshop or path), MARCH
+  `[libraries]` (git tags with semver requirements, git revisions, paths),
+  `[variants]` and `[localisation]`.
+- `march.lock` with checksums; Cargo-style resolution, one version per
+  major; library names prefixed with the major version so updates keep
+  save games working.
+- `march.ids.toml`: stable event numbers; `@renamedFrom`/`@id` to keep them.
+- Assets: PNG icons to `.dds` with generated sprite files (focus icons with
+  shine, ideas, others); flags to the game's three TGA sizes.
+- Translations through `loc/translations.csv`, with missing and outdated
+  reports.
+- Checks: events nothing fires, unreachable focuses, flags set but never
+  checked (and the reverse), missing localisation and sprites,
+  save-compatibility warnings between builds, mod conflict checker,
+  `error.log` entries mapped back to `.march` lines through source maps.
+- Warning when the installed game version is not covered by `game_version`.
+- Reduced mode without a game install (CI, library authors).
+- The HOI4 pack is compiled into the binary: `cargo install --path
+  crates/march-cli` gives a self-contained `march`; `MARCH_PACKS_DIR` or a
+  `packs/` folder next to the binary override it.
+
+### Editor
+
+- Language server: diagnostics as you type, completion, hover with game
+  pack documentation, go to definition, outline, formatting, semantic
+  highlighting.
+- VS Code extension (`editors/vscode`) with a TextMate grammar.
+
+### Not yet
+
+- `march test` (in progress), `march publish`, `march doc`, doc comments
+  (`///` is reserved), other games than HOI4, a package registry.
