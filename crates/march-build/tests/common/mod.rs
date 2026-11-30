@@ -1,0 +1,184 @@
+//! Shared test helpers: a neutral fake game pack, fake compilers, temp projects.
+#![allow(dead_code)]
+
+use march_build::compiler::{CompileResult, Compiler, GeneratedFile};
+use march_build::project::{LoadOptions, Project};
+use march_build::variant::Variant;
+use march_diagnostics::Diagnostic;
+use march_gamepack::data::{PackData, PackError};
+use march_gamepack::{GameData, GamePack, LoweringHook, Os, OutputKind, VariableSyntax};
+use march_pdx::PdxOp;
+use march_project::Manifest;
+use march_project::paths::{SourceMap, SourceMapEntry};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+pub const MOD_TOML: &str = "[mod]\nname = \"Widget Mod\"\nid = \"widgets\"\nversion = \"1.0.0\"\ngame = \"game\"\ngame_version = \"1.*\"\n";
+
+pub struct FakePack {
+    pub data: PackData,
+    pub lib: PathBuf,
+    pub mod_dir: Option<PathBuf>,
+    pub install: Option<PathBuf>,
+}
+
+impl Default for FakePack {
+    fn default() -> Self {
+        FakePack {
+            data: PackData::default(),
+            lib: PathBuf::new(),
+            mod_dir: None,
+            install: None,
+        }
+    }
+}
+
+const VARS: VariableSyntax = VariableSyntax {
+    set: "set",
+    add: "add",
+    sub: "sub",
+    mul: "mul",
+    div: "div",
+    check: "check",
+    reference_prefix: "var:",
+};
+
+impl GamePack for FakePack {
+    fn id(&self) -> &str {
+        "game"
+    }
+    fn data(&self) -> &PackData {
+        &self.data
+    }
+    fn lib_dir(&self) -> &Path {
+        &self.lib
+    }
+    fn hook(&self, _name: &str) -> Option<&dyn LoweringHook> {
+        None
+    }
+    fn descriptor(&self, manifest: &Manifest, mod_dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+        let id = &manifest.r#mod.id;
+        let deps: Vec<&str> = manifest.mods.keys().map(String::as_str).collect();
+        let inner = format!("name=\"{}\"\ndeps={:?}\n", manifest.r#mod.name, deps);
+        let outer = format!(
+            "{inner}path=\"{}\"\n",
+            march_project::paths::descriptor_path_value(&mod_dir.to_string_lossy())
+        );
+        vec![
+            (
+                PathBuf::from(format!("{id}/descriptor.mod")),
+                inner.into_bytes(),
+            ),
+            (PathBuf::from(format!("{id}.mod")), outer.into_bytes()),
+        ]
+    }
+    fn default_mod_dir(&self, _os: Os) -> Option<PathBuf> {
+        self.mod_dir.clone()
+    }
+    fn detect_install(&self) -> Option<PathBuf> {
+        self.install.clone()
+    }
+    fn load_game(&self, _install: Option<&Path>) -> Result<GameData, PackError> {
+        Ok(GameData::default())
+    }
+    fn output_path(&self, _kind: &OutputKind, mod_id: &str) -> String {
+        format!("common/{mod_id}.txt")
+    }
+    fn variables(&self) -> &VariableSyntax {
+        &VARS
+    }
+    fn compare_ops(&self) -> &[PdxOp] {
+        &[]
+    }
+}
+
+/// Emits one file per `.march` source (`out/<stem>.txt` with its text) and
+/// whatever extra files/diagnostics the test sets.
+#[derive(Default)]
+pub struct FakeCompiler {
+    pub extra: Vec<GeneratedFile>,
+    pub diagnostics: Vec<Diagnostic>,
+    pub assign_ids: Vec<String>,
+}
+
+impl Compiler for FakeCompiler {
+    fn compile(&self, project: &Project, variant: &Variant, _pack: &dyn GamePack) -> CompileResult {
+        let mut result = CompileResult::default();
+        for f in project.sources.march_files() {
+            let stem = Path::new(&f.display)
+                .file_stem()
+                .unwrap()
+                .to_string_lossy()
+                .to_string();
+            let path = format!("out/{stem}.txt");
+            result.source_map.entries.push(SourceMapEntry {
+                out_file: path.clone(),
+                out_line: 1,
+                src_file: f.display.clone(),
+                src_start: 0,
+                src_end: f.text.len() as u32,
+            });
+            result.files.push(GeneratedFile {
+                path,
+                bytes: format!("{}|{}", variant.name, f.text).into_bytes(),
+            });
+        }
+        result.files.extend(self.extra.iter().cloned());
+        result.diagnostics = self.diagnostics.clone();
+        if !self.assign_ids.is_empty() {
+            let mut ids = project.ids.clone();
+            for k in &self.assign_ids {
+                ids.assign(k);
+            }
+            result.ids = Some(ids);
+        }
+        let _ = SourceMap::default();
+        result
+    }
+}
+
+pub fn write(root: &Path, rel: &str, text: &str) {
+    let p = root.join(rel);
+    fs::create_dir_all(p.parent().unwrap()).unwrap();
+    fs::write(p, text).unwrap();
+}
+
+/// A project with `mod.toml` and the given sources.
+pub fn project(root: &Path, files: &[(&str, &str)]) -> Project {
+    write(root, "mod.toml", MOD_TOML);
+    for (rel, text) in files {
+        write(root, rel, text);
+    }
+    load(root)
+}
+
+pub fn load(root: &Path) -> Project {
+    Project::load(root, &LoadOptions::default())
+        .unwrap_or_else(|e| panic!("{e:?}"))
+        .0
+}
+
+/// All files below `dir`, relative, forward slashes, sorted.
+pub fn tree(dir: &Path) -> Vec<String> {
+    fn walk(base: &Path, dir: &Path, out: &mut Vec<String>) {
+        for e in fs::read_dir(dir).unwrap() {
+            let p = e.unwrap().path();
+            if p.is_dir() {
+                walk(base, &p, out);
+            } else {
+                out.push(
+                    p.strip_prefix(base)
+                        .unwrap()
+                        .to_string_lossy()
+                        .replace('\\', "/"),
+                );
+            }
+        }
+    }
+    let mut out = Vec::new();
+    if dir.exists() {
+        walk(dir, dir, &mut out);
+    }
+    out.sort();
+    out
+}

@@ -1,0 +1,209 @@
+//! `march build` / `march check`: compile, then write
+//! `target/<variant>/<mod_id>/…`, the descriptor, the source map and
+//! `march.ids.toml` (contract 3 §6). Nothing is written if any error exists.
+
+use crate::codes;
+use crate::compiler::Compiler;
+use crate::error::BuildError;
+use crate::project::{IDS_FILE, Project};
+use crate::source::manifest_span;
+use crate::variant::{Variant, descriptor_manifest};
+use march_diagnostics::{Diagnostic, Severity};
+use march_gamepack::GamePack;
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BuildMode {
+    /// `march build`: write output when there are no errors.
+    Write,
+    /// `march check`: run everything, write nothing.
+    Check,
+}
+
+#[derive(Debug, Clone)]
+pub struct BuildReport {
+    pub diagnostics: Vec<Diagnostic>,
+    /// `target/<variant>/`.
+    pub out_dir: PathBuf,
+    /// `target/<variant>/<mod_id>/`.
+    pub mod_dir: PathBuf,
+    /// Files of the mod folder written because they are new or changed,
+    /// relative to the mod folder, forward slashes, sorted.
+    pub changed: Vec<String>,
+    /// Whether anything was written (false on errors and in check mode).
+    pub written: bool,
+}
+
+impl BuildReport {
+    pub fn has_errors(&self) -> bool {
+        has_errors(&self.diagnostics)
+    }
+}
+
+pub fn has_errors(diags: &[Diagnostic]) -> bool {
+    diags.iter().any(|d| d.severity == Severity::Error)
+}
+
+/// `Some(normalised)` when `path` is a plain relative path with forward
+/// slashes that stays inside its folder.
+pub fn safe_relative(path: &str) -> Option<String> {
+    let ok = !path.is_empty()
+        && !path.starts_with('/')
+        && !path.contains('\\')
+        && !path.contains(':')
+        && path
+            .split('/')
+            .all(|part| !part.is_empty() && part != "." && part != "..");
+    ok.then(|| path.to_owned())
+}
+
+fn bad_path(message: String) -> Diagnostic {
+    Diagnostic::error(codes::INVALID_OUTPUT_PATH, message, manifest_span())
+}
+
+/// Runs the compile stage and, in [`BuildMode::Write`] without errors,
+/// synchronises the output folder with the result.
+pub fn build(
+    project: &Project,
+    variant: &Variant,
+    pack: &dyn GamePack,
+    compiler: &dyn Compiler,
+    mode: BuildMode,
+) -> Result<BuildReport, BuildError> {
+    let mod_id = &project.manifest.r#mod.id;
+    let out_dir = project.root.join("target").join(&variant.name);
+    let mod_dir = out_dir.join(mod_id);
+    let result = compiler.compile(project, variant, pack);
+    let mut diagnostics = result.diagnostics;
+
+    // Everything below target/<variant>/, keyed by forward-slash path.
+    let mut files: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+    for f in result.files {
+        match safe_relative(&f.path) {
+            None => diagnostics.push(bad_path(format!(
+                "generated file path `{}` is not a relative path inside the mod folder",
+                f.path
+            ))),
+            Some(p) => {
+                if files.insert(format!("{mod_id}/{p}"), f.bytes).is_some() {
+                    diagnostics.push(bad_path(format!("two outputs write `{p}`")));
+                }
+            }
+        }
+    }
+    let manifest = descriptor_manifest(&project.manifest, variant);
+    for (path, bytes) in pack.descriptor(&manifest, &mod_dir) {
+        let shown = path.to_string_lossy().replace('\\', "/");
+        match safe_relative(&shown) {
+            None => diagnostics.push(bad_path(format!(
+                "the game pack's descriptor path `{shown}` is not inside target/{}/",
+                variant.name
+            ))),
+            Some(p) => {
+                if files.insert(p.clone(), bytes).is_some() {
+                    diagnostics.push(bad_path(format!(
+                        "the descriptor and a generated file both write `{p}`"
+                    )));
+                }
+            }
+        }
+    }
+    files.insert(
+        format!("{mod_id}.marchmap.json"),
+        result.source_map.to_json().into_bytes(),
+    );
+
+    let mut report = BuildReport {
+        diagnostics,
+        out_dir,
+        mod_dir,
+        changed: Vec::new(),
+        written: false,
+    };
+    if mode == BuildMode::Check || report.has_errors() {
+        return Ok(report);
+    }
+
+    let prefix = format!("{mod_id}/");
+    let (inside, outside): (BTreeMap<_, _>, BTreeMap<_, _>) =
+        files.into_iter().partition(|(k, _)| k.starts_with(&prefix));
+    let inside: BTreeMap<String, Vec<u8>> = inside
+        .into_iter()
+        .map(|(k, v)| (k[prefix.len()..].to_owned(), v))
+        .collect();
+    report.changed = sync_dir(&report.mod_dir, &inside)?;
+    for (rel, bytes) in &outside {
+        write_if_changed(&report.out_dir.join(rel), bytes)?;
+    }
+    if let Some(ids) = &result.ids
+        && *ids != project.ids
+    {
+        let path = project.root.join(IDS_FILE);
+        fs::write(&path, ids.to_toml()).map_err(BuildError::io(&path))?;
+    }
+    report.written = true;
+    Ok(report)
+}
+
+/// Writes `bytes` unless the file already holds exactly them. Returns
+/// whether it wrote.
+pub(crate) fn write_if_changed(path: &Path, bytes: &[u8]) -> Result<bool, BuildError> {
+    if fs::read(path).is_ok_and(|old| old == bytes) {
+        return Ok(false);
+    }
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(BuildError::io(parent))?;
+    }
+    fs::write(path, bytes).map_err(BuildError::io(path))?;
+    Ok(true)
+}
+
+/// Makes `dir` hold exactly `files` (relative forward-slash paths): writes
+/// new and changed files, deletes others, removes emptied folders. Returns
+/// the written paths, sorted.
+pub(crate) fn sync_dir(
+    dir: &Path,
+    files: &BTreeMap<String, Vec<u8>>,
+) -> Result<Vec<String>, BuildError> {
+    fs::create_dir_all(dir).map_err(BuildError::io(dir))?;
+    remove_stale(dir, dir, files)?;
+    let mut changed = Vec::new();
+    for (rel, bytes) in files {
+        if write_if_changed(&dir.join(rel), bytes)? {
+            changed.push(rel.clone());
+        }
+    }
+    Ok(changed)
+}
+
+/// Deletes files below `dir` that are not in `keep`; returns whether `dir`
+/// ended up empty (and was removed, unless it is `base`).
+fn remove_stale(
+    base: &Path,
+    dir: &Path,
+    keep: &BTreeMap<String, Vec<u8>>,
+) -> Result<bool, BuildError> {
+    let mut empty = true;
+    for entry in fs::read_dir(dir).map_err(BuildError::io(dir))? {
+        let path = entry.map_err(BuildError::io(dir))?.path();
+        let meta = fs::symlink_metadata(&path).map_err(BuildError::io(&path))?;
+        if meta.is_dir() {
+            if !remove_stale(base, &path, keep)? {
+                empty = false;
+            }
+        } else {
+            let rel = crate::project::slash(path.strip_prefix(base).expect("below base"));
+            if keep.contains_key(&rel) {
+                empty = false;
+            } else {
+                fs::remove_file(&path).map_err(BuildError::io(&path))?;
+            }
+        }
+    }
+    if empty && dir != base {
+        fs::remove_dir(dir).map_err(BuildError::io(dir))?;
+    }
+    Ok(empty)
+}

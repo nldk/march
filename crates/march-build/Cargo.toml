@@ -19,6 +19,7 @@ march-gamepack.workspace = true
 [dev-dependencies]
 tempfile.workspace = true
 insta.workspace = true
+march-pdx.workspace = true
 
 [lints]
 workspace = true

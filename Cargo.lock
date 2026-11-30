@@ -320,6 +320,7 @@ dependencies = [
  "insta",
  "march-diagnostics",
  "march-gamepack",
+ "march-pdx",
  "march-project",
  "notify",
  "semver",
