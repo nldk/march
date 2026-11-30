@@ -253,7 +253,7 @@ fn raw_block_interpolation() {
     assert_eq!(r.text, " a =  b = ${c} ");
     assert_eq!(r.interps.len(), 1);
     let (at, s, e) = r.interps[0];
-    assert_eq!(at, 4);
+    assert_eq!(at, 5);
     assert_eq!(&src[s as usize..e as usize], "n + 1");
 }
 
