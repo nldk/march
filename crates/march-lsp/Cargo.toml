@@ -1,0 +1,23 @@
+[package]
+name = "march-lsp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+lsp-server.workspace = true
+lsp-types.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+march-diagnostics.workspace = true
+march-syntax.workspace = true
+march-gamepack.workspace = true
+march-build.workspace = true
+march-project.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+march-hoi4.workspace = true
+
+[lints]
+workspace = true
