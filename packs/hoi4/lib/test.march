@@ -1,0 +1,40 @@
+// In-game tests (spec §8.1, `march test`).
+//
+//     test "Belgium gets factories" for BEL {
+//         setup { capital.civilianFactories += 2 }
+//         expect { capital.civilianFactories >= 2 }
+//         expect { stability > 10% }
+//     }
+//
+// `setup` runs first, then each `expect` is checked in order and logged to
+// game.log as PASS or FAIL. `march test` builds the debug variant, installs
+// it and prints the console command that runs every test
+// (`event <mod_id>_tests.1`); `march test --results` reads game.log and
+// reports per expect with source locations.
+//
+// Tests are only built into debug builds: the `test`/`expect` hooks produce
+// nothing; the build calls the pack's "testRunner" hook (packs/hoi4/checks.toml
+// `[tests]`, crates/march-hoi4/src/testing.rs) once with all tests, which
+// writes one hidden event. Without a `for` target a test runs for the country
+// the runner event is fired for (`event <id> TAG`). Tests run one after
+// another in source order and their setups are not undone.
+construct test for Country {
+    name id prefixed
+
+    // Effects run in the test's country before its checks.
+    block setup: effect
+
+    // One check each, numbered from 1 in source order. Several conditions
+    // in one `expect` must all hold.
+    child expect many
+
+    lower with hook "test"
+}
+
+construct expect {
+    name none
+
+    body: trigger
+
+    lower with hook "expect"
+}

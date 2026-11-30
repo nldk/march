@@ -141,7 +141,7 @@ impl GamePack for Hoi4Pack {
         match name {
             "event" => Some(&event::EventHook),
             "focusTree" => Some(&focus::FocusTreeHook),
-            "option" | "focus" => Some(&event::ChildHook),
+            "option" | "focus" | "test" | "expect" => Some(&event::ChildHook),
             _ => None,
         }
     }

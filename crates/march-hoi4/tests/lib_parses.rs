@@ -19,5 +19,21 @@ fn pack_lib_files_parse_without_errors() {
             checked += 1;
         }
     }
-    assert!(checked >= 2);
+    assert!(checked >= 3);
+}
+
+/// The `test` construct's documented usage parses (checking it is track B's).
+#[test]
+fn test_declarations_parse() {
+    let src = "test \"Belgium gets factories\" for BEL {\n\
+               \x20   setup { capital.civilianFactories += 2 }\n\
+               \x20   expect { capital.civilianFactories >= 2 }\n\
+               \x20   expect { stability > 10% }\n\
+               }\n\
+               test Anywhere for Country {\n\
+               \x20   expect { !atWar }\n\
+               }\n";
+    let (file, diags) = march_syntax::parse(FileId(0), src);
+    assert!(diags.is_empty(), "{diags:#?}");
+    assert_eq!(file.items.len(), 2);
 }
