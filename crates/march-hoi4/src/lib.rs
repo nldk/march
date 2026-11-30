@@ -12,15 +12,19 @@ mod game;
 mod install;
 pub mod layout;
 mod manifest;
+pub mod preview;
 mod util;
 
 pub use docs::{default_cache_dir, parse_docs, scope_name, sync_generated};
 pub use install::library_paths;
 pub use manifest::{ModDirs, PackManifest};
 
+use march_diagnostics::Diagnostic;
 use march_gamepack::data::{PackData, PackError};
 use march_gamepack::{GameData, GamePack, LoweringHook, Os, OutputKind, VariableSyntax};
+use march_ir::ir::{IrDecl, IrLoc};
 use march_pdx::PdxOp;
+use march_preview::TreePreview;
 use march_project::Manifest;
 use std::path::{Path, PathBuf};
 
@@ -176,5 +180,13 @@ impl GamePack for Hoi4Pack {
             .iter()
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect()
+    }
+
+    fn preview(
+        &self,
+        decl: &IrDecl,
+        loc: &[IrLoc],
+    ) -> Option<Result<TreePreview, Vec<Diagnostic>>> {
+        (decl.construct == "focusTree").then(|| preview::focus_tree_preview(decl, loc))
     }
 }
