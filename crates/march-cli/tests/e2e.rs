@@ -316,6 +316,57 @@ fn rebuilds_are_stable() {
     assert_eq!(order, ["m.1", "m.3", "m.2"], "{events}");
 }
 
+const TESTS: &str = r#"test "Belgium gets power" for BEL {
+    setup { politicalPower += 50 }
+    expect { politicalPower >= 50 }
+    expect {
+        stability > 10%
+        !atWar
+    }
+}
+"#;
+
+#[test]
+fn march_test_builds_the_runner_only_in_debug_builds() {
+    let tmp = tempfile::tempdir().unwrap();
+    assert!(march(tmp.path(), &["new", "m"]).status.success());
+    let dir = tmp.path().join("m");
+    fs::write(dir.join("src/tests.march"), TESTS).unwrap();
+    let mods = tmp.path().join("mods");
+    let out = march(&dir, &["test", "--mod-dir", mods.to_str().unwrap()]);
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(text.contains("1 tests."), "{text}");
+    assert!(text.contains("    event m_tests.1"), "{text}");
+
+    let runner = read(&mods.join("m/events/m_tests.txt"));
+    assert!(runner.starts_with("add_namespace = m_tests\n"), "{runner}");
+    assert!(runner.contains("\tid = m_tests.1\n"), "{runner}");
+    assert!(
+        runner.contains("\t\tBEL = {\n\t\t\tadd_political_power = 50\n"),
+        "{runner}"
+    );
+    assert!(
+        runner.contains("log = \"MARCH_TEST m__Belgium_gets_power 2 FAIL\""),
+        "{runner}"
+    );
+    let index = read(&dir.join("target/default/m.tests.json"));
+    assert!(index.contains("\"name\": \"Belgium gets power\""), "{index}");
+    assert!(index.contains("\"file\": \"src/tests.march\""), "{index}");
+
+    let out = march(&dir, &["build"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let mod_dir = dir.join("target/default/m");
+    assert!(
+        !mod_dir.join("events/m_tests.txt").exists(),
+        "no tests in release"
+    );
+    assert!(
+        !read(&mod_dir.join("events/m_events.txt")).contains("MARCH_TEST"),
+        "no tests in release"
+    );
+}
+
 /// The real game's data (country tags, states). Run with
 /// `cargo test -p march-cli --test e2e -- --ignored` on a machine with HOI4.
 #[test]

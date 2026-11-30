@@ -225,7 +225,7 @@ always free) or remove the `@id`.
 | E0903 | `--variant` is not in `[variants]`, or `--with` is not a `[mods]` key |
 | E0904 | a library cannot be found or fetched, or no tag matches its `version` (is `git` installed? is the tag `v1.2.3` and the same as `march-lib.toml`?) |
 | E0905 | two requirements on one library cannot be met by one version |
-| E0906 | the compiler is not part of this `march` build yet (0.1.0 pre-release) |
+| E0906 | the compiler is not part of this `march` build (only in builds made without it) |
 | E0907 | a locked git library changed since `march.lock` was written |
 
 ### W0901 dependency not installed
@@ -248,6 +248,14 @@ warning[W0902]: the installed game is version 1.21.0.0, but mod.toml says game_v
 The game was updated. Play-test the mod, then set
 `game_version = "1.21.*"`. Also run `march pack sync` so MARCH knows the
 new version's effects and triggers.
+
+### W0903 game data not readable
+
+MARCH reads country tags and states from the installed game. When it finds
+no install (or `--game-dir` / `MARCH_GAME_DIR` points somewhere else) it
+builds anyway, without checking them: `BEL` or `State(6)` then get one
+W0301 each ("not checked: no game data"). Pass the game folder with
+`--game-dir` to have them checked.
 
 ### W1101–W1106 lints
 

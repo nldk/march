@@ -330,18 +330,6 @@ fn log_translates_error_log_lines() {
 }
 
 #[test]
-fn test_builds_through_the_compiler() {
-    let tmp = tempfile::tempdir().unwrap();
-    assert!(march(tmp.path(), &["new", "m"]).status.success());
-    let dir = tmp.path().join("m");
-    let mods = tmp.path().join("mods");
-    let out = march(&dir, &["test", "--mod-dir", mods.to_str().unwrap()]);
-    assert_eq!(out.status.code(), Some(1));
-    assert!(stderr(&out).contains("error[E0906]"), "{}", stderr(&out));
-    assert!(!mods.exists());
-}
-
-#[test]
 fn test_results_report_the_latest_run() {
     let tmp = tempfile::tempdir().unwrap();
     assert!(march(tmp.path(), &["new", "m"]).status.success());
