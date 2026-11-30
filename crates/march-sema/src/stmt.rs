@@ -7,6 +7,7 @@ use crate::checker::Checker;
 use crate::codes;
 use crate::ctx::{Ctx, Mode};
 use crate::decl::BodyAcc;
+use crate::symbols::DefKind;
 use crate::types::fold_arith;
 use crate::value::{ScopeVal, TExpr, TKind, Value, wrap_effects};
 use march_codegen::negate_arg;
@@ -111,7 +112,7 @@ impl<'a> Checker<'a> {
                     self.check_assignable(&v, t, value.span);
                 }
                 flush(cx, out);
-                cx.bind(&name.text, v, false);
+                self.bind_local(cx, name, v, false, DefKind::Local { mutable: false });
             }
             StmtKind::Var { name, ty, value } => {
                 let ty = ty.as_ref().and_then(|t| self.resolve_type(cx.module, t));
@@ -156,7 +157,7 @@ impl<'a> Checker<'a> {
                     }
                 };
                 flush(cx, out);
-                cx.bind(&name.text, bound, true);
+                self.bind_local(cx, name, bound, true, DefKind::Local { mutable: true });
             }
             StmtKind::Assign { target, op, value } => {
                 self.assign(cx, target, *op, value, s.span);
@@ -295,8 +296,15 @@ impl<'a> Checker<'a> {
                 cx.scopes.push(Some(def.to_scope.clone()));
                 cx.push_frame();
                 let sv = ScopeVal::current(cx.depth(), Some(def.to_scope.clone()));
-                cx.bind(&var.text, crate::expr::scope_texpr(sv, var.span), false);
+                self.bind_local(
+                    cx,
+                    var,
+                    crate::expr::scope_texpr(sv, var.span),
+                    false,
+                    DefKind::Local { mutable: false },
+                );
                 let filter = filter.map(|f| self.cond_expr(cx, f));
+                self.note_region(cx, body.span);
                 let body = self.effect_block(cx, &body.stmts);
                 cx.pop_frame();
                 cx.scopes = saved;
@@ -318,7 +326,13 @@ impl<'a> Checker<'a> {
                 };
                 for v in items {
                     cx.push_frame();
-                    cx.bind(&var.text, TExpr::constant(v, elem.clone(), var.span), false);
+                    self.bind_local(
+                        cx,
+                        var,
+                        TExpr::constant(v, elem.clone(), var.span),
+                        false,
+                        DefKind::Local { mutable: false },
+                    );
                     // A filter over a compile-time list is evaluated while
                     // compiling (`s.owner` is the owner in the game files).
                     let keep = match filter {
@@ -343,7 +357,13 @@ impl<'a> Checker<'a> {
                     _ => Type::Unit,
                 };
                 cx.push_frame();
-                cx.bind(&var.text, TExpr::opaque(elem, var.span), false);
+                self.bind_local(
+                    cx,
+                    var,
+                    TExpr::opaque(elem, var.span),
+                    false,
+                    DefKind::Local { mutable: false },
+                );
                 let b = self.effect_block(cx, &body.stmts);
                 out.extend(b);
                 cx.pop_frame();
@@ -371,6 +391,7 @@ impl<'a> Checker<'a> {
             && p.len() == 1
             && let Some(local) = cx.lookup(&p[0].text).cloned()
         {
+            self.note_local_use(&p[0], local.def);
             match (&local.value.kind, local.mutable) {
                 (TKind::Var { name, scope: None }, true) => {
                     let name = name.clone();
@@ -642,13 +663,14 @@ impl<'a> Checker<'a> {
                     v = TExpr::error(v.span);
                 }
                 let mutable = matches!(s.kind, StmtKind::Var { .. });
-                cx.bind(&name.text, v, mutable);
+                self.bind_local(cx, name, v, mutable, DefKind::Local { mutable });
             }
             StmtKind::Assign { target, op, value } => {
                 if let ExprKind::Path(p) = &target.kind
                     && p.len() == 1
                     && let Some(local) = cx.lookup(&p[0].text).cloned()
                 {
+                    self.note_local_use(&p[0], local.def);
                     if !local.mutable {
                         self.error(
                             codes::BAD_ASSIGN,
@@ -723,7 +745,13 @@ impl<'a> Checker<'a> {
                     TKind::Const(Value::List(items)) => {
                         for v in items {
                             cx.push_frame();
-                            cx.bind(&var.text, TExpr::constant(v, elem.clone(), var.span), false);
+                            self.bind_local(
+                                cx,
+                                var,
+                                TExpr::constant(v, elem.clone(), var.span),
+                                false,
+                                DefKind::Local { mutable: false },
+                            );
                             let keep = match filter {
                                 Some(f) => {
                                     self.const_bool(cx, f, "a `where` filter at compile time")
@@ -743,7 +771,13 @@ impl<'a> Checker<'a> {
                     }
                     TKind::Opaque => {
                         cx.push_frame();
-                        cx.bind(&var.text, TExpr::opaque(elem, var.span), false);
+                        self.bind_local(
+                            cx,
+                            var,
+                            TExpr::opaque(elem, var.span),
+                            false,
+                            DefKind::Local { mutable: false },
+                        );
                         let flow = self.exec_block(cx, &body.stmts, sink);
                         cx.pop_frame();
                         if let Flow::Return(v, sp) = flow {

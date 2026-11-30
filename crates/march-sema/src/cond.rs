@@ -3,6 +3,7 @@
 use crate::checker::Checker;
 use crate::codes;
 use crate::ctx::Ctx;
+use crate::symbols::DefKind;
 use crate::value::{TExpr, TKind, Value, wrap_trigger};
 use march_gamepack::data::Sugar;
 use march_ir::ir::{IrArg, IrTrigger};
@@ -144,7 +145,7 @@ impl<'a> Checker<'a> {
                     if let Some(t) = &ty {
                         self.check_assignable(&v, t, value.span);
                     }
-                    cx.bind(&name.text, v, false);
+                    self.bind_local(cx, name, v, false, DefKind::Local { mutable: false });
                 }
                 StmtKind::CondGroup(g) => {
                     if self.group_active(cx, &g.cond) {
@@ -175,7 +176,7 @@ impl<'a> Checker<'a> {
                 if let Some(t) = &ty {
                     self.check_assignable(&v, t, value.span);
                 }
-                cx.bind(&name.text, v, false);
+                self.bind_local(cx, name, v, false, DefKind::Local { mutable: false });
                 self.trigger_fn_body(cx, rest)
             }
             StmtKind::Return(Some(e)) => Some(self.cond_expr(cx, e)),

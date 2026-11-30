@@ -30,7 +30,7 @@ pub(crate) struct ParamSpec {
 }
 
 impl<'a> Checker<'a> {
-    pub fn call_expr(
+    pub(crate) fn call_expr_raw(
         &mut self,
         cx: &mut Ctx,
         callee: &Expr,
@@ -518,6 +518,7 @@ impl<'a> Checker<'a> {
                 !want_trigger,
             ),
         };
+        self.note_pack_call(name, def, is_trigger, ty.clone());
         if is_trigger != want_trigger {
             let msg = if is_trigger {
                 format!("`{n}` is a trigger (a condition); use it in `if (…)` or a trigger block")
@@ -547,6 +548,7 @@ impl<'a> Checker<'a> {
         else {
             return Some(TExpr::error(span));
         };
+        self.note_pack_call(name, def, is_trigger, sv.ty.clone());
         if !def.scopes.is_empty()
             && let Some(t) = &sv.ty
             && !def.scopes.contains(t)
@@ -1040,6 +1042,7 @@ impl<'a> Checker<'a> {
                     };
                     ncx.bind(n, var, false);
                 }
+                self.note_region(&ncx, decl.body.span);
                 let before = self.diags.len();
                 let body = if is_trigger {
                     self.missing_return = false;
