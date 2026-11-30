@@ -2,9 +2,11 @@
 //! the CLI that names a specific game; `tests/core_is_game_agnostic.rs`
 //! allow-lists it. Adding a game = one more entry here.
 
+use crate::embedded;
 use march_build::session::{PackRegistration, locate_pack_dir};
 use march_gamepack::GamePack;
 use march_hoi4::Hoi4Pack;
+use std::path::PathBuf;
 
 pub fn packs() -> &'static [PackRegistration] {
     PACKS
@@ -19,7 +21,17 @@ static PACKS: &[PackRegistration] = &[PackRegistration {
 }];
 
 fn load_hoi4() -> Result<Box<dyn GamePack>, String> {
-    let pack = match locate_pack_dir("hoi4") {
+    load_hoi4_from(locate_pack_dir("hoi4"), || embedded::extract("hoi4"))
+}
+
+/// The pack from `found` (`$MARCH_PACKS_DIR`, next to the binary), else
+/// from the copy embedded in the binary (extracted by `embedded`), else
+/// from this source tree.
+fn load_hoi4_from(
+    found: Option<PathBuf>,
+    embedded: impl FnOnce() -> Option<PathBuf>,
+) -> Result<Box<dyn GamePack>, String> {
+    let pack = match found.or_else(embedded) {
         Some(dir) => Hoi4Pack::from_dir(&dir),
         None => Hoi4Pack::bundled(),
     };
@@ -78,6 +90,53 @@ fn hoi4_reload_hint(changed: &[String]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::hoi4_reload_hint;
+    use march_gamepack::GamePack;
+    use march_hoi4::Hoi4Pack;
+
+    /// The copy compiled into the binary is the same pack as the source tree.
+    #[test]
+    fn embedded_pack_matches_bundled() {
+        let base = tempfile::tempdir().unwrap();
+        let dir = crate::embedded::extract_to("hoi4", base.path()).unwrap();
+        let embedded = Hoi4Pack::from_dir(&dir).unwrap();
+        let bundled = Hoi4Pack::bundled().unwrap();
+        assert!(!bundled.data().effects.is_empty());
+        assert_eq!(embedded.data(), bundled.data());
+        assert_eq!(embedded.manifest(), bundled.manifest());
+        assert_eq!(embedded.check_rules(), bundled.check_rules());
+        let lib = |dir: &std::path::Path| {
+            let mut files: Vec<(String, String)> = std::fs::read_dir(dir)
+                .unwrap()
+                .map(|e| e.unwrap().path())
+                .map(|p| {
+                    let name = p.file_name().unwrap().to_string_lossy().into_owned();
+                    (name, std::fs::read_to_string(&p).unwrap())
+                })
+                .collect();
+            files.sort();
+            files
+        };
+        assert_eq!(lib(embedded.lib_dir()), lib(bundled.lib_dir()));
+    }
+
+    /// Without `$MARCH_PACKS_DIR` or a `packs/` folder next to the test
+    /// binary, `march` loads the embedded copy, not the source tree.
+    #[test]
+    fn load_falls_back_to_the_embedded_copy() {
+        let base = tempfile::tempdir().unwrap();
+        let embedded = || crate::embedded::extract_to("hoi4", base.path()).ok();
+        let pack = super::load_hoi4_from(None, embedded).unwrap();
+        assert!(
+            pack.lib_dir()
+                .starts_with(base.path().join("bundled-packs")),
+            "{}",
+            pack.lib_dir().display()
+        );
+        let found = tempfile::tempdir().unwrap();
+        let dir = crate::embedded::extract_to("hoi4", found.path()).unwrap();
+        let pack = super::load_hoi4_from(Some(dir.clone()), || unreachable!()).unwrap();
+        assert_eq!(pack.lib_dir(), dir.join("lib"));
+    }
 
     fn hint(changed: &[&str]) -> Vec<String> {
         let changed: Vec<String> = changed.iter().map(|s| s.to_string()).collect();
