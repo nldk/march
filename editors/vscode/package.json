@@ -1,0 +1,72 @@
+{
+  "name": "march",
+  "displayName": "MARCH",
+  "description": "MARCH language support: syntax highlighting and the `march lsp` language server (errors as you type, completion, hover, go to definition, outline, formatting).",
+  "version": "0.1.0",
+  "license": "MIT OR Apache-2.0",
+  "publisher": "march-lang",
+  "engines": {
+    "vscode": "^1.82.0"
+  },
+  "categories": ["Programming Languages", "Formatters"],
+  "main": "./out/extension.js",
+  "activationEvents": ["onLanguage:march"],
+  "contributes": {
+    "languages": [
+      {
+        "id": "march",
+        "aliases": ["MARCH", "march"],
+        "extensions": [".march"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "march",
+        "scopeName": "source.march",
+        "path": "./syntaxes/march.tmLanguage.json",
+        "embeddedLanguages": {
+          "meta.embedded.block.paradox": "plaintext"
+        }
+      }
+    ],
+    "configuration": {
+      "title": "MARCH",
+      "properties": {
+        "march.serverPath": {
+          "type": "string",
+          "default": "march",
+          "description": "The `march` executable the language server runs as (`<serverPath> lsp`). A bare name is looked up on PATH."
+        },
+        "march.trace.server": {
+          "type": "string",
+          "enum": ["off", "messages", "verbose"],
+          "default": "off",
+          "description": "Log the messages between VS Code and the MARCH language server."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "march.restartServer",
+        "title": "MARCH: Restart Language Server"
+      }
+    ]
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "test": "node test/grammar.test.js",
+    "package": "vsce package"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.82.0",
+    "typescript": "^5.4.0",
+    "vscode-oniguruma": "^2.0.1",
+    "vscode-textmate": "^9.0.0"
+  }
+}
