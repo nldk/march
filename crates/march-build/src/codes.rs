@@ -1,0 +1,20 @@
+//! Diagnostic codes of the build tool (contract 4 §4, range 09).
+
+/// `mod.toml`, `march.lock`, `march.ids.toml` or a library manifest is invalid.
+pub const INVALID_PROJECT_FILE: &str = "E0901";
+/// `mod.game` names a game pack this `march` does not have.
+pub const UNKNOWN_GAME: &str = "E0902";
+/// `--variant` is not in `[variants]`, or `--with` is not a `[mods]` key.
+pub const UNKNOWN_VARIANT: &str = "E0903";
+/// A library could not be fetched or found, or has no matching version.
+pub const LIBRARY_UNRESOLVED: &str = "E0904";
+/// Requirements on one library cannot be unified.
+pub const LIBRARY_CONFLICT: &str = "E0905";
+/// The compile stage is not available in this build of `march`.
+pub const COMPILER_UNAVAILABLE: &str = "E0906";
+/// A locked library's files no longer match the checksum in `march.lock`.
+pub const CHECKSUM_MISMATCH: &str = "E0907";
+/// A generated output path is absolute, leaves the mod folder or is duplicated.
+pub const INVALID_OUTPUT_PATH: &str = "E0908";
+/// A `[mods]` dependency is not installed.
+pub const MOD_NOT_INSTALLED: &str = "W0901";

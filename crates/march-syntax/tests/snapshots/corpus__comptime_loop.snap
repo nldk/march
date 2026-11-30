@@ -1,0 +1,558 @@
+---
+source: crates/march-syntax/tests/corpus.rs
+expression: file
+---
+{
+  "items": [
+    {
+      "attrs": [],
+      "public": false,
+      "kind": {
+        "Const": {
+          "name": {
+            "text": "BonusFactories",
+            "span": {
+              "file": 0,
+              "start": 76,
+              "end": 90
+            }
+          },
+          "ty": null,
+          "value": {
+            "kind": {
+              "Int": 1
+            },
+            "span": {
+              "file": 0,
+              "start": 93,
+              "end": 94
+            }
+          }
+        }
+      },
+      "span": {
+        "file": 0,
+        "start": 70,
+        "end": 94
+      }
+    },
+    {
+      "attrs": [],
+      "public": false,
+      "kind": {
+        "Declaration": {
+          "keyword": {
+            "text": "focusTree",
+            "span": {
+              "file": 0,
+              "start": 96,
+              "end": 105
+            }
+          },
+          "name": {
+            "Ident": {
+              "text": "Development",
+              "span": {
+                "file": 0,
+                "start": 106,
+                "end": 117
+              }
+            }
+          },
+          "for_clause": {
+            "path": [
+              {
+                "text": "BEL",
+                "span": {
+                  "file": 0,
+                  "start": 122,
+                  "end": 125
+                }
+              }
+            ],
+            "target": null,
+            "span": {
+              "file": 0,
+              "start": 118,
+              "end": 125
+            }
+          },
+          "clauses": [],
+          "body": [
+            {
+              "attrs": [],
+              "kind": {
+                "Comptime": {
+                  "stmts": [
+                    {
+                      "attrs": [],
+                      "kind": {
+                        "For": {
+                          "var": {
+                            "text": "state",
+                            "span": {
+                              "file": 0,
+                              "start": 156,
+                              "end": 161
+                            }
+                          },
+                          "iter": {
+                            "kind": {
+                              "Path": [
+                                {
+                                  "text": "states",
+                                  "span": {
+                                    "file": 0,
+                                    "start": 165,
+                                    "end": 171
+                                  }
+                                }
+                              ]
+                            },
+                            "span": {
+                              "file": 0,
+                              "start": 165,
+                              "end": 171
+                            }
+                          },
+                          "filter": {
+                            "kind": {
+                              "Binary": {
+                                "op": "Eq",
+                                "lhs": {
+                                  "kind": {
+                                    "Path": [
+                                      {
+                                        "text": "state",
+                                        "span": {
+                                          "file": 0,
+                                          "start": 179,
+                                          "end": 184
+                                        }
+                                      },
+                                      {
+                                        "text": "owner",
+                                        "span": {
+                                          "file": 0,
+                                          "start": 185,
+                                          "end": 190
+                                        }
+                                      }
+                                    ]
+                                  },
+                                  "span": {
+                                    "file": 0,
+                                    "start": 179,
+                                    "end": 190
+                                  }
+                                },
+                                "rhs": {
+                                  "kind": {
+                                    "Path": [
+                                      {
+                                        "text": "BEL",
+                                        "span": {
+                                          "file": 0,
+                                          "start": 194,
+                                          "end": 197
+                                        }
+                                      }
+                                    ]
+                                  },
+                                  "span": {
+                                    "file": 0,
+                                    "start": 194,
+                                    "end": 197
+                                  }
+                                }
+                              }
+                            },
+                            "span": {
+                              "file": 0,
+                              "start": 179,
+                              "end": 197
+                            }
+                          },
+                          "body": {
+                            "stmts": [
+                              {
+                                "attrs": [],
+                                "kind": {
+                                  "Decl": {
+                                    "keyword": {
+                                      "text": "focus",
+                                      "span": {
+                                        "file": 0,
+                                        "start": 214,
+                                        "end": 219
+                                      }
+                                    },
+                                    "name": {
+                                      "Str": {
+                                        "parts": [
+                                          {
+                                            "Text": "Develop_"
+                                          },
+                                          {
+                                            "Interp": {
+                                              "kind": {
+                                                "Path": [
+                                                  {
+                                                    "text": "state",
+                                                    "span": {
+                                                      "file": 0,
+                                                      "start": 231,
+                                                      "end": 236
+                                                    }
+                                                  },
+                                                  {
+                                                    "text": "name",
+                                                    "span": {
+                                                      "file": 0,
+                                                      "start": 237,
+                                                      "end": 241
+                                                    }
+                                                  }
+                                                ]
+                                              },
+                                              "span": {
+                                                "file": 0,
+                                                "start": 231,
+                                                "end": 241
+                                              }
+                                            }
+                                          }
+                                        ],
+                                        "span": {
+                                          "file": 0,
+                                          "start": 220,
+                                          "end": 243
+                                        }
+                                      }
+                                    },
+                                    "for_clause": null,
+                                    "clauses": [],
+                                    "body": [
+                                      {
+                                        "attrs": [],
+                                        "kind": {
+                                          "Field": {
+                                            "key": {
+                                              "text": "name",
+                                              "span": {
+                                                "file": 0,
+                                                "start": 262,
+                                                "end": 266
+                                              }
+                                            },
+                                            "value": {
+                                              "kind": {
+                                                "Str": {
+                                                  "parts": [
+                                                    {
+                                                      "Text": "Develop "
+                                                    },
+                                                    {
+                                                      "Interp": {
+                                                        "kind": {
+                                                          "Path": [
+                                                            {
+                                                              "text": "state",
+                                                              "span": {
+                                                                "file": 0,
+                                                                "start": 280,
+                                                                "end": 285
+                                                              }
+                                                            },
+                                                            {
+                                                              "text": "name",
+                                                              "span": {
+                                                                "file": 0,
+                                                                "start": 286,
+                                                                "end": 290
+                                                              }
+                                                            }
+                                                          ]
+                                                        },
+                                                        "span": {
+                                                          "file": 0,
+                                                          "start": 280,
+                                                          "end": 290
+                                                        }
+                                                      }
+                                                    }
+                                                  ],
+                                                  "span": {
+                                                    "file": 0,
+                                                    "start": 269,
+                                                    "end": 292
+                                                  }
+                                                }
+                                              },
+                                              "span": {
+                                                "file": 0,
+                                                "start": 269,
+                                                "end": 292
+                                              }
+                                            }
+                                          }
+                                        },
+                                        "span": {
+                                          "file": 0,
+                                          "start": 262,
+                                          "end": 292
+                                        }
+                                      },
+                                      {
+                                        "attrs": [],
+                                        "kind": {
+                                          "Field": {
+                                            "key": {
+                                              "text": "time",
+                                              "span": {
+                                                "file": 0,
+                                                "start": 309,
+                                                "end": 313
+                                              }
+                                            },
+                                            "value": {
+                                              "kind": {
+                                                "Duration": {
+                                                  "amount": {
+                                                    "kind": {
+                                                      "Int": 35
+                                                    },
+                                                    "span": {
+                                                      "file": 0,
+                                                      "start": 316,
+                                                      "end": 318
+                                                    }
+                                                  },
+                                                  "unit": "Days"
+                                                }
+                                              },
+                                              "span": {
+                                                "file": 0,
+                                                "start": 316,
+                                                "end": 323
+                                              }
+                                            }
+                                          }
+                                        },
+                                        "span": {
+                                          "file": 0,
+                                          "start": 309,
+                                          "end": 323
+                                        }
+                                      },
+                                      {
+                                        "attrs": [],
+                                        "kind": {
+                                          "Block": {
+                                            "name": {
+                                              "text": "reward",
+                                              "span": {
+                                                "file": 0,
+                                                "start": 340,
+                                                "end": 346
+                                              }
+                                            },
+                                            "stmts": [
+                                              {
+                                                "attrs": [],
+                                                "kind": {
+                                                  "Assign": {
+                                                    "target": {
+                                                      "kind": {
+                                                        "Path": [
+                                                          {
+                                                            "text": "state",
+                                                            "span": {
+                                                              "file": 0,
+                                                              "start": 349,
+                                                              "end": 354
+                                                            }
+                                                          },
+                                                          {
+                                                            "text": "civilianFactories",
+                                                            "span": {
+                                                              "file": 0,
+                                                              "start": 355,
+                                                              "end": 372
+                                                            }
+                                                          }
+                                                        ]
+                                                      },
+                                                      "span": {
+                                                        "file": 0,
+                                                        "start": 349,
+                                                        "end": 372
+                                                      }
+                                                    },
+                                                    "op": "AddAssign",
+                                                    "value": {
+                                                      "kind": {
+                                                        "Path": [
+                                                          {
+                                                            "text": "BonusFactories",
+                                                            "span": {
+                                                              "file": 0,
+                                                              "start": 376,
+                                                              "end": 390
+                                                            }
+                                                          }
+                                                        ]
+                                                      },
+                                                      "span": {
+                                                        "file": 0,
+                                                        "start": 376,
+                                                        "end": 390
+                                                      }
+                                                    }
+                                                  }
+                                                },
+                                                "span": {
+                                                  "file": 0,
+                                                  "start": 349,
+                                                  "end": 390
+                                                }
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "span": {
+                                          "file": 0,
+                                          "start": 340,
+                                          "end": 392
+                                        }
+                                      }
+                                    ],
+                                    "span": {
+                                      "file": 0,
+                                      "start": 214,
+                                      "end": 406
+                                    }
+                                  }
+                                },
+                                "span": {
+                                  "file": 0,
+                                  "start": 214,
+                                  "end": 406
+                                }
+                              }
+                            ],
+                            "span": {
+                              "file": 0,
+                              "start": 200,
+                              "end": 416
+                            }
+                          }
+                        }
+                      },
+                      "span": {
+                        "file": 0,
+                        "start": 151,
+                        "end": 416
+                      }
+                    }
+                  ],
+                  "span": {
+                    "file": 0,
+                    "start": 141,
+                    "end": 422
+                  }
+                }
+              },
+              "span": {
+                "file": 0,
+                "start": 132,
+                "end": 422
+              }
+            }
+          ],
+          "span": {
+            "file": 0,
+            "start": 96,
+            "end": 424
+          }
+        }
+      },
+      "span": {
+        "file": 0,
+        "start": 96,
+        "end": 424
+      }
+    },
+    {
+      "attrs": [],
+      "public": false,
+      "kind": {
+        "StaticAssert": {
+          "cond": {
+            "kind": {
+              "Binary": {
+                "op": "Le",
+                "lhs": {
+                  "kind": {
+                    "Path": [
+                      {
+                        "text": "BonusFactories",
+                        "span": {
+                          "file": 0,
+                          "start": 440,
+                          "end": 454
+                        }
+                      }
+                    ]
+                  },
+                  "span": {
+                    "file": 0,
+                    "start": 440,
+                    "end": 454
+                  }
+                },
+                "rhs": {
+                  "kind": {
+                    "Int": 3
+                  },
+                  "span": {
+                    "file": 0,
+                    "start": 458,
+                    "end": 459
+                  }
+                }
+              }
+            },
+            "span": {
+              "file": 0,
+              "start": 440,
+              "end": 459
+            }
+          },
+          "message": {
+            "parts": [
+              {
+                "Text": "too generous"
+              }
+            ],
+            "span": {
+              "file": 0,
+              "start": 461,
+              "end": 475
+            }
+          }
+        }
+      },
+      "span": {
+        "file": 0,
+        "start": 426,
+        "end": 476
+      }
+    }
+  ],
+  "span": {
+    "file": 0,
+    "start": 0,
+    "end": 477
+  }
+}

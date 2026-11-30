@@ -4,6 +4,9 @@ use std::path::{Path, PathBuf};
 
 const GAME_PACK_CRATES: &[&str] = &["march-hoi4"];
 const FORBIDDEN: &str = "hoi4";
+/// The CLI's game pack registry: the one place that links pack crates into
+/// the binary (paths relative to `crates/`).
+const REGISTRY_FILES: &[&str] = &["march-cli/src/packs.rs"];
 
 fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(dir).unwrap() {
@@ -29,6 +32,10 @@ fn core_crate_sources_do_not_mention_a_game() {
         let mut files = Vec::new();
         rust_files(&krate.join("src"), &mut files);
         for file in files {
+            let rel = file.strip_prefix(crates).unwrap().to_string_lossy();
+            if REGISTRY_FILES.contains(&rel.replace('\\', "/").as_str()) {
+                continue;
+            }
             let text = fs::read_to_string(&file).unwrap();
             for (i, line) in text.lines().enumerate() {
                 if line.to_lowercase().contains(FORBIDDEN) {

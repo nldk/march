@@ -9,7 +9,7 @@ registry.
 | Crate | Holds | Owned by track |
 |---|---|---|
 | `march-diagnostics` | `FileId`, `Span`, `LineIndex`, `Diagnostic`, `Severity`, `Label` | shared (changes need review) |
-| `march-syntax` | `ast` (contract), later lexer + parser + formatter | A |
+| `march-syntax` | `ast` (contract), `lexer`, `parse`, `format` | A |
 | `march-pdx` | `PdxNode`/`PdxValue`/`Fixed`, script + localisation writers; later a Paradox reader for other mods' files | C (reader: G) |
 | `march-ir` | `types` (`Type`, `UnitKind`, `Constness`), `ir` (typed IR, `LoweringInput`), `construct` (`ConstructSchema`, `ConstructRegistry`); later the type checker and comptime evaluator | B |
 | `march-project` | `mod.toml`, `march.lock`, `march.ids.toml`, naming, output layout, source maps | E |
@@ -32,7 +32,9 @@ march-syntax ──► march-diagnostics
 ```
 
 Rule (enforced by `crates/march-cli/tests/core_is_game_agnostic.rs`): no
-`src/` file outside `march-hoi4` mentions `hoi4`.
+`src/` file outside `march-hoi4` mentions `hoi4`, except
+`crates/march-cli/src/packs.rs`, the single place where game packs are
+registered.
 
 ## 2. Pipeline
 
@@ -83,13 +85,14 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 
 | Code | Meaning | Contract |
 |---|---|---|
-| E0101 | unterminated string or raw block | 1 §2.5, §2.7 |
+| E0101 | unterminated string, raw block or block comment | 1 §2.1, §2.5, §2.7 |
 | E0102 | unexpected token | 1 |
 | E0103 | two statements on one line without `;` | 1 §2.8 |
 | E0104 | decimal with more than 3 decimals | 1 §2.4 |
 | E0105 | invalid escape in string | 1 §2.5 |
 | E0106 | unknown attribute | 1 §4 |
 | E0107 | top-level raw block without `@file` | 1 §10 |
+| E0108 | number literal too large (does not fit in 64 bits) | 1 §2.4 |
 | E0201 | unknown name | 1 |
 | W0201 | project module shadows a library name | 1 §3.1 |
 | E0301 | effect/trigger/property not valid in this scope | 1 §7 |
@@ -129,5 +132,14 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E1203 | construct cannot be lowered (unknown, pack has no such hook, or comptime lowering output missing) | 2 §6 |
 | E1204 | output path not relative to the mod folder (absolute, `\`, `..`, drive letter) | 3 §6 |
 | E1205 | one localisation key with two different texts | 1 §11 |
+| E0901 | invalid `mod.toml`, `march.lock`, `march.ids.toml` or library manifest | 3 §2–§4 |
+| E0902 | `mod.game` names a game pack this `march` does not have | 3 §2 |
+| E0903 | unknown `--variant`, or `--with` key not in `[mods]` | 3 §2 |
+| E0904 | library cannot be found, fetched or matched to a version | 3 §2–§3 |
+| E0905 | library requirements cannot be unified (one version per major) | 3 §3, §5 |
+| E0906 | compile stage not available in this build of `march` | 4 §2 |
+| E0907 | locked git library does not match its `march.lock` checksum | 3 §3 |
+| E0908 | generated output path is absolute, escapes the mod folder or is duplicated | 3 §6 |
+| W0901 | `[mods]` dependency is not installed | 3 §2 |
 
 Tracks add codes in their range by editing this table in the same change.
