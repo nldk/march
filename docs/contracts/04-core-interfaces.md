@@ -16,6 +16,7 @@ registry.
 | `march-gamepack` | pack data format, `GamePack` and `LoweringHook` traits | D |
 | `march-hoi4` | the HOI4 game pack (only crate allowed to name HOI4) | D |
 | `march-cli` | the `march` binary | E (LSP subcommand: H) |
+| `march-check` | lints over `march_check::Program` (what codegen gets + `@allow`s, externs, used ID keys), mod conflict checker, `error.log` translator, save-compatibility IDs (`target/<variant>/<mod_id>.ids.json`); game knowledge from `GamePack::check_rules()` (`march_gamepack::checks::CheckRules`) | G |
 
 New crates expected in tracks: `march-codegen` (C), `march-build` (E),
 `march-assets` (F), `march-check` (G), `march-lsp` (H). They depend on the
@@ -127,6 +128,19 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | W1003 | translations missing for a language | 3 §1, `march-assets` |
 | W1004 | stale translations (source text changed since translation) | 3 §1, `march-assets` |
 | W1005 | translation table has keys the source no longer has | 3 §1, `march-assets` |
+| W1101 | event (pack rule `unreferenced`) nothing fires; `@allow(neverFired)` | 4, `march-check` |
+| W1102 | focus (pack rule `prerequisites`) can never become available: prerequisite cycle, mutually exclusive with its prerequisites, or requires one that never is; `@allow(neverAvailable)` | 4, `march-check` |
+| W1103 | flag or variable checked but never set; `@allow(neverSet)` | 4, `march-check` |
+| W1104 | flag or variable set but never checked; `@allow(neverChecked)` | 4, `march-check` |
+| W1105 | player-visible text without localisation; `@allow(missingLoc)` | 4, `march-check` |
+| W1106 | sprite reference no known sprite matches; `@allow(missingIcon)` | 4, `march-check` |
+| W1110 | another mod writes the same file (`march check --conflicts`) | 3 §6, `march-check` |
+| W1111 | another mod or the base game defines the same ID (event, focus, idea, decision, scripted effect/trigger) in another file | 3 §6, `march-check` |
+| W1112 | another mod or the base game defines the same localisation key (same language) | 3 §6, `march-check` |
+| W1113 | another mod's `replace_path` covers a folder this mod writes to | 3 §6, `march-check` |
+| W1114 | a file of another mod could not be read and was skipped | 2 §8, `march-check` |
+| W1120 | `error.log` entry about one of this mod's files (`march log`), at its `.march` source | 3 §7, `march-check` |
+| W1130 | an ID existing saves use (event, focus, flag, variable, …) is gone since the previous build | 3 §4, `march-check` |
 | E1201 | recursion between functions reached code generation (guard; normally E0501) | 4 |
 | E1202 | effect function used as a condition, or trigger function as a statement | 4 |
 | E1203 | construct cannot be lowered (unknown, pack has no such hook, or comptime lowering output missing) | 2 §6 |

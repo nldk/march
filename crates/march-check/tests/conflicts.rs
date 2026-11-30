@@ -229,7 +229,7 @@ fn broken_third_party_file_warns_and_is_skipped() {
 #[test]
 fn descriptor_reading() {
     let d = read_descriptor(
-        "version=\"1\"\nname=\"Big Mod\"\npath=\"mod/big\"\nreplace_path=\"events\"\nreplace_path = \"common/ideas\"\n",
+        "version=\"1\"\nname=\"Big Mod\"\npath=\"mod/big\"\nreplace_path=\"events\"\nreplace_path = \"common/ideas\"\nreplace_path=\"events/\"\n",
     );
     assert_eq!(d.name.as_deref(), Some("Big Mod"));
     assert_eq!(d.path.as_deref(), Some("mod/big"));

@@ -42,7 +42,25 @@ enum Cmd {
     /// Compile the mod into target/<variant>/
     Build(BuildArgs),
     /// Check the mod without writing anything
-    Check(BuildArgs),
+    Check {
+        #[command(flatten)]
+        build: BuildArgs,
+        /// Instead: compare the last build with other installed mods, the
+        /// [mods] dependencies and the base game (same files, IDs, keys)
+        #[arg(long)]
+        conflicts: bool,
+        /// Mod folder with the other mods (default: the game's user mod folder)
+        #[arg(long, value_name = "DIR", requires = "conflicts")]
+        mod_dir: Option<PathBuf>,
+    },
+    /// Show the game's error.log entries about this mod at their .march source
+    Log {
+        #[command(flatten)]
+        build: BuildArgs,
+        /// The log to read (default: the game's error.log)
+        #[arg(long, value_name = "FILE")]
+        log: Option<PathBuf>,
+    },
     /// Build, then copy the mod into the game's mod folder
     Install {
         #[command(flatten)]
@@ -194,6 +212,32 @@ fn cmd_build(args: &BuildArgs, mode: BuildMode) -> Result<(), Failed> {
     Ok(())
 }
 
+fn cmd_conflicts(args: &BuildArgs, mod_dir: Option<&Path>) -> Result<(), Failed> {
+    let session = Session::open(&args.options(), packs()).map_err(report_error)?;
+    let diags = session.conflicts(mod_dir).map_err(report_error)?;
+    print_diagnostics(&diags, &session.project.sources);
+    if diags.is_empty() {
+        println!("No conflicts found.");
+    }
+    Ok(())
+}
+
+fn cmd_log(args: &BuildArgs, log: Option<&Path>) -> Result<(), Failed> {
+    let session = Session::open(&args.options(), packs()).map_err(report_error)?;
+    let Some(log) = log.map(Path::to_owned).or_else(|| session.error_log_path()) else {
+        eprintln!("error: the game's error.log location is not known; pass --log <file>");
+        return Err(Failed);
+    };
+    let diags = session.translate_log(&log).map_err(report_error)?;
+    print_diagnostics(&diags, &session.project.sources);
+    match diags.len() {
+        0 => println!("No entries in {} are about this mod.", log.display()),
+        1 => println!("1 entry in {} is about this mod.", log.display()),
+        n => println!("{n} entries in {} are about this mod.", log.display()),
+    }
+    Ok(())
+}
+
 fn cmd_install(args: &BuildArgs, mod_dir: Option<&Path>) -> Result<(), Failed> {
     let session = Session::open(&args.options(), packs()).map_err(report_error)?;
     let report = build(&session, BuildMode::Write)?;
@@ -270,7 +314,13 @@ fn main() -> ExitCode {
     let result = match &cli.command {
         Cmd::New { path, id, game } => cmd_new(path, id.clone(), game.clone()),
         Cmd::Build(args) => cmd_build(args, BuildMode::Write),
-        Cmd::Check(args) => cmd_build(args, BuildMode::Check),
+        Cmd::Check {
+            build,
+            conflicts: true,
+            mod_dir,
+        } => cmd_conflicts(build, mod_dir.as_deref()),
+        Cmd::Check { build, .. } => cmd_build(build, BuildMode::Check),
+        Cmd::Log { build, log } => cmd_log(build, log.as_deref()),
         Cmd::Install { build, mod_dir } => cmd_install(build, mod_dir.as_deref()),
         Cmd::Watch {
             build,

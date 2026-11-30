@@ -20,7 +20,12 @@ fn hoi4_pack_has_check_rules() {
             .iter()
             .any(|t| t.field == "triggeredOnly" && t.is == FieldIs::False)
     );
-    assert!(rules.ids.iter().any(|r| r.dir == "events" && r.kind == "event"));
+    assert!(
+        rules
+            .ids
+            .iter()
+            .any(|r| r.dir == "events" && r.kind == "event")
+    );
     assert!(rules.prerequisites.iter().any(|r| r.construct == "focus"));
     assert_eq!(rules.flag_kinds, ["Flag"]);
     assert_eq!(rules.loc_dir.as_deref(), Some("localisation"));

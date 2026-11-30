@@ -50,7 +50,14 @@ pub fn read_descriptor(text: &str) -> Descriptor {
         match n.key.as_str() {
             "name" => d.name = d.name.or(value),
             "path" => d.path = d.path.or(value),
-            "replace_path" => d.replace_paths.extend(value.map(|v| trim_dir(&v))),
+            "replace_path" => {
+                let Some(v) = value.map(|v| trim_dir(&v)) else {
+                    continue;
+                };
+                if !d.replace_paths.contains(&v) {
+                    d.replace_paths.push(v);
+                }
+            }
             _ => {}
         }
     }
