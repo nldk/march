@@ -171,7 +171,10 @@ fn compare_var_uses_check() {
 #[test]
 fn negative_add() {
     let neg = negate_arg(&IrArg::Const(fixed("0.05"))).unwrap();
-    assert_eq!(eff(&[call("add_x", vec![("value", neg)])]), "add_x = -0.05\n");
+    assert_eq!(
+        eff(&[call("add_x", vec![("value", neg)])]),
+        "add_x = -0.05\n"
+    );
     assert_eq!(
         negate_arg(&IrArg::Const(PdxValue::Int(-3))),
         Some(IrArg::Const(PdxValue::Int(3)))
@@ -214,7 +217,10 @@ fn iterator_with_filter() {
             tcall("is_coastal", "yes"),
             cmp("size", PdxOp::Ge, PdxValue::Int(3)),
         ])),
-        body: vec![call("add_x", vec![("value", IrArg::Const(PdxValue::Int(1)))])],
+        body: vec![call(
+            "add_x",
+            vec![("value", IrArg::Const(PdxValue::Int(1)))],
+        )],
         span: sp(0, 1),
     }];
     assert_eq!(
@@ -224,7 +230,10 @@ fn iterator_with_filter() {
     let e = vec![IrEffect::Iterate {
         effect_form: "every_owned_thing".into(),
         filter: None,
-        body: vec![call("add_x", vec![("value", IrArg::Const(PdxValue::Int(1)))])],
+        body: vec![call(
+            "add_x",
+            vec![("value", IrArg::Const(PdxValue::Int(1)))],
+        )],
         span: sp(0, 1),
     }];
     assert_eq!(eff(&e), "every_owned_thing = {\n\tadd_x = 1\n}\n");
@@ -304,7 +313,10 @@ fn scoped_paths_nest() {
         "v:m__s = {\n\tx = 1\n}\n"
     );
     assert_eq!(
-        eff(&[scoped(IrScopeRef::Path(vec!["capital".into(), "owner".into()]))]),
+        eff(&[scoped(IrScopeRef::Path(vec![
+            "capital".into(),
+            "owner".into()
+        ]))]),
         "capital = {\n\towner = {\n\t\tx = 1\n\t}\n}\n"
     );
     let t = IrTrigger::Scoped {
@@ -323,7 +335,8 @@ fn raw_is_dedented_and_reindented() {
             span: sp(0, 1),
         },
         then: vec![IrEffect::Raw {
-            text: "\n        add_ideas = a\n        b = {\n            c = d\n\n        }\n    ".into(),
+            text: "\n        add_ideas = a\n        b = {\n            c = d\n\n        }\n    "
+                .into(),
             span: sp(0, 1),
         }],
         els: vec![],
