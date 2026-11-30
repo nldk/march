@@ -471,10 +471,14 @@ body entry, which the checker reinterprets as the `name none` child
   `<focus id>_desc` from the `name`/`desc` texts.
 - **Layout** (`march_hoi4::layout`): rows by longest prerequisite path;
   columns by a tidy layout over each focus's lowest prerequisite (leaves two
-  units apart, parents centred); then `@layout` overrides in dependency order
-  (`At` exact; `Below` one row under, `RightOf`/`LeftOf` two units beside the
-  target's final position; auto-placed descendants move along); pinned cells
-  first (clash E1314), other focuses on a taken cell move right; without pins
+  units apart, parents centred); then focuses are placed one by one, each
+  after its anchor (hint target, else lowest prerequisite) — pins first,
+  then other hinted focuses, then the rest: `At` exact, `Below` one row
+  under, `RightOf`/`LeftOf` two units beside the anchor's *final* position,
+  auto-placed focuses at their tidy offset from their parent's final
+  position (so whole subtrees move). Boxes are two units wide: a focus
+  closer than two units to a placed one on its row slides away (left for
+  `LeftOf`, else right); pins that close are E1314. Without pins
   everything is shifted to x ≥ 0. Hint targets are generated IDs, or a MARCH
   name matching a unique `…__<name>` (E1312 otherwise); hint cycles are E1313.
 - `option`, `focus` → empty output (lowered by their parent).

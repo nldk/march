@@ -220,7 +220,7 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E1311 | HOI4 `focusTree`: `for` target is not a country tag | 2 §7 |
 | E1312 | HOI4 `@layout` names a focus that is not in the same tree | 2 §7 |
 | E1313 | HOI4 `@layout` hints form a cycle | 2 §7 |
-| E1314 | HOI4 `@layout(x:, y:)`: two focuses pinned to the same position | 2 §7 |
+| E1314 | HOI4 `@layout(x:, y:)`: two focuses pinned less than two units apart on one row | 2 §7 |
 | E1315 | HOI4 `test` without any `expect` | 2 §7 |
 | W1316 | HOI4 `focusTree` with neither a `for` target nor `default = true` (no country gets it) | 2 §7 |
 | E0306 | `-=` (or `+=` with a negative constant) on an `add_only` property (track B) | 2 §4.3 |
