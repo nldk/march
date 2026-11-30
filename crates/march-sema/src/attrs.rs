@@ -54,11 +54,27 @@ pub(crate) fn int_arg(a: &Attribute) -> Option<i64> {
     }
 }
 
-/// The first argument as a path (`OldName`, `events.old.Name`).
+/// The first argument as a path: `OldName`, `events.old.Name`, or a string
+/// `"OldName"` / `"events.old::Name"` (module path `::` name, for a
+/// declaration that moved from another module).
 pub(crate) fn path_arg(a: &Attribute) -> Option<Vec<String>> {
     match &a.args.first()?.value.kind {
         ExprKind::Path(p) => Some(p.iter().map(|i| i.text.clone()).collect()),
-        ExprKind::Str(s) => plain_text(s).map(|t| vec![t]),
+        ExprKind::Str(s) => {
+            let text = plain_text(s)?;
+            let (module, name) = match text.rsplit_once("::") {
+                Some((m, n)) => (Some(m), n),
+                None => (None, text.as_str()),
+            };
+            let mut parts: Vec<String> = module
+                .map(|m| m.split('.').map(str::to_owned).collect())
+                .unwrap_or_default();
+            parts.push(name.to_owned());
+            parts
+                .iter()
+                .all(|p| !p.is_empty())
+                .then_some(parts)
+        }
         _ => None,
     }
 }

@@ -588,7 +588,7 @@ apply to. They never appear in the game files.
 | Attribute | Use |
 |---|---|
 | `@id("name")` / `@id(12)` | pin the generated name or event number |
-| `@renamedFrom(Old)` | keep the old id after renaming (save games keep working) |
+| `@renamedFrom(Old)`, `@renamedFrom("events.old::Old")` | keep the old id after renaming or moving to another file (save games keep working) |
 | `@layout(below: X)`, `@layout(rightOf: X)`, `@layout(leftOf: X)`, `@layout(x: 3, y: 2)` | place a focus |
 | `@deprecated("message")` | warn (W0501) wherever it is used |
 | `@allow(lintName)` | silence a warning inside |

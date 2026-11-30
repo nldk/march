@@ -225,10 +225,16 @@ next = 3
   ```
 
 - Moving an event to another file changes its key too
-  (`events.old::BelgiumPeace` → `events.belgium::BelgiumPeace`). The
-  contract's form for that, `@renamedFrom(events.old::BelgiumPeace)`, is
-  not accepted by the parser yet; until it is, rename the key in
-  `march.ids.toml` by hand (keep the number).
+  (`events.old::BelgiumPeace` → `events.belgium::BelgiumPeace`). Name the
+  old module and name in a string to keep the number:
+
+  ```march
+  @renamedFrom("events.old::BelgiumPeace")
+  event BelgiumPeace for Country BEL {
+      title = "Peace"
+      option "OK" { politicalPower += 1 }
+  }
+  ```
 - `@id(12)` pins a number by hand; a number another event already has is
   E0702.
 - Entries whose event is gone are reported as W0702 by `march check`;

@@ -168,8 +168,8 @@ next = 3
 
 - Key: `<module path>::<name>` (`events.belgium::BelgiumPeace`; class
   instances: `<module>::<Class>_<Args…>_<Name>`). Moving a declaration to
-  another module changes its key; `@renamedFrom(events.old::BelgiumPeace)`
-  keeps the number.
+  another module changes its key; `@renamedFrom("events.old::BelgiumPeace")`
+  (a string: `<old module path>::<old name>`) keeps the number.
 - `next = N` records the next number to hand out. It never decreases, so a
   number is never reused (also after pinning the highest key to a lower one).
 - New keys get `next` (first is 1).
@@ -177,7 +177,10 @@ next = 3
   reused. `march check` warns (W0702) about stale entries; deleting them is the
   user's decision.
 - `@id(12)` pins a number; pinning a number another key holds is error E0702.
-- `@renamedFrom(Old)` moves the old key's number to the new key.
+- `@renamedFrom(Old)` (same module) or `@renamedFrom("events.old::Old")`
+  (another module) moves the old key's number to the new key. For prefixed
+  names (focuses) only the old name counts: the generated name stays
+  `<mod_id>__Old`.
 - Event ID = `<mod_id>.<number>`, e.g. `belgium_rework.2`. The namespace line
   `add_namespace = belgium_rework` is emitted in every event file.
 

@@ -70,6 +70,35 @@ fn renamed_from_keeps_the_number() {
 }
 
 #[test]
+fn renamed_from_another_module_takes_a_string() {
+    // Moved from module `events.old` (contract 3 §4).
+    let mut inp = input(&[(
+        "main",
+        "@renamedFrom(\"events.old::BelgiumPeace\")\nevent Peace for Country BEL {}\n",
+    )]);
+    inp.ids = IdRegistry::load("[ids]\n\"events.old::BelgiumPeace\" = 9\n").unwrap();
+    let out = check(&inp);
+    assert_clean(&out);
+    decl(&out, "m.9");
+    assert_eq!(out.ids.get("main::Peace"), Some(9));
+    assert_eq!(out.ids.get("events.old::BelgiumPeace"), None);
+
+    // Same module, as a string.
+    let mut inp = input(&[("main", "@renamedFrom(\"Old\")\nevent New for Country BEL {}\n")]);
+    inp.ids = IdRegistry::load("[ids]\n\"main::Old\" = 7\n").unwrap();
+    decl(&check(&inp), "m.7");
+}
+
+#[test]
+fn renamed_focus_from_a_string_keeps_its_name() {
+    let out = run(
+        "focusTree T for BEL {\n    @renamedFrom(\"focus.old::Industry\")\n    focus Factories { name = \"F\" }\n}\n",
+    );
+    assert_clean(&out);
+    decl(&out, "m__Industry");
+}
+
+#[test]
 fn bad_id_attribute_is_e0704() {
     assert_code(&run("@id(\"x\")\nevent A for Country BEL {}\n"), "E0704");
     assert_code(
