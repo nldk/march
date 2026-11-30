@@ -18,6 +18,8 @@ use std::sync::Arc;
 /// One parsed file handed to [`Semantics::check`].
 pub struct ParsedFile<'a> {
     pub id: FileId,
+    /// Project source (own or library) or the pack's construct declarations.
+    pub origin: &'a Origin,
     pub path: &'a Path,
     pub text: &'a str,
     pub ast: &'a ast::SourceFile,
@@ -27,8 +29,10 @@ pub struct ParsedFile<'a> {
 /// it ([`SyntaxOnly`]); a checker adds semantic diagnostics, precise
 /// definitions, scope-aware completion and type hovers.
 pub trait Semantics: Send {
-    /// Runs after edits (debounced) over every live file of a project.
-    /// Returned diagnostics carry the `FileId`s they point into.
+    /// Runs after edits (debounced) over one project: its own and library
+    /// files plus the pack's `lib/` files (a file outside any project is
+    /// checked alone with the pack's files). Returned diagnostics carry the
+    /// `FileId`s they point into.
     fn check(&mut self, files: &[ParsedFile<'_>], pack: Option<&dyn GamePack>) -> Vec<Diagnostic>;
 
     /// Where the name at `offset` is defined, when resolved precisely.
@@ -107,8 +111,9 @@ pub struct Analysis {
     /// Loaded projects: root folder → `mod.game`.
     projects: HashMap<PathBuf, Option<String>>,
     semantics: Box<dyn Semantics>,
-    /// Cached result of the last [`Semantics::check`]; `None` = stale.
-    semantic_diags: Option<Vec<Diagnostic>>,
+    /// [`Semantics::check`] results by checked file group; cleared on
+    /// every change.
+    semantic_diags: HashMap<Vec<FileId>, Vec<Diagnostic>>,
     packs: &'static [PackRegistration],
     /// Packs by id, loaded on first use; `None` = failed to load.
     loaded: HashMap<&'static str, Option<Arc<PackInfo>>>,
@@ -137,7 +142,7 @@ impl Analysis {
             by_path: HashMap::new(),
             projects: HashMap::new(),
             semantics,
-            semantic_diags: None,
+            semantic_diags: HashMap::new(),
             packs,
             loaded: HashMap::new(),
             pack_errors: Vec::new(),
@@ -199,7 +204,7 @@ impl Analysis {
     /// Adds or replaces the text of `path` (keeping its `open` flag); returns its id.
     fn put(&mut self, path: &Path, text: String, origin: Origin) -> FileId {
         let path = normalize(path);
-        self.semantic_diags = None;
+        self.semantic_diags.clear();
         match self.by_path.get(&path) {
             Some(&id) => {
                 let open = self.files[id.0 as usize].open;
@@ -261,7 +266,7 @@ impl Analysis {
     /// file leaves the analysis. Returns the file's id.
     pub fn close(&mut self, path: &Path) -> Option<FileId> {
         let id = *self.by_path.get(&normalize(path))?;
-        self.semantic_diags = None;
+        self.semantic_diags.clear();
         let doc = &self.files[id.0 as usize];
         let disk = match doc.origin {
             Origin::Loose => None,
@@ -300,32 +305,54 @@ impl Analysis {
     }
 
     /// Parse diagnostics plus the semantic layer's diagnostics for `id`.
+    /// The files checked together with `id`: its project (or itself when
+    /// outside one) and the `lib/` files of its pack.
+    fn check_group(&mut self, id: FileId) -> Vec<FileId> {
+        let pack = self.pack_for(id).map(|p| p.id.clone());
+        let origin = self.doc(id).origin.clone();
+        let mut group: Vec<FileId> = self
+            .files()
+            .filter(|(f, d)| match &d.origin {
+                Origin::PackLib(p) => pack.as_deref() == Some(*p),
+                Origin::Loose => *f == id,
+                project => *project == origin,
+            })
+            .map(|(f, _)| f)
+            .collect();
+        if !group.contains(&id) {
+            group.push(id);
+        }
+        group.sort();
+        group
+    }
+
+    /// Parse diagnostics plus the semantic layer's diagnostics for `id`.
     pub fn diagnostics(&mut self, id: FileId) -> Vec<Diagnostic> {
-        if self.semantic_diags.is_none() {
+        let group = self.check_group(id);
+        if !self.semantic_diags.contains_key(&group) {
             let pack = self.pack_for(id);
-            let parsed: Vec<ParsedFile> = self
-                .files
+            let parsed: Vec<ParsedFile> = group
                 .iter()
-                .enumerate()
-                .filter(|(_, d)| d.live)
-                .map(|(i, d)| ParsedFile {
-                    id: FileId(i as u32),
-                    path: &d.path,
-                    text: &d.text,
-                    ast: &d.ast,
+                .map(|&f| {
+                    let d = &self.files[f.0 as usize];
+                    ParsedFile {
+                        id: f,
+                        origin: &d.origin,
+                        path: &d.path,
+                        text: &d.text,
+                        ast: &d.ast,
+                    }
                 })
                 .collect();
             let diags = self
                 .semantics
                 .check(&parsed, pack.as_ref().map(|p| p.pack.as_ref()));
-            self.semantic_diags = Some(diags);
+            self.semantic_diags.insert(group.clone(), diags);
         }
-        let doc = self.doc(id);
-        let mut out = doc.parse_diags.clone();
+        let mut out = self.doc(id).parse_diags.clone();
         out.extend(
-            self.semantic_diags
+            self.semantic_diags[&group]
                 .iter()
-                .flatten()
                 .filter(|d| d.primary.span.file == id)
                 .cloned(),
         );
@@ -475,7 +502,7 @@ impl Analysis {
             }
             Err(_) => {
                 if let Some(id) = known {
-                    self.semantic_diags = None;
+                    self.semantic_diags.clear();
                     self.files[id.0 as usize].live = false;
                 }
             }

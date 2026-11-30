@@ -172,4 +172,4 @@ pub trait Semantics: Send {
 }
 ```
 
-`march_sema` will implement this in a small adapter; `Config` gets a `semantics: fn() -> Box<dyn Semantics>` field.
+As built: `check` runs per project group (the project's own and library files plus the pack's `lib/` files; a loose file alone with the pack's files), each `ParsedFile` carries its `Origin` (`Project(root)`, `PackLib(id)`, `Loose`), results are cached until the next change, and every open file is republished after any change. `Config { packs, semantics: fn() -> Box<dyn Semantics> }` selects the implementation; `march_sema` plugs in with a small adapter and `march-cli/src/tools.rs` sets `semantics`. `tests/semantics_seam.rs` exercises the seam with a fake checker.

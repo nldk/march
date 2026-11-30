@@ -5,6 +5,7 @@ use common::*;
 use lsp_types::{NumberOrString, Position};
 use march_diagnostics::{Diagnostic, FileId, Span};
 use march_gamepack::GamePack;
+use march_lsp::analysis::Origin;
 use march_lsp::{Config, ParsedFile, Semantics};
 
 /// Reports W9999 at the start of every file while any file contains
@@ -17,6 +18,10 @@ struct Fake {
 impl Semantics for Fake {
     fn check(&mut self, files: &[ParsedFile<'_>], pack: Option<&dyn GamePack>) -> Vec<Diagnostic> {
         assert!(pack.is_some(), "the checker gets the game pack");
+        assert!(
+            files.iter().any(|f| matches!(f.origin, Origin::PackLib(_))),
+            "and the pack's construct declarations"
+        );
         self.first = files.iter().map(|f| f.id).min();
         if !files.iter().any(|f| f.text.contains("BREAK")) {
             return Vec::new();
@@ -49,10 +54,15 @@ fn config() -> Config {
 
 #[test]
 fn semantic_diagnostics_are_republished_when_another_file_changes() {
-    let tmp = tempfile::tempdir().unwrap();
-    let a = uri(&tmp.path().join("a.march"));
-    let b = uri(&tmp.path().join("b.march"));
+    let tmp = project("hoi4", &[]);
+    let root = tmp.path().canonicalize().unwrap();
+    let a = uri(&root.join("src/a.march"));
+    let b = uri(&root.join("src/b.march"));
+    let elsewhere = tempfile::tempdir().unwrap();
+    let loose = uri(&elsewhere.path().join("loose.march"));
     let mut c = Client::start_with(config());
+    c.open(&loose, "effect l() {}\n");
+    assert!(c.wait_diagnostics(&loose).diagnostics.is_empty());
     c.open(&a, "effect a() {}\n");
     assert!(c.wait_diagnostics(&a).diagnostics.is_empty());
     c.open(&b, "effect b() {}\n");
@@ -67,6 +77,10 @@ fn semantic_diagnostics_are_republished_when_another_file_changes() {
     };
     assert_eq!(diags.len(), 1, "{diags:?}");
     assert_eq!(diags[0].code, Some(NumberOrString::String("W9999".into())));
+    assert!(
+        c.wait_diagnostics(&loose).diagnostics.is_empty(),
+        "a file outside the project is checked on its own"
+    );
     c.shutdown();
 }
 

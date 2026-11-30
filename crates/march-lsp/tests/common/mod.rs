@@ -286,6 +286,7 @@ pub fn project(game: &str, files: &[(&str, &str)]) -> tempfile::TempDir {
         "[mod]\nname = \"Test\"\nid = \"test\"\nversion = \"0.1.0\"\ngame = \"{game}\"\ngame_version = \"*\"\n"
     );
     std::fs::write(tmp.path().join("mod.toml"), manifest).unwrap();
+    std::fs::create_dir_all(tmp.path().join("src")).unwrap();
     for (rel, text) in files {
         let path = tmp.path().join("src").join(rel);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
