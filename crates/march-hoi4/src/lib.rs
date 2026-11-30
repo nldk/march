@@ -4,6 +4,7 @@
 //! provides; this crate is the Rust part of the HOI4 pack whose data and
 //! MARCH code live in `packs/hoi4/`.
 
+mod descriptor;
 mod docs;
 mod event;
 mod focus;
@@ -124,8 +125,8 @@ impl GamePack for Hoi4Pack {
         }
     }
 
-    fn descriptor(&self, _manifest: &Manifest, _mod_dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
-        Vec::new()
+    fn descriptor(&self, manifest: &Manifest, mod_dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+        descriptor::files(manifest, mod_dir)
     }
 
     fn default_mod_dir(&self, os: Os) -> Option<PathBuf> {
