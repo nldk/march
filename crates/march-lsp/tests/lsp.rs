@@ -243,3 +243,126 @@ fn hover_attribute_and_nothing_on_whitespace() {
     assert!(hover_text(&mut c, &uri, 2, 0).is_none());
     c.shutdown();
 }
+
+fn outline(c: &mut Client, uri: &lsp_types::Url) -> Vec<lsp_types::DocumentSymbol> {
+    let resp =
+        c.request::<lsp_types::request::DocumentSymbolRequest>(lsp_types::DocumentSymbolParams {
+            text_document: text_doc(uri),
+            work_done_progress_params: Default::default(),
+            partial_result_params: Default::default(),
+        });
+    match resp {
+        Some(lsp_types::DocumentSymbolResponse::Nested(v)) => v,
+        other => panic!("expected nested symbols, got {other:?}"),
+    }
+}
+
+fn open_example(c: &mut Client, name: &str) -> lsp_types::Url {
+    let path = repo_root().join("examples/valid").join(name);
+    let uri = uri(&path.canonicalize().unwrap());
+    c.open(&uri, &std::fs::read_to_string(&path).unwrap());
+    uri
+}
+
+#[test]
+fn outline_of_focus_tree_basic() {
+    let mut c = Client::start(HOI4);
+    let uri = open_example(&mut c, "focus_tree_basic.march");
+    let symbols = outline(&mut c, &uri);
+    assert_eq!(symbols.len(), 1);
+    let tree = &symbols[0];
+    assert_eq!(tree.name, "Belgium");
+    assert_eq!(tree.detail.as_deref(), Some("focusTree"));
+    assert_eq!(tree.kind, lsp_types::SymbolKind::OBJECT);
+    assert_eq!(tree.range.start, pos(1, 0));
+    assert_eq!(tree.selection_range.start, pos(1, 10));
+    assert_eq!(tree.selection_range.end, pos(1, 17));
+    let children: Vec<(&str, Option<&str>)> = tree
+        .children
+        .iter()
+        .flatten()
+        .map(|s| (s.name.as_str(), s.detail.as_deref()))
+        .collect();
+    assert_eq!(
+        children,
+        vec![
+            ("Industry", Some("focus")),
+            ("Factories", Some("focus")),
+            ("Neutrality", Some("focus")),
+            ("Alliance", Some("focus")),
+            ("Fortify", Some("focus")),
+        ]
+    );
+    c.shutdown();
+}
+
+#[test]
+fn outline_of_functions_example() {
+    let mut c = Client::start(HOI4);
+    let uri = open_example(&mut c, "functions.march");
+    let symbols = outline(&mut c, &uri);
+    let names: Vec<&str> = symbols.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(
+        names,
+        vec![
+            "giveFactories",
+            "isStrong",
+            "cost",
+            "smallBoost",
+            "bigBoost",
+            "StrongBelgium",
+            "CostDemo"
+        ]
+    );
+    assert_eq!(symbols[0].kind, lsp_types::SymbolKind::FUNCTION);
+    assert_eq!(
+        symbols[0].detail.as_deref(),
+        Some("effect giveFactories(state: State, amount: Int = 1)")
+    );
+    let event = &symbols[5];
+    let option = &event.children.as_ref().unwrap()[0];
+    assert_eq!(option.name, "Build");
+    assert_eq!(option.detail.as_deref(), Some("option"));
+    c.shutdown();
+}
+
+#[test]
+fn outline_of_classes_and_extend() {
+    let mut c = Client::start(HOI4);
+    let uri = open_example(&mut c, "extend_country.march");
+    let symbols = outline(&mut c, &uri);
+    assert!(
+        symbols
+            .iter()
+            .any(|s| s.kind == lsp_types::SymbolKind::NAMESPACE
+                && s.children
+                    .iter()
+                    .flatten()
+                    .any(|v| v.kind == lsp_types::SymbolKind::PROPERTY)),
+        "{symbols:#?}"
+    );
+    let uri = open_example(&mut c, "class_branch.march");
+    let symbols = outline(&mut c, &uri);
+    assert!(
+        symbols
+            .iter()
+            .any(|s| s.kind == lsp_types::SymbolKind::CLASS),
+        "{symbols:#?}"
+    );
+    c.shutdown();
+}
+
+#[test]
+fn hover_and_completion_know_project_functions() {
+    let mut c = Client::start(HOI4);
+    let uri = open_example(&mut c, "functions.march");
+    // `giveFactories(capital, amount: 2)` on line 32
+    let text = hover_text(&mut c, &uri, 32, 10).expect("hover");
+    assert!(
+        text.contains("effect giveFactories(state: State, amount: Int = 1)"),
+        "{text}"
+    );
+    let labels = completion_labels(&mut c, &uri, 32, 8);
+    assert!(labels.iter().any(|l| l == "bigBoost"), "{labels:?}");
+    c.shutdown();
+}

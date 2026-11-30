@@ -4,6 +4,8 @@
 
 use crate::pack::PackInfo;
 use crate::position::LineMap;
+use crate::symbols::{SymKind, Symbol, flatten};
+use lsp_types::CompletionItemKind;
 use march_build::session::PackRegistration;
 use march_diagnostics::{Diagnostic, FileId, Span};
 use march_gamepack::GamePack;
@@ -60,6 +62,8 @@ pub struct Document {
     pub lines: LineMap,
     pub ast: ast::SourceFile,
     pub parse_diags: Vec<Diagnostic>,
+    /// Outline, found syntactically.
+    pub symbols: Vec<Symbol>,
     /// Open in the editor (its text may differ from the disk).
     pub open: bool,
     /// Still part of the analysis (a closed file outside any project is not).
@@ -72,6 +76,7 @@ impl Document {
         Document {
             path,
             lines: LineMap::new(&text),
+            symbols: crate::symbols::collect(&ast, &text),
             text,
             ast,
             parse_diags,
@@ -241,20 +246,57 @@ impl Analysis {
 
     pub fn completions(&mut self, id: FileId, offset: u32) -> Vec<lsp_types::CompletionItem> {
         let pack = self.pack_for(id);
-        crate::completion::complete(self.doc(id), pack.as_deref(), &[], offset)
+        let mut names = Vec::new();
+        for (_, doc) in self.files() {
+            for sym in flatten(&doc.symbols).into_iter().filter(|s| s.referable) {
+                let kind = match sym.kind {
+                    SymKind::Function => CompletionItemKind::FUNCTION,
+                    SymKind::Class => CompletionItemKind::CLASS,
+                    SymKind::Const => CompletionItemKind::CONSTANT,
+                    SymKind::Construct => CompletionItemKind::KEYWORD,
+                    SymKind::Declaration | SymKind::Extern => CompletionItemKind::REFERENCE,
+                    SymKind::Extend | SymKind::ExtendVar => CompletionItemKind::PROPERTY,
+                };
+                names.push((sym.name.clone(), kind, sym.detail.clone()));
+            }
+        }
+        crate::completion::complete(self.doc(id), pack.as_deref(), &names, offset)
+    }
+
+    /// Referable symbols named `name` in live files, those of `from` first.
+    pub fn symbols_named(&self, from: FileId, name: &str) -> Vec<(FileId, &Symbol)> {
+        let mut out: Vec<(FileId, &Symbol)> = self
+            .files()
+            .flat_map(|(id, doc)| flatten(&doc.symbols).into_iter().map(move |s| (id, s)))
+            .filter(|(_, s)| s.referable && s.name == name)
+            .collect();
+        out.sort_by_key(|(id, _)| *id != from);
+        out
     }
 
     /// Markdown for the name at `offset` and the byte range it covers.
     pub fn hover(&mut self, id: FileId, offset: u32) -> Option<(String, u32, u32)> {
         let pack = self.pack_for(id);
         let word = crate::hover::word_at(&self.doc(id).text, offset)?;
-        let parts: Vec<String> = [
-            self.semantics.hover(id, offset),
-            crate::hover::describe(&word, pack.as_deref()),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
+        let project = || {
+            let (_, sym) = *self.symbols_named(id, &word.text).first()?;
+            Some(symbol_markdown(sym))
+        };
+        let described = crate::hover::describe(&word, pack.as_deref()).or_else(project);
+        let parts: Vec<String> = [self.semantics.hover(id, offset), described]
+            .into_iter()
+            .flatten()
+            .collect();
         (!parts.is_empty()).then(|| (parts.join("\n\n---\n\n"), word.start, word.end))
     }
+}
+
+fn symbol_markdown(sym: &Symbol) -> String {
+    let head = match sym.kind {
+        SymKind::Declaration | SymKind::Const | SymKind::Class | SymKind::Construct => {
+            format!("{} {}", sym.detail, sym.name)
+        }
+        _ => sym.detail.clone(),
+    };
+    format!("```march\n{head}\n```")
 }

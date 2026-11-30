@@ -7,7 +7,9 @@ use lsp_types::notification::{
     DidChangeTextDocument, DidCloseTextDocument, DidOpenTextDocument, LogMessage,
     Notification as _, PublishDiagnostics,
 };
-use lsp_types::request::{Completion, Formatting, GotoDefinition, HoverRequest, Request as _};
+use lsp_types::request::{
+    Completion, DocumentSymbolRequest, Formatting, GotoDefinition, HoverRequest, Request as _,
+};
 use lsp_types::{
     CompletionOptions, DiagnosticRelatedInformation, DiagnosticSeverity, Location,
     LogMessageParams, MessageType, NumberOrString, OneOf, PublishDiagnosticsParams,
@@ -53,6 +55,7 @@ fn capabilities() -> ServerCapabilities {
     ServerCapabilities {
         text_document_sync: Some(TextDocumentSyncCapability::Kind(TextDocumentSyncKind::FULL)),
         document_formatting_provider: Some(OneOf::Left(true)),
+        document_symbol_provider: Some(OneOf::Left(true)),
         hover_provider: Some(lsp_types::HoverProviderCapability::Simple(true)),
         completion_provider: Some(CompletionOptions {
             trigger_characters: Some(vec!["@".into(), ".".into()]),
@@ -213,6 +216,7 @@ impl Server<'_> {
         let result = match req.method.as_str() {
             Formatting::METHOD => self.formatting(req.params),
             Completion::METHOD => self.completion(req.params),
+            DocumentSymbolRequest::METHOD => self.document_symbols(req.params),
             HoverRequest::METHOD => self.hover(req.params),
             GotoDefinition::METHOD => Ok(serde_json::Value::Null),
             _ => {
@@ -287,6 +291,66 @@ impl Server<'_> {
             range: Some(self.analysis.doc(id).lines.range(start, end)),
         };
         Ok(serde_json::to_value(hover).expect("serialisable"))
+    }
+}
+
+impl Server<'_> {
+    fn document_symbols(&mut self, p: serde_json::Value) -> Result<serde_json::Value, Response> {
+        let p: lsp_types::DocumentSymbolParams = params(p)?;
+        let Some(id) = self.file(&p.text_document.uri) else {
+            return Ok(serde_json::Value::Null);
+        };
+        let doc = self.analysis.doc(id);
+        let symbols: Vec<lsp_types::DocumentSymbol> = doc
+            .symbols
+            .iter()
+            .map(|s| to_document_symbol(s, doc))
+            .collect();
+        Ok(
+            serde_json::to_value(lsp_types::DocumentSymbolResponse::Nested(symbols))
+                .expect("serialisable"),
+        )
+    }
+}
+
+#[allow(deprecated)] // `DocumentSymbol::deprecated` must still be written
+fn to_document_symbol(
+    s: &crate::symbols::Symbol,
+    doc: &crate::analysis::Document,
+) -> lsp_types::DocumentSymbol {
+    use crate::symbols::SymKind;
+    use lsp_types::SymbolKind;
+    let kind = match s.kind {
+        SymKind::Function => SymbolKind::FUNCTION,
+        SymKind::Class => SymbolKind::CLASS,
+        SymKind::Const => SymbolKind::CONSTANT,
+        SymKind::Construct => SymbolKind::STRUCT,
+        SymKind::Declaration => SymbolKind::OBJECT,
+        SymKind::Extern => SymbolKind::VARIABLE,
+        SymKind::Extend => SymbolKind::NAMESPACE,
+        SymKind::ExtendVar => SymbolKind::PROPERTY,
+    };
+    // The selection range must lie inside the range.
+    let span = s.span.join(s.name_span);
+    let children: Vec<_> = s
+        .children
+        .iter()
+        .map(|c| to_document_symbol(c, doc))
+        .collect();
+    let name = if s.name.is_empty() {
+        s.detail.clone()
+    } else {
+        s.name.clone()
+    };
+    lsp_types::DocumentSymbol {
+        name,
+        detail: Some(s.detail.clone()),
+        kind,
+        tags: None,
+        deprecated: None,
+        range: doc.lines.range(span.start, span.end),
+        selection_range: doc.lines.range(s.name_span.start, s.name_span.end),
+        children: (!children.is_empty()).then_some(children),
     }
 }
 

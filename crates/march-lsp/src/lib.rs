@@ -10,6 +10,7 @@ mod hover;
 pub mod pack;
 pub mod position;
 mod server;
+pub mod symbols;
 mod walk;
 
 pub use analysis::{ParsedFile, Semantics, SyntaxOnly};
