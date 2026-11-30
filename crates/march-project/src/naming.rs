@@ -14,8 +14,15 @@ pub enum NameOrigin {
 /// ASCII-folds Latin letters (`è` → `e`), replaces every other character
 /// outside `[A-Za-z0-9_]` with `_`, and collapses runs of `_` to one.
 pub fn sanitize(part: &str) -> String {
-    let mut out = String::with_capacity(part.len());
-    for c in part.nfd() {
+    let mut folded = String::with_capacity(part.len());
+    for c in part.chars() {
+        match fold(c) {
+            Some(s) => folded.push_str(s),
+            None => folded.push(c),
+        }
+    }
+    let mut out = String::with_capacity(folded.len());
+    for c in folded.nfd() {
         if unicode_normalization::char::is_combining_mark(c) {
             continue;
         }
@@ -32,6 +39,29 @@ pub fn sanitize(part: &str) -> String {
     out
 }
 
+/// Latin letters that Unicode decomposition does not reduce to ASCII.
+fn fold(c: char) -> Option<&'static str> {
+    Some(match c {
+        'Ł' => "L",
+        'ł' => "l",
+        'ß' => "ss",
+        'Ø' => "O",
+        'ø' => "o",
+        'Æ' => "AE",
+        'æ' => "ae",
+        'Œ' => "OE",
+        'œ' => "oe",
+        'Đ' => "D",
+        'đ' => "d",
+        'Þ' => "Th",
+        'þ' => "th",
+        'Ð' => "D",
+        'ð' => "d",
+        'ı' => "i",
+        _ => return None,
+    })
+}
+
 /// Sanitised parts joined with `_`, without leading/trailing `_` or `__`
 /// runs, so a part can never produce a separator.
 fn segment(parts: &[&str]) -> String {
@@ -43,6 +73,28 @@ fn segment(parts: &[&str]) -> String {
     sanitize(&joined).trim_matches('_').to_owned()
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum NameError {
+    /// Nothing usable is left after sanitising (e.g. only non-Latin text).
+    #[error("`{0}` has no letters or digits usable in a generated name; pin one with @id")]
+    Empty(String),
+}
+
+/// Like [`generated_name`], but errors when the name part would be empty.
+/// Use this for anything derived from user input.
+pub fn try_generated_name(
+    mod_id: &str,
+    origin: &NameOrigin,
+    parts: &[&str],
+) -> Result<String, NameError> {
+    if segment(parts).is_empty() {
+        return Err(NameError::Empty(parts.join(" ")));
+    }
+    Ok(generated_name(mod_id, origin, parts))
+}
+
+/// Builds a generated name. Callers must ensure the parts sanitise to
+/// something non-empty (see [`try_generated_name`]).
 pub fn generated_name(mod_id: &str, origin: &NameOrigin, parts: &[&str]) -> String {
     let body = segment(parts);
     match origin {

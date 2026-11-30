@@ -75,3 +75,23 @@ fn part_edges_do_not_create_separators() {
     };
     assert_eq!(generated_name("m", &lib, &["y"]), "m__lib_v1__y");
 }
+
+#[test]
+fn sanitize_folds_letters_nfd_misses() {
+    assert_eq!(sanitize("Łódź"), "Lodz");
+    assert_eq!(sanitize("Straße"), "Strasse");
+    assert_eq!(sanitize("Øresund"), "Oresund");
+    assert_eq!(sanitize("Æther"), "AEther");
+}
+
+#[test]
+fn empty_segment_is_an_error() {
+    assert_eq!(
+        try_generated_name("m", &NameOrigin::Own, &["日本"]),
+        Err(NameError::Empty("日本".into()))
+    );
+    assert_eq!(
+        try_generated_name("m", &NameOrigin::Own, &["Ok"]).unwrap(),
+        "m__Ok"
+    );
+}

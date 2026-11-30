@@ -1,11 +1,16 @@
 //! `march.ids.toml`: stable numeric IDs (events), committed with the mod so
 //! reordering or removing source never renumbers existing IDs (save games).
 
+use march_diagnostics::{Diagnostic, Span};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct IdRegistry {
+    /// Next number to hand out. Never decreases, so a number is never reused,
+    /// even after pinning the highest key to a lower number.
+    #[serde(default)]
+    next: u32,
     /// Key: `<source path>::<qualified name>`; value: numeric ID.
     #[serde(default)]
     ids: BTreeMap<String, u32>,
@@ -17,9 +22,18 @@ pub enum IdError {
     Taken { id: u32, other: String },
 }
 
+impl IdError {
+    /// E0702 at the `@id` that tried to pin.
+    pub fn to_diagnostic(&self, span: Span) -> Diagnostic {
+        Diagnostic::error("E0702", self.to_string(), span)
+    }
+}
+
 impl IdRegistry {
     pub fn load(text: &str) -> Result<IdRegistry, toml::de::Error> {
-        toml::from_str(text)
+        let mut reg: IdRegistry = toml::from_str(text)?;
+        reg.next = reg.next.max(reg.ids.values().max().map_or(1, |m| m + 1));
+        Ok(reg)
     }
 
     pub fn to_toml(&self) -> String {
@@ -32,9 +46,10 @@ impl IdRegistry {
         if let Some(&id) = self.ids.get(key) {
             return id;
         }
-        let next = self.ids.values().max().map_or(1, |m| m + 1);
-        self.ids.insert(key.to_owned(), next);
-        next
+        let id = self.next.max(1);
+        self.ids.insert(key.to_owned(), id);
+        self.next = id + 1;
+        id
     }
 
     /// Pins `key` to `id` (from `@id`). Errors if another key holds `id`.
@@ -50,6 +65,7 @@ impl IdRegistry {
             });
         }
         self.ids.insert(key.to_owned(), id);
+        self.next = self.next.max(id + 1);
         Ok(())
     }
 
