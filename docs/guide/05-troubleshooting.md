@@ -144,7 +144,29 @@ effect calm() {
 ```
 
 `stability` is a percentage; `5` would mean +500%. Write `5%`. The same
-for durations: `time = 70` → `time = 70 days`.
+for durations: `time = 70` → `time = 70 days`. Calculations follow the same
+rules: `stability + 5` and `1 - stability` are errors (write `5%`,
+`100% - stability`), `stability * 2` is a percentage, and
+`stability * 5%` is an error (a percentage of a percentage is not a
+percentage; write `stability / 20`).
+
+### E0309 runtime value not possible here
+
+```march-invalid
+effect draft() {
+    politicalPower += manpower / 1000   // error[E0309]
+}
+```
+
+Most game values can be used in calculations (`stability * 2`,
+`capital.civilianFactories * 10`), but some properties have no game
+value MARCH can read — the message names it. HOI4's `manpower` is one:
+its game variable can overflow. Use the property only where its own
+effect or trigger works (`manpower += 1000`), or read another value in a
+`paradox { }` block. E0309 also appears for a runtime value passed to a
+`trigger` function (pass it to an `effect` function, or compare it in the
+condition directly) and for another scope's `var` (copy it into a local
+`var` first).
 
 ### E0306 cannot decrease this value
 
