@@ -51,8 +51,8 @@ CodegenOutput { .., pub loc: Option<LocFile> }   // default-language file as wri
 ```
 Library modules: `<import name>.<module_path>` with import name = library key with `-` → `_`; origin `NameOrigin::library(name, version)`. Pack lib FileIds: the registered ones if present, else from `sources.files().len()`. `CompileResult.loc` = `CodegenOutput.loc`; `ids = Some(output.ids)`; `program = Some(output.program(mod_id))` when checking ran (even with errors: no, only without errors).
 
-- [ ] Tests: `builds_event_files_and_loc` (tempdir project with an event → files contain `events/<id>_events.txt`, loc path, `loc` Some with `title` key); `module_paths_follow_folders`; `parse_and_check_errors_are_returned`; `pack_lib_files_are_registered`; `ids_are_returned`.
-- [ ] FAIL → implement → PASS → commit.
+- [x] Tests: `builds_event_files_and_loc` (tempdir project with an event → files contain `events/<id>_events.txt`, loc path, `loc` Some with `title` key); `module_paths_follow_folders`; `parse_and_check_errors_are_returned`; `pack_lib_files_are_registered`; `ids_are_returned`.
+- [x] FAIL → implement → PASS → commit.
 
 ### Task 2: CLI wiring — compiler, preview, LSP
 
@@ -61,21 +61,21 @@ Library modules: `<import name>.<module_path>` with import name = library key wi
 - `tools::compiler()` → `Driver { game: Detect }`; `tools::compiler_for(&Session)` → `Install(session.game_install)` used by `main.rs::build`.
 - `checked_program(session)` → `check_project` with session game data; decls from `Item::Decl`.
 - `SemaSemantics` (per-root cache of mod id, ids, libraries; game data loaded once per pack id via `detect_install`): diagnostics of `check`; `definition` via span index of declared items (cheap: top-level decl / fn / const names → spans) — optional.
-- [ ] Tests: driver `lsp_reports_checker_diagnostics` (E0303 for `stability += 5` through `Semantics::check`); CLI tests in Task 3.
+- [x] Tests: driver `lsp_reports_checker_diagnostics` (E0303 for `stability += 5` through `Semantics::check`); CLI tests in Task 3.
 
 ### Task 3: End-to-end CLI tests (`crates/march-cli/tests/e2e.rs`)
 
-- [ ] `new_build_install`: `march new` → build (`--game-dir <empty>`) → `descriptor.mod`, `<id>.mod`, `events/<id>_events.txt` containing `add_namespace`, `localisation/english/*_l_english.yml` starting with BOM; `march install --mod-dir <tmp>`.
-- [ ] `valid_corpus_builds`: all `examples/valid/*.march` in one project (per-file when names collide) → exit 0, no `error[`; insta snapshots of the focus tree file (focus_tree_basic) and events file (event_conditions).
-- [ ] `invalid_corpus_fails`: each invalid file → exit 1, stderr contains its code, `target/` absent.
-- [ ] `preview_has_focus_labels`; `unfired_event_warns_w1101` (+ `@allow(neverFired)` silences); `rebuild_is_stable` (second build writes nothing: mtimes unchanged; ids file stable; inserting an event in the middle keeps existing numbers).
-- [ ] `#[ignore] real_install_corpus` (game data from `~/.local/share/Steam/.../Hearts of Iron IV`).
+- [x] `new_build_install`: `march new` → build (`--game-dir <empty>`) → `descriptor.mod`, `<id>.mod`, `events/<id>_events.txt` containing `add_namespace`, `localisation/english/*_l_english.yml` starting with BOM; `march install --mod-dir <tmp>`.
+- [x] `valid_corpus_builds`: all `examples/valid/*.march` in one project (per-file when names collide) → exit 0, no `error[`; insta snapshots of the focus tree file (focus_tree_basic) and events file (event_conditions).
+- [x] `invalid_corpus_fails`: each invalid file → exit 1, stderr contains its code, `target/` absent.
+- [x] `preview_has_focus_labels`; `unfired_event_warns_w1101` (+ `@allow(neverFired)` silences); `rebuild_is_stable` (second build writes nothing: mtimes unchanged; ids file stable; inserting an event in the middle keeps existing numbers).
+- [x] `#[ignore] real_install_corpus` (game data from `~/.local/share/Steam/.../Hearts of Iron IV`).
 
 ### Task 4: Integration bugs + track B gaps
 
-- [ ] For each bug the e2e tests or a careful read of the generated script reveal: failing test in the owning crate, fix, commit.
-- [ ] `extend var` non-zero defaults; runtime-arg temp variables scope (check, fix or document).
+- [x] For each bug the e2e tests or a careful read of the generated script reveal: failing test in the owning crate, fix, commit.
+- [x] `extend var` non-zero defaults; runtime-arg temp variables scope (check, fix or document).
 
 ### Task 5: Contracts
 
-- [ ] Contract 4 §1 (crate table: `march-driver`), §2 pipeline describing the real driver. Full verification; commit.
+- [x] Contract 4 §1 (crate table: `march-driver`), §2 pipeline describing the real driver. Full verification; commit.
