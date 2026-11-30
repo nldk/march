@@ -145,3 +145,29 @@ fn camel_case_names() {
 fn unknown_keys_are_errors() {
     assert!(PackData::from_toml("[[effect]]\ngame_name = \"a\"\nscopes = []\ntypo = 1\n").is_err());
 }
+
+#[test]
+fn ref_param_and_march_name() {
+    let d = PackData::from_toml(
+        "[[effect]]\ngame_name = \"country_event\"\nmarch_name = \"fire\"\nscopes = [\"Country\"]\n\
+         params = [\n  { name = \"id\", ty = { ref = \"Event\" } },\n  \
+         { name = \"days\", march_name = \"delay\", ty = \"int\", unit = \"days\", optional = true },\n]\n",
+    )
+    .unwrap();
+    let fire = d.effect("country_event").unwrap();
+    assert_eq!(fire.params[0].ty, ParamType::Ref("Event".into()));
+    assert_eq!(fire.params[0].march_name(), "id");
+    assert_eq!(fire.params[1].march_name(), "delay");
+    assert_eq!(fire.params[1].name, "days");
+}
+
+#[test]
+fn add_only_property() {
+    let d = PackData::from_toml(
+        "[[property]]\nname = \"dockyards\"\nscope = \"State\"\neffect = \"e\"\nkinds = [\"add_assign\"]\nadd_only = true\n\
+         [[property]]\nname = \"pp\"\nscope = \"Country\"\neffect = \"e\"\nkinds = [\"add_assign\"]\n",
+    )
+    .unwrap();
+    assert!(d.property("State", "dockyards").unwrap().add_only);
+    assert!(!d.property("Country", "pp").unwrap().add_only);
+}

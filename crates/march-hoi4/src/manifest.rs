@@ -1,0 +1,47 @@
+//! `packs/hoi4/pack.toml`: the single source of truth for folder names and
+//! documentation paths.
+
+use march_gamepack::data::PackError;
+use serde::Deserialize;
+use std::collections::BTreeMap;
+use std::path::Path;
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PackManifest {
+    pub id: String,
+    pub name: String,
+    /// Game versions the overlay was written for (semver requirement).
+    pub game_versions: String,
+    /// Folder name under `steamapps/common`.
+    pub steam_folder: String,
+    /// Relative to the game folder.
+    pub effects_doc: String,
+    pub triggers_doc: String,
+    pub mod_dir: ModDirs,
+    /// MARCH list name → `GameData::objects` key.
+    #[serde(default)]
+    pub comptime_lists: BTreeMap<String, String>,
+}
+
+/// The game's user mod folder per OS, relative to the home folder.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModDirs {
+    pub linux: String,
+    pub windows: String,
+    pub macos: String,
+}
+
+impl PackManifest {
+    pub fn load(path: &Path) -> Result<PackManifest, PackError> {
+        let text = std::fs::read_to_string(path).map_err(|source| PackError::Io {
+            path: path.to_owned(),
+            source,
+        })?;
+        toml::from_str(&text).map_err(|source| PackError::Toml {
+            path: path.to_owned(),
+            source,
+        })
+    }
+}

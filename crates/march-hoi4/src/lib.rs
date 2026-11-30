@@ -1,4 +1,14 @@
 //! The Hearts of Iron IV game pack. The only crate allowed to name HOI4.
+//!
+//! Contract 2 (`docs/contracts/02-game-pack.md`) describes what a game pack
+//! provides; this crate is the Rust part of the HOI4 pack whose data and
+//! MARCH code live in `packs/hoi4/`.
+
+mod install;
+mod manifest;
+
+pub use install::library_paths;
+pub use manifest::{ModDirs, PackManifest};
 
 use march_gamepack::data::{PackData, PackError};
 use march_gamepack::{GameData, GamePack, LoweringHook, Os, OutputKind, VariableSyntax};
@@ -9,16 +19,41 @@ use std::path::{Path, PathBuf};
 pub struct Hoi4Pack {
     root: PathBuf,
     lib_dir: PathBuf,
+    manifest: PackManifest,
     data: PackData,
 }
 
 impl Hoi4Pack {
-    /// Loads the pack from a folder laid out like `packs/hoi4/`.
+    /// Loads the pack from a folder laid out like `packs/hoi4/`, overlay data
+    /// only (degraded mode: no generated layer).
     pub fn from_dir(root: &Path) -> Result<Hoi4Pack, PackError> {
-        let data = PackData::load_dir(&root.join("data/overlay"))?;
+        Self::load(root, None)
+    }
+
+    /// Loads the pack; `generated` is a `generated.toml` written by
+    /// `sync_generated`, merged under the overlay (contract 2 §3).
+    pub fn load(root: &Path, generated: Option<&Path>) -> Result<Hoi4Pack, PackError> {
+        let manifest = PackManifest::load(&root.join("pack.toml"))?;
+        let overlay = PackData::load_dir(&root.join("data/overlay"))?;
+        let data = match generated {
+            Some(path) => {
+                let text = std::fs::read_to_string(path).map_err(|source| PackError::Io {
+                    path: path.to_owned(),
+                    source,
+                })?;
+                PackData::from_toml(&text)
+                    .map_err(|source| PackError::Toml {
+                        path: path.to_owned(),
+                        source,
+                    })?
+                    .overlay(overlay)
+            }
+            None => overlay,
+        };
         Ok(Hoi4Pack {
             root: root.to_owned(),
             lib_dir: root.join("lib"),
+            manifest,
             data,
         })
     }
@@ -26,15 +61,23 @@ impl Hoi4Pack {
     /// The pack folder in this source tree. Locating an installed pack next to
     /// the `march` binary is track E's job.
     pub fn bundled() -> Result<Hoi4Pack, PackError> {
-        Self::from_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/hoi4"))
+        Self::from_dir(&Self::bundled_root())
+    }
+
+    pub fn bundled_root() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/hoi4")
     }
 
     pub fn root(&self) -> &Path {
         &self.root
     }
+
+    pub fn manifest(&self) -> &PackManifest {
+        &self.manifest
+    }
 }
 
-const VARIABLES: VariableSyntax = VariableSyntax {
+pub(crate) const VARIABLES: VariableSyntax = VariableSyntax {
     set: "set_variable",
     add: "add_to_variable",
     sub: "subtract_from_variable",
@@ -45,17 +88,11 @@ const VARIABLES: VariableSyntax = VariableSyntax {
 };
 
 /// HOI4 script only uses `<`, `>` and `=` (checked against the 1.20 game files).
-const COMPARE_OPS: [PdxOp; 3] = [PdxOp::Lt, PdxOp::Gt, PdxOp::Eq];
-
-fn home() -> Option<PathBuf> {
-    std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .map(PathBuf::from)
-}
+pub(crate) const COMPARE_OPS: [PdxOp; 3] = [PdxOp::Lt, PdxOp::Gt, PdxOp::Eq];
 
 impl GamePack for Hoi4Pack {
     fn id(&self) -> &str {
-        "hoi4"
+        &self.manifest.id
     }
 
     fn data(&self) -> &PackData {
@@ -75,22 +112,17 @@ impl GamePack for Hoi4Pack {
     }
 
     fn default_mod_dir(&self, os: Os) -> Option<PathBuf> {
+        let dirs = &self.manifest.mod_dir;
         let rel = match os {
-            Os::Linux => ".local/share/Paradox Interactive/Hearts of Iron IV/mod",
-            Os::Windows | Os::MacOs => "Documents/Paradox Interactive/Hearts of Iron IV/mod",
+            Os::Linux => &dirs.linux,
+            Os::Windows => &dirs.windows,
+            Os::MacOs => &dirs.macos,
         };
-        Some(home()?.join(rel))
+        Some(install::home()?.join(rel))
     }
 
     fn detect_install(&self) -> Option<PathBuf> {
-        // Default Steam library only; other libraries and overrides are track D/E.
-        let steam = match Os::current() {
-            Os::Linux => home()?.join(".local/share/Steam/steamapps/common"),
-            Os::MacOs => home()?.join("Library/Application Support/Steam/steamapps/common"),
-            Os::Windows => PathBuf::from(r"C:\Program Files (x86)\Steam\steamapps\common"),
-        };
-        let dir = steam.join("Hearts of Iron IV");
-        dir.join("launcher-settings.json").is_file().then_some(dir)
+        install::find_game(&self.manifest.steam_folder)
     }
 
     fn load_game(&self, install: Option<&Path>) -> Result<GameData, PackError> {
@@ -108,7 +140,6 @@ impl GamePack for Hoi4Pack {
         })?;
         Ok(GameData {
             version: json["rawVersion"].as_str().map(str::to_owned),
-            // Tags, states, … : track D.
             objects: Default::default(),
         })
     }
@@ -131,5 +162,13 @@ impl GamePack for Hoi4Pack {
 
     fn compare_ops(&self) -> &[PdxOp] {
         &COMPARE_OPS
+    }
+
+    fn comptime_lists(&self) -> Vec<(String, String)> {
+        self.manifest
+            .comptime_lists
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect()
     }
 }

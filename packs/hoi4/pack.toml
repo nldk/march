@@ -1,4 +1,5 @@
-# HOI4 game pack manifest. Read by march-hoi4 and by track D/E tooling.
+# HOI4 game pack manifest: the single source of truth for the values below
+# (read by march-hoi4's `PackManifest`).
 id = "hoi4"
 name = "Hearts of Iron IV"
 # Game versions this pack's overlay data was written against.
@@ -14,3 +15,8 @@ triggers_doc = "documentation/triggers_documentation.md"
 linux = ".local/share/Paradox Interactive/Hearts of Iron IV/mod"
 windows = "Documents/Paradox Interactive/Hearts of Iron IV/mod"
 macos = "Documents/Paradox Interactive/Hearts of Iron IV/mod"
+
+[comptime_lists]
+# Predeclared compile-time lists (contract 2 §5): MARCH name -> GameData kind
+states = "State"
+countries = "Country"
