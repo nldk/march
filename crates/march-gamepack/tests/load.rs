@@ -25,7 +25,7 @@ fn load_overlay() {
 
     let stab = data.property("Country", "stability").unwrap();
     assert_eq!(stab.unit, Some(ParamUnit::Percent));
-    assert_eq!(stab.trigger.as_deref(), Some("stability"));
+    assert_eq!(stab.trigger.as_deref(), Some("has_stability"));
 
     let civ = data.property("State", "civilianFactories").unwrap();
     assert_eq!(civ.effect.as_deref(), Some("add_building_construction"));
