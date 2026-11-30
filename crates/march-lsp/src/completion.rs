@@ -82,11 +82,14 @@ impl Items {
 /// Names of project symbols offered everywhere: (name, kind, detail).
 pub type ProjectNames<'a> = &'a [(String, CompletionItemKind, String)];
 
+/// `scope`: the scope type at the cursor when the semantic layer knows it;
+/// pack members are then limited to that scope.
 pub fn complete(
     doc: &Document,
     pack: Option<&PackInfo>,
     project: ProjectNames<'_>,
     offset: u32,
+    scope: Option<&str>,
 ) -> Vec<CompletionItem> {
     let mut items = Items {
         seen: HashSet::new(),
@@ -106,7 +109,7 @@ pub fn complete(
         }
         Ctx::Member => {
             if let Some(pack) = pack {
-                pack_members(&mut items, pack);
+                pack_members(&mut items, pack, scope);
             }
         }
         Ctx::General => {
@@ -125,7 +128,7 @@ pub fn complete(
                         Some(c.markdown()),
                     );
                 }
-                pack_members(&mut items, pack);
+                pack_members(&mut items, pack, scope);
                 let data = pack.data();
                 for s in &data.scopes {
                     items.add(
@@ -163,9 +166,13 @@ pub fn complete(
 
 /// Things written after a scope or as a statement: properties, effects,
 /// triggers, links and iterators.
-fn pack_members(items: &mut Items, pack: &PackInfo) {
+fn pack_members(items: &mut Items, pack: &PackInfo, scope: Option<&str>) {
     let data = pack.data();
-    for p in &data.properties {
+    let in_scope = |s: &str| scope.is_none_or(|scope| s == scope);
+    let call_in_scope = |scopes: &[String]| {
+        scope.is_none_or(|scope| scopes.is_empty() || scopes.iter().any(|s| s == scope))
+    };
+    for p in data.properties.iter().filter(|p| in_scope(&p.scope)) {
         items.add(
             &p.name,
             CompletionItemKind::PROPERTY,
@@ -173,7 +180,7 @@ fn pack_members(items: &mut Items, pack: &PackInfo) {
             Some(property_markdown(data, p)),
         );
     }
-    for e in &data.effects {
+    for e in data.effects.iter().filter(|e| call_in_scope(&e.scopes)) {
         items.add(
             &e.march_name,
             CompletionItemKind::FUNCTION,
@@ -181,7 +188,7 @@ fn pack_members(items: &mut Items, pack: &PackInfo) {
             Some(call_markdown("effect", e)),
         );
     }
-    for t in &data.triggers {
+    for t in data.triggers.iter().filter(|t| call_in_scope(&t.scopes)) {
         items.add(
             &t.march_name,
             CompletionItemKind::FUNCTION,
@@ -189,7 +196,7 @@ fn pack_members(items: &mut Items, pack: &PackInfo) {
             Some(call_markdown("trigger", t)),
         );
     }
-    for l in &data.links {
+    for l in data.links.iter().filter(|l| in_scope(&l.from_scope)) {
         items.add(
             &l.march_name,
             CompletionItemKind::FIELD,
@@ -197,7 +204,7 @@ fn pack_members(items: &mut Items, pack: &PackInfo) {
             None,
         );
     }
-    for i in &data.iterators {
+    for i in data.iterators.iter().filter(|i| in_scope(&i.from_scope)) {
         items.add(
             &i.march_name,
             CompletionItemKind::VARIABLE,

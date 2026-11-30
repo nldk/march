@@ -4,8 +4,8 @@
 use crate::analysis::{Analysis, Semantics, SyntaxOnly};
 use lsp_server::{Connection, ErrorCode, Message, Notification, Request, Response};
 use lsp_types::notification::{
-    DidChangeTextDocument, DidCloseTextDocument, DidOpenTextDocument, LogMessage,
-    Notification as _, PublishDiagnostics,
+    DidChangeTextDocument, DidChangeWatchedFiles, DidCloseTextDocument, DidOpenTextDocument,
+    LogMessage, Notification as _, PublishDiagnostics,
 };
 use lsp_types::request::{
     Completion, DocumentSymbolRequest, Formatting, GotoDefinition, HoverRequest, Request as _,
@@ -184,6 +184,14 @@ impl Server<'_> {
                     self.dirty.insert(id);
                 }
             }
+            DidChangeWatchedFiles::METHOD => {
+                let Ok(p) = params::<lsp_types::DidChangeWatchedFilesParams>(n.params) else {
+                    return;
+                };
+                for change in p.changes {
+                    self.analysis.disk_changed(&path_of(&change.uri));
+                }
+            }
             DidCloseTextDocument::METHOD => {
                 let Ok(p) = params::<lsp_types::DidCloseTextDocumentParams>(n.params) else {
                     return;
@@ -192,8 +200,10 @@ impl Server<'_> {
                     self.dirty.insert(id);
                 }
             }
-            _ => {}
+            _ => return,
         }
+        // Semantic diagnostics of one file can depend on every other file.
+        self.dirty.extend(self.analysis.open_files());
     }
 
     fn publish_diagnostics(&mut self) {

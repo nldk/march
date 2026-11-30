@@ -29,9 +29,12 @@ pub struct Client {
 
 impl Client {
     pub fn start(packs: &'static [PackRegistration]) -> Client {
+        Client::start_with(march_lsp::Config::new(packs))
+    }
+
+    pub fn start_with(config: march_lsp::Config) -> Client {
         let (server_conn, conn) = Connection::memory();
-        let server =
-            std::thread::spawn(move || march_lsp::run(server_conn, march_lsp::Config::new(packs)));
+        let server = std::thread::spawn(move || march_lsp::run(server_conn, config));
         let mut client = Client {
             conn,
             server: Some(server),

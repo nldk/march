@@ -528,3 +528,41 @@ fn semantic_tokens_classify_identifiers() {
     }
     c.shutdown();
 }
+
+fn watched(c: &mut Client, uri: &lsp_types::Url, typ: lsp_types::FileChangeType) {
+    c.notify::<lsp_types::notification::DidChangeWatchedFiles>(
+        lsp_types::DidChangeWatchedFilesParams {
+            changes: vec![lsp_types::FileEvent {
+                uri: uri.clone(),
+                typ,
+            }],
+        },
+    );
+}
+
+#[test]
+fn watched_file_events_update_the_index() {
+    let tmp = project("hoi4", &[("main.march", MAIN_SRC)]);
+    let root = tmp.path().canonicalize().unwrap();
+    let main = uri(&root.join("src/main.march"));
+    let lib_path = root.join("src/lib.march");
+    let lib = uri(&lib_path);
+    let mut c = Client::start(HOI4);
+    c.open(&main, MAIN_SRC);
+    assert!(definition(&mut c, &main, 1, 6).is_empty());
+
+    std::fs::write(&lib_path, LIB_SRC).unwrap();
+    watched(&mut c, &lib, lsp_types::FileChangeType::CREATED);
+    assert_eq!(definition(&mut c, &main, 1, 6).len(), 1, "created");
+
+    std::fs::write(&lib_path, LIB_SRC.replace("boost", "other")).unwrap();
+    watched(&mut c, &lib, lsp_types::FileChangeType::CHANGED);
+    assert!(definition(&mut c, &main, 1, 6).is_empty(), "changed");
+
+    std::fs::write(&lib_path, LIB_SRC).unwrap();
+    watched(&mut c, &lib, lsp_types::FileChangeType::CHANGED);
+    std::fs::remove_file(&lib_path).unwrap();
+    watched(&mut c, &lib, lsp_types::FileChangeType::DELETED);
+    assert!(definition(&mut c, &main, 1, 6).is_empty(), "deleted");
+    c.shutdown();
+}

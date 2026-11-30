@@ -282,6 +282,14 @@ impl Analysis {
         Some(id)
     }
 
+    /// Files open in the editor.
+    pub fn open_files(&self) -> Vec<FileId> {
+        self.files()
+            .filter(|(_, d)| d.open)
+            .map(|(id, _)| id)
+            .collect()
+    }
+
     /// Live files.
     pub fn files(&self) -> impl Iterator<Item = (FileId, &Document)> {
         self.files
@@ -345,7 +353,14 @@ impl Analysis {
                 names.push((sym.name.clone(), kind, sym.detail.clone()));
             }
         }
-        crate::completion::complete(self.doc(id), pack.as_deref(), &names, offset)
+        let scope = self.semantics.scope_at(id, offset);
+        crate::completion::complete(
+            self.doc(id),
+            pack.as_deref(),
+            &names,
+            offset,
+            scope.as_deref(),
+        )
     }
 
     /// Referable symbols named `name` in live files, those of `from` first.
@@ -420,5 +435,50 @@ impl Analysis {
             }
         }
         crate::semantic::tokens(self.doc(id), pack.as_deref(), &project)
+    }
+}
+
+impl Analysis {
+    /// A file changed on disk (created, edited or deleted outside the
+    /// editor). Open files keep their editor text; `.march` files of loaded
+    /// projects are re-read; a changed `mod.toml` updates the project's game.
+    pub fn disk_changed(&mut self, path: &Path) {
+        let key = normalize(path);
+        let known = self.by_path.get(&key).copied();
+        if known.is_some_and(|id| self.doc(id).open) {
+            return;
+        }
+        if key
+            .file_name()
+            .is_some_and(|n| n == march_build::project::MANIFEST_FILE)
+        {
+            if let Some(root) = key.parent()
+                && self.projects.contains_key(root)
+            {
+                let game = workspace::load(root).game;
+                self.projects.insert(root.to_owned(), game);
+            }
+            return;
+        }
+        if key
+            .extension()
+            .is_none_or(|e| e != march_build::project::SOURCE_EXT)
+        {
+            return;
+        }
+        match std::fs::read_to_string(&key) {
+            Ok(text) => {
+                let origin = self.origin_for(&key);
+                if origin != Origin::Loose {
+                    self.put(&key, text, origin);
+                }
+            }
+            Err(_) => {
+                if let Some(id) = known {
+                    self.semantic_diags = None;
+                    self.files[id.0 as usize].live = false;
+                }
+            }
+        }
     }
 }
