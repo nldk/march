@@ -112,24 +112,10 @@ fn registry_iterates_in_keyword_order() {
 }
 
 #[test]
-fn generated_function_and_extend_var() {
+fn extend_var() {
     use march_ir::ir::*;
     use march_pdx::PdxValue;
     let span = Span::new(FileId(0), 0, 1);
-    let f = GeneratedFn {
-        name: "m__boost".into(),
-        march_name: "boost".into(),
-        kind: FnKind::Effect,
-        body: IrBlock::Effect(vec![IrEffect::CallScripted {
-            name: "m__other".into(),
-            span,
-        }]),
-        emission: Emission::Auto,
-        call_count: 2,
-        size: 1,
-        span,
-    };
-    assert_eq!(f.size, 1);
     let v = IrVar {
         name: "m__warReadiness".into(),
         scope: "Country".into(),
@@ -138,10 +124,4 @@ fn generated_function_and_extend_var() {
         span,
     };
     assert_eq!(v.scope, "Country");
-    let raw = RawFile {
-        path: "common/x.txt".into(),
-        text: "a = b".into(),
-        span,
-    };
-    assert_eq!(raw.path, "common/x.txt");
 }

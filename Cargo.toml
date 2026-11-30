@@ -28,6 +28,7 @@ march-project = { path = "crates/march-project" }
 march-hoi4 = { path = "crates/march-hoi4" }
 march-assets = { path = "crates/march-assets" }
 march-codegen = { path = "crates/march-codegen" }
+march-sema = { path = "crates/march-sema" }
 
 [workspace.lints.clippy]
 # Diagnostics are returned on the error path everywhere; boxing them adds noise.

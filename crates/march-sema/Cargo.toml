@@ -1,0 +1,20 @@
+[package]
+name = "march-sema"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+march-diagnostics.workspace = true
+march-syntax.workspace = true
+march-ir.workspace = true
+march-pdx.workspace = true
+march-gamepack.workspace = true
+march-project.workspace = true
+march-codegen.workspace = true
+
+[dev-dependencies]
+march-hoi4.workspace = true
+
+[lints]
+workspace = true
