@@ -79,7 +79,7 @@ pub fn new_project(opts: &NewOptions) -> Result<(), BuildError> {
     let manifest = format!(
         "[mod]\nname = {}\nid = {}\nversion = \"0.1.0\"\ngame = {}\ngame_version = {}\n\n\
          # Other mods this one needs, e.g.\n\
-         # some-mod = {{ workshop = 1234567890, load = \"after\" }}\n[mods]\n\n\
+         # kr = {{ workshop = 1521695605, name = \"Kaiserreich\" }}\n[mods]\n\n\
          # MARCH libraries, e.g.\n\
          # my-helpers = {{ path = \"../my-helpers\" }}\n[libraries]\n",
         toml_string(&name),

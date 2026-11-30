@@ -77,8 +77,8 @@ game         = "hoi4"             # game pack id
 game_version = "1.20.*"           # descriptor supported_version
 
 [mods]                            # other mods this one depends on
-some-mod  = { workshop = 1234567890, load = "after" }
-local-mod = { path = "../other", load = "before" }
+kr        = { workshop = 1521695605, name = "Kaiserreich" }
+local-mod = { path = "../other" }
 
 [libraries]                       # MARCH libraries
 focus-utils = { git = "https://github.com/someone/focus-utils", version = "1.2" }
@@ -98,7 +98,7 @@ Rules (enforced by `Manifest::parse`, unknown keys are errors):
 |---|---|
 | `mod.id` | `^[a-z][a-z0-9_]*$`, no `__`, not ending in `_` (so `__` is always a separator) |
 | `mod.version` | semver |
-| `mods.<name>` | needs `workshop` or `path`; `load` is `before`/`after`, default `after` |
+| `mods.<key>` | needs `workshop` or `path`; optional `name` = the mod's name in the launcher (default: the key). The key is the id for `mod("…")`, `--with` and `[variants]`; the descriptor lists every included mod's `name` under `dependencies`, which the game loads before this mod. (There is no `load` key: a descriptor cannot make the game load a mod after this one.) |
 | `libraries.<name>` | needs `git` or `path`; `git` needs `version` (semver requirement) or `rev` |
 | `variants.<name>.with` | every entry must be a key of `[mods]` |
 | `localisation.languages` | optional list of language names (default: none) |

@@ -59,13 +59,13 @@ fn path_escaping() {
 
 #[test]
 fn dependencies() {
+    // Keys are ids for `mod("…")`; `name` is the launcher name (else the key).
     let m = manifest(
-        "[mods]\n\"Kaiserreich\" = { workshop = 1521695605 }\n\
-         \"Other Mod\" = { path = \"../other\", load = \"after\" }\n\
-         \"Loaded Later\" = { path = \"../later\", load = \"before\" }\n",
+        "[mods]\nkr = { workshop = 1521695605, name = \"Kaiserreich\" }\n\
+         \"Other Mod\" = { path = \"../other\" }\n",
     );
     let out = files(&m, Path::new("/mods/belgium_rework"));
-    let expected = "dependencies={\n\t\"Kaiserreich\"\n\t\"Loaded Later\"\n\t\"Other Mod\"\n}\n";
+    let expected = "dependencies={\n\t\"Kaiserreich\"\n\t\"Other Mod\"\n}\n";
     assert!(out[0].1.contains(expected), "{}", out[0].1);
     assert!(out[1].1.contains(expected));
 }

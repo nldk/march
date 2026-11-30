@@ -48,21 +48,23 @@ pub struct ModSection {
     pub game_version: String,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum LoadOrder {
-    Before,
-    #[default]
-    After,
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ModDep {
     pub workshop: Option<u64>,
     pub path: Option<PathBuf>,
-    #[serde(default)]
-    pub load: LoadOrder,
+    /// The mod's name in the launcher (what the descriptor's `dependencies`
+    /// lists). Default: the `[mods]` key. The key itself is the id used by
+    /// `mod("…")`, `--with` and `[variants]`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+impl ModDep {
+    /// The launcher name: `name`, else the `[mods]` key.
+    pub fn launcher_name<'a>(&'a self, key: &'a str) -> &'a str {
+        self.name.as_deref().unwrap_or(key)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

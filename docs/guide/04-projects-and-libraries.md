@@ -31,8 +31,9 @@ game         = "hoi4"             # game pack
 game_version = "1.20.*"           # supported_version shown in the launcher
 
 [mods]                            # other mods this one needs
-"Road to 56" = { workshop = 820260968 }
-local-mod    = { path = "../other_mod" }
+r56         = { workshop = 820260968, name = "Road to 56" }
+kaiserreich = { workshop = 1521695605, name = "Kaiserreich" }
+local-mod   = { path = "../other_mod" }
 
 [libraries]                       # MARCH libraries
 focus-utils = { git = "https://github.com/someone/focus-utils", version = "1.2" }
@@ -64,16 +65,19 @@ Each entry is a mod your mod needs, found either in the Steam Workshop
 folder (`workshop = <id>`, the number in the Workshop URL) or on disk
 (`path = "…"`, relative to `mod.toml`).
 
-- The key is written into your descriptor's `dependencies`, and the
-  launcher matches dependencies **by the other mod's name** — so use the
-  name the launcher shows, quoted when it has spaces or capitals:
-  `"Road to 56" = { … }`.
-- MARCH reads the declared mods' files, so their events, ideas, flags and
-  focuses can be referenced without `extern`, and are type-checked.
-  Broken files in other mods are skipped with a warning (W1114).
+- The key is the id you use in your code (`mod("kr")`), with `--with` and
+  in `[variants]`.
+- Every entry of the build's variant is written into your descriptor's
+  `dependencies`, which the game loads **before** your mod. The launcher
+  matches dependencies **by the other mod's name**: set `name` to the name
+  the launcher shows, e.g. `kr = { workshop = 1521695605, name =
+  "Kaiserreich" }`. Without `name` the key is written.
+- Refer to the other mod's events, ideas, flags and focuses with `extern`
+  declarations. `march check --conflicts` reads the other mods' files to
+  find clashes; broken files are skipped with a warning (W1114).
 - A mod that is not installed is warning W0901.
-- `load = "before"` / `"after"` (default `after`) is accepted and recorded;
-  the build does not use it yet.
+- There is no way to load your mod *before* a dependency: the game always
+  loads dependencies first.
 
 ## Variants
 
