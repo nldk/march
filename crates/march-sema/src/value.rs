@@ -31,6 +31,10 @@ pub(crate) enum Value {
     },
     Scope(ScopeVal),
     Instance(Rc<Instance>),
+    /// A declaration handed to a comptime lowering function.
+    Decl(Rc<DeclVal>),
+    /// Output of a comptime lowering function.
+    Lowered(Rc<march_ir::LoweringOutput>),
     Unit,
 }
 
@@ -120,6 +124,13 @@ impl ScopeVal {
             _ => None,
         }
     }
+}
+
+/// A declaration as seen by a comptime lowering function.
+#[derive(Debug, PartialEq)]
+pub(crate) struct DeclVal {
+    pub decl: march_ir::ir::IrDecl,
+    pub loc: Vec<march_ir::ir::IrLoc>,
 }
 
 /// One instantiated class: per inheritance level (base first) the class item
@@ -241,6 +252,8 @@ pub(crate) fn render_interp(v: &Value) -> Option<String> {
             _ => return None,
         },
         Value::Instance(i) => i.name.clone(),
+        Value::Decl(d) => d.decl.generated_id.clone(),
+        Value::Lowered(_) => return None,
         Value::List(_) | Value::Unit => return None,
     })
 }
@@ -278,7 +291,7 @@ pub(crate) fn to_pdx(v: &Value, depth: i32) -> Option<PdxValue> {
                 .map(|i| to_pdx(i, depth).map(PdxNode::bare))
                 .collect::<Option<Vec<_>>>()?,
         ),
-        Value::Instance(_) | Value::Unit => return None,
+        Value::Instance(_) | Value::Decl(_) | Value::Lowered(_) | Value::Unit => return None,
     })
 }
 

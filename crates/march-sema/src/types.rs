@@ -42,6 +42,9 @@ pub(crate) fn arith_type(op: BinaryOp, l: &Type, r: &Type) -> Result<Type, &'sta
     if op == BinaryOp::Add {
         match (l, r) {
             (Type::String, Type::String) => return Ok(Type::String),
+            (Type::Class(a), Type::Class(b)) if a == crate::lowering::LOWERED_TYPE && a == b => {
+                return Ok(l.clone());
+            }
             (Type::List(a), Type::List(b)) if a.is_assignable_to(b) || b.is_assignable_to(a) => {
                 return Ok(l.clone());
             }
@@ -84,6 +87,12 @@ pub(crate) fn arith_type(op: BinaryOp, l: &Type, r: &Type) -> Result<Type, &'sta
 pub(crate) fn fold_arith(op: BinaryOp, l: &Value, r: &Value, ty: &Type) -> Result<Value, String> {
     match (l, r) {
         (Value::Str(a), Value::Str(b)) => return Ok(Value::Str(format!("{a}{b}"))),
+        (Value::Lowered(a), Value::Lowered(b)) => {
+            let mut out = (**a).clone();
+            out.files.extend(b.files.iter().cloned());
+            out.loc.extend(b.loc.iter().cloned());
+            return Ok(Value::Lowered(std::rc::Rc::new(out)));
+        }
         (Value::List(a), Value::List(b)) => {
             let mut v = a.clone();
             v.extend(b.iter().cloned());
@@ -164,6 +173,13 @@ impl<'a> Checker<'a> {
         match self.basic_type(te) {
             Ok(t) => Some(t),
             Err(msg) => {
+                let n = te.name[0].text.as_str();
+                if te.name.len() == 1
+                    && self.modules[module].is_pack
+                    && (n == crate::lowering::DECL_TYPE || n == crate::lowering::LOWERED_TYPE)
+                {
+                    return Some(Type::Class(n.to_owned()));
+                }
                 if te.name.len() == 1
                     && let Some(id) = self.lookup_item(module, &te.name[0].text)
                     && matches!(self.items[id].def, Def::Class(_))

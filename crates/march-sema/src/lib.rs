@@ -48,6 +48,7 @@ mod decl;
 mod expr;
 mod ids;
 mod items;
+mod lowering;
 mod recursion;
 mod schema;
 mod stmt;

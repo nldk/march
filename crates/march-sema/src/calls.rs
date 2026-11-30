@@ -93,6 +93,9 @@ impl<'a> Checker<'a> {
             "mod" => return self.builtin_mod(cx, args, span),
             "range" => return self.builtin_range(cx, args, span),
             "len" => return self.builtin_len(cx, args, span),
+            crate::lowering::LOWERED_TYPE if self.modules[cx.module].is_pack => {
+                return self.builtin_lowered(cx, args, span);
+            }
             _ => {}
         }
         if self.is_scope_type(n) {
@@ -198,6 +201,24 @@ impl<'a> Checker<'a> {
             return TExpr::error(span);
         }
         match &recv.kind {
+            TKind::Const(Value::Decl(d)) => {
+                let d = d.clone();
+                if args.len() != 1 {
+                    self.error(codes::BAD_ARGS, format!("`{n}` takes one name"), span);
+                    return TExpr::error(span);
+                }
+                let saved = cx.enter_mode(Mode::Comptime);
+                let a = self.expr(cx, &args[0].value, Some(&Type::String));
+                cx.leave(saved);
+                match a.kind {
+                    TKind::Const(Value::Str(s)) => self.decl_method(&d, n, &s, span),
+                    TKind::Error => TExpr::error(span),
+                    _ => {
+                        self.error(codes::TYPE_MISMATCH, format!("`{n}` takes a String"), span);
+                        TExpr::error(span)
+                    }
+                }
+            }
             TKind::Const(Value::Instance(inst)) => {
                 let inst = inst.clone();
                 let fid = inst.levels.iter().rev().find_map(|l| {
@@ -604,7 +625,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn eval_comptime_fn(
+    pub fn eval_comptime_fn(
         &mut self,
         cx: &mut Ctx,
         fid: FnId,

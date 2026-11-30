@@ -238,7 +238,13 @@ impl<'a> Checker<'a> {
                 p.decl.children.push(decl);
                 p.loc.extend(loc);
             }
-            None => self.out_items.push(march_codegen::Item::Decl { decl, loc }),
+            None => match &info.schema.lowering {
+                march_ir::construct::Lowering::Comptime(path) => {
+                    let path = path.clone();
+                    self.comptime_lower(&path, decl, loc);
+                }
+                _ => self.out_items.push(march_codegen::Item::Decl { decl, loc }),
+            },
         }
     }
 

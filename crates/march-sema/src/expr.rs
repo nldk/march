@@ -114,7 +114,11 @@ impl<'a> Checker<'a> {
             },
             ExprKind::Raw(r) => {
                 let text = self.raw_text(cx, r);
-                TExpr::cond(IrTrigger::Raw { text, span }, span)
+                if cx.mode == Mode::Comptime {
+                    TExpr::constant(Value::Str(text), Type::String, span)
+                } else {
+                    TExpr::cond(IrTrigger::Raw { text, span }, span)
+                }
             }
         }
     }
@@ -663,6 +667,10 @@ impl<'a> Checker<'a> {
                         TExpr::error(span)
                     }
                 }
+            }
+            TKind::Const(Value::Decl(d)) => {
+                let d = d.clone();
+                self.decl_member(&d, name, span)
             }
             TKind::Const(Value::List(items)) if name == "len" => TExpr::constant(
                 Value::Int(items.len() as i64),

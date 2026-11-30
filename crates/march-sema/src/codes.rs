@@ -43,3 +43,4 @@ pub const ATTR_PLACEMENT: &str = "E0609";
 pub const BAD_ID_ATTR: &str = "E0704";
 
 pub const PACK_LIB: &str = "E0802";
+pub const LOWERING: &str = "E0803";
