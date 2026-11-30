@@ -306,6 +306,10 @@ pub trait GamePack: Send + Sync {
     fn new_game_version(&self, installed: Option<&str>) -> Option<String> { None }
     fn steam_app_id(&self) -> Option<u64> { None }
     fn asset_spec(&self) -> Option<march_assets::AssetSpec> { None }
+    /// Prefix of global variables (HOI4: `global.`): temporaries and
+    /// runtime function arguments are stored there, since the callee may
+    /// read them in another scope. `None`: kept on the caller's scope.
+    fn global_variable_prefix(&self) -> Option<&str> { None }
     /// Lint, conflict-checker, error.log and `march test` rules
     /// (HOI4: packs/hoi4/checks.toml).
     fn check_rules(&self) -> Option<&CheckRules> { None }
@@ -335,7 +339,9 @@ pub trait LoweringHook: Send + Sync {
 - `output_path` gives the paths of core-owned files (scripted effects,
   scripted triggers, localisation per language).
 - `variables()` gives the game's variable effect/trigger names; core code
-  generation never hard-codes them.
+  generation never hard-codes them. Variable names may carry
+  `global_variable_prefix()` (`set_variable = { global.m__give_n = … }`,
+  read as `var:global.m__give_n`).
 
 - Packs are compiled into the `march` binary (spec §7.2); their `data/` and
   `lib/` folders ship next to it and can be updated without recompiling.
