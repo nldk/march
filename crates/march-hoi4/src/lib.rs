@@ -4,9 +4,11 @@
 //! provides; this crate is the Rust part of the HOI4 pack whose data and
 //! MARCH code live in `packs/hoi4/`.
 
+mod docs;
 mod install;
 mod manifest;
 
+pub use docs::{default_cache_dir, parse_docs, scope_name, sync_generated};
 pub use install::library_paths;
 pub use manifest::{ModDirs, PackManifest};
 
@@ -74,6 +76,11 @@ impl Hoi4Pack {
 
     pub fn manifest(&self) -> &PackManifest {
         &self.manifest
+    }
+
+    /// [`sync_generated`] with this pack's documentation paths.
+    pub fn sync_generated(&self, install: &Path, cache: &Path) -> Result<PathBuf, PackError> {
+        docs::sync_with(install, cache, &self.manifest)
     }
 }
 
