@@ -7,6 +7,8 @@ license.workspace = true
 [dependencies]
 march-gamepack.workspace = true
 march-project.workspace = true
+march-pdx.workspace = true
+serde_json.workspace = true
 
 [lints]
 workspace = true

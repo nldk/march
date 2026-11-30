@@ -113,6 +113,14 @@ pub enum IrTrigger {
         value: IrArg,
         span: Span,
     },
+    /// Compare a Paradox variable (e.g. an `extend` var); the game pack's
+    /// variable syntax decides how it is written.
+    CompareVar {
+        name: String,
+        op: PdxOp,
+        value: IrArg,
+        span: Span,
+    },
     And(Vec<IrTrigger>),
     Or(Vec<IrTrigger>),
     Not(Box<IrTrigger>),
@@ -194,6 +202,23 @@ pub struct IrLoc {
     pub key: String,
     pub text: String,
     pub span: Span,
+}
+
+/// One output file's content from a lowering. Several lowerings may target
+/// the same path; the build tool concatenates them in source order.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OutputFile {
+    /// Relative to the mod folder, forward slashes.
+    pub path: String,
+    pub nodes: Vec<march_pdx::PdxNode>,
+}
+
+/// What a lowering (hook or comptime fn) produces.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct LoweringOutput {
+    pub files: Vec<OutputFile>,
+    /// Extra localisation entries beyond those in `LoweringInput::loc`.
+    pub loc: Vec<IrLoc>,
 }
 
 /// What a lowering hook receives.

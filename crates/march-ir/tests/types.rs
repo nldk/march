@@ -75,3 +75,29 @@ fn registry_resolve() {
         "other"
     );
 }
+
+#[test]
+fn variable_comparison_and_lowering_output() {
+    use march_ir::ir::*;
+    use march_pdx::{PdxNode, PdxOp, PdxValue};
+    let span = Span::new(FileId(0), 0, 1);
+    let cmp = IrTrigger::CompareVar {
+        name: "m__warReadiness".into(),
+        op: PdxOp::Ge,
+        value: IrArg::Const(PdxValue::Int(1)),
+        span,
+    };
+    assert!(matches!(cmp, IrTrigger::CompareVar { .. }));
+    let out = LoweringOutput {
+        files: vec![OutputFile {
+            path: "events/m.txt".into(),
+            nodes: vec![PdxNode::raw("x = y")],
+        }],
+        loc: vec![IrLoc {
+            key: "m.1.title".into(),
+            text: "T".into(),
+            span,
+        }],
+    };
+    assert_eq!(out.files[0].path, "events/m.txt");
+}

@@ -251,7 +251,9 @@ name = "march-hoi4"
 version = "0.1.0"
 dependencies = [
  "march-gamepack",
+ "march-pdx",
  "march-project",
+ "serde_json",
 ]
 
 [[package]]
