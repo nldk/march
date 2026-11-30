@@ -6,7 +6,7 @@ mod expr;
 mod item;
 mod stmt;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use march_diagnostics::{Diagnostic, FileId, Span};
 
@@ -35,8 +35,9 @@ pub(crate) struct Parsed {
     pub diags: Vec<Diagnostic>,
     /// Spans of all comments (line, block and doc), in source order.
     pub comments: Vec<Span>,
-    /// `(start, end)` of every parenthesised expression (span incl. parens).
-    pub parens: HashSet<(u32, u32)>,
+    /// Span of every parenthesised expression (incl. the parens) → span of
+    /// the expression inside them.
+    pub parens: HashMap<(u32, u32), (u32, u32)>,
     /// Offset of each `}` → offset of its matching `{`.
     pub brace_open: HashMap<u32, u32>,
 }
@@ -99,7 +100,7 @@ pub(crate) struct Parser<'a> {
     diags: Vec<Diagnostic>,
     /// > 0 inside `( )` / `[ ]`: newlines do not end anything.
     nl_ignore: u32,
-    parens: HashSet<(u32, u32)>,
+    parens: HashMap<(u32, u32), (u32, u32)>,
     docs: Vec<(Span, String)>,
     doc_idx: usize,
 }
@@ -113,7 +114,7 @@ impl<'a> Parser<'a> {
             pos: 0,
             diags: Vec::new(),
             nl_ignore: 0,
-            parens: HashSet::new(),
+            parens: HashMap::new(),
             docs: Vec::new(),
             doc_idx: 0,
         }

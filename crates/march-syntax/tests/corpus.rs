@@ -5,7 +5,9 @@ use std::path::PathBuf;
 use march_diagnostics::{FileId, Severity};
 
 fn examples(dir: &str) -> Vec<(String, String)> {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples").join(dir);
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples")
+        .join(dir);
     let mut out: Vec<(String, String)> = std::fs::read_dir(&root)
         .unwrap_or_else(|e| panic!("{}: {e}", root.display()))
         .map(|e| e.unwrap().path())

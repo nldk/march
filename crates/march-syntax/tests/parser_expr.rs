@@ -152,6 +152,14 @@ fn return_without_value_before_brace() {
 }
 
 #[test]
+fn generic_type_directly_followed_by_equals() {
+    assert_eq!(
+        stmts("let xs: List<Int>= []"),
+        vec!["let xs:List<Int> = []"]
+    );
+}
+
+#[test]
 fn if_else_chain() {
     assert_eq!(
         stmts("if (a) {\n x()\n} else if (b) {\n y()\n}\nelse {\n z()\n}"),

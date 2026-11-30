@@ -185,7 +185,9 @@ impl Parser<'_> {
             StmtKind::Expr(Expr {
                 kind: ExprKind::Call { callee, args },
                 span,
-            }) if self.single_ident(&callee) && !self.parens.contains(&(span.start, span.end)) => {
+            }) if self.single_ident(&callee)
+                && !self.parens.contains_key(&(span.start, span.end)) =>
+            {
                 let ExprKind::Path(mut p) = callee.kind else {
                     unreachable!()
                 };

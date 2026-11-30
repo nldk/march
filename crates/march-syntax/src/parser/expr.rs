@@ -173,7 +173,7 @@ impl Parser<'_> {
     }
 
     pub(super) fn is_parenthesised(&self, e: &Expr) -> bool {
-        self.parens.contains(&(e.span.start, e.span.end))
+        self.parens.contains_key(&(e.span.start, e.span.end))
     }
 
     fn primary(&mut self) -> PResult<Expr> {
@@ -208,8 +208,10 @@ impl Parser<'_> {
                     p.expect(TokenKind::RParen)?;
                     Ok(e)
                 })?;
+                let unwrapped = (inner.span.start, inner.span.end);
                 inner.span = self.span_from(t.span.start);
-                self.parens.insert((inner.span.start, inner.span.end));
+                self.parens
+                    .insert((inner.span.start, inner.span.end), unwrapped);
                 return Ok(inner);
             }
             TokenKind::LBracket => {
@@ -313,7 +315,26 @@ impl Parser<'_> {
         let mut args = Vec::new();
         if self.at(&TokenKind::Lt) {
             self.bump();
-            args = self.in_parens(|p| p.comma_list(TokenKind::Gt, |p| p.type_expr()))?;
+            args = self.in_parens(|p| {
+                let mut args = Vec::new();
+                loop {
+                    args.push(p.type_expr()?);
+                    if !p.eat(&TokenKind::Comma) || p.at(&TokenKind::Gt) {
+                        break;
+                    }
+                }
+                // `List<Int>= x`: the lexer saw `>=`; split it into `>` `=`.
+                if p.at(&TokenKind::Ge) {
+                    let t = &mut p.toks[p.pos];
+                    let gt_end = t.span.start + 1;
+                    t.kind = TokenKind::Eq;
+                    t.span.start = gt_end;
+                    t.newline_before = false;
+                    return Ok(args);
+                }
+                p.expect(TokenKind::Gt)?;
+                Ok(args)
+            })?;
         }
         Ok(TypeExpr {
             name,
