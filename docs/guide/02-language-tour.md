@@ -177,7 +177,7 @@ effect properties() {
 ```
 
 Comparisons the game does not have are rewritten: HOI4 only knows `<`, `>`
-and `=`, so `stability >= 50%` becomes `NOT = { stability < 0.5 }`.
+and `=`, so `stability >= 50%` becomes `NOT = { has_stability < 0.5 }`.
 
 Country properties in the HOI4 pack: `politicalPower`, `stability`,
 `warSupport`, `manpower`, `commandPower`, `atWar`, `government`,
@@ -236,6 +236,31 @@ effect scopes() {
     State(6).civilianFactories += 1
 }
 ```
+
+Scopes can be compared with `==` and `!=`. Unless both sides are fixed
+game objects (`BEL == GER` is simply false), the game decides, with the
+game pack's "is this the same scope" triggers:
+
+```march
+event Liberation for State {
+    when (owner == BEL && controller != owner)   // is_owned_by = BEL  NOT = { is_controlled_by = OWNER }
+    option "OK" {
+        if (owner.capital == this) {              // state = THIS.OWNER.CAPITAL
+            owner.politicalPower += 10
+        }
+    }
+}
+
+effect checks() {
+    if (this == BEL) { politicalPower += 1 }           // tag = BEL
+    if (capital == State(6)) { politicalPower += 1 }   // capital_scope = { state = 6 }
+    if (root == from) { politicalPower += 1 }          // ROOT = { tag = FROM }
+}
+```
+
+The type of `from` (and of `prev` at the top of a block) is not known;
+it takes the type of the other side. A comparison the pack has no trigger
+for (two characters, say) is error E0305.
 
 MARCH checks that each effect fits its scope. `politicalPower` belongs to
 countries, so this is error E0301:

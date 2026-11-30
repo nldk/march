@@ -5,11 +5,13 @@ name = "Country"
 game_name = "COUNTRY"
 bare_literal = true    # tags: BEL
 list = "countries"     # comptime list of all tags
+equals_trigger = "tag" # `x == BEL` → `tag = BEL`
 
 [[scope]]
 name = "State"
 game_name = "STATE"
 list = "states"        # comptime list; written State(6)
+equals_trigger = "state"  # `x == State(6)` → `state = 6`
 
 [[scope]]
 name = "Character"
@@ -20,18 +22,23 @@ march_name = "capital"
 game_name = "capital_scope"
 from_scope = "Country"
 to_scope = "State"
+target = "CAPITAL"     # `state = PREV.CAPITAL`
 
 [[link]]
 march_name = "owner"
 game_name = "owner"
 from_scope = "State"
 to_scope = "Country"
+target = "OWNER"
+equals_trigger = "is_owned_by"   # `owner == BEL` → `is_owned_by = BEL`
 
 [[link]]
 march_name = "controller"
 game_name = "controller"
 from_scope = "State"
 to_scope = "Country"
+target = "CONTROLLER"
+equals_trigger = "is_controlled_by"
 
 [[iterator]]
 march_name = "ownedStates"

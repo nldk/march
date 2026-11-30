@@ -168,3 +168,26 @@ fn runtime_values_are_rejected_in_lists() {
 fn comparing_mismatched_types_is_e0302() {
     assert_code(&run("const X = 1 == \"a\"\n"), "E0302");
 }
+
+#[test]
+fn scope_comparison_known_only_in_the_game_is_not_const() {
+    // `controller` is not in the game files: only the game knows it.
+    assert_code(
+        &run_game("static assert(State(6).controller == BEL)\n"),
+        "E0401",
+    );
+}
+
+#[test]
+fn where_filter_over_a_comptime_list_reads_game_data_in_effects() {
+    let out = run_game(
+        "event E for Country BEL {\n    immediate {\n        for (s in states where (s.owner == BEL)) { s.infrastructure += 1 }\n    }\n}\n",
+    );
+    assert_clean(&out);
+    let text = format!("{:?}", decl(&out, "m.1").blocks["immediate"]);
+    assert!(
+        text.contains("Literal(\"6\")") && text.contains("Literal(\"7\")"),
+        "{text}"
+    );
+    assert!(!text.contains("Literal(\"8\")"), "{text}");
+}

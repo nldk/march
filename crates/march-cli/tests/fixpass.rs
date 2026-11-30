@@ -1,0 +1,121 @@
+//! Generated script for checker fixes, through the `march` binary (degraded
+//! mode: `MARCH_GAME_DIR` is not a game install).
+
+use std::fs;
+use std::path::Path;
+use std::process::{Command, Output};
+
+const MOD_TOML: &str = "[mod]\nname = \"M\"\nid = \"m\"\nversion = \"1.0.0\"\ngame = \"hoi4\"\ngame_version = \"1.20.*\"\n\n[mods]\nkaiserreich = { workshop = 1521695605 }\n";
+
+fn march(cwd: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_march"))
+        .current_dir(cwd)
+        .args(args)
+        .env("NO_COLOR", "1")
+        .env("MARCH_CACHE_DIR", cwd.join(".cache"))
+        .env("MARCH_GAME_DIR", cwd.join(".no-game"))
+        .output()
+        .expect("run march")
+}
+
+/// Builds `src` as `src/main.march`; returns (success, stderr, events file).
+fn build(src: &str) -> (bool, String, String) {
+    let tmp = tempfile::tempdir().unwrap();
+    fs::create_dir_all(tmp.path().join("src")).unwrap();
+    fs::write(tmp.path().join("mod.toml"), MOD_TOML).unwrap();
+    fs::write(tmp.path().join("src/main.march"), src).unwrap();
+    let out = march(tmp.path(), &["build"]);
+    let err = String::from_utf8_lossy(&out.stderr).into_owned();
+    let events = fs::read_to_string(tmp.path().join("target/default/m/events/m_events.txt"))
+        .unwrap_or_default();
+    (out.status.success() && !err.contains("error["), err, events)
+}
+
+/// Builds and expects success; the events file with whitespace collapsed.
+fn script(src: &str) -> String {
+    let (ok, err, events) = build(src);
+    assert!(ok, "{err}");
+    flat(&events)
+}
+
+fn flat(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn has(script: &str, want: &str) {
+    assert!(
+        script.contains(&flat(want)),
+        "missing `{want}` in:\n{script}"
+    );
+}
+
+fn fails_with(src: &str, code: &str) -> String {
+    let (ok, err, _) = build(src);
+    assert!(!ok, "expected {code}:\n{err}");
+    assert!(
+        err.contains(&format!("error[{code}]")),
+        "expected {code}:\n{err}"
+    );
+    err
+}
+
+#[test]
+fn scope_equality_script() {
+    let s = script(
+        r#"event E for Country {
+    title = "E"
+    when (this == BEL)
+    option "ok" {
+        if (this != BEL) { politicalPower += 1 }
+        if (capital.owner == BEL) { politicalPower += 2 }
+        if (capital == State(6)) { politicalPower += 3 }
+        for (s in ownedStates where (s.owner == BEL)) { s.infrastructure += 1 }
+        if (root == from) { politicalPower += 5 }
+        if (BEL == BEL) { politicalPower += 6 }
+    }
+}
+event S for State {
+    title = "S"
+    when (owner == BEL && controller != owner)
+    option "ok" { owner.politicalPower += 1 }
+}
+"#,
+    );
+    has(&s, "trigger = { tag = BEL }");
+    has(
+        &s,
+        "if = { limit = { NOT = { tag = BEL } } add_political_power = 1 }",
+    );
+    has(
+        &s,
+        "if = { limit = { capital_scope = { is_owned_by = BEL } } add_political_power = 2 }",
+    );
+    has(
+        &s,
+        "if = { limit = { capital_scope = { state = 6 } } add_political_power = 3 }",
+    );
+    has(&s, "every_owned_state = { limit = { is_owned_by = BEL }");
+    has(
+        &s,
+        "if = { limit = { ROOT = { tag = FROM } } add_political_power = 5 }",
+    );
+    has(&s, "add_political_power = 6");
+    has(
+        &s,
+        "trigger = { is_owned_by = BEL NOT = { is_controlled_by = OWNER } }",
+    );
+    assert!(!s.contains("always = no"), "{s}");
+}
+
+#[test]
+fn scope_equality_without_a_trigger_is_e0305() {
+    fails_with(
+        r#"event E for Character {
+    title = "E"
+    when (this == root)
+    option "ok" { }
+}
+"#,
+        "E0305",
+    );
+}

@@ -135,6 +135,7 @@ name = "Country"        # MARCH type
 game_name = "COUNTRY"   # as written in the game docs
 bare_literal = true     # optional: objects are named by a bare identifier (`BEL`)
 list = "countries"      # optional: compile-time list of all objects (also GamePack::comptime_lists)
+equals_trigger = "tag"  # optional: trigger checking "this scope is X" (scope `==`, below)
 ```
 
 Every scope type `T` can name an object with `T(id)` (`State(6)`). With game
@@ -225,7 +226,42 @@ march_name = "capital"      # capital.civilianFactories += 1
 game_name = "capital_scope"
 from_scope = "Country"
 to_scope = "State"
+target = "CAPITAL"          # optional: the link inside a target value (`PREV.CAPITAL`)
+
+[[link]]
+march_name = "owner"
+game_name = "owner"
+from_scope = "State"
+to_scope = "Country"
+target = "OWNER"
+equals_trigger = "is_owned_by"  # optional: from_scope trigger "the linked scope is X"
 ```
+
+**Scope equality** (`a == b`, `a != b` on scopes; `!=` wraps `NOT`). Two
+game objects without links (`BEL == GER`, `State(6) == State(7)`, and
+everything in compile-time code, where `state.owner` is read from the
+game files) are compared while compiling. Any other comparison (`this`,
+`root`, `prev`, `from`, loop variables, links) is a trigger: one side is
+the *chain* (its scope changes are nested around the trigger), the other
+the *target* value. The trigger is the last link's `equals_trigger`
+(dropping that scope change), else the chain's scope type's
+`equals_trigger`. The target is written `THIS` / `PREV`(`.PREV`…) /
+`ROOT` / `FROM` / a tag or id, followed by `.<target>` per link (one link
+from the current scope alone: `OWNER`; more: `THIS.OWNER.CAPITAL`). Both
+orientations are tried; the one with fewer scope changes plus target links
+wins (the left side as chain on a tie). No equality trigger, or a link
+without `target` on the target side in both orientations → E0305. A scope
+of unknown type (`from`, `prev` at the top of a block) takes the other
+side's type; both unknown → E0305. In compile-time code a comparison that
+is not between two game objects is E0401. HOI4:
+
+| MARCH | Paradox |
+|---|---|
+| `this == BEL` | `tag = BEL` |
+| `capital.owner == BEL` | `capital_scope = { is_owned_by = BEL }` |
+| `capital == State(6)` | `capital_scope = { state = 6 }` |
+| `controller != owner` (state) | `NOT = { is_controlled_by = OWNER }` |
+| `root == from` | `ROOT = { tag = FROM }` |
 
 ### 4.5 `[[iterator]]` — key: (`from_scope`, `march_name`)
 ```toml
@@ -390,8 +426,10 @@ pub trait LoweringHook: Send + Sync {
 
 ## 7. The HOI4 pack
 
-**Overlay** (`packs/hoi4/data/overlay/`): scopes Country/State/Character;
-links `capital`, `owner`, `controller`; iterators `ownedStates`,
+**Overlay** (`packs/hoi4/data/overlay/`): scopes Country/State/Character
+(equality triggers `tag`, `state`; none for Character);
+links `capital`, `owner`, `controller` (targets `CAPITAL`, `OWNER`,
+`CONTROLLER`; equality triggers `is_owned_by`, `is_controlled_by`); iterators `ownedStates`,
 `controlledStates`, `neighbors`, `neighborStates`; enum `Ideology`.
 Country properties: `politicalPower` (fixed), `stability`, `warSupport`
 (percent; `+= -=` and comparisons), `manpower`, `commandPower` (`+=`/`-=`),

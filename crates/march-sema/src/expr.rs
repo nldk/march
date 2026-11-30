@@ -11,7 +11,7 @@ use crate::value::{
 };
 use march_diagnostics::{Diagnostic, Span};
 use march_gamepack::data::Sugar;
-use march_ir::ir::{IrArg, IrEffect, IrTrigger, VarOp};
+use march_ir::ir::{IrArg, IrEffect, IrScopeRef, IrTrigger, VarOp};
 use march_ir::types::{Type, UnitKind};
 use march_pdx::{PdxOp, PdxValue};
 use march_syntax::ast::{
@@ -44,6 +44,12 @@ fn is_compare(op: BinaryOp) -> bool {
         op,
         BinaryOp::Eq | BinaryOp::Ne | BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge
     )
+}
+
+/// A scope value (or an unknown value of a scope type).
+fn is_scope(v: &TExpr) -> bool {
+    matches!(v.kind, TKind::Const(Value::Scope(_)))
+        || (v.is_opaque() && matches!(v.ty, Type::Scope(_)))
 }
 
 fn is_runtime_operand(k: &TKind) -> bool {
@@ -916,6 +922,9 @@ impl<'a> Checker<'a> {
         if l.is_error() || r.is_error() {
             return TExpr::error(span);
         }
+        if matches!(op, BinaryOp::Eq | BinaryOp::Ne) && is_scope(&l) && is_scope(&r) {
+            return self.scope_compare(cx, op, &l, &r, span);
+        }
         let numeric = is_numeric(&l.ty) && is_numeric(&r.ty);
         if numeric {
             if unit_of(&l.ty) != unit_of(&r.ty) {
@@ -978,6 +987,166 @@ impl<'a> Checker<'a> {
                 }
             }
         }
+    }
+
+    /// `a == b` / `a != b` on scopes. Folded only for two game objects
+    /// (`BEL == GER`); anything else is decided in the game with the pack's
+    /// equality triggers (contract 1 §10, contract 2 §4.1/§4.4).
+    fn scope_compare(
+        &mut self,
+        cx: &mut Ctx,
+        op: BinaryOp,
+        l: &TExpr,
+        r: &TExpr,
+        span: Span,
+    ) -> TExpr {
+        let (TKind::Const(Value::Scope(a)), TKind::Const(Value::Scope(b))) = (&l.kind, &r.kind)
+        else {
+            return TExpr::opaque(Type::Bool, span);
+        };
+        let ty = match (&a.ty, &b.ty) {
+            (Some(x), Some(y)) if x != y => {
+                self.error(
+                    codes::TYPE_MISMATCH,
+                    format!("cannot compare {x} with {y}"),
+                    span,
+                );
+                return TExpr::error(span);
+            }
+            (Some(x), _) | (_, Some(x)) => x.clone(),
+            (None, None) => {
+                self.push(
+                    Diagnostic::error(
+                        codes::NO_COMPARE_TRIGGER,
+                        "cannot compare two scopes whose types are unknown here",
+                        span,
+                    )
+                    .with_help(
+                        "compare one of them with a scope of known type (`this`, `root`, a tag, `State(6)`)",
+                    ),
+                );
+                return TExpr::error(span);
+            }
+        };
+        let literal = |s: &ScopeVal| matches!(s.base, ScopeBase::Literal(_)) && s.links.is_empty();
+        if literal(a) && literal(b) {
+            let eq = a.base == b.base;
+            return TExpr::constant(Value::Bool(eq == (op == BinaryOp::Eq)), Type::Bool, span);
+        }
+        if cx.mode == Mode::Comptime {
+            self.not_const("a comparison of scopes", span);
+            return TExpr::error(span);
+        }
+        if a.base == ScopeBase::Opaque || b.base == ScopeBase::Opaque {
+            return TExpr::opaque(Type::Bool, span);
+        }
+        let depth = cx.depth();
+        let best = [(a, b), (b, a)]
+            .into_iter()
+            .filter_map(|(chain, target)| self.scope_eq_trigger(chain, target, &ty, depth, span))
+            .min_by_key(|(cost, _)| *cost);
+        match best {
+            Some((_, t)) => {
+                let t = if op == BinaryOp::Ne {
+                    crate::cond::not_t(t)
+                } else {
+                    t
+                };
+                TExpr::cond(t, span)
+            }
+            None => {
+                self.push(
+                    Diagnostic::error(
+                        codes::NO_COMPARE_TRIGGER,
+                        format!("no trigger can check whether two {ty} scopes are the same"),
+                        span,
+                    )
+                    .with_help(
+                        "the game pack has no equality trigger for this scope type, or neither side can be written as a target",
+                    ),
+                );
+                TExpr::error(span)
+            }
+        }
+    }
+
+    /// `chain` checked against `target`: nest into `chain`'s scope, then
+    /// `<equality trigger> = <target>`. The cost (scope changes + target
+    /// links) picks the simpler orientation.
+    fn scope_eq_trigger(
+        &self,
+        chain: &ScopeVal,
+        target: &ScopeVal,
+        ty: &str,
+        depth: i32,
+        span: Span,
+    ) -> Option<(usize, IrTrigger)> {
+        let d = self.data;
+        let mut sv = chain.clone();
+        let shortcut = sv
+            .links
+            .last()
+            .and_then(|g| d.links.iter().find(|l| &l.game_name == g))
+            .and_then(|l| l.equals_trigger.clone());
+        let trigger = match shortcut {
+            Some(t) => {
+                sv.links.pop();
+                t
+            }
+            None => d
+                .scopes
+                .iter()
+                .find(|s| s.name == ty)?
+                .equals_trigger
+                .clone()?,
+        };
+        let refs = sv.chain(depth);
+        let levels: usize = refs
+            .iter()
+            .map(|r| match r {
+                IrScopeRef::Path(p) => p.len(),
+                _ => 1,
+            })
+            .sum();
+        let text = self.target_text(target, depth + levels as i32)?;
+        let cost = levels + text.matches('.').count();
+        let call = IrTrigger::Call {
+            game_name: trigger,
+            args: vec![("value".into(), IrArg::Const(PdxValue::Ident(text)))],
+            span,
+        };
+        Some((cost, wrap_trigger(&refs, call, span)))
+    }
+
+    /// A scope written as a Paradox target value at `depth`: `THIS`,
+    /// `PREV.PREV`, `ROOT`, `FROM`, a tag or state id, then each link's
+    /// `target` form (`PREV.OWNER`; `OWNER` for one link from the current
+    /// scope).
+    fn target_text(&self, sv: &ScopeVal, depth: i32) -> Option<String> {
+        let mut parts: Vec<String> = Vec::new();
+        match &sv.base {
+            ScopeBase::Current(d) => {
+                let k = depth - d;
+                if k < 0 {
+                    return None;
+                }
+                parts.extend(std::iter::repeat_n("PREV".to_string(), k as usize));
+                // `OWNER` alone, but `THIS.OWNER.CAPITAL` (as vanilla writes
+                // longer chains from an explicit base).
+                if k == 0 && sv.links.len() != 1 {
+                    parts.push("THIS".into());
+                }
+            }
+            ScopeBase::Root => parts.push("ROOT".into()),
+            ScopeBase::From => parts.push("FROM".into()),
+            ScopeBase::Literal(id) => parts.push(id.clone()),
+            ScopeBase::Opaque => return None,
+        }
+        for g in &sv.links {
+            let link = self.data.links.iter().find(|l| &l.game_name == g)?;
+            parts.push(link.target.clone()?);
+        }
+        Some(parts.join("."))
     }
 
     fn compare_trigger(

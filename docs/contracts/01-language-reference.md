@@ -466,8 +466,14 @@ Primary: literal, string, path, `this`, `( expr )`, `[ list ]`, `raw_block`.
   clauses), `&&`/`||`/`!` lower to Paradox `AND`/`OR`/`NOT`; comparisons on
   properties lower to the game pack's `[[property]]` data (`stability < 30%` →
   `stability < 0.3`; operators the game lacks are rewritten, contract 2 §4.3); `government == Democratic` → `has_government = democratic`.
-- Equality on enums/tags lowers to the matching trigger from the pack's
-  `[[property]]` data; no matching trigger → E0305.
+- Equality on enum properties lowers to the matching trigger from the
+  pack's `[[property]]` data; no matching trigger → E0305.
+- Equality on **scopes** (`this == BEL`, `capital.owner == root`) is
+  folded only when both sides are game objects without links (always the
+  case for game data in compile-time code); otherwise it lowers to the
+  pack's equality triggers (contract 2 §4.4), E0305 when there is none.
+  `from` and `prev` at the top of a block have no known scope type and
+  take the other side's.
 - A top-level `raw_block` item must carry `@file("relative/path.txt")`, the
   output file (relative to the mod root) its text is appended to; without it
   E0107. `@file` is valid only on top-level raw blocks.
