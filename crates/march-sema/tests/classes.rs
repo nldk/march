@@ -158,3 +158,64 @@ fn unknown_base_class_is_e0201() {
     let src = "class A(n: Int) : Missing(n) {\n}\nconst X = A(1)\n";
     assert_code(&run(src), "E0201");
 }
+
+/// Checks `src` on another thread; fails if it takes more than 20 s
+/// (the checker hung).
+fn run_bounded(src: &str) -> march_sema::CheckOutput {
+    let src = src.to_owned();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(move || {
+            let _ = tx.send(run(&src));
+        })
+        .unwrap();
+    rx.recv_timeout(std::time::Duration::from_secs(20))
+        .expect("the checker did not finish (hang)")
+}
+
+#[test]
+fn mutually_instantiating_classes_are_e0506() {
+    let src =
+        "class A(n: Int) { B(n) }\nclass B(n: Int) { A(n) }\nfocusTree T for BEL {\n    A(1)\n}\n";
+    let out = run_bounded(src);
+    let d = diag(&out, "E0506");
+    assert!(d.message.contains("A → B → A"), "{}", d.message);
+}
+
+#[test]
+fn self_instantiating_class_is_e0506() {
+    let src = "class C(n: Int) { C(n) }\nfocusTree T for BEL {\n    C(1)\n}\n";
+    assert_code(&run_bounded(src), "E0506");
+}
+
+#[test]
+fn unbounded_class_recursion_hits_the_depth_limit() {
+    let src = "class C(n: Int) { C(n + 1) }\nfocusTree T for BEL {\n    C(1)\n}\n";
+    assert_code(&run_bounded(src), "E0504");
+}
+
+#[test]
+fn class_recursion_with_a_base_case_works() {
+    let src = "class Chain(n: Int) {\n    focus \"F${n}\" { name = \"F\" }\n    @if(n > 1) { Chain(n - 1) }\n}\nfocusTree T for BEL {\n    Chain(3)\n}\n";
+    let out = run_bounded(src);
+    assert_clean(&out);
+}
+
+#[test]
+fn exponential_comptime_work_is_e0404() {
+    let src = "comptime fn grow(s: String, n: Int) -> String {\n    if (n == 0) { return s }\n    return grow(s + s, n - 1)\n}\nconst X = len(grow(\"ab\", 40))\n";
+    let out = run_bounded(src);
+    let d = diag(&out, "E0404");
+    assert!(
+        d.message.contains("too long") || d.message.contains("limit"),
+        "{}",
+        d.message
+    );
+}
+
+#[test]
+fn comptime_step_budget_is_e0404() {
+    let src = "comptime fn fib(n: Int) -> Int {\n    if (n < 2) { return n }\n    return fib(n - 1) + fib(n - 2)\n}\nconst X = fib(40)\n";
+    assert_code(&run_bounded(src), "E0404");
+}

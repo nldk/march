@@ -423,6 +423,9 @@ impl<'a> Formatter<'a> {
             SchemaEntryKind::Clause { name, kind } => match kind {
                 ClauseSchemaKind::Trigger => format!("clause {}: trigger", name.text),
                 ClauseSchemaKind::Refs(t) => format!("clause {}: refs {}", name.text, self.ty(t)),
+                ClauseSchemaKind::RefsAny(t) => {
+                    format!("clause {}: refs any {}", name.text, self.ty(t))
+                }
             },
             SchemaEntryKind::Block { name, ctx, scope } => {
                 let c = match ctx {

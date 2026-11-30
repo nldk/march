@@ -143,7 +143,8 @@ evaluated at compile time. **`mod("x")` takes a key of `[mods]` in `mod.toml`**
 and is true when the build includes that mod: `march build --with x` (ad-hoc,
 `x` is a `[mods]` key) or `march build --variant v` (a named variant from
 `[variants]`, whose `with` list is used). `debug` is true for
-`march build --debug`. See contract 3 §2. Allowed wherever items, body entries or statements are
+`march build --debug`. See contract 3 §2. A `mod("x")` whose `x` is not a
+`[mods]` key is **error E0407** (the help lists the keys). Allowed wherever items, body entries or statements are
 allowed; contents must fit that position.
 
 ## 4. Attributes
@@ -193,7 +194,7 @@ Unknown attributes are error E0106.
   so `stability += 5` (where `stability` is `Percent`) is rejected with help
   "did you mean `5%`?". `Int` → `Days` is also E0303 (write `70 days`).
 - `Percent * Int` and `Int * Percent` → `Percent`; `Days * Int` and `Int * Days` → `Days`; `Percent + Percent` →
-  `Percent`; `Percent + Fixed` → E0303.
+  `Percent`; `Percent + Fixed` and `Percent * Percent` → E0303.
 
 ### 5.3 Compile-time vs runtime (constness)
 Every expression is either **const** (known while compiling) or **runtime**
@@ -224,6 +225,12 @@ block       = "{" { stmt } "}" ;
   contain runtime effects.
 - **Recursion** (direct or indirect) between `effect`/`trigger` functions is
   **error E0501**. `comptime fn` may recurse (depth limit 256, E0504).
+- **Compile-time work limits** (E0404): one check evaluates at most
+  2,000,000 expressions at compile time (reported once, then compile-time
+  evaluation stops), a compile-time string is at most 1 MiB and a list at
+  most 1,000,000 values, a `while` loop runs at most 100,000 times. They
+  keep builds and the language server responsive when compile-time code
+  grows exponentially.
 - Calls: `name(arg, arg, key: value)`. Named arguments after positional ones.
   Defaults from the parameter list.
 - Emission rules (spec §5.4): small or single-use → inlined; large and
@@ -332,7 +339,7 @@ construct_decl  = "construct" ident [ "for" ( "scope" | type ) ] "{" { schema_en
 schema_entry    = "name" ( "id" ( "numeric" | "prefixed" ) | "text" | "none" )
                 | "defines" ident                       (reference kind, e.g. Focus)
                 | "field" ident ":" type [ "=" expr ]   (no default → required)
-                | "clause" ident ":" ( "trigger" | "refs" type )
+                | "clause" ident ":" ( "trigger" | "refs" [ "any" ] type )
                 | "block" ident ":" ( "effect" | "trigger" ) [ "in" type ]
                 | "body" ":" ( "effect" | "trigger" | "decls" | "none" )
                 | "child" ident [ "many" | "one" ]
@@ -346,7 +353,11 @@ schema_entry    = "name" ( "id" ( "numeric" | "prefixed" ) | "text" | "none" )
 - `for scope` — the declaration's `for` clause chooses the scope type
   (`event … for Country`); `for Country` — the target must be a Country.
 - `refs Focus` — the clause takes a boolean combination of references:
-  `requires (A && (B || C))`.
+  `requires (A && (B || C))`. `refs any Focus` — alternatives only:
+  references joined with `||` (`&&` is E0302). `!` is never allowed in a
+  `refs` clause (E0302). In a child declaration (a `focus` of a
+  `focusTree`), references must name children of the same parent
+  declaration (**E0610** otherwise).
 - Inside blocks, `this` is the construct's scope (or the `in` type).
 - **Lowering.** `lower with hook "name"` calls the pack's Rust
   `LoweringHook`; `lower with comptime fn path` calls a pack function with the
@@ -384,7 +395,7 @@ construct focus {
     field icon: Ident = goal_unknown
     field time: Days = 70 days
     clause requires: refs Focus
-    clause excludes: refs Focus
+    clause excludes: refs any Focus
     clause available: trigger
     clause bypass: trigger
     block reward: effect in Country
@@ -411,6 +422,12 @@ class_entry = function | const_decl | body_entry ;
 - Single inheritance: `class NavalBranch(s: State, f: Focus) : IndustryBranch(s, f) { … }`
   adds entries after the base class's entries; functions with the same name
   replace the base's.
+- A class body may instantiate classes, itself included, but an instance
+  that is pasted again inside itself with the same arguments
+  (`class C(n: Int) { C(n) }`, or `A(n)` → `B(n)` → `A(n)`) is **error
+  E0506** (the message shows the chain); recursion with changing arguments
+  must end behind a condition (`@if(n > 1) { Chain(n - 1) }`) and may nest
+  at most 256 instances (E0504).
 - Methods (`comptime fn`, `effect`, `trigger` inside a class) are called as
   `instance.method()` from comptime code.
 
@@ -443,7 +460,9 @@ extern         = "extern" ident ident [ "=" string ] [ ":" type ] ;
   reference kind (`event`, `flag`, `idea`, any `defines` kind or pack-defined
   kind), the second the name used in MARCH code, the optional string the
   game-side name (default: same as the MARCH name). `: Type` gives the scope
-  type a flag/variable lives on. Externs are never prefixed.
+  type a flag/variable lives on, or the scope an event is for (`extern
+  event KrRiot = "kr.456": State`, which makes `fire` choose the state
+  event effect, contract 2 §4.2 `ref_match`). Externs are never prefixed.
 
 ## 10. Expressions
 
@@ -465,9 +484,15 @@ Primary: literal, string, path, `this`, `( expr )`, `[ list ]`, `raw_block`.
 - In **trigger context** (conditions, `trigger` bodies, `refs`/`trigger`
   clauses), `&&`/`||`/`!` lower to Paradox `AND`/`OR`/`NOT`; comparisons on
   properties lower to the game pack's `[[property]]` data (`stability < 30%` →
-  `stability < 0.3`; operators the game lacks are rewritten, contract 2 §4.3); `government == Democratic` → `has_government = democratic`.
-- Equality on enums/tags lowers to the matching trigger from the pack's
-  `[[property]]` data; no matching trigger → E0305.
+  `has_stability < 0.3`; operators the game lacks are rewritten, and `==`/`!=` on numbers become two strict comparisons, contract 2 §4.3); `government == Democratic` → `has_government = democratic`.
+- Equality on enum properties lowers to the matching trigger from the
+  pack's `[[property]]` data; no matching trigger → E0305.
+- Equality on **scopes** (`this == BEL`, `capital.owner == root`) is
+  folded only when both sides are game objects without links (always the
+  case for game data in compile-time code); otherwise it lowers to the
+  pack's equality triggers (contract 2 §4.4), E0305 when there is none.
+  `from` and `prev` at the top of a block have no known scope type and
+  take the other side's.
 - A top-level `raw_block` item must carry `@file("relative/path.txt")`, the
   output file (relative to the mod root) its text is appended to; without it
   E0107. `@file` is valid only on top-level raw blocks.

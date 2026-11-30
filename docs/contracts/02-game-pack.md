@@ -120,8 +120,18 @@ generated entry with the same key; everything else is kept.
 
 | Situation | What MARCH knows |
 |---|---|
-| Game installed | everything: overlay entries fully typed, other effects/triggers callable with untyped (`raw`) arguments |
+| Game installed | everything: overlay entries fully typed, other effects/triggers callable with untyped (`raw`) arguments (below) |
 | No game installed (CI, library authors) | overlay entries only; unknown effects are E0201 unless inside `paradox { }` (spec §7.3 degraded mode) |
+
+**Untyped calls.** A call whose parameters are all `raw` (every generated
+entry) does not bind arguments to parameters: no argument → `x = yes`;
+one positional argument → `x = <value>`; named arguments → `x = { name =
+value … }` (in source order); a `paradox { … }` argument → `x = { … }`
+(its text, interpolated). A single identifier that names nothing in MARCH
+(no local, item, tag, enum value or scope member) is written as it is,
+with no E0201; any other expression is checked and written like a typed
+argument (runtime variables allowed). A positional argument together with
+other arguments is E0307.
 
 ## 4. Data file format
 
@@ -135,6 +145,7 @@ name = "Country"        # MARCH type
 game_name = "COUNTRY"   # as written in the game docs
 bare_literal = true     # optional: objects are named by a bare identifier (`BEL`)
 list = "countries"      # optional: compile-time list of all objects (also GamePack::comptime_lists)
+equals_trigger = "tag"  # optional: trigger checking "this scope is X" (scope `==`, below)
 ```
 
 Every scope type `T` can name an object with `T(id)` (`State(6)`). With game
@@ -176,6 +187,29 @@ params = [
 - `accepts_variable`: whether a runtime value (`var:x`) may be passed
   (contract 1 §5.3, E0401 otherwise). Default `false`.
 - `optional`: may be omitted. Default `false`.
+- `ref_match` (on a `{ ref = … }` parameter; default empty): **overloads**.
+  Several effects (or triggers) may share one `march_name`; when a
+  parameter carries `ref_match`, the call is resolved by the referenced
+  declaration: an entry is a candidate when every `ref_match` key equals
+  what the reference knows — `scope` = its `for` scope type, any other key
+  = one of its `Bool` fields as `"yes"`/`"no"` (schema default when not
+  written). Keys the reference does not know (an `extern` without `: Type`
+  knows nothing; `extern event X: State` knows `scope`) match anything.
+  The first candidate in file order whose `scopes` fit the call's scope
+  wins; candidates but none fits → E0301 naming the effect and its
+  scopes; no candidate → E0302. Values of the reference are read before
+  the declaration is checked (literal fields, or constants).
+
+```toml
+[[effect]]
+game_name = "news_event"
+march_name = "fire"
+scopes = ["Country"]
+params = [
+    { name = "id", ty = { ref = "Event" }, ref_match = { scope = "Country", news = "yes" } },
+    { name = "days", march_name = "delay", ty = "int", unit = "days", optional = true },
+]
+```
 
 In MARCH an effect is called as a method: `addBuildingConstruction(type: …, level: 2)`
 or `capital.addBuildingConstruction(…)`.
@@ -187,7 +221,7 @@ Operator syntax over effects and triggers.
 name = "stability"          # MARCH name: `stability += 5%`, `stability < 30%`
 scope = "Country"
 effect = "add_stability"    # used by += -= =
-trigger = "stability"       # used by comparisons / bool / ==
+trigger = "has_stability"   # used by comparisons / bool / ==
 kinds = ["add_assign", "compare"]
 unit = "percent"
 
@@ -204,7 +238,7 @@ fixed = { type = "industrial_complex", instant_build = "yes" }   # written as-is
 |---|---|---|
 | `add_assign` | `p += v` / `p -= v` | `effect = v` / `effect = -v` |
 | `assign` | `p = v` | `effect = v` |
-| `compare` | `p < v` (`<= > >= == !=`) | `trigger < v`; operators the game does not accept are rewritten (below) |
+| `compare` | `p < v` (`<= > >= == !=`) | `trigger < v`; `p == v` → `NOT = { trigger < v } NOT = { trigger > v }`, `p != v` → `OR = { trigger < v trigger > v }` (game value triggers never use `=`, which does not mean "equal"); other operators the game does not accept are rewritten (below) |
 | `bool_property` | `p` / `!p` | `trigger = yes` / `NOT = { trigger = yes }` |
 | `equals` | `p == v` / `p != v` | `trigger = v` / `NOT = { trigger = v }` |
 
@@ -216,7 +250,7 @@ error E0306, and so is `p += v` with a negative constant `v`.
 (`GamePack::compare_ops`). HOI4 script only uses `<`, `>` and `=` (checked
 against the 1.20 game files), so code generation rewrites with
 `march_pdx::lower_compare`: `>=` → `NOT = { x < v }`, `<=` → `NOT = { x > v }`,
-`!=` → `NOT = { x = v }`. The same applies to variable comparisons.
+`!=` → `NOT = { x = v }`. The same applies to variable comparisons (property `==`/`!=` never reach this: see the table).
 
 ### 4.4 `[[link]]` — key: (`from_scope`, `march_name`)
 ```toml
@@ -225,7 +259,42 @@ march_name = "capital"      # capital.civilianFactories += 1
 game_name = "capital_scope"
 from_scope = "Country"
 to_scope = "State"
+target = "CAPITAL"          # optional: the link inside a target value (`PREV.CAPITAL`)
+
+[[link]]
+march_name = "owner"
+game_name = "owner"
+from_scope = "State"
+to_scope = "Country"
+target = "OWNER"
+equals_trigger = "is_owned_by"  # optional: from_scope trigger "the linked scope is X"
 ```
+
+**Scope equality** (`a == b`, `a != b` on scopes; `!=` wraps `NOT`). Two
+game objects without links (`BEL == GER`, `State(6) == State(7)`, and
+everything in compile-time code, where `state.owner` is read from the
+game files) are compared while compiling. Any other comparison (`this`,
+`root`, `prev`, `from`, loop variables, links) is a trigger: one side is
+the *chain* (its scope changes are nested around the trigger), the other
+the *target* value. The trigger is the last link's `equals_trigger`
+(dropping that scope change), else the chain's scope type's
+`equals_trigger`. The target is written `THIS` / `PREV`(`.PREV`…) /
+`ROOT` / `FROM` / a tag or id, followed by `.<target>` per link (one link
+from the current scope alone: `OWNER`; more: `THIS.OWNER.CAPITAL`). Both
+orientations are tried; the one with fewer scope changes plus target links
+wins (the left side as chain on a tie). No equality trigger, or a link
+without `target` on the target side in both orientations → E0305. A scope
+of unknown type (`from`, `prev` at the top of a block) takes the other
+side's type; both unknown → E0305. In compile-time code a comparison that
+is not between two game objects is E0401. HOI4:
+
+| MARCH | Paradox |
+|---|---|
+| `this == BEL` | `tag = BEL` |
+| `capital.owner == BEL` | `capital_scope = { is_owned_by = BEL }` |
+| `capital == State(6)` | `capital_scope = { state = 6 }` |
+| `controller != owner` (state) | `NOT = { is_controlled_by = OWNER }` |
+| `root == from` | `ROOT = { tag = FROM }` |
 
 ### 4.5 `[[iterator]]` — key: (`from_scope`, `march_name`)
 ```toml
@@ -408,15 +477,20 @@ pub trait LoweringHook: Send + Sync {
 
 ## 7. The HOI4 pack
 
-**Overlay** (`packs/hoi4/data/overlay/`): scopes Country/State/Character;
-links `capital`, `owner`, `controller`; iterators `ownedStates`,
+**Overlay** (`packs/hoi4/data/overlay/`): scopes Country/State/Character
+(equality triggers `tag`, `state`; none for Character);
+links `capital`, `owner`, `controller` (targets `CAPITAL`, `OWNER`,
+`CONTROLLER`; equality triggers `is_owned_by`, `is_controlled_by`); iterators `ownedStates`,
 `controlledStates`, `neighbors`, `neighborStates`; enum `Ideology`.
 Country properties: `politicalPower` (fixed), `stability`, `warSupport`
 (percent; `+= -=` and comparisons), `manpower`, `commandPower` (`+=`/`-=`),
 `atWar`, `government`, `factories`, `civilianFactories`, `militaryFactories`
 (comparisons). State properties: `civilianFactories`, `militaryFactories`,
 `dockyards`, `infrastructure` (add-only), `isCoastal`. Calls include
-`fire(Event, delay: Days)` (`country_event`), `hasFlag`/`setFlag`/`clearFlag`
+`fire(Event, delay: Days)` (overloads by event kind, as the event hook
+chooses it: `country_event` for Country events, `news_event` for
+`news = true`, both in Country scope; `state_event` in State scope;
+`unit_leader_event` in Character scope; `trigger_for` is not exposed), `hasFlag`/`setFlag`/`clearFlag`
 (`Flag` refs), `addIdeas`/`removeIdeas`/`hasIdea` (`Idea` refs), `isOwnedBy`,
 `tag`. Every name is checked against the 1.20 documentation by an ignored
 test (`crates/march-hoi4/tests/overlay.rs`).

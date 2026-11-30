@@ -28,6 +28,8 @@ struct ProjectInfo {
     mod_id: String,
     /// `(src folder, import name, origin)` per library.
     libraries: Vec<(PathBuf, String, NameOrigin)>,
+    /// `[mods]` keys (`None` without a manifest).
+    known_mods: Option<Vec<String>>,
 }
 
 /// `march_lsp::Semantics` backed by `march_sema`.
@@ -58,10 +60,12 @@ impl SemaSemantics {
                 return ProjectInfo {
                     mod_id: "mod".into(),
                     libraries: Vec::new(),
+                    known_mods: None,
                 };
             };
             ProjectInfo {
                 mod_id: project.manifest.r#mod.id.clone(),
+                known_mods: Some(project.manifest.mods.keys().cloned().collect()),
                 libraries: project
                     .libraries
                     .iter()
@@ -117,6 +121,7 @@ impl Semantics for SemaSemantics {
             None => ProjectInfo {
                 mod_id: "mod".into(),
                 libraries: Vec::new(),
+                known_mods: None,
             },
         };
         let mut own = Vec::new();
@@ -180,7 +185,10 @@ impl Semantics for SemaSemantics {
                 .collect::<BTreeSet<_>>()
                 .into_iter()
                 .collect(),
-            variant: Variant::default(),
+            variant: Variant {
+                known_mods: info.known_mods.clone(),
+                ..Variant::default()
+            },
             game: self.game_data(pack),
             ids,
             // Icons are built by `march build`; here short icon names stay

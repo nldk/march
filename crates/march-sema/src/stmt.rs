@@ -319,8 +319,15 @@ impl<'a> Checker<'a> {
                 for v in items {
                     cx.push_frame();
                     cx.bind(&var.text, TExpr::constant(v, elem.clone(), var.span), false);
+                    // A filter over a compile-time list is evaluated while
+                    // compiling (`s.owner` is the owner in the game files).
                     let keep = match filter {
-                        Some(f) => self.const_bool(cx, f, "a `where` filter over a list"),
+                        Some(f) => {
+                            let saved = cx.enter_mode(Mode::Comptime);
+                            let keep = self.const_bool(cx, f, "a `where` filter over a list");
+                            cx.leave(saved);
+                            keep
+                        }
                         None => true,
                     };
                     if keep {

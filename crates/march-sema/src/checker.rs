@@ -43,6 +43,15 @@ pub(crate) struct Checker<'a> {
     pub temp_counter: u32,
     pub call_edges: Vec<(usize, usize, Span)>,
     pub comptime_depth: u32,
+    /// Classes being pasted (class item, instance key), outermost first.
+    pub pasting: Vec<(crate::items::ItemId, String)>,
+    /// Generated IDs of the declarations whose bodies are being read
+    /// (children record their parent in `Value::Ref::attrs`).
+    pub parents: Vec<String>,
+    /// Compile-time evaluation steps so far (`budget::MAX_STEPS`).
+    pub steps: u64,
+    /// The step budget ran out (reported once; evaluation stops).
+    pub out_of_budget: bool,
     pub specs: HashMap<String, usize>,
     pub spec_counts: HashMap<usize, u32>,
     /// Set when a trigger function path ends without `return`.
@@ -86,6 +95,10 @@ impl<'a> Checker<'a> {
             temp_counter: 0,
             call_edges: Vec::new(),
             comptime_depth: 0,
+            pasting: Vec::new(),
+            parents: Vec::new(),
+            steps: 0,
+            out_of_budget: false,
             specs: HashMap::new(),
             spec_counts: HashMap::new(),
             missing_return: false,

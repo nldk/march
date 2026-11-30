@@ -12,9 +12,11 @@ use crate::value::{
 };
 use march_codegen::{FnBody, FnDef};
 use march_diagnostics::Span;
-use march_gamepack::data::{CallDef, camel_case};
+use march_gamepack::data::{CallDef, ParamType, camel_case};
+use march_ir::ir::IrArg;
 use march_ir::ir::{IrEffect, IrTrigger};
 use march_ir::types::{Type, UnitKind};
+use march_pdx::{PdxNode, PdxValue};
 use march_syntax::ast::{Arg, Expr, ExprKind, FnKind, Ident};
 use std::rc::Rc;
 
@@ -109,11 +111,26 @@ impl<'a> Checker<'a> {
         if let Some(v) = self.pack_call(cx, this, name, args, span) {
             return v;
         }
-        self.error(
+        let mut d = march_diagnostics::Diagnostic::error(
             codes::UNKNOWN_NAME,
             format!("unknown function `{n}`"),
             name.span,
         );
+        // `add_political_power(5)`: game names are called in camelCase.
+        let camel = camel_case(n);
+        if camel != n
+            && self
+                .data
+                .effects
+                .iter()
+                .chain(&self.data.triggers)
+                .any(|c| c.march_name == camel)
+        {
+            d = d.with_help(format!(
+                "game effects and triggers are called in camelCase: did you mean `{camel}`?"
+            ));
+        }
+        self.push(d);
         TExpr::error(span)
     }
 
@@ -384,6 +401,103 @@ impl<'a> Checker<'a> {
         matching.find(|c| fits(c)).or(Some(first))
     }
 
+    /// Among calls sharing `def`'s MARCH name, the one whose `ref_match`
+    /// fits the referenced declaration (`fire(NewsEvent)` → `news_event`)
+    /// and the scope `ty`. `def` itself when there are no such overloads or
+    /// the reference is not known yet (its errors come later). `Err` after
+    /// reporting that no overload fits.
+    fn ref_overload(
+        &mut self,
+        cx: &mut Ctx,
+        is_trigger: bool,
+        def: &'a CallDef,
+        ty: Option<&str>,
+        args: &[Arg],
+        span: Span,
+    ) -> Result<&'a CallDef, ()> {
+        let Some(pi) = def.params.iter().position(|p| !p.ref_match.is_empty()) else {
+            return Ok(def);
+        };
+        let list = if is_trigger {
+            &self.data.triggers
+        } else {
+            &self.data.effects
+        };
+        let cands: Vec<&'a CallDef> = list
+            .iter()
+            .filter(|c| c.march_name == def.march_name)
+            .collect();
+        let p = &def.params[pi];
+        let arg = args
+            .iter()
+            .find(|a| {
+                a.name
+                    .as_ref()
+                    .is_some_and(|x| x.text == p.march_name() || x.text == p.name)
+            })
+            .or_else(|| args.iter().filter(|a| a.name.is_none()).nth(pi));
+        let Some(arg) = arg else { return Ok(def) };
+        // Look-ahead: the argument is checked again (and reported) below.
+        let (diags, warned, pre) = (self.diags.len(), self.degraded_warned.clone(), cx.pre.len());
+        let v = self.expr(cx, &arg.value, param_def_type(p).as_ref());
+        self.diags.truncate(diags);
+        self.degraded_warned = warned;
+        cx.pre.truncate(pre);
+        let Some(Value::Ref { attrs, kind, id }) = v.value() else {
+            return Ok(def);
+        };
+        let matches = |c: &CallDef| {
+            c.params
+                .iter()
+                .find(|q| !q.ref_match.is_empty())
+                .is_none_or(|q| {
+                    q.ref_match
+                        .iter()
+                        .all(|(k, v)| attrs.get(k).is_none_or(|a| a == v))
+                })
+        };
+        let fits =
+            |c: &CallDef| c.scopes.is_empty() || ty.is_none_or(|t| c.scopes.iter().any(|s| s == t));
+        let matching: Vec<&'a CallDef> = cands.into_iter().filter(|c| matches(c)).collect();
+        if let Some(c) = matching.iter().find(|c| fits(c)) {
+            return Ok(c);
+        }
+        let n = &def.march_name;
+        let what = match attrs.get("scope") {
+            Some(s) => format!("{s} {}", kind.to_lowercase()),
+            None => kind.to_lowercase(),
+        };
+        match (matching.first(), ty) {
+            (Some(c), Some(t)) => {
+                let valid: Vec<&str> = matching
+                    .iter()
+                    .flat_map(|c| c.scopes.iter().map(String::as_str))
+                    .collect();
+                self.push(
+                    march_diagnostics::Diagnostic::error(
+                        codes::WRONG_SCOPE,
+                        format!(
+                            "`{n}` of `{id}` (a {what}, `{}`) is not valid in a {t} scope (valid in: {})",
+                            c.game_name,
+                            valid.join(", ")
+                        ),
+                        span,
+                    )
+                    .with_help(format!(
+                        "call it on a {} scope: `x.{n}(…)` or inside a `for` over them",
+                        valid.join(" or ")
+                    )),
+                );
+            }
+            _ => self.error(
+                codes::TYPE_MISMATCH,
+                format!("`{n}` has no form for `{id}` (a {what})"),
+                span,
+            ),
+        }
+        Err(())
+    }
+
     /// A pack effect/trigger called on `recv` (`None`: no scope). `None` when
     /// no effect or trigger has that MARCH name.
     pub fn pack_call(
@@ -429,6 +543,10 @@ impl<'a> Checker<'a> {
             );
             return Some(TExpr::error(span));
         };
+        let Ok(def) = self.ref_overload(cx, is_trigger, def, sv.ty.as_deref(), args, name.span)
+        else {
+            return Some(TExpr::error(span));
+        };
         if !def.scopes.is_empty()
             && let Some(t) = &sv.ty
             && !def.scopes.contains(t)
@@ -455,27 +573,15 @@ impl<'a> Checker<'a> {
                 required: !p.optional,
             })
             .collect();
-        let bound = self.bind_args(&specs, args, &format!("`{n}`"), span)?;
-        let mut ir_args = Vec::new();
-        let mut failed = false;
-        for (p, e) in def.params.iter().zip(bound) {
-            let Some(e) = e else { continue };
-            let pty = param_def_type(p);
-            let v = self.expr(cx, e, pty.as_ref());
-            if let Some(t) = &pty
-                && !self.check_assignable(&v, t, e.span)
-            {
-                failed = true;
-                continue;
-            }
-            match self.arg_of(cx, &v, p.accepts_variable, e.span) {
-                Some(a) => ir_args.push((p.name.clone(), a)),
-                None => failed = true,
-            }
-        }
-        if failed {
+        let untyped = !def.params.is_empty() && def.params.iter().all(|p| p.ty == ParamType::Raw);
+        let ir_args = if untyped {
+            self.raw_args(cx, n, args, span)
+        } else {
+            self.typed_args(cx, n, def, &specs, args, span)
+        };
+        let Some(ir_args) = ir_args else {
             return Some(TExpr::error(span));
-        }
+        };
         let chain = sv.chain(cx.depth());
         if is_trigger {
             let t = IrTrigger::Call {
@@ -493,6 +599,120 @@ impl<'a> Checker<'a> {
             cx.pre.extend(wrap_effects(&chain, vec![e], span));
             Some(TExpr::unit(span))
         }
+    }
+
+    /// Arguments of a call without typed parameters (the generated layer,
+    /// contract 2 §3): nothing → `x = yes`; one positional value →
+    /// `x = value`; named arguments → `x = { name = value … }`; a
+    /// `paradox { … }` block → `x = { … }`. Identifiers that name nothing
+    /// are game names, written as they are.
+    fn raw_args(
+        &mut self,
+        cx: &mut Ctx,
+        n: &str,
+        args: &[Arg],
+        span: Span,
+    ) -> Option<Vec<(String, IrArg)>> {
+        let positional = args.iter().filter(|a| a.name.is_none()).count();
+        if positional > 1 || (positional == 1 && args.len() > 1) {
+            self.push(
+                march_diagnostics::Diagnostic::error(
+                    codes::BAD_ARGS,
+                    format!("`{n}` takes either one value or named arguments, not both"),
+                    span,
+                )
+                .with_help(format!(
+                    "write `{n}(value)`, `{n}(key: value, …)` or `{n}(paradox {{ … }})`"
+                )),
+            );
+            return None;
+        }
+        let mut out = Vec::new();
+        let mut ok = true;
+        for a in args {
+            let key = a.name.as_ref().map_or("value", |k| k.text.as_str());
+            if out.iter().any(|(k, _): &(String, IrArg)| k == key) {
+                self.error(
+                    codes::BAD_ARGS,
+                    format!("argument `{key}` given twice"),
+                    a.value.span,
+                );
+                ok = false;
+                continue;
+            }
+            match self.raw_arg(cx, &a.value) {
+                Some(v) => out.push((key.to_owned(), v)),
+                None => ok = false,
+            }
+        }
+        ok.then_some(out)
+    }
+
+    fn raw_arg(&mut self, cx: &mut Ctx, e: &Expr) -> Option<IrArg> {
+        match &e.kind {
+            ExprKind::Raw(r) => {
+                let text = self.raw_text(cx, r);
+                Some(IrArg::Const(PdxValue::Block(vec![PdxNode::raw(
+                    text.trim(),
+                )])))
+            }
+            ExprKind::Path(segs) if segs.len() == 1 => {
+                // Look ahead quietly: a name MARCH knows (a constant, an
+                // extern, a tag) is written as its game value; anything
+                // else is a game name.
+                let (diags, warned, pre) =
+                    (self.diags.len(), self.degraded_warned.clone(), cx.pre.len());
+                let v = self.expr(cx, e, None);
+                let arg = match &v.kind {
+                    TKind::Const(val) => crate::value::to_pdx(val, cx.depth()),
+                    _ => None,
+                };
+                match arg {
+                    Some(p) => Some(IrArg::Const(p)),
+                    None => {
+                        self.diags.truncate(diags);
+                        self.degraded_warned = warned;
+                        cx.pre.truncate(pre);
+                        Some(IrArg::Const(PdxValue::Ident(segs[0].text.clone())))
+                    }
+                }
+            }
+            _ => {
+                let v = self.expr(cx, e, None);
+                self.arg_of(cx, &v, true, e.span)
+            }
+        }
+    }
+
+    /// Arguments bound to typed parameters.
+    fn typed_args(
+        &mut self,
+        cx: &mut Ctx,
+        n: &str,
+        def: &CallDef,
+        specs: &[ParamSpec],
+        args: &[Arg],
+        span: Span,
+    ) -> Option<Vec<(String, IrArg)>> {
+        let bound = self.bind_args(specs, args, &format!("`{n}`"), span)?;
+        let mut ir_args = Vec::new();
+        let mut failed = false;
+        for (p, e) in def.params.iter().zip(bound) {
+            let Some(e) = e else { continue };
+            let pty = param_def_type(p);
+            let v = self.expr(cx, e, pty.as_ref());
+            if let Some(t) = &pty
+                && !self.check_assignable(&v, t, e.span)
+            {
+                failed = true;
+                continue;
+            }
+            match self.arg_of(cx, &v, p.accepts_variable, e.span) {
+                Some(a) => ir_args.push((p.name.clone(), a)),
+                None => failed = true,
+            }
+        }
+        (!failed).then_some(ir_args)
     }
 
     // ---- user functions ---------------------------------------------------
@@ -890,6 +1110,37 @@ impl<'a> Checker<'a> {
 
     fn builtin_mod(&mut self, cx: &mut Ctx, args: &[Arg], span: Span) -> TExpr {
         match self.one_const_arg(cx, args, &Type::String, "`mod(…)`", span) {
+            Some(Value::Str(s))
+                if self
+                    .input
+                    .variant
+                    .known_mods
+                    .as_ref()
+                    .is_some_and(|known| !known.contains(&s)) =>
+            {
+                let known = self.input.variant.known_mods.clone().unwrap_or_default();
+                let help = if known.is_empty() {
+                    "`mod.toml` has no `[mods]`; add the other mod there first".to_owned()
+                } else {
+                    format!(
+                        "`[mods]` keys: {}",
+                        known
+                            .iter()
+                            .map(|k| format!("`{k}`"))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    )
+                };
+                self.push(
+                    march_diagnostics::Diagnostic::error(
+                        codes::UNKNOWN_MOD,
+                        format!("`mod(\"{s}\")`: `{s}` is not a key of `[mods]` in `mod.toml`"),
+                        span,
+                    )
+                    .with_help(help),
+                );
+                TExpr::error(span)
+            }
             Some(Value::Str(s)) => TExpr::constant(
                 Value::Bool(self.input.variant.mods.contains(&s)),
                 Type::Bool,

@@ -49,7 +49,7 @@ construct focus {
     // `prerequisite = { focus = … }`: `&&` → several blocks, `||` → one block.
     clause requires: refs Focus
     // `mutually_exclusive = { focus = … }`, written on both focuses.
-    clause excludes: refs Focus
+    clause excludes: refs any Focus
     clause available: trigger
     clause bypass: trigger
 

@@ -21,6 +21,10 @@ pub struct ScopeDef {
     /// installed game (`states`). `GameData::objects` is keyed by `name`.
     #[serde(default)]
     pub list: Option<String>,
+    /// Trigger that checks "this scope is X" (`tag` for countries, `state`
+    /// for states): `x == y` on scopes of this type lowers to it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub equals_trigger: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -65,6 +69,12 @@ pub struct ParamDef {
     pub unit: Option<ParamUnit>,
     #[serde(default)]
     pub optional: bool,
+    /// For `{ ref = … }` parameters of calls sharing one `march_name`
+    /// (overloads): what the referenced declaration must be for this call
+    /// to be chosen, e.g. `{ scope = "Country", news = "yes" }` (`scope` =
+    /// its `for` scope type, other keys = its `Bool` fields as `yes`/`no`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub ref_match: BTreeMap<String, String>,
 }
 
 impl ParamDef {
@@ -145,6 +155,14 @@ pub struct LinkDef {
     pub game_name: String,
     pub from_scope: String,
     pub to_scope: String,
+    /// How the link is written inside a target value (`OWNER` in
+    /// `tag = PREV.OWNER`). `None`: it cannot be used in a target.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    /// Trigger of `from_scope` that checks "the linked scope is X" without
+    /// changing scope (`is_owned_by` for `owner`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub equals_trigger: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

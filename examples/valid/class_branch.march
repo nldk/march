@@ -24,6 +24,6 @@ focusTree BelgiumIndustry for BEL {
         name = "Industrial Effort"
         reward { politicalPower += 50 }
     }
-    IndustryBranch(State(6), Industry)     // Brabant
-    CoastalBranch(State(7), Industry)      // Flanders
+    IndustryBranch(State(34), Industry)    // Wallonia
+    CoastalBranch(State(6), Industry)      // Flanders (coastal)
 }

@@ -121,6 +121,7 @@ fn construct_info(c: &ast::ConstructDecl, doc: String) -> ConstructInfo {
                 let k = match kind {
                     ClauseSchemaKind::Trigger => "trigger".to_owned(),
                     ClauseSchemaKind::Refs(t) => format!("refs {}", type_text(t)),
+                    ClauseSchemaKind::RefsAny(t) => format!("refs any {}", type_text(t)),
                 };
                 info.clauses.push((name.text.clone(), k));
             }

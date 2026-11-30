@@ -90,6 +90,9 @@ pub struct Variant {
     pub mods: Vec<String>,
     /// `--debug`: `@if(debug)` and `@debugOnly` content is included.
     pub debug: bool,
+    /// Every `[mods]` key of `mod.toml`: `mod("x")` with any other key is
+    /// E0407. `None`: not checked (no manifest).
+    pub known_mods: Option<Vec<String>>,
 }
 
 /// Everything the checker needs.

@@ -37,6 +37,8 @@ pub enum ClauseKind {
     Trigger,
     /// Boolean combination of references of this kind.
     Refs(String),
+    /// Alternatives (`||` only) of references of this kind (`refs any`).
+    RefsAny(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

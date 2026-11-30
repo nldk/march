@@ -244,6 +244,8 @@ pub enum ChildCount {
 pub enum ClauseSchemaKind {
     Trigger,
     Refs(TypeExpr),
+    /// `refs any T`: references joined with `||` only.
+    RefsAny(TypeExpr),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

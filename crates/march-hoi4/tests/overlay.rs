@@ -218,6 +218,23 @@ fn overlay_names_exist_in_game_docs() {
             );
         }
     }
+    // Equality triggers (scope `==`): exist in the scope they are used in.
+    let eq = d
+        .scopes
+        .iter()
+        .filter_map(|s| Some((s.equals_trigger.as_ref()?, &s.name)))
+        .chain(
+            d.links
+                .iter()
+                .filter_map(|l| Some((l.equals_trigger.as_ref()?, &l.from_scope))),
+        );
+    for (t, scope) in eq {
+        let g = docs.trigger(t).unwrap_or_else(|| panic!("trigger {t}"));
+        assert!(
+            g.scopes.is_empty() || g.scopes.contains(scope),
+            "{t} in {scope}"
+        );
+    }
     for i in &d.iterators {
         assert!(docs.effect(&i.effect_form).is_some(), "{}", i.effect_form);
         if let Some(t) = &i.trigger_form {

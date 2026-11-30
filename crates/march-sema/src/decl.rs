@@ -8,7 +8,7 @@ use crate::ctx::{Ctx, Mode};
 use crate::schema::SchemaInfo;
 use crate::stmt::Sink;
 use crate::value::{ScopeBase, TExpr, TKind, Value};
-use march_diagnostics::Span;
+use march_diagnostics::{Diagnostic, Span};
 use march_ir::construct::{BlockCtx, BodyCtx, ClauseKind, FieldSchema, ForKind, NameKind};
 use march_ir::ir::{
     IrArg, IrBlock, IrClause, IrDecl, IrEffect, IrLoc, IrScopeRef, IrTrigger, LayoutHint, RefExpr,
@@ -18,7 +18,7 @@ use march_ir::types::{Constness, Type};
 use march_pdx::PdxValue;
 use march_syntax::ast::{
     AssignOp, Attribute, BinaryOp, BodyEntry, BodyEntryKind, DeclName, Expr, ExprKind, GenericDecl,
-    Stmt, StmtKind,
+    Stmt, StmtKind, UnaryOp,
 };
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
@@ -27,6 +27,15 @@ use std::rc::Rc;
 pub const BODY_BLOCK: &str = "body";
 
 /// A declaration being built.
+/// The `refs` clause being read.
+struct RefClause<'c> {
+    name: &'c str,
+    /// `refs any`: `||` only.
+    any: bool,
+    /// Generated ID of the parent of the declaration with the clause.
+    parent: Option<&'c str>,
+}
+
 pub(crate) struct BodyAcc<'a> {
     pub info: Rc<SchemaInfo<'a>>,
     pub decl: IrDecl,
@@ -36,6 +45,8 @@ pub(crate) struct BodyAcc<'a> {
     pub child_counts: HashMap<String, u32>,
     pub body_effects: Vec<IrEffect>,
     pub body_triggers: Vec<IrTrigger>,
+    /// Generated ID of the parent declaration (children only).
+    pub parent_id: Option<String>,
 }
 
 impl<'a> Checker<'a> {
@@ -201,9 +212,11 @@ impl<'a> Checker<'a> {
             child_counts: HashMap::new(),
             body_effects: Vec::new(),
             body_triggers: Vec::new(),
+            parent_id,
         };
         let saved = cx.enter_scope(scope_ty, root_ty, Mode::Comptime);
         cx.push_frame();
+        self.parents.push(acc.decl.generated_id.clone());
         for c in &g.clauses {
             self.clause(cx, &mut acc, &c.name.text, &c.value, c.span);
         }
@@ -212,6 +225,7 @@ impl<'a> Checker<'a> {
                 self.body_entry(cx, e, Some(&mut acc));
             }
         }
+        self.parents.pop();
         cx.pop_frame();
         cx.leave(saved);
         self.fill_defaults(cx, &mut acc, g.keyword.span);
@@ -680,9 +694,14 @@ impl<'a> Checker<'a> {
                 cx.leave(saved);
                 IrClause::Trigger(t)
             }
-            ClauseKind::Refs(kind) => {
+            ClauseKind::Refs(kind) | ClauseKind::RefsAny(kind) => {
+                let rc = RefClause {
+                    name,
+                    any: matches!(cs.kind, ClauseKind::RefsAny(_)),
+                    parent: acc.parent_id.as_deref(),
+                };
                 let saved = cx.enter_mode(Mode::Comptime);
-                let r = self.ref_expr(cx, value, kind);
+                let r = self.ref_expr(cx, value, kind, &rc);
                 cx.leave(saved);
                 match r {
                     Some(r) => IrClause::Refs(r),
@@ -696,7 +715,11 @@ impl<'a> Checker<'a> {
                 IrClause::Trigger(and_all(vec![a, b]))
             }
             (Some(IrClause::Refs(a)), IrClause::Refs(b)) => {
-                IrClause::Refs(RefExpr::And(vec![a, b]))
+                IrClause::Refs(if matches!(cs.kind, ClauseKind::RefsAny(_)) {
+                    RefExpr::Or(vec![a, b])
+                } else {
+                    RefExpr::And(vec![a, b])
+                })
             }
             (Some(old), _) => old,
         };
@@ -704,15 +727,54 @@ impl<'a> Checker<'a> {
     }
 
     /// `A && (B || C)` over references of `kind`.
-    fn ref_expr(&mut self, cx: &mut Ctx, e: &Expr, kind: &str) -> Option<RefExpr> {
+    fn ref_expr(
+        &mut self,
+        cx: &mut Ctx,
+        e: &Expr,
+        kind: &str,
+        rc: &RefClause<'_>,
+    ) -> Option<RefExpr> {
+        let clause = rc.name;
         match &e.kind {
+            ExprKind::Binary {
+                op: BinaryOp::And, ..
+            } if rc.any => {
+                self.push(
+                    Diagnostic::error(
+                        codes::TYPE_MISMATCH,
+                        format!("`{clause}` lists alternatives: join them with `||`, not `&&`"),
+                        e.span,
+                    )
+                    .with_help(format!(
+                        "`{clause} (A || B)` applies to each of A and B on its own; \
+                         a condition on several of them together (`&&`) cannot be expressed"
+                    )),
+                );
+                None
+            }
+            ExprKind::Unary {
+                op: UnaryOp::Not, ..
+            } => {
+                self.push(
+                    Diagnostic::error(
+                        codes::TYPE_MISMATCH,
+                        format!("`!` cannot be used in `{clause}`"),
+                        e.span,
+                    )
+                    .with_help(format!(
+                        "`{clause}` takes {kind} references joined with `&&` and `||`; \
+                         to rule a {kind} out, use the construct's exclusion clause if it has one"
+                    )),
+                );
+                None
+            }
             ExprKind::Binary {
                 op: op @ (BinaryOp::And | BinaryOp::Or),
                 lhs,
                 rhs,
             } => {
-                let l = self.ref_expr(cx, lhs, kind);
-                let r = self.ref_expr(cx, rhs, kind);
+                let l = self.ref_expr(cx, lhs, kind, rc);
+                let r = self.ref_expr(cx, rhs, kind, rc);
                 let (l, r) = (l?, r?);
                 let flatten = |x: RefExpr, and: bool| match x {
                     RefExpr::And(v) if and => v,
@@ -731,7 +793,19 @@ impl<'a> Checker<'a> {
             _ => {
                 let v = self.expr(cx, e, Some(&Type::Ref(kind.to_owned())));
                 match &v.kind {
-                    TKind::Const(Value::Ref { kind: k, id }) if k == kind => {
+                    TKind::Const(Value::Ref { kind: k, id, attrs }) if k == kind => {
+                        if let (Some(mine), Some(theirs)) = (rc.parent, attrs.get("parent"))
+                            && mine != theirs
+                        {
+                            self.error(
+                                codes::OTHER_PARENT,
+                                format!(
+                                    "`{clause}` refers to `{id}`, which belongs to `{theirs}`, not to `{mine}`"
+                                ),
+                                e.span,
+                            );
+                            return None;
+                        }
                         Some(RefExpr::Id(id.clone()))
                     }
                     TKind::Error => None,

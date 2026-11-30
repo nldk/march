@@ -65,7 +65,8 @@ pub(crate) fn arith_type(op: BinaryOp, l: &Type, r: &Type) -> Result<Type, &'sta
         }
         BinaryOp::Mul => match (ul, ur) {
             (None, x) | (x, None) => x,
-            (Percent, Percent) => Percent,
+            // `5% * 5%` (contract 1 §5.2): the unit of a product of
+            // percentages is not a percentage.
             _ => return Err(codes::UNIT_MISMATCH),
         },
         BinaryOp::Div => match (ul, ur) {
@@ -83,10 +84,22 @@ pub(crate) fn arith_type(op: BinaryOp, l: &Type, r: &Type) -> Result<Type, &'sta
     }
 }
 
+/// Longest compile-time string (bytes) and list.
+pub(crate) const MAX_STRING: usize = 1 << 20;
+pub(crate) const MAX_LIST: usize = 1_000_000;
+
 /// Folds `l op r` for compile-time numbers/strings/lists.
 pub(crate) fn fold_arith(op: BinaryOp, l: &Value, r: &Value, ty: &Type) -> Result<Value, String> {
     match (l, r) {
-        (Value::Str(a), Value::Str(b)) => return Ok(Value::Str(format!("{a}{b}"))),
+        (Value::Str(a), Value::Str(b)) => {
+            if a.len() + b.len() > MAX_STRING {
+                return Err(format!(
+                    "string too long (more than {} KiB) at compile time",
+                    MAX_STRING / 1024
+                ));
+            }
+            return Ok(Value::Str(format!("{a}{b}")));
+        }
         (Value::Lowered(a), Value::Lowered(b)) => {
             let mut out = (**a).clone();
             out.files.extend(b.files.iter().cloned());
@@ -94,6 +107,11 @@ pub(crate) fn fold_arith(op: BinaryOp, l: &Value, r: &Value, ty: &Type) -> Resul
             return Ok(Value::Lowered(std::rc::Rc::new(out)));
         }
         (Value::List(a), Value::List(b)) => {
+            if a.len() + b.len() > MAX_LIST {
+                return Err(format!(
+                    "list too long (more than {MAX_LIST} values) at compile time"
+                ));
+            }
             let mut v = a.clone();
             v.extend(b.iter().cloned());
             return Ok(Value::List(v));

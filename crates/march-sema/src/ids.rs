@@ -7,12 +7,15 @@ use crate::codes;
 use crate::ctx::{Ctx, Mode};
 use crate::items::{Def, ItemDef, ModId, WorkKind};
 use crate::schema::SchemaInfo;
-use crate::value::{TExpr, Value};
+use crate::value::{TExpr, TKind, Value};
 use march_diagnostics::Span;
-use march_ir::construct::NameKind;
+use march_ir::construct::{ForKind, NameKind};
 use march_ir::types::Type;
 use march_project::naming::{NameOrigin, try_generated_name};
-use march_syntax::ast::{Attribute, BodyEntry, BodyEntryKind, DeclName, GenericDecl, StmtKind};
+use march_syntax::ast::{
+    Attribute, BodyEntry, BodyEntryKind, DeclName, Expr, ExprKind, GenericDecl, StmtKind,
+};
+use std::collections::BTreeMap;
 
 /// Where pre-collected names go.
 #[derive(Clone, Copy)]
@@ -181,6 +184,7 @@ impl<'a> Checker<'a> {
         let Some(info) = self.resolve_construct(&g.keyword.text) else {
             return;
         };
+        let mut own = None;
         if matches!(info.schema.name, NameKind::IdNumeric | NameKind::IdPrefixed) {
             let name = match &g.name {
                 Some(DeclName::Ident(i)) => Some((i.text.clone(), i.span)),
@@ -192,11 +196,14 @@ impl<'a> Checker<'a> {
             {
                 let key = (g.span, cx.instance.join("\u{1}"), text.clone());
                 self.id_memo.insert(key, id.clone());
+                own = Some(id.clone());
                 if let Some(kind) = info.schema.defines.clone() {
+                    let attrs = self.ref_attrs(cx, &info, g);
                     let value = TExpr::constant(
                         Value::Ref {
                             kind: kind.clone(),
                             id,
+                            attrs,
                         },
                         Type::Ref(kind),
                         nspan,
@@ -206,10 +213,86 @@ impl<'a> Checker<'a> {
             }
         }
         if let Some(body) = &g.body {
+            let pushed = own.map(|id| self.parents.push(id)).is_some();
             for e in body {
                 self.precollect_entry(cx, e, reg);
             }
+            if pushed {
+                self.parents.pop();
+            }
         }
+    }
+
+    /// What a reference to `g` knows about it (`Value::Ref::attrs`): its
+    /// `for` scope type, its `Bool` fields and its parent's generated ID. Read before the declaration
+    /// is checked, so diagnostics of this look-ahead are dropped (the check
+    /// reports them).
+    fn ref_attrs(
+        &mut self,
+        cx: &mut Ctx,
+        info: &SchemaInfo<'a>,
+        g: &GenericDecl,
+    ) -> BTreeMap<String, String> {
+        let diags = self.diags.len();
+        let warned = self.degraded_warned.clone();
+        let saved = cx.enter_mode(Mode::Comptime);
+        let mut attrs = BTreeMap::new();
+        let scope_of = |v: &TExpr| match &v.kind {
+            TKind::Const(Value::Scope(sv)) => sv.ty.clone(),
+            _ => None,
+        };
+        let scope = match (&g.for_clause, &info.schema.for_kind) {
+            (Some(fc), _) => {
+                let path: Vec<&str> = fc.path.iter().map(|i| i.text.as_str()).collect();
+                if path.len() == 1 && self.is_scope_type(path[0]) {
+                    Some(path[0].to_owned())
+                } else if let Some(t) = fc.target.as_ref().filter(|_| path.is_empty()) {
+                    let v = self.expr(cx, t, None);
+                    scope_of(&v)
+                } else if !path.is_empty() {
+                    let e = Expr {
+                        kind: ExprKind::Path(fc.path.clone()),
+                        span: fc.span,
+                    };
+                    let v = self.expr(cx, &e, None);
+                    scope_of(&v)
+                } else {
+                    None
+                }
+            }
+            (None, ForKind::Target(Type::Scope(t))) => Some(t.clone()),
+            _ => None,
+        };
+        if let Some(s) = scope {
+            attrs.insert("scope".to_owned(), s);
+        }
+        if let Some(p) = self.parents.last() {
+            attrs.insert("parent".to_owned(), p.clone());
+        }
+        for f in info.schema.fields.iter().filter(|f| f.ty == Type::Bool) {
+            let given = g.body.iter().flatten().find_map(|e| match &e.kind {
+                BodyEntryKind::Field { key, value } if key.text == f.name => Some(value),
+                _ => None,
+            });
+            let b = match given {
+                Some(e) => match self.expr(cx, e, Some(&Type::Bool)).kind {
+                    TKind::Const(Value::Bool(b)) => Some(b),
+                    _ => None,
+                },
+                None => match f.default.as_deref() {
+                    Some("true") => Some(true),
+                    Some("false") => Some(false),
+                    _ => None,
+                },
+            };
+            if let Some(b) = b {
+                attrs.insert(f.name.clone(), if b { "yes" } else { "no" }.to_owned());
+            }
+        }
+        cx.leave(saved);
+        self.diags.truncate(diags);
+        self.degraded_warned = warned;
+        attrs
     }
 
     pub fn precollect_entry(&mut self, cx: &mut Ctx, e: &BodyEntry, reg: Register) {

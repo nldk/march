@@ -209,7 +209,26 @@ impl<'a> Parser<'a> {
             return;
         }
         let span = self.tok().span;
-        self.diags.push(Diagnostic::error("E0102", msg, span));
+        let mut d = Diagnostic::error("E0102", msg, span);
+        if let Some(h) = self.paradox_operator_help() {
+            d = d.with_help(h);
+        }
+        self.diags.push(d);
+    }
+
+    /// Help for Paradox's `AND`/`OR`/`NOT` written where MARCH expects
+    /// an operator.
+    fn paradox_operator_help(&self) -> Option<&'static str> {
+        match self.peek() {
+            TokenKind::Ident(w) if w == "AND" => {
+                Some("MARCH writes Paradox's `AND` as `&&`: `a && b`")
+            }
+            TokenKind::Ident(w) if w == "OR" => {
+                Some("MARCH writes Paradox's `OR` as `||`: `a || b`")
+            }
+            TokenKind::Ident(w) if w == "NOT" => Some("MARCH writes Paradox's `NOT` as `!`: `!a`"),
+            _ => None,
+        }
     }
 
     /// Runs `f` one nesting level deeper. Past [`MAX_NESTING`]: E0109 once,
@@ -325,13 +344,16 @@ impl<'a> Parser<'a> {
             _ if self.nl_before() => {}
             _ => {
                 let span = self.tok().span;
+                let help = self
+                    .paradox_operator_help()
+                    .unwrap_or("put the next statement on its own line, or add `;`");
                 self.diags.push(
                     Diagnostic::error(
                         "E0103",
                         "two statements on one line need a `;` or a newline between them",
                         span,
                     )
-                    .with_help("put the next statement on its own line, or add `;`"),
+                    .with_help(help),
                 );
             }
         }

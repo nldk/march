@@ -177,7 +177,7 @@ effect properties() {
 ```
 
 Comparisons the game does not have are rewritten: HOI4 only knows `<`, `>`
-and `=`, so `stability >= 50%` becomes `NOT = { stability < 0.5 }`.
+and `=`, so `stability >= 50%` becomes `NOT = { has_stability < 0.5 }`.
 
 Country properties in the HOI4 pack: `politicalPower`, `stability`,
 `warSupport`, `manpower`, `commandPower`, `atWar`, `government`,
@@ -212,9 +212,26 @@ effect build() {
 ```
 
 After `march pack sync`, every effect and trigger in your game's
-documentation can be called this way (arguments the pack has no types for
-are passed through as written). The HOI4 pack's hand-written data adds
-types, units and scope checks for the most common ones.
+documentation can be called this way. The documentation does not say what
+arguments they take, so MARCH passes them through: nothing gives
+`x = yes`, one value gives `x = value`, named arguments give a block, and
+a `paradox { }` block is written as the block. A name MARCH does not know
+is written as it is (a game name):
+
+```march
+effect untyped() {
+    addTimedIdea(idea: GER_character_token_air_chief, days: 30)
+    // add_timed_idea = { idea = GER_character_token_air_chief days = 30 }
+    addTimedIdea(paradox { idea = my_idea days = 30 })
+    // add_timed_idea = { idea = my_idea days = 30 }
+}
+```
+
+One value and named arguments together are error E0307. Without the
+game's data (no install, or no `march pack sync`), such calls are unknown
+(E0201) — use a `paradox { }` statement there. The HOI4 pack's
+hand-written data adds types, units and scope checks for the most common
+effects and triggers.
 
 ### Scopes
 
@@ -236,6 +253,31 @@ effect scopes() {
     State(6).civilianFactories += 1
 }
 ```
+
+Scopes can be compared with `==` and `!=`. Unless both sides are fixed
+game objects (`BEL == GER` is simply false), the game decides, with the
+game pack's "is this the same scope" triggers:
+
+```march
+event Liberation for State {
+    when (owner == BEL && controller != owner)   // is_owned_by = BEL  NOT = { is_controlled_by = OWNER }
+    option "OK" {
+        if (owner.capital == this) {              // state = THIS.OWNER.CAPITAL
+            owner.politicalPower += 10
+        }
+    }
+}
+
+effect checks() {
+    if (this == BEL) { politicalPower += 1 }           // tag = BEL
+    if (capital == State(6)) { politicalPower += 1 }   // capital_scope = { state = 6 }
+    if (root == from) { politicalPower += 1 }          // ROOT = { tag = FROM }
+}
+```
+
+The type of `from` (and of `prev` at the top of a block) is not known;
+it takes the type of the other side. A comparison the pack has no trigger
+for (two characters, say) is error E0305.
 
 MARCH checks that each effect fits its scope. `politicalPower` belongs to
 countries, so this is error E0301:
@@ -321,7 +363,11 @@ event CrisisInBrussels for Country BEL {
   (only shown when true) and `aiChance` (the AI's base weight).
 - `fire(Event, delay: …)` fires an event; it is checked like any reference,
   so a typo in the event name is an error at compile time, not a silent
-  no-op in game.
+  no-op in game. It writes the effect for the event's kind:
+  `country_event`, `news_event` (`news = true`), `state_event` (an event
+  `for State`, fired in a state: `capital.fire(StateEvent)`) or
+  `unit_leader_event` (`for Character`). Firing a state event on a
+  country is error E0301.
 
 Each event gets a numeric id (`belgium_rework.2`). MARCH remembers the
 numbers in `march.ids.toml` so adding or reordering events never changes
@@ -376,9 +422,13 @@ focusTree Belgium for BEL {
   `weight = 50` to outbid another mod.
 - `requires (A)` — prerequisite. `requires (A && B)` needs both;
   `requires (A || B)` needs either. You can mix them:
-  `requires (A && (B || C))`.
+  `requires (A && (B || C))`. `!` is not allowed (error E0302), and a
+  focus can only require focuses of its own tree (E0610).
 - `excludes (X)` — mutually exclusive; MARCH writes it on both focuses, so
-  you only say it once (writing it twice, as above, is fine too).
+  you only say it once (writing it twice, as above, is fine too). Several
+  are joined with `||` (`excludes (X || Y)`: each of them excludes this
+  focus); `&&` is error E0302, since "not both together" cannot be
+  written in the game's focus files.
 - `available (…)`, `bypass (…)` — conditions.
 - `time` (default `70 days`), `icon` (default `goal_unknown`; `GFX_` is
   added; an image of your own from `icons/focus/industry.png` is
@@ -498,13 +548,13 @@ focusTree BelgiumIndustry for BEL {
         name = "Industrial Effort"
         reward { politicalPower += 50 }
     }
-    IndustryBranch(State(6), Industry)     // Brabant
-    CoastalBranch(State(7), Industry)      // Flanders
+    IndustryBranch(State(34), Industry)    // Wallonia
+    CoastalBranch(State(6), Industry)      // Flanders (coastal)
 }
 ```
 
-Each instance gets its own ids: `belgium_rework__IndustryBranch_6_Infra`,
-`belgium_rework__CoastalBranch_7_Infra`, … (the arguments are part of the
+Each instance gets its own ids: `belgium_rework__IndustryBranch_34_Infra`,
+`belgium_rework__CoastalBranch_6_Infra`, … (the arguments are part of the
 name; references such as `Industry` are left out). `CoastalBranch` inherits
 everything from `IndustryBranch` and adds a focus; a function with the same
 name as one in the base class replaces it. Classes can also hold `const`s and
@@ -577,7 +627,7 @@ focusTree Development for BEL {
 This makes one focus per Belgian state of your game version. Each state
 has `id`, `name`, `owner`, `category` and `manpower`; each country has
 `id` (its tag) and `name`. States whose English name is unique can also be
-written by name (`Brabant` for `State(6)`), when the game pack knows them.
+written by name (`Flanders` for `State(6)`), when the game pack knows them.
 
 ### `static assert`
 
@@ -657,8 +707,13 @@ effect reactToOtherMod() {
 The first word is the kind (`event`, `flag`, `idea`, …), then the name you
 use in MARCH, then optionally the game's name in quotes (needed when it is
 not a valid MARCH name, like `kaiserreich.123`). `: Country` says which
-scope a flag lives on. `extern` names are used exactly as written, never
-prefixed.
+scope a flag lives on; on an event it says what the event is for
+(`extern event KrRiot = "kaiserreich.456": State`), so `fire` writes
+`state_event`. Without it `fire` writes the first event effect that fits
+where you call it (`country_event` in a country). A news event of
+another mod cannot be described yet: fire it with
+`paradox { news_event = { id = … } }`. `extern` names are used exactly as
+written, never prefixed.
 
 Mods listed in `[mods]` in `mod.toml` are read by MARCH, so their events,
 ideas and flags are usually known without `extern`.
@@ -683,7 +738,8 @@ Some code only makes sense together with another mod. Wrap it in `@if`:
 }
 ```
 
-`mod("kaiserreich")` takes a key from `[mods]` in `mod.toml`. It is true
+`mod("kaiserreich")` takes a key from `[mods]` in `mod.toml` (any other
+text is error E0407, so a typo cannot silently drop code). It is true
 when you build that variant: `march build --with kaiserreich`, or a named
 variant from `[variants]` (`march build --variant kr`). Each variant is a
 separate build in `target/<variant>/`, fully checked against that mod.

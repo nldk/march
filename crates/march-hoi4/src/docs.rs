@@ -110,6 +110,7 @@ fn parse_calls(text: &str, scopes: &mut Vec<ScopeDef>) -> Vec<CallDef> {
                     game_name: game.to_string(),
                     bare_literal: false,
                     list: None,
+                    equals_trigger: None,
                 });
             }
             call_scopes.push(march);
@@ -132,6 +133,7 @@ fn parse_calls(text: &str, scopes: &mut Vec<ScopeDef>) -> Vec<CallDef> {
                 accepts_variable: false,
                 unit: None,
                 optional: false,
+                ref_match: Default::default(),
             }],
             description: description(&section.lines),
         });

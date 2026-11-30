@@ -23,11 +23,13 @@ pub const COMPTIME_ONLY: &str = "E0403";
 pub const EVAL: &str = "E0404";
 pub const CONST_CYCLE: &str = "E0405";
 pub const EFFECT_AT_COMPTIME: &str = "E0406";
+pub const UNKNOWN_MOD: &str = "E0407";
 
 pub const RECURSION: &str = "E0501";
 pub const EFFECT_RETURNS: &str = "E0502";
 pub const TRIGGER_STMT: &str = "E0503";
 pub const COMPTIME_DEPTH: &str = "E0504";
+pub const CLASS_CYCLE: &str = "E0506";
 pub const MISSING_RETURN: &str = "E0505";
 pub const DEPRECATED: &str = "W0501";
 
@@ -40,6 +42,7 @@ pub const NOT_ALLOWED: &str = "E0606";
 pub const CONSTRUCT_PLACEMENT: &str = "E0607";
 pub const BAD_LAYOUT: &str = "E0608";
 pub const ATTR_PLACEMENT: &str = "E0609";
+pub const OTHER_PARENT: &str = "E0610";
 
 pub const BAD_ID_ATTR: &str = "E0704";
 

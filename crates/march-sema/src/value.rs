@@ -7,6 +7,7 @@ use march_diagnostics::Span;
 use march_ir::ir::{IrEffect, IrScopeRef, IrTrigger};
 use march_ir::types::{Type, UnitKind};
 use march_pdx::{Fixed, PdxNode, PdxValue};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 /// A value known while compiling.
@@ -28,6 +29,11 @@ pub(crate) enum Value {
     Ref {
         kind: String,
         id: String,
+        /// What is known about the referenced declaration, for pack data
+        /// `ref_match` (contract 2 §4.2): `scope` = its `for` scope type,
+        /// and each `Bool` field as `yes`/`no`. Externs: `scope` from
+        /// `: Type`. Missing keys match anything.
+        attrs: BTreeMap<String, String>,
     },
     Scope(ScopeVal),
     Instance(Rc<Instance>),
