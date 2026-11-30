@@ -5,3 +5,13 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+serde.workspace = true
+toml.workspace = true
+semver.workspace = true
+thiserror.workspace = true
+unicode-normalization.workspace = true
+march-diagnostics.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true
