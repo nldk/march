@@ -118,6 +118,7 @@ fn right_of_follows_its_displaced_target() {
     assert_eq!(pos[2], (0, 0));
     assert_eq!(pos[1], (pos[0].0 + 2, pos[0].1), "{pos:?}");
     assert_spaced(&pos);
+    assert_eq!(pos, [(2, 0), (4, 0), (0, 0)]);
 }
 
 #[test]
@@ -133,6 +134,7 @@ fn below_never_squeezes_between_siblings() {
     let pos = layout(&nodes).unwrap();
     assert_eq!(pos[3], (pos[0].0, 1));
     assert_spaced(&pos);
+    assert_eq!(pos, [(0, 0), (2, 1), (4, 1), (0, 1)]);
 }
 
 #[test]
