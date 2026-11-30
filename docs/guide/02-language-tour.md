@@ -536,7 +536,9 @@ event Mobilisation for Country BEL {
 ```
 
 The variable is stored as `belgium_rework__warReadiness`, so it cannot
-clash with another mod's variable.
+clash with another mod's variable. Every variable starts at 0 in the game,
+so a default other than zero (or `false`) is error E0311: set the starting
+value in an effect instead.
 
 ## Compile-time code
 

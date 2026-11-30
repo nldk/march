@@ -419,8 +419,9 @@ class_entry = function | const_decl | body_entry ;
 extend      = "extend" type "{" { "var" ident ":" type [ "=" expr ] | function } "}" ;
 ```
 - `var` declares a persistent Paradox variable stored on every scope of that
-  type (name: `<mod_id>__<var>`). Default value is applied when first read
-  (lowering: `check_variable`/`set_variable` idiom, track C decides).
+  type (name: `<mod_id>__<var>`). The game starts every variable at 0, so
+  the default, when given, must be zero (`0`, `0%`, `0 days`, `false`);
+  anything else is E0311 (v1 has no variable initialiser).
 - Functions inside `extend` are methods; `this` is the extended scope.
   `BEL.mobilize(2)`.
 

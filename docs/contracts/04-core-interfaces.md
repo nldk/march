@@ -190,6 +190,7 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E0308 | cannot assign: not a `var`, property or variable, or the property lacks that operator | 1 §7 |
 | E0309 | runtime arithmetic/value not possible here (condition, other scope's variable, trigger function argument) | 1 §5.3 |
 | E0310 | effect used as a condition, or trigger used as a statement | 1 §7 |
+| E0311 | `extend var` default is not zero/`false` (the game starts variables at 0; no initialiser in v1) | 1 §9.2 |
 | W0301 | game object not checked: no game data (degraded mode, once per object) | 2 §3 |
 | E0404 | compile-time evaluation failed (overflow, division by zero, index out of range, loop limit 100000) | 1 §9.3 |
 | E0405 | constant or `@if` condition depends on itself | 1 §3.2 |
