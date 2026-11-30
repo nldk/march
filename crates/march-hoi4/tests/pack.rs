@@ -20,6 +20,7 @@ fn manifest_drives_mod_dir() {
     let m = pack.manifest();
     assert_eq!(m.id, "hoi4");
     assert_eq!(m.steam_folder, "Hearts of Iron IV");
+    assert_eq!(m.steam_app_id, Some(394360));
     assert_eq!(m.effects_doc, "documentation/effects_documentation.md");
     for os in [Os::Linux, Os::Windows, Os::MacOs] {
         let dir = pack.default_mod_dir(os).unwrap();

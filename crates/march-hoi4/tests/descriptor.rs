@@ -65,8 +65,7 @@ fn dependencies() {
          \"Loaded Later\" = { path = \"../later\", load = \"before\" }\n",
     );
     let out = files(&m, Path::new("/mods/belgium_rework"));
-    let expected = "dependencies={\n\t\"Kaiserreich\"\n\t\"Other Mod\"\n}\n";
+    let expected = "dependencies={\n\t\"Kaiserreich\"\n\t\"Loaded Later\"\n\t\"Other Mod\"\n}\n";
     assert!(out[0].1.contains(expected), "{}", out[0].1);
     assert!(out[1].1.contains(expected));
-    assert!(!out[0].1.contains("Loaded Later"));
 }

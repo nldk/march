@@ -6,6 +6,8 @@ name = "Hearts of Iron IV"
 game_versions = ">=1.16"
 # Steam folder name under steamapps/common
 steam_folder = "Hearts of Iron IV"
+# Steam app id (workshop content lives in steamapps/workshop/content/<id>)
+steam_app_id = 394360
 # Generated layer sources, relative to the game folder (contract 2 §3)
 effects_doc = "documentation/effects_documentation.md"
 triggers_doc = "documentation/triggers_documentation.md"

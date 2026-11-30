@@ -15,6 +15,9 @@ pub struct PackManifest {
     pub game_versions: String,
     /// Folder name under `steamapps/common`.
     pub steam_folder: String,
+    /// Steam app id (workshop folder `steamapps/workshop/content/<id>`).
+    #[serde(default)]
+    pub steam_app_id: Option<u64>,
     /// Relative to the game folder.
     pub effects_doc: String,
     pub triggers_doc: String,

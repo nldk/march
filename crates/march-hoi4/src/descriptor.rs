@@ -3,7 +3,6 @@
 
 use march_pdx::quote;
 use march_project::Manifest;
-use march_project::manifest::LoadOrder;
 use march_project::paths::descriptor_path_value;
 use std::path::{Path, PathBuf};
 
@@ -15,14 +14,9 @@ fn body(manifest: &Manifest) -> String {
         quote(&m.name),
         quote(&m.game_version)
     );
-    // The launcher only knows "load after these": `load = "before"` mods
-    // cannot be expressed and are left out.
-    let deps: Vec<&String> = manifest
-        .mods
-        .iter()
-        .filter(|(_, d)| d.load == LoadOrder::After)
-        .map(|(name, _)| name)
-        .collect();
+    // The build passes only the current variant's [mods]; all of them are
+    // dependencies (the launcher matches them by mod name).
+    let deps: Vec<&String> = manifest.mods.keys().collect();
     if !deps.is_empty() {
         out.push_str("dependencies={\n");
         for name in deps {
