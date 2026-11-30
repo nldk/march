@@ -9,7 +9,10 @@ use march_ir::ir::IrLoc;
 #[test]
 fn decls_include_children_in_source_order() {
     let mut tree = decl("focusTree", "m__T", sp(0, 100));
-    tree.children = vec![decl("focus", "m__A", sp(10, 20)), decl("focus", "m__B", sp(30, 40))];
+    tree.children = vec![
+        decl("focus", "m__A", sp(10, 20)),
+        decl("focus", "m__B", sp(30, 40)),
+    ];
     let p = program(vec![tree, decl("event", "m.1", sp(200, 300))]);
     let ids: Vec<&str> = p.decls().iter().map(|d| d.generated_id.as_str()).collect();
     assert_eq!(ids, ["m__T", "m__A", "m__B", "m.1"]);
@@ -21,8 +24,14 @@ fn allow_matches_name_or_code_inside_its_span() {
     p.allows = vec![allow(sp(10, 50), &["neverFired", "W1104"])];
     assert!(p.is_allowed("neverFired", "W1101", sp(20, 30)));
     assert!(p.is_allowed("neverChecked", "W1104", sp(10, 50)));
-    assert!(!p.is_allowed("missingLoc", "W1105", sp(20, 30)), "other lint");
-    assert!(!p.is_allowed("neverFired", "W1101", sp(40, 60)), "not inside");
+    assert!(
+        !p.is_allowed("missingLoc", "W1105", sp(20, 30)),
+        "other lint"
+    );
+    assert!(
+        !p.is_allowed("neverFired", "W1101", sp(40, 60)),
+        "not inside"
+    );
     assert!(
         !p.is_allowed("neverFired", "W1101", Span::new(FileId(2), 20, 30)),
         "other file"

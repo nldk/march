@@ -45,10 +45,10 @@ pub fn sprites_in_files<'a>(
 ) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     for (path, bytes) in files {
-        let in_dir = rule
-            .dirs
-            .iter()
-            .any(|d| path.strip_prefix(d.as_str()).is_some_and(|r| r.starts_with('/')));
+        let in_dir = rule.dirs.iter().any(|d| {
+            path.strip_prefix(d.as_str())
+                .is_some_and(|r| r.starts_with('/'))
+        });
         let ext = format!(".{}", rule.extension);
         if in_dir && path.to_ascii_lowercase().ends_with(&ext) {
             let (nodes, _) = read_script(&String::from_utf8_lossy(bytes), FileId(0));

@@ -362,7 +362,9 @@ impl Checker<'_> {
                     };
                     parsed.insert(file.clone(), nodes);
                 }
-                let Some(nodes) = &parsed[&file] else { continue };
+                let Some(nodes) = &parsed[&file] else {
+                    continue;
+                };
                 for id in ids_in(nodes, rule) {
                     if let Some(ours) = self.our_ids.get(&(rule.kind.clone(), id.clone())) {
                         self.out.push(
@@ -408,7 +410,8 @@ impl Checker<'_> {
             if !ours || !self.loaded(&rel_path, source) {
                 continue;
             }
-            let Some(ReadFile::Loc(Some(lang), entries)) = self.read(&file, &rel_path, source, true)
+            let Some(ReadFile::Loc(Some(lang), entries)) =
+                self.read(&file, &rel_path, source, true)
             else {
                 continue;
             };

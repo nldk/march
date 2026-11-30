@@ -202,9 +202,8 @@ impl<'a> Walker<'a> {
                 IrBlock::Trigger(t) => self.trigger(t),
             }
         }
-        if let Some(
-            LayoutHint::Below(x) | LayoutHint::RightOf(x) | LayoutHint::LeftOf(x),
-        ) = &d.layout
+        if let Some(LayoutHint::Below(x) | LayoutHint::RightOf(x) | LayoutHint::LeftOf(x)) =
+            &d.layout
         {
             self.mention(x);
         }
@@ -245,7 +244,13 @@ impl<'a> Walker<'a> {
 
     /// Flag uses of a call: arguments passed to a `{ ref = <flag kind> }`
     /// parameter. A one-parameter call takes every argument.
-    fn flag_args(&mut self, def: Option<&CallDef>, args: &[(String, IrArg)], write: bool, span: Span) {
+    fn flag_args(
+        &mut self,
+        def: Option<&CallDef>,
+        args: &[(String, IrArg)],
+        write: bool,
+        span: Span,
+    ) {
         let Some(def) = def else { return };
         for p in &def.params {
             let ParamType::Ref(kind) = &p.ty else {
@@ -299,7 +304,8 @@ impl<'a> Walker<'a> {
                 }
                 self.effects(body);
             }
-            IrEffect::SetVar { name, value, span } | IrEffect::VarOp {
+            IrEffect::SetVar { name, value, span }
+            | IrEffect::VarOp {
                 name, value, span, ..
             } => {
                 self.record(true, VARIABLE, name, *span);

@@ -3,9 +3,9 @@
 //! `target/<variant>/<mod_id>.ids.json`; a later build that loses one warns
 //! (W1130). Stale `march.ids.toml` entries are W0702 (contract 3 §4).
 
+use crate::UNLOCATED;
 use crate::codes::{SAVE_INCOMPATIBLE, STALE_ID};
 use crate::program::{Program, collect_uses};
-use crate::UNLOCATED;
 use march_diagnostics::Diagnostic;
 use march_gamepack::checks::CheckRules;
 use march_gamepack::data::PackData;
@@ -111,7 +111,9 @@ pub fn stale_ids(registry: &IdRegistry, used: &BTreeSet<String>) -> Vec<Diagnost
         .map(|(key, id)| {
             Diagnostic::warning(
                 STALE_ID,
-                format!("`march.ids.toml` entry `{key}` (id {id}) belongs to no declaration any more"),
+                format!(
+                    "`march.ids.toml` entry `{key}` (id {id}) belongs to no declaration any more"
+                ),
                 UNLOCATED,
             )
             .with_help(

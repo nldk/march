@@ -96,7 +96,10 @@ fn never_fired(program: &Program, rules: &CheckRules, uses: &Uses, out: &mut Vec
         }
         let d = Diagnostic::warning(
             NEVER_FIRED,
-            format!("{} `{id}` is never fired: nothing in the mod triggers it", decl.construct),
+            format!(
+                "{} `{id}` is never fired: nothing in the mod triggers it",
+                decl.construct
+            ),
             decl.span,
         )
         .with_help(
@@ -167,7 +170,14 @@ impl Graph<'_> {
 
     /// A path `i → … → i` over unavailable prerequisites, if any.
     fn cycle(&self, i: usize, avail: &[bool]) -> Option<Vec<usize>> {
-        fn dfs(g: &Graph, at: usize, goal: usize, avail: &[bool], seen: &mut Vec<bool>, path: &mut Vec<usize>) -> bool {
+        fn dfs(
+            g: &Graph,
+            at: usize,
+            goal: usize,
+            avail: &[bool],
+            seen: &mut Vec<bool>,
+            path: &mut Vec<usize>,
+        ) -> bool {
             for next in g.prereqs(at) {
                 if avail[next] {
                     continue;
@@ -395,7 +405,9 @@ fn missing_icons(
             }
             let (value, span): (Option<String>, Span) = match decl.fields.get(&rule.field) {
                 Some(f) => match &f.node {
-                    IrArg::Const(PdxValue::Ident(s) | PdxValue::Str(s)) => (Some(s.clone()), f.span),
+                    IrArg::Const(PdxValue::Ident(s) | PdxValue::Str(s)) => {
+                        (Some(s.clone()), f.span)
+                    }
                     _ => (None, f.span),
                 },
                 None => (rule.default.clone(), decl.span),

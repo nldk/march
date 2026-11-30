@@ -13,7 +13,10 @@ fn saved(p: &march_check::Program) -> SavedIds {
 
 fn sample() -> march_check::Program {
     let mut tree = decl("focusTree", "m__T", sp(0, 100));
-    tree.children = vec![decl("focus", "m__A", sp(10, 20)), decl("focus", "m__B", sp(30, 40))];
+    tree.children = vec![
+        decl("focus", "m__A", sp(10, 20)),
+        decl("focus", "m__B", sp(30, 40)),
+    ];
     let e = with_trigger(
         with_effects(
             decl("event", "m.1", sp(200, 300)),
@@ -45,10 +48,24 @@ fn sample() -> march_check::Program {
 fn collect_ids_by_kind() {
     let ids = saved(&sample());
     let kinds: Vec<&str> = ids.ids.keys().map(String::as_str).collect();
-    assert_eq!(kinds, ["event", "flag", "focus", "variable"], "focusTree is not saved in these rules");
-    assert_eq!(ids.ids["focus"], BTreeSet::from(["m__A".into(), "m__B".into()]));
-    assert_eq!(ids.ids["flag"], BTreeSet::from(["m_flag".into()]), "externals are not ours");
-    assert_eq!(ids.ids["variable"], BTreeSet::from(["m__other".into(), "m__var".into()]));
+    assert_eq!(
+        kinds,
+        ["event", "flag", "focus", "variable"],
+        "focusTree is not saved in these rules"
+    );
+    assert_eq!(
+        ids.ids["focus"],
+        BTreeSet::from(["m__A".into(), "m__B".into()])
+    );
+    assert_eq!(
+        ids.ids["flag"],
+        BTreeSet::from(["m_flag".into()]),
+        "externals are not ours"
+    );
+    assert_eq!(
+        ids.ids["variable"],
+        BTreeSet::from(["m__other".into(), "m__var".into()])
+    );
 }
 
 #[test]
@@ -62,7 +79,10 @@ fn ids_json_round_trip() {
 fn unchanged_ids_are_quiet() {
     let p = sample();
     assert!(save_compat(&saved(&p), &saved(&p), &p).is_empty());
-    assert!(save_compat(&SavedIds::default(), &saved(&p), &p).is_empty(), "first build");
+    assert!(
+        save_compat(&SavedIds::default(), &saved(&p), &p).is_empty(),
+        "first build"
+    );
 }
 
 #[test]
@@ -72,8 +92,16 @@ fn removed_id_warns() {
     p.code.items.remove(0); // the focus tree with both focuses
     let diags = save_compat(&before, &saved(&p), &p);
     assert_eq!(diags.len(), 2, "{diags:?}");
-    assert!(diags.iter().all(|d| d.code == "W1130" && d.primary.span == UNLOCATED));
-    assert!(diags[0].message.contains("focus `m__A`"), "{}", diags[0].message);
+    assert!(
+        diags
+            .iter()
+            .all(|d| d.code == "W1130" && d.primary.span == UNLOCATED)
+    );
+    assert!(
+        diags[0].message.contains("focus `m__A`"),
+        "{}",
+        diags[0].message
+    );
     assert!(diags[0].help.as_deref().unwrap().contains("@renamedFrom"));
 }
 

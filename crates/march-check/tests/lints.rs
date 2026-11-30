@@ -33,7 +33,11 @@ fn codes(diags: &[Diagnostic]) -> Vec<&str> {
 
 /// An event with a title (so only W1101 can fire).
 fn event(id: &str, start: u32) -> march_ir::ir::IrDecl {
-    with_field(decl("event", id, sp(start, start + 10)), "title", string("T"))
+    with_field(
+        decl("event", id, sp(start, start + 10)),
+        "title",
+        string("T"),
+    )
 }
 
 #[test]
@@ -71,8 +75,16 @@ fn events_fired_from_functions_raw_text_or_externally_are_fine() {
 #[test]
 fn self_firing_event_is_exempt() {
     let a = with_field(event("m.1", 0), "triggeredOnly", ident("no"));
-    let b = with_field(event("m.2", 20), "mtth", march_ir::ir::IrArg::Const(march_pdx::PdxValue::Int(30)));
-    let c = with_field(event("m.3", 40), "mtth", march_ir::ir::IrArg::Const(march_pdx::PdxValue::Int(0)));
+    let b = with_field(
+        event("m.2", 20),
+        "mtth",
+        march_ir::ir::IrArg::Const(march_pdx::PdxValue::Int(30)),
+    );
+    let c = with_field(
+        event("m.3", 40),
+        "mtth",
+        march_ir::ir::IrArg::Const(march_pdx::PdxValue::Int(0)),
+    );
     assert_eq!(codes(&run(&program(vec![a, b, c]))), ["W1101"]);
 }
 
@@ -88,12 +100,19 @@ fn event_firing_itself_still_warns() {
 #[test]
 fn allow_silences_by_name_and_code() {
     let mut p = program(vec![event("m.1", 0), event("m.2", 20)]);
-    p.allows = vec![allow(sp(0, 10), &["neverFired"]), allow(sp(20, 30), &["W1101"])];
+    p.allows = vec![
+        allow(sp(0, 10), &["neverFired"]),
+        allow(sp(20, 30), &["W1101"]),
+    ];
     assert!(run(&p).is_empty());
 }
 
 fn focus(id: &str, start: u32) -> march_ir::ir::IrDecl {
-    with_field(decl("focus", id, sp(start, start + 10)), "name", string("N"))
+    with_field(
+        decl("focus", id, sp(start, start + 10)),
+        "name",
+        string("N"),
+    )
 }
 
 #[test]
@@ -104,7 +123,11 @@ fn prerequisite_cycle_is_never_available() {
     let d = focus("m__D", 60);
     let diags = run(&program(vec![a, b, c, d]));
     assert_eq!(codes(&diags), ["W1102", "W1102", "W1102"], "{diags:?}");
-    assert!(diags[0].help.as_deref().unwrap_or("").contains("cycle"), "{:?}", diags[0]);
+    assert!(
+        diags[0].help.as_deref().unwrap_or("").contains("cycle"),
+        "{:?}",
+        diags[0]
+    );
     assert!(diags[2].message.contains("m__C"));
 }
 
@@ -122,14 +145,24 @@ fn excluded_prerequisite_is_never_available() {
     let e = with_refs(focus("m__E", 80), "requires", id("m__D"));
     // two required focuses that exclude each other
     let f = with_refs(focus("m__F", 100), "excludes", id("m__C"));
-    let g = with_refs(focus("m__G", 120), "requires", RefExpr::And(vec![id("m__C"), id("m__F")]));
+    let g = with_refs(
+        focus("m__G", 120),
+        "requires",
+        RefExpr::And(vec![id("m__C"), id("m__F")]),
+    );
     let diags = run(&program(vec![a, b, c, d, e, f, g]));
     let flagged: Vec<&str> = diags.iter().map(|d| d.message.as_str()).collect();
     assert_eq!(codes(&diags), ["W1102", "W1102", "W1102"], "{flagged:?}");
     assert!(flagged[0].contains("m__B"));
     assert!(flagged[1].contains("m__E"));
     assert!(flagged[2].contains("m__G"));
-    assert!(diags[0].help.as_deref().unwrap_or("").contains("mutually exclusive"));
+    assert!(
+        diags[0]
+            .help
+            .as_deref()
+            .unwrap_or("")
+            .contains("mutually exclusive")
+    );
 }
 
 #[test]
@@ -242,7 +275,8 @@ fn missing_title_warns_hidden_and_loc_entries_do_not() {
             span: sp(60, 70),
         }],
     });
-    p.externals.extend(["m.1", "m.2", "m.3", "m.4"].map(String::from));
+    p.externals
+        .extend(["m.1", "m.2", "m.3", "m.4"].map(String::from));
     let diags = run(&p);
     assert_eq!(codes(&diags), ["W1105", "W1105"], "{diags:?}");
     assert!(diags[0].message.contains("m.1") && diags[0].message.contains("title"));
@@ -256,7 +290,9 @@ fn missing_icon_only_with_known_sprites() {
     let c = focus("m__C", 40); // default goal_unknown
     let p = program(vec![a, b, c]);
     assert!(run(&p).is_empty());
-    let known: BTreeSet<String> = ["GFX_goal_known", "GFX_goal_unknown"].map(String::from).into();
+    let known: BTreeSet<String> = ["GFX_goal_known", "GFX_goal_unknown"]
+        .map(String::from)
+        .into();
     let diags = run_with(&p, Some(&known));
     assert_eq!(codes(&diags), ["W1106"], "{diags:?}");
     assert!(diags[0].message.contains("GFX_goal_missing"));

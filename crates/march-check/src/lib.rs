@@ -18,6 +18,7 @@ pub mod codes;
 mod conflicts;
 mod fs;
 mod lints;
+mod log;
 mod program;
 mod saves;
 mod sprites;
@@ -27,6 +28,7 @@ pub use conflicts::{
     read_mod_files,
 };
 pub use lints::{LintContext, lint};
+pub use log::{LogEntry, LogTarget, lookup, parse_log_line, translate_log};
 pub use program::{Allow, Program};
 pub use saves::{SavedIds, ids_file_name, save_compat, stale_ids};
 pub use sprites::{scan_sprites, sprites_in_files, sprites_in_gfx};
