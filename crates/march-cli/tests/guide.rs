@@ -73,8 +73,8 @@ fn guide_march_snippets_parse() {
     let mut count = 0;
     let mut failures = Vec::new();
     for file in guide_files() {
-        let markdown = std::fs::read_to_string(&file)
-            .unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+        let markdown =
+            std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
         for block in blocks(&markdown) {
             let place = format!("{}:{}", file.display(), block.line);
             match block.lang.as_str() {
@@ -128,7 +128,10 @@ fn long_flags(help: &str) -> Vec<String> {
     let mut flags: Vec<String> = help
         .split(|c: char| c.is_whitespace() || c == ',' || c == '[' || c == ']')
         .filter(|w| w.starts_with("--") && w.len() > 2)
-        .map(|w| w.trim_end_matches(|c: char| !c.is_alphanumeric()).to_owned())
+        .map(|w| {
+            w.trim_end_matches(|c: char| !c.is_alphanumeric())
+                .to_owned()
+        })
         .filter(|w| w != "--help" && w != "--version")
         .collect();
     flags.sort();
@@ -162,5 +165,9 @@ fn cli_reference_covers_help() {
             }
         }
     }
-    assert!(missing.is_empty(), "missing from the CLI reference:\n{}", missing.join("\n"));
+    assert!(
+        missing.is_empty(),
+        "missing from the CLI reference:\n{}",
+        missing.join("\n")
+    );
 }

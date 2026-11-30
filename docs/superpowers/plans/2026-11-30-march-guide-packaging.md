@@ -41,23 +41,23 @@
 - Produces: `embedded::files(id: &str) -> Vec<(&'static str, &'static [u8])>` (paths relative to the pack root, `/`-separated); `embedded::extract_to(id: &str, base: &Path) -> io::Result<PathBuf>` returning `<base>/bundled-packs/<id>-<hash16>`; `embedded::extract(id) -> Option<PathBuf>` (base = `march_build::deps::default_cache_dir()`, then `std::env::temp_dir()/march`).
 - `build.rs` writes `$OUT_DIR/embedded_packs.rs` with `static EMBEDDED: &[(&str, &str, &[u8])] = &[(pack_id, rel_path, include_bytes!(abs))…]` for every pack folder under `../../packs` (files: `pack.toml`, `checks.toml`, everything below `data/` and `lib/`, sorted), and `cargo:rerun-if-changed=../../packs`.
 
-- [ ] Step 1: tests in `embedded.rs`: `hoi4_pack_is_embedded` (files contain `pack.toml`, `checks.toml`, `lib/event.march`, `data/overlay/country.toml`, bytes equal to the source files), `extract_writes_every_file`, `extract_twice_reuses_folder`, `folder_name_depends_on_contents` (hash helper differs for different inputs); in `packs.rs`: `embedded_pack_matches_bundled` (extract to a tempdir, `Hoi4Pack::from_dir`, effects/triggers/properties/scopes equal `Hoi4Pack::bundled()`, same lib file contents).
-- [ ] Step 2: run `cargo test -p march-cli embedded` → fails (module missing).
-- [ ] Step 3: implement build.rs + embedded.rs (FNV-1a 64 over path+bytes for the hash; extract into `<target>.tmp-<pid>-<nanos>`, rename, ignore rename error if target exists); `load_hoi4`: `locate_pack_dir` → `embedded::extract` → `Hoi4Pack::bundled()` last.
-- [ ] Step 4: tests pass; `cargo install --path crates/march-cli --root <scratch>` then run `<scratch>/bin/march new x && march check` from another folder with `MARCH_CACHE_DIR` set: reaches E0906 (compiler), not a pack error.
-- [ ] Step 5: commit.
+- [x] Step 1: tests in `embedded.rs`: `hoi4_pack_is_embedded` (files contain `pack.toml`, `checks.toml`, `lib/event.march`, `data/overlay/country.toml`, bytes equal to the source files), `extract_writes_every_file`, `extract_twice_reuses_folder`, `folder_name_depends_on_contents` (hash helper differs for different inputs); in `packs.rs`: `embedded_pack_matches_bundled` (extract to a tempdir, `Hoi4Pack::from_dir`, effects/triggers/properties/scopes equal `Hoi4Pack::bundled()`, same lib file contents).
+- [x] Step 2: run `cargo test -p march-cli embedded` → fails (module missing).
+- [x] Step 3: implement build.rs + embedded.rs (FNV-1a 64 over path+bytes for the hash; extract into `<target>.tmp-<pid>-<nanos>`, rename, ignore rename error if target exists); `load_hoi4`: `locate_pack_dir` → `embedded::extract` → `Hoi4Pack::bundled()` last.
+- [x] Step 4: tests pass; `cargo install --path crates/march-cli --root <scratch>` then run `<scratch>/bin/march new x && march check` from another folder with `MARCH_CACHE_DIR` set: reaches E0906 (compiler), not a pack error.
+- [x] Step 5: commit.
 
 ### Task 2: Guide snippet test + guide
 
 **Files:**
 - Create: `crates/march-cli/tests/guide.rs`, `docs/guide/01-getting-started.md` … `06-how-it-works.md`, `README.md`, `CHANGELOG.md`
 
-- [ ] Step 1: `guide.rs`: `guide_march_snippets_parse` (every ```` ```march ```` block in `docs/guide/*.md` and `README.md` parses with zero diagnostics; fails on unknown `mar*` fence languages; asserts at least 20 snippets); `cli_reference_covers_help` (runs the built binary's `--help` for each subcommand; every subcommand and `--long` flag appears in `03-cli-reference.md`).
-- [ ] Step 2: run → fails (no guide).
-- [ ] Step 3: write the guide files, README (overview + quick start + install), CHANGELOG 0.1.0 (unreleased).
-- [ ] Step 4: tests pass.
-- [ ] Step 5: commit.
+- [x] Step 1: `guide.rs`: `guide_march_snippets_parse` (every ```` ```march ```` block in `docs/guide/*.md` and `README.md` parses with zero diagnostics; fails on unknown `mar*` fence languages; asserts at least 20 snippets); `cli_reference_covers_help` (runs the built binary's `--help` for each subcommand; every subcommand and `--long` flag appears in `03-cli-reference.md`).
+- [x] Step 2: run → fails (no guide).
+- [x] Step 3: write the guide files, README (overview + quick start + install), CHANGELOG 0.1.0 (unreleased).
+- [x] Step 4: tests pass.
+- [x] Step 5: commit.
 
 ### Task 3: Verify
 
-- [ ] `cargo test --workspace`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`; commit fixes.
+- [x] `cargo test --workspace`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`; commit fixes.
