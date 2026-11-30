@@ -1,0 +1,217 @@
+//! Hook "focusTree": one `focus_tree` with its focuses, laid out by
+//! [`crate::layout`], written to `common/national_focus/<mod_id>_<tree>.txt`.
+//! Code E1311: the tree's `for` target is not a country tag.
+
+use crate::layout::{FocusNode, layout};
+use crate::util::*;
+use march_diagnostics::Diagnostic;
+use march_gamepack::LoweringHook;
+use march_ir::ir::{IrClause, IrDecl, IrLoc, IrScopeRef, RefExpr};
+use march_ir::{LoweringInput, LoweringOutput, OutputFile};
+use march_pdx::{PdxNode, PdxValue};
+
+pub(crate) struct FocusTreeHook;
+
+/// Conjunctive normal form: AND of OR-groups (one `prerequisite` block each).
+fn cnf(expr: &RefExpr) -> Vec<Vec<String>> {
+    match expr {
+        RefExpr::Id(id) => vec![vec![id.clone()]],
+        RefExpr::And(parts) => parts.iter().flat_map(cnf).collect(),
+        RefExpr::Or(parts) => {
+            let mut acc: Vec<Vec<String>> = vec![Vec::new()];
+            for part in parts {
+                let groups = cnf(part);
+                let mut next = Vec::new();
+                for a in &acc {
+                    for g in &groups {
+                        let mut merged = a.clone();
+                        for id in g {
+                            if !merged.contains(id) {
+                                merged.push(id.clone());
+                            }
+                        }
+                        next.push(merged);
+                    }
+                }
+                acc = next;
+            }
+            acc.retain(|g| !g.is_empty());
+            acc
+        }
+    }
+}
+
+fn ids(expr: &RefExpr, out: &mut Vec<String>) {
+    match expr {
+        RefExpr::Id(id) => {
+            if !out.contains(id) {
+                out.push(id.clone());
+            }
+        }
+        RefExpr::And(parts) | RefExpr::Or(parts) => parts.iter().for_each(|p| ids(p, out)),
+    }
+}
+
+fn refs<'a>(decl: &'a IrDecl, clause: &str) -> Option<&'a RefExpr> {
+    match decl.clauses.get(clause)? {
+        IrClause::Refs(r) => Some(r),
+        IrClause::Trigger(_) => None,
+    }
+}
+
+fn focus_list(ids: &[String]) -> Vec<PdxNode> {
+    ids.iter()
+        .map(|id| kv("focus", ident(id.clone())))
+        .collect()
+}
+
+/// Text of a `String` field: the checker's loc entry, else the constant.
+fn field_text(input: &LoweringInput, decl: &IrDecl, field: &str) -> Option<IrLoc> {
+    let key = format!("{}.{field}", decl.generated_id);
+    if let Some(l) = input.loc.iter().find(|l| l.key == key) {
+        return Some(l.clone());
+    }
+    let typed = decl.fields.get(field)?;
+    match &typed.node {
+        march_ir::ir::IrArg::Const(PdxValue::Str(text)) => Some(IrLoc {
+            key,
+            text: text.clone(),
+            span: typed.span,
+        }),
+        _ => None,
+    }
+}
+
+impl LoweringHook for FocusTreeHook {
+    fn lower(&self, input: &LoweringInput) -> Result<LoweringOutput, Vec<Diagnostic>> {
+        let tree = &input.decl;
+        let mut country = vec![kv("factor", PdxValue::Int(0))];
+        match &tree.for_target {
+            None => {}
+            Some(IrScopeRef::Literal(tag)) => country.push(block(
+                "modifier",
+                vec![kv("add", PdxValue::Int(10)), kv("tag", ident(tag.clone()))],
+            )),
+            Some(_) => {
+                return Err(vec![
+                    Diagnostic::error("E1311", "a focus tree must be for a country tag", tree.span)
+                        .with_help("write `focusTree Name for BEL { … }`"),
+                ]);
+            }
+        }
+
+        let focuses: Vec<&IrDecl> = tree
+            .children
+            .iter()
+            .filter(|c| c.construct == "focus")
+            .collect();
+        let layout_nodes: Vec<FocusNode> = focuses
+            .iter()
+            .map(|f| {
+                let mut prereqs = Vec::new();
+                if let Some(r) = refs(f, "requires") {
+                    ids(r, &mut prereqs);
+                }
+                FocusNode {
+                    id: f.generated_id.clone(),
+                    prereqs,
+                    hint: f.layout.clone(),
+                    span: f.span,
+                }
+            })
+            .collect();
+        let positions = layout(&layout_nodes)?;
+
+        // Mutual exclusion must be declared on both focuses.
+        let mut exclusive: Vec<Vec<String>> = focuses
+            .iter()
+            .map(|f| {
+                let mut out = Vec::new();
+                if let Some(r) = refs(f, "excludes") {
+                    ids(r, &mut out);
+                }
+                out
+            })
+            .collect();
+        for i in 0..focuses.len() {
+            for j in 0..focuses.len() {
+                let (a, b) = (&focuses[i].generated_id, &focuses[j].generated_id);
+                if i != j && exclusive[j].contains(a) && !exclusive[i].contains(b) {
+                    exclusive[i].push(b.clone());
+                }
+            }
+        }
+
+        let mut loc = Vec::new();
+        let mut nodes = vec![
+            kv("id", ident(tree.generated_id.clone())),
+            block("country", country),
+            kv(
+                "default",
+                if field_bool(tree, "default", false) {
+                    yes()
+                } else {
+                    ident("no")
+                },
+            ),
+        ];
+        for ((f, (x, y)), excl) in focuses.iter().zip(positions).zip(exclusive) {
+            let id = &f.generated_id;
+            let days = field_int(f, "time", 70);
+            let mut body = vec![
+                kv("id", ident(id.clone())),
+                kv("icon", ident(gfx(&field_ident(f, "icon", "goal_unknown")))),
+                kv("x", PdxValue::Int(x.into())),
+                kv("y", PdxValue::Int(y.into())),
+                kv("cost", fixed_or_int((days * 1000 + 3) / 7)),
+            ];
+            if let Some(r) = refs(f, "requires") {
+                for group in cnf(r) {
+                    body.push(block("prerequisite", focus_list(&group)));
+                }
+            }
+            if !excl.is_empty() {
+                body.push(block("mutually_exclusive", focus_list(&excl)));
+            }
+            for (clause, key) in [("available", "available"), ("bypass", "bypass")] {
+                if let Some(t) = trigger_clause(f, clause) {
+                    body.push(block(key, t));
+                }
+            }
+            body.push(block(
+                "ai_will_do",
+                vec![kv("factor", PdxValue::Int(field_int(f, "aiWeight", 1)))],
+            ));
+            if let Some(effects) = block_nodes(f, "reward") {
+                body.push(block("completion_reward", effects));
+            }
+            nodes.push(block("focus", body));
+
+            if let Some(name) = field_text(input, f, "name") {
+                loc.push(IrLoc {
+                    key: id.clone(),
+                    ..name
+                });
+            }
+            if let Some(desc) = field_text(input, f, "desc").filter(|d| !d.text.is_empty()) {
+                loc.push(IrLoc {
+                    key: format!("{id}_desc"),
+                    ..desc
+                });
+            }
+        }
+
+        let prefix = format!("{}__", input.mod_id);
+        let tree_name = tree
+            .generated_id
+            .strip_prefix(&prefix)
+            .unwrap_or(&tree.generated_id);
+        Ok(LoweringOutput {
+            files: vec![OutputFile {
+                path: format!("common/national_focus/{}_{tree_name}.txt", input.mod_id),
+                nodes: vec![block("focus_tree", nodes)],
+            }],
+            loc,
+        })
+    }
+}

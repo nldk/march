@@ -6,8 +6,10 @@
 
 mod docs;
 mod event;
+mod focus;
 mod game;
 mod install;
+pub mod layout;
 mod manifest;
 mod util;
 
@@ -116,6 +118,7 @@ impl GamePack for Hoi4Pack {
     fn hook(&self, name: &str) -> Option<&dyn LoweringHook> {
         match name {
             "event" => Some(&event::EventHook),
+            "focusTree" => Some(&focus::FocusTreeHook),
             "option" | "focus" => Some(&event::ChildHook),
             _ => None,
         }
