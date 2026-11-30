@@ -646,6 +646,7 @@ dependencies = [
  "march-diagnostics",
  "march-gamepack",
  "march-hoi4",
+ "march-lsp",
  "march-project",
  "march-syntax",
  "tempfile",

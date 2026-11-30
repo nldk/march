@@ -81,17 +81,76 @@ fn unknown_variant_and_with_are_errors() {
     assert_eq!(out.status.code(), Some(2), "clap rejects the combination");
 }
 
+/// One LSP message with its `Content-Length` header.
+fn lsp_frame(json: &str) -> String {
+    format!("Content-Length: {}\r\n\r\n{json}", json.len())
+}
+
 #[test]
-fn lsp_says_it_is_not_available_yet() {
+fn lsp_serves_a_session_over_stdio() {
+    use std::io::Write;
+    use std::process::Stdio;
     let tmp = tempfile::tempdir().unwrap();
     assert!(march(tmp.path(), &["new", "m"]).status.success());
-    let out = march(&tmp.path().join("m"), &["lsp"]);
-    assert_eq!(out.status.code(), Some(1));
+    let main = fs::canonicalize(tmp.path().join("m/src/main.march")).unwrap();
+    let uri = format!("file://{}", main.display());
+    let mut child = Command::new(env!("CARGO_BIN_EXE_march"))
+        .arg("lsp")
+        .current_dir(tmp.path().join("m"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("run march lsp");
+    let text = serde_json_string(&fs::read_to_string(&main).unwrap());
+    let input = [
+        r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}"#
+            .to_owned(),
+        r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#.to_owned(),
+        format!(
+            r#"{{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{{"textDocument":{{"uri":"{uri}","languageId":"march","version":1,"text":{text}}}}}}}"#
+        ),
+        format!(
+            r#"{{"jsonrpc":"2.0","id":2,"method":"textDocument/completion","params":{{"textDocument":{{"uri":"{uri}"}},"position":{{"line":0,"character":0}}}}}}"#
+        ),
+        r#"{"jsonrpc":"2.0","id":3,"method":"shutdown"}"#.to_owned(),
+        r#"{"jsonrpc":"2.0","method":"exit"}"#.to_owned(),
+    ]
+    .iter()
+    .map(|m| lsp_frame(m))
+    .collect::<String>();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(stdout.contains("documentFormattingProvider"), "{stdout}");
     assert!(
-        stderr(&out).contains("not available yet"),
-        "{}",
-        stderr(&out)
+        stdout.contains("\"politicalPower\""),
+        "completion uses the bundled game pack: {stdout}"
     );
+}
+
+/// `s` as a JSON string literal.
+fn serde_json_string(s: &str) -> String {
+    let mut out = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
 }
 
 #[test]
