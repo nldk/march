@@ -65,7 +65,8 @@ pub(crate) fn arith_type(op: BinaryOp, l: &Type, r: &Type) -> Result<Type, &'sta
         }
         BinaryOp::Mul => match (ul, ur) {
             (None, x) | (x, None) => x,
-            (Percent, Percent) => Percent,
+            // `5% * 5%` (contract 1 §5.2): the unit of a product of
+            // percentages is not a percentage.
             _ => return Err(codes::UNIT_MISMATCH),
         },
         BinaryOp::Div => match (ul, ur) {

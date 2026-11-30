@@ -184,6 +184,7 @@ impl<'a> Checker<'a> {
         let Some(info) = self.resolve_construct(&g.keyword.text) else {
             return;
         };
+        let mut own = None;
         if matches!(info.schema.name, NameKind::IdNumeric | NameKind::IdPrefixed) {
             let name = match &g.name {
                 Some(DeclName::Ident(i)) => Some((i.text.clone(), i.span)),
@@ -195,6 +196,7 @@ impl<'a> Checker<'a> {
             {
                 let key = (g.span, cx.instance.join("\u{1}"), text.clone());
                 self.id_memo.insert(key, id.clone());
+                own = Some(id.clone());
                 if let Some(kind) = info.schema.defines.clone() {
                     let attrs = self.ref_attrs(cx, &info, g);
                     let value = TExpr::constant(
@@ -211,14 +213,18 @@ impl<'a> Checker<'a> {
             }
         }
         if let Some(body) = &g.body {
+            let pushed = own.map(|id| self.parents.push(id)).is_some();
             for e in body {
                 self.precollect_entry(cx, e, reg);
+            }
+            if pushed {
+                self.parents.pop();
             }
         }
     }
 
     /// What a reference to `g` knows about it (`Value::Ref::attrs`): its
-    /// `for` scope type and its `Bool` fields. Read before the declaration
+    /// `for` scope type, its `Bool` fields and its parent's generated ID. Read before the declaration
     /// is checked, so diagnostics of this look-ahead are dropped (the check
     /// reports them).
     fn ref_attrs(
@@ -259,6 +265,9 @@ impl<'a> Checker<'a> {
         };
         if let Some(s) = scope {
             attrs.insert("scope".to_owned(), s);
+        }
+        if let Some(p) = self.parents.last() {
+            attrs.insert("parent".to_owned(), p.clone());
         }
         for f in info.schema.fields.iter().filter(|f| f.ty == Type::Bool) {
             let given = g.body.iter().flatten().find_map(|e| match &e.kind {

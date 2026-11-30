@@ -169,7 +169,12 @@ impl<'a> Checker<'a> {
                 SchemaEntryKind::Clause { name, kind } => {
                     let kind = match kind {
                         ClauseSchemaKind::Trigger => ClauseKind::Trigger,
-                        ClauseSchemaKind::Refs(t) => match self.basic_type(t) {
+                        ClauseSchemaKind::Refs(t) | ClauseSchemaKind::RefsAny(t) => match self
+                            .basic_type(t)
+                        {
+                            Ok(Type::Ref(k)) if matches!(kind, ClauseSchemaKind::RefsAny(_)) => {
+                                ClauseKind::RefsAny(k)
+                            }
                             Ok(Type::Ref(k)) => ClauseKind::Refs(k),
                             Ok(other) => {
                                 self.error(

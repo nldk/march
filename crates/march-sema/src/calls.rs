@@ -111,11 +111,26 @@ impl<'a> Checker<'a> {
         if let Some(v) = self.pack_call(cx, this, name, args, span) {
             return v;
         }
-        self.error(
+        let mut d = march_diagnostics::Diagnostic::error(
             codes::UNKNOWN_NAME,
             format!("unknown function `{n}`"),
             name.span,
         );
+        // `add_political_power(5)`: game names are called in camelCase.
+        let camel = camel_case(n);
+        if camel != n
+            && self
+                .data
+                .effects
+                .iter()
+                .chain(&self.data.triggers)
+                .any(|c| c.march_name == camel)
+        {
+            d = d.with_help(format!(
+                "game effects and triggers are called in camelCase: did you mean `{camel}`?"
+            ));
+        }
+        self.push(d);
         TExpr::error(span)
     }
 
@@ -1093,6 +1108,37 @@ impl<'a> Checker<'a> {
 
     fn builtin_mod(&mut self, cx: &mut Ctx, args: &[Arg], span: Span) -> TExpr {
         match self.one_const_arg(cx, args, &Type::String, "`mod(…)`", span) {
+            Some(Value::Str(s))
+                if self
+                    .input
+                    .variant
+                    .known_mods
+                    .as_ref()
+                    .is_some_and(|known| !known.contains(&s)) =>
+            {
+                let known = self.input.variant.known_mods.clone().unwrap_or_default();
+                let help = if known.is_empty() {
+                    "`mod.toml` has no `[mods]`; add the other mod there first".to_owned()
+                } else {
+                    format!(
+                        "`[mods]` keys: {}",
+                        known
+                            .iter()
+                            .map(|k| format!("`{k}`"))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    )
+                };
+                self.push(
+                    march_diagnostics::Diagnostic::error(
+                        codes::UNKNOWN_MOD,
+                        format!("`mod(\"{s}\")`: `{s}` is not a key of `[mods]` in `mod.toml`"),
+                        span,
+                    )
+                    .with_help(help),
+                );
+                TExpr::error(span)
+            }
             Some(Value::Str(s)) => TExpr::constant(
                 Value::Bool(self.input.variant.mods.contains(&s)),
                 Type::Bool,

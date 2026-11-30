@@ -417,9 +417,13 @@ focusTree Belgium for BEL {
   it the tree for every country without its own.
 - `requires (A)` — prerequisite. `requires (A && B)` needs both;
   `requires (A || B)` needs either. You can mix them:
-  `requires (A && (B || C))`.
+  `requires (A && (B || C))`. `!` is not allowed (error E0302), and a
+  focus can only require focuses of its own tree (E0610).
 - `excludes (X)` — mutually exclusive; MARCH writes it on both focuses, so
-  you only say it once (writing it twice, as above, is fine too).
+  you only say it once (writing it twice, as above, is fine too). Several
+  are joined with `||` (`excludes (X || Y)`: each of them excludes this
+  focus); `&&` is error E0302, since "not both together" cannot be
+  written in the game's focus files.
 - `available (…)`, `bypass (…)` — conditions.
 - `time` (default `70 days`), `icon` (default `goal_unknown`; `GFX_` is
   added; an image of your own from `icons/focus/industry.png` is
@@ -729,7 +733,8 @@ Some code only makes sense together with another mod. Wrap it in `@if`:
 }
 ```
 
-`mod("kaiserreich")` takes a key from `[mods]` in `mod.toml`. It is true
+`mod("kaiserreich")` takes a key from `[mods]` in `mod.toml` (any other
+text is error E0407, so a typo cannot silently drop code). It is true
 when you build that variant: `march build --with kaiserreich`, or a named
 variant from `[variants]` (`march build --variant kr`). Each variant is a
 separate build in `target/<variant>/`, fully checked against that mod.

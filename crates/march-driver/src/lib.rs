@@ -231,6 +231,7 @@ pub fn check_project(
         variant: march_sema::Variant {
             mods: variant.mods.clone(),
             debug: variant.debug,
+            known_mods: Some(project.manifest.mods.keys().cloned().collect()),
         },
         game,
         ids: project.ids.clone(),

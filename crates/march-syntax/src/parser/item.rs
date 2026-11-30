@@ -431,7 +431,13 @@ impl Parser<'_> {
                     ClauseSchemaKind::Trigger
                 } else {
                     self.expect_word("refs")?;
-                    ClauseSchemaKind::Refs(self.type_expr()?)
+                    // `refs any Focus`: alternatives only (`||`).
+                    if self.is_word("any") && matches!(self.nth(1).kind, TokenKind::Ident(_)) {
+                        self.bump();
+                        ClauseSchemaKind::RefsAny(self.type_expr()?)
+                    } else {
+                        ClauseSchemaKind::Refs(self.type_expr()?)
+                    }
                 };
                 SchemaEntryKind::Clause { name, kind }
             }

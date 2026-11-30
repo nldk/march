@@ -143,7 +143,8 @@ evaluated at compile time. **`mod("x")` takes a key of `[mods]` in `mod.toml`**
 and is true when the build includes that mod: `march build --with x` (ad-hoc,
 `x` is a `[mods]` key) or `march build --variant v` (a named variant from
 `[variants]`, whose `with` list is used). `debug` is true for
-`march build --debug`. See contract 3 §2. Allowed wherever items, body entries or statements are
+`march build --debug`. See contract 3 §2. A `mod("x")` whose `x` is not a
+`[mods]` key is **error E0407** (the help lists the keys). Allowed wherever items, body entries or statements are
 allowed; contents must fit that position.
 
 ## 4. Attributes
@@ -193,7 +194,7 @@ Unknown attributes are error E0106.
   so `stability += 5` (where `stability` is `Percent`) is rejected with help
   "did you mean `5%`?". `Int` → `Days` is also E0303 (write `70 days`).
 - `Percent * Int` and `Int * Percent` → `Percent`; `Days * Int` and `Int * Days` → `Days`; `Percent + Percent` →
-  `Percent`; `Percent + Fixed` → E0303.
+  `Percent`; `Percent + Fixed` and `Percent * Percent` → E0303.
 
 ### 5.3 Compile-time vs runtime (constness)
 Every expression is either **const** (known while compiling) or **runtime**
@@ -338,7 +339,7 @@ construct_decl  = "construct" ident [ "for" ( "scope" | type ) ] "{" { schema_en
 schema_entry    = "name" ( "id" ( "numeric" | "prefixed" ) | "text" | "none" )
                 | "defines" ident                       (reference kind, e.g. Focus)
                 | "field" ident ":" type [ "=" expr ]   (no default → required)
-                | "clause" ident ":" ( "trigger" | "refs" type )
+                | "clause" ident ":" ( "trigger" | "refs" [ "any" ] type )
                 | "block" ident ":" ( "effect" | "trigger" ) [ "in" type ]
                 | "body" ":" ( "effect" | "trigger" | "decls" | "none" )
                 | "child" ident [ "many" | "one" ]
@@ -352,7 +353,11 @@ schema_entry    = "name" ( "id" ( "numeric" | "prefixed" ) | "text" | "none" )
 - `for scope` — the declaration's `for` clause chooses the scope type
   (`event … for Country`); `for Country` — the target must be a Country.
 - `refs Focus` — the clause takes a boolean combination of references:
-  `requires (A && (B || C))`.
+  `requires (A && (B || C))`. `refs any Focus` — alternatives only:
+  references joined with `||` (`&&` is E0302). `!` is never allowed in a
+  `refs` clause (E0302). In a child declaration (a `focus` of a
+  `focusTree`), references must name children of the same parent
+  declaration (**E0610** otherwise).
 - Inside blocks, `this` is the construct's scope (or the `in` type).
 - **Lowering.** `lower with hook "name"` calls the pack's Rust
   `LoweringHook`; `lower with comptime fn path` calls a pack function with the
@@ -390,7 +395,7 @@ construct focus {
     field icon: Ident = goal_unknown
     field time: Days = 70 days
     clause requires: refs Focus
-    clause excludes: refs Focus
+    clause excludes: refs any Focus
     clause available: trigger
     clause bypass: trigger
     block reward: effect in Country

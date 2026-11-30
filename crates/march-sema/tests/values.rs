@@ -191,3 +191,38 @@ fn where_filter_over_a_comptime_list_reads_game_data_in_effects() {
     );
     assert!(!text.contains("Literal(\"8\")"), "{text}");
 }
+
+#[test]
+fn percent_times_percent_is_e0303() {
+    assert_code(&run("const X = 5% * 5%\n"), "E0303");
+}
+
+#[test]
+fn snake_case_game_call_suggests_camel_case() {
+    let out = run("event E for Country BEL {\n    immediate { add_political_power(5) }\n}\n");
+    let d = diag(&out, "E0201");
+    assert!(
+        d.help
+            .as_deref()
+            .unwrap_or("")
+            .contains("`addPoliticalPower`"),
+        "{d:#?}"
+    );
+}
+
+#[test]
+fn paradox_and_suggests_double_ampersand() {
+    for src in [
+        "trigger t() -> Bool {\n    return atWar AND stability > 5%\n}\n",
+        "effect e() {\n    if (atWar OR stability > 5%) { politicalPower += 1 }\n}\n",
+    ] {
+        let (_, diags) = march_syntax::parse(march_diagnostics::FileId(0), src);
+        assert!(
+            diags.iter().any(|d| {
+                let h = d.help.as_deref().unwrap_or("");
+                h.contains("`&&`") || h.contains("`||`")
+            }),
+            "{diags:#?}"
+        );
+    }
+}

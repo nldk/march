@@ -331,3 +331,50 @@ fn icon_keys_name_the_project_icons() {
     assert_eq!(icon("m__C"), "goal_generic_production");
     assert_eq!(icon("m__D"), "m__industry");
 }
+
+fn tree(focuses: &str) -> String {
+    format!(
+        "focusTree T for BEL {{\n{focuses}    focus B {{ name = \"B\" }}\n    focus C {{ name = \"C\" }}\n}}\n"
+    )
+}
+
+#[test]
+fn and_in_an_alternatives_clause_is_e0302() {
+    let out = run(&tree("    focus A excludes (B && C) { name = \"A\" }\n"));
+    let d = diag(&out, "E0302");
+    assert!(d.message.contains("`||`"), "{}", d.message);
+    assert_clean(&run(&tree(
+        "    focus A excludes (B || C) { name = \"A\" }\n",
+    )));
+}
+
+#[test]
+fn negated_reference_is_one_clear_error() {
+    let out = run(&tree("    focus A requires (!B) { name = \"A\" }\n"));
+    assert_eq!(errors(&out).len(), 1, "{:#?}", out.diagnostics);
+    assert!(diag(&out, "E0302").message.contains("`!`"));
+}
+
+#[test]
+fn reference_to_a_child_of_another_parent_is_e0610() {
+    let src = "focusTree T for BEL {\n    focus A { name = \"A\" }\n}\nfocusTree U for BEL {\n    focus X requires (A) { name = \"X\" }\n}\n";
+    let out = run(src);
+    let d = diag(&out, "E0610");
+    assert!(d.message.contains("m__T"), "{}", d.message);
+}
+
+#[test]
+fn unknown_mods_key_is_e0407() {
+    let src = "@if(mod(\"kaiserreihc\")) {\n    const X = 1\n}\n@if(mod(\"kaiserreich\")) {\n    const Y = 1\n}\n";
+    let mut inp = input(&[("main", src)]);
+    inp.variant.known_mods = Some(vec!["kaiserreich".into()]);
+    let out = check(&inp);
+    let d = diag(&out, "E0407");
+    assert!(
+        d.help.as_deref().unwrap_or("").contains("`kaiserreich`"),
+        "{d:#?}"
+    );
+    assert_eq!(errors(&out).len(), 1, "{:#?}", out.diagnostics);
+    // Without a manifest (tests, scratch files) nothing is checked.
+    assert_clean(&run(src));
+}
