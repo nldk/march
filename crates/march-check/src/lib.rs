@@ -15,12 +15,17 @@
 //! file) use [`UNLOCATED`]; renderers show their message and help only.
 
 pub mod codes;
+mod conflicts;
 mod fs;
 mod lints;
 mod program;
 mod saves;
 mod sprites;
 
+pub use conflicts::{
+    ConflictInput, Descriptor, OtherMod, check_conflicts, installed_mods, read_descriptor,
+    read_mod_files,
+};
 pub use lints::{LintContext, lint};
 pub use program::{Allow, Program};
 pub use saves::{SavedIds, ids_file_name, save_compat, stale_ids};
