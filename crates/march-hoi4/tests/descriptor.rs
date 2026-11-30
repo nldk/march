@@ -11,6 +11,12 @@ fn manifest(extra: &str) -> Manifest {
     .unwrap()
 }
 
+#[test]
+fn install_keeps_the_workshop_id_the_launcher_writes() {
+    let pack = Hoi4Pack::bundled().unwrap();
+    assert_eq!(pack.descriptor_preserved_keys(), ["remote_file_id"]);
+}
+
 fn files(m: &Manifest, mod_dir: &Path) -> Vec<(PathBuf, String)> {
     Hoi4Pack::bundled()
         .unwrap()

@@ -19,7 +19,7 @@ registry.
 | `march-hoi4` | the HOI4 game pack (only crate allowed to name HOI4) | D |
 | `march-cli` | the `march` binary | E (LSP subcommand: H) |
 | `march-driver` | the compile stage: parse → `march_sema::check` → `march_codegen::generate` as a `march_build::compiler::Compiler` (`Driver`), `check_project` for `march preview`, `lsp::SemaSemantics` for the language server | integration |
-| `march-check` | lints over `march_check::Program` (what codegen gets + `@allow`s, externs, used ID keys), mod conflict checker, `error.log` translator, save-compatibility IDs (`target/<variant>/<mod_id>.ids.json`), `march test` runner/index/results (§5); game knowledge from `GamePack::check_rules()` (`march_gamepack::checks::CheckRules`) | G, I |
+| `march-check` | lints over `march_check::Program` (what codegen gets + `@allow`s, externs, used ID keys, compiler temporaries), mod conflict checker, `error.log` translator, save-compatibility IDs (`target/<variant>/<mod_id>.ids.json`), `march test` runner/index/results (§5); game knowledge from `GamePack::check_rules()` (`march_gamepack::checks::CheckRules`) | G, I |
 
 New crates expected in tracks: `march-codegen` (C), `march-build` (E),
 `march-assets` (F), `march-check` (G), `march-lsp` (H). They depend on the
@@ -156,6 +156,7 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E0106 | unknown attribute | 1 §4 |
 | E0107 | top-level raw block without `@file` | 1 §10 |
 | E0108 | number literal too large (does not fit in 64 bits) | 1 §2.4 |
+| E0109 | code nested too deeply (more than 100 levels of expressions, statements, bodies or items); the rest of the file is not parsed | 1 |
 | E0201 | unknown name | 1 |
 | W0201 | project module shadows a library name | 1 §3.1 |
 | E0301 | effect/trigger/property not valid in this scope | 1 §7 |
@@ -178,7 +179,7 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E0701 | two sources produce the same generated name | 3 §5 |
 | E0702 | pinned ID already used by another declaration | 3 §4 |
 | E0703 | generated name is empty after sanitising | 3 §5 |
-| W0702 | stale entry in `march.ids.toml` | 3 §4 |
+| W0702 | `march.ids.toml` entry used by no build recorded in `target/*/` (any variant, debug or not) | 3 §4 |
 | E0801 | construct declared twice in one namespace | 4 |
 | E0802 | game pack `lib/` folder or file cannot be read | 2 §5 |
 | E0803 | `lower with comptime fn`: function missing, wrong signature, or does not return `Lowered` | 1 §8.4 |
@@ -206,7 +207,7 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | W1113 | another mod's `replace_path` covers a folder this mod writes to | 3 §6, `march-check` |
 | W1114 | a file of another mod could not be read and was skipped | 2 §8, `march-check` |
 | W1120 | `error.log` entry about one of this mod's files (`march log`), at its `.march` source | 3 §7, `march-check` |
-| W1130 | an ID existing saves use (event, focus, flag, variable, …) is gone since the previous build | 3 §4, `march-check` |
+| W1130 | an ID existing saves use (event, focus, flag, variable, …; not compiler temporaries) is gone since the previous build of the same variant and kind (debug or not) | 3 §4, `march-check` |
 | E1201 | recursion between functions reached code generation (guard; normally E0501) | 4 |
 | E1202 | effect function used as a condition, or trigger function as a statement | 4 |
 | E1203 | construct cannot be lowered (unknown, pack has no such hook, or comptime lowering output missing) | 2 §6 |
@@ -221,8 +222,9 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E1311 | HOI4 `focusTree`: `for` target is not a country tag | 2 §7 |
 | E1312 | HOI4 `@layout` names a focus that is not in the same tree | 2 §7 |
 | E1313 | HOI4 `@layout` hints form a cycle | 2 §7 |
-| E1314 | HOI4 `@layout(x:, y:)`: two focuses pinned to the same position | 2 §7 |
+| E1314 | HOI4 `@layout(x:, y:)`: two focuses pinned less than two units apart on one row | 2 §7 |
 | E1315 | HOI4 `test` without any `expect` | 2 §7 |
+| W1316 | HOI4 `focusTree` with neither a `for` target nor `default = true` (no country gets it) | 2 §7 |
 | E0306 | `-=` (or `+=` with a negative constant) on an `add_only` property (track B) | 2 §4.3 |
 | E0202 | item is private to its module (`pub` missing) | 1 §3.1 |
 | E0203 | name defined twice in one module (among items active in this build) | 1 §3 |

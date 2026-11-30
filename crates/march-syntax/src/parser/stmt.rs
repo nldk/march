@@ -23,6 +23,10 @@ impl Parser<'_> {
     }
 
     pub(super) fn stmt(&mut self) -> PResult<Stmt> {
+        self.nested(|p| p.stmt_inner())
+    }
+
+    fn stmt_inner(&mut self) -> PResult<Stmt> {
         let start = self.start();
         let (attrs, group) = self.attributes()?;
         let kind = match group {

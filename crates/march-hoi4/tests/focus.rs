@@ -94,6 +94,73 @@ fn hinted_focus_displaces_auto_focus() {
     assert_ne!(pos[1], pos[2]);
 }
 
+/// Focus boxes are two game units wide: no two on one row may be closer.
+fn assert_spaced(pos: &[(i32, i32)]) {
+    for (i, a) in pos.iter().enumerate() {
+        for b in &pos[i + 1..] {
+            assert!(
+                a.1 != b.1 || (a.0 - b.0).abs() >= 2,
+                "{a:?} and {b:?} overlap in {pos:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn right_of_follows_its_displaced_target() {
+    // F's pin pushes A aside; E must still end up right of A.
+    let nodes = [
+        node("A", &[], None),
+        node("E", &[], Some(LayoutHint::RightOf("A".into()))),
+        node("F", &[], Some(LayoutHint::At { x: 0, y: 0 })),
+    ];
+    let pos = layout(&nodes).unwrap();
+    assert_eq!(pos[2], (0, 0));
+    assert_eq!(pos[1], (pos[0].0 + 2, pos[0].1), "{pos:?}");
+    assert_spaced(&pos);
+    assert_eq!(pos, [(2, 0), (4, 0), (0, 0)]);
+}
+
+#[test]
+fn below_never_squeezes_between_siblings() {
+    // A's children sit at x = 0 and x = 2; G below A (x = 1) must not land
+    // between them.
+    let nodes = [
+        node("A", &[], None),
+        node("A1", &["A"], None),
+        node("A2", &["A"], None),
+        node("G", &[], below("A")),
+    ];
+    let pos = layout(&nodes).unwrap();
+    assert_eq!(pos[3], (pos[0].0, 1));
+    assert_spaced(&pos);
+    assert_eq!(pos, [(0, 0), (2, 1), (4, 1), (0, 1)]);
+}
+
+#[test]
+fn displaced_focus_takes_its_subtree_along() {
+    let nodes = [
+        node("A", &[], None),
+        node("C", &["A"], None),
+        node("D", &["C"], None),
+        node("X", &[], below("A")),
+    ];
+    let pos = layout(&nodes).unwrap();
+    assert_eq!(pos[3], (pos[0].0, 1));
+    assert_ne!(pos[1].0, pos[3].0);
+    assert_eq!(pos[2], (pos[1].0, pos[1].1 + 1), "D stays under C: {pos:?}");
+    assert_spaced(&pos);
+}
+
+#[test]
+fn pins_closer_than_a_box_e1314() {
+    let nodes = [
+        node("A", &[], Some(LayoutHint::At { x: 0, y: 0 })),
+        node("B", &[], Some(LayoutHint::At { x: 1, y: 0 })),
+    ];
+    assert_eq!(layout(&nodes).unwrap_err()[0].code, "E1314");
+}
+
 #[test]
 fn prerequisite_cycle_does_not_hang() {
     let nodes = [node("A", &["B"], None), node("B", &["A"], None)];
@@ -142,7 +209,26 @@ fn no_overlap_many() {
         let pos = layout(&nodes).unwrap();
         let unique: HashSet<_> = pos.iter().collect();
         assert_eq!(unique.len(), pos.len(), "overlap in round {round}");
+        assert_spaced(&pos);
         assert!(pos.iter().all(|&(x, y)| x >= 0 && y >= 0));
+        // Hints hold relative to their target's final position.
+        for (i, n) in nodes.iter().enumerate() {
+            let t = |name: &str| pos[name[1..].parse::<usize>().unwrap()];
+            match &n.hint {
+                Some(LayoutHint::Below(name)) => {
+                    assert_eq!(pos[i].1, t(name).1 + 1, "round {round}: {n:?}");
+                }
+                Some(LayoutHint::RightOf(name)) => {
+                    assert_eq!(pos[i].1, t(name).1, "round {round}: {n:?}");
+                    assert!(pos[i].0 > t(name).0, "round {round}: {n:?} {pos:?}");
+                }
+                Some(LayoutHint::LeftOf(name)) => {
+                    assert_eq!(pos[i].1, t(name).1, "round {round}: {n:?}");
+                    assert!(pos[i].0 < t(name).0, "round {round}: {n:?} {pos:?}");
+                }
+                _ => {}
+            }
+        }
         // Unhinted focuses sit below their prerequisites.
         for (i, n) in nodes.iter().enumerate() {
             if n.hint.is_none() && nodes.iter().all(|m| m.hint.is_none()) {
@@ -245,7 +331,7 @@ fn focus_tree_lowering() {
          \tcountry = {\n\
          \t\tfactor = 0\n\
          \t\tmodifier = {\n\
-         \t\t\tadd = 10\n\
+         \t\t\tadd = 20\n\
          \t\t\ttag = BEL\n\
          \t\t}\n\
          \t}\n\
@@ -397,5 +483,53 @@ fn tree_target_must_be_a_tag() {
     generic.for_target = None;
     generic.fields.insert("default".into(), boolean(true));
     let (_, text) = script(&lower("focusTree", &input(generic, vec![])).unwrap());
-    assert!(text.contains("\tcountry = {\n\t\tfactor = 0\n\t}\n\tdefault = yes\n"));
+    assert!(
+        text.contains("\tcountry = {\n\t\tfactor = 2\n\t}\n\tdefault = yes\n"),
+        "beats vanilla generic.txt (factor = 1), loses to country trees (add = 10): {text}"
+    );
+}
+
+/// Vanilla 1.20: country trees `factor = 0 modifier = { add = 10 tag = T }`,
+/// generic.txt `factor = 1 default = yes`. MARCH trees must win clearly.
+#[test]
+fn tree_weight_beats_vanilla_and_is_configurable() {
+    let mut t = tree(vec![]);
+    t.fields.insert("weight".into(), int(50));
+    let (_, text) = script(&lower("focusTree", &input(t, vec![])).unwrap());
+    assert!(
+        text.contains("\tcountry = {\n\t\tfactor = 0\n\t\tmodifier = {\n\t\t\tadd = 50\n\t\t\ttag = BEL\n\t\t}\n\t}\n"),
+        "{text}"
+    );
+
+    let mut generic = tree(vec![]);
+    generic.for_target = None;
+    generic.fields.insert("default".into(), boolean(true));
+    generic.fields.insert("weight".into(), int(30));
+    let (_, text) = script(&lower("focusTree", &input(generic, vec![])).unwrap());
+    assert!(
+        text.contains("\tcountry = {\n\t\tfactor = 30\n\t}\n"),
+        "{text}"
+    );
+
+    // Both: the default weight for everyone, the tag's on top.
+    let mut both = tree(vec![]);
+    both.fields.insert("default".into(), boolean(true));
+    let (_, text) = script(&lower("focusTree", &input(both, vec![])).unwrap());
+    assert!(
+        text.contains("\tcountry = {\n\t\tfactor = 2\n\t\tmodifier = {\n\t\t\tadd = 20\n\t\t\ttag = BEL\n\t\t}\n\t}\n"),
+        "{text}"
+    );
+}
+
+#[test]
+fn tree_without_target_or_default_warns_w1316() {
+    use march_gamepack::GamePack;
+    let pack = march_hoi4::Hoi4Pack::bundled().unwrap();
+    let hook = pack.hook("focusTree").unwrap();
+    let mut orphan = tree(vec![]);
+    orphan.for_target = None;
+    let warnings = hook.lint(&input(orphan, vec![]));
+    assert_eq!(warnings.len(), 1);
+    assert_eq!(warnings[0].code, "W1316");
+    assert!(hook.lint(&input(tree(vec![]), vec![])).is_empty());
 }

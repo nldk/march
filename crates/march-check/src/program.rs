@@ -34,6 +34,9 @@ pub struct Program {
     /// `march.ids.toml` keys this build assigned or looked up; the other
     /// keys of the registry are stale (W0702).
     pub used_id_keys: BTreeSet<String>,
+    /// Variables the compiler made up (temporaries, runtime function
+    /// arguments): never save IDs.
+    pub temporaries: BTreeSet<String>,
 }
 
 impl Program {

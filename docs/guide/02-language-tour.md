@@ -413,8 +413,13 @@ focusTree Belgium for BEL {
 }
 ```
 
-- `focusTree Belgium for BEL` — a tree for Belgium. `default = true` makes
-  it the tree for every country without its own.
+- `focusTree Belgium for BEL` — a tree for Belgium; it replaces Belgium's
+  vanilla tree. `default = true` makes it the tree for every country without
+  its own (instead of the vanilla generic tree). A tree with neither is used
+  by no country (warning W1316). When several mods give a country a tree,
+  the highest `weight` wins: MARCH uses 20 for the `for` country (vanilla
+  trees use 10) and 2 for a default tree (the generic tree uses 1); write
+  `weight = 50` to outbid another mod.
 - `requires (A)` — prerequisite. `requires (A && B)` needs both;
   `requires (A || B)` needs either. You can mix them:
   `requires (A && (B || C))`. `!` is not allowed (error E0302), and a

@@ -5,6 +5,7 @@ mod tools;
 use clap::{Args, Parser, Subcommand};
 use march_build::BuildError;
 use march_build::build::{BuildMode, BuildReport};
+use march_build::install::InstallOptions;
 use march_build::loc::LocOutcome;
 use march_build::new::{NewOptions, default_game_version, new_project};
 use march_build::pack::sync as sync_pack;
@@ -75,6 +76,10 @@ enum Cmd {
         /// Mod folder to install into (default: the game's user mod folder)
         #[arg(long, value_name = "DIR")]
         mod_dir: Option<PathBuf>,
+        /// Replace a mod folder or .mod file of the same ID that MARCH did
+        /// not install (its contents are deleted)
+        #[arg(long)]
+        force: bool,
     },
     /// Build with the tests (debug), install, and print the console command
     /// that runs them in game
@@ -84,6 +89,10 @@ enum Cmd {
         /// Mod folder to install into (default: the game's user mod folder)
         #[arg(long, value_name = "DIR", conflicts_with = "results")]
         mod_dir: Option<PathBuf>,
+        /// Replace a mod folder or .mod file of the same ID that MARCH did
+        /// not install (its contents are deleted)
+        #[arg(long, conflicts_with = "results")]
+        force: bool,
         /// Instead: report the latest test run from the game's log
         #[arg(long)]
         results: bool,
@@ -101,6 +110,10 @@ enum Cmd {
         /// Only rebuild, do not install
         #[arg(long)]
         no_install: bool,
+        /// Replace a mod folder or .mod file of the same ID that MARCH did
+        /// not install (its contents are deleted)
+        #[arg(long, conflicts_with = "no_install")]
+        force: bool,
     },
     /// Format the project's .march files
     Fmt {
@@ -345,23 +358,27 @@ fn cmd_log(args: &BuildArgs, log: Option<&Path>) -> Result<(), Failed> {
     Ok(())
 }
 
-fn cmd_install(args: &BuildArgs, mod_dir: Option<&Path>) -> Result<(), Failed> {
+fn cmd_install(args: &BuildArgs, mod_dir: Option<&Path>, force: bool) -> Result<(), Failed> {
     let session = open_session(args)?;
     let report = build(&session, BuildMode::Write)?;
-    let installed = session.install(&report, mod_dir).map_err(report_error)?;
+    let installed = session
+        .install(&report, mod_dir, &InstallOptions { force })
+        .map_err(report_error)?;
     println!("Installed into {}", installed.folder.display());
     Ok(())
 }
 
 /// `march test`: the debug build (tests included), installed.
-fn cmd_test(args: &BuildArgs, mod_dir: Option<&Path>) -> Result<(), Failed> {
+fn cmd_test(args: &BuildArgs, mod_dir: Option<&Path>, force: bool) -> Result<(), Failed> {
     let args = BuildArgs {
         debug: true,
         ..args.clone()
     };
     let session = open_session(&args)?;
     let report = build(&session, BuildMode::Write)?;
-    let installed = session.install(&report, mod_dir).map_err(report_error)?;
+    let installed = session
+        .install(&report, mod_dir, &InstallOptions { force })
+        .map_err(report_error)?;
     println!("Installed into {}", installed.folder.display());
     match session.test_index() {
         Ok(index) if !index.tests.is_empty() => {
@@ -399,11 +416,18 @@ fn cmd_test_results(args: &BuildArgs, log: Option<&Path>) -> Result<(), Failed> 
 
 /// One watch cycle: reload the project (mod.toml may have changed), build,
 /// install, print how to reload in game.
-fn watch_cycle(args: &BuildArgs, mod_dir: Option<&Path>, install: bool) -> Result<(), Failed> {
+fn watch_cycle(
+    args: &BuildArgs,
+    mod_dir: Option<&Path>,
+    install: bool,
+    force: bool,
+) -> Result<(), Failed> {
     let session = open_session(args)?;
     let report = build(&session, BuildMode::Write)?;
     if install {
-        let installed = session.install(&report, mod_dir).map_err(report_error)?;
+        let installed = session
+            .install(&report, mod_dir, &InstallOptions { force })
+            .map_err(report_error)?;
         println!("Installed into {}", installed.folder.display());
     } else {
         println!("Built → {}", report.mod_dir.display());
@@ -414,15 +438,20 @@ fn watch_cycle(args: &BuildArgs, mod_dir: Option<&Path>, install: bool) -> Resul
     Ok(())
 }
 
-fn cmd_watch(args: &BuildArgs, mod_dir: Option<&Path>, no_install: bool) -> Result<(), Failed> {
+fn cmd_watch(
+    args: &BuildArgs,
+    mod_dir: Option<&Path>,
+    no_install: bool,
+    force: bool,
+) -> Result<(), Failed> {
     let session = Session::open(&args.options(), packs()).map_err(report_error)?;
     let root = session.project.root.clone();
     let libs = session.path_library_roots();
     drop(session);
-    let _ = watch_cycle(args, mod_dir, !no_install);
+    let _ = watch_cycle(args, mod_dir, !no_install, force);
     println!("Watching {} for changes (Ctrl-C to stop)…", root.display());
     watch(&root, &libs, Duration::from_millis(300), |_| {
-        let _ = watch_cycle(args, mod_dir, !no_install);
+        let _ = watch_cycle(args, mod_dir, !no_install, force);
         true
     })
     .map_err(report_error)
@@ -623,19 +652,29 @@ fn main() -> ExitCode {
         } => cmd_conflicts(build, mod_dir.as_deref()),
         Cmd::Check { build, .. } => cmd_build(build, BuildMode::Check),
         Cmd::Log { build, log } => cmd_log(build, log.as_deref()),
-        Cmd::Install { build, mod_dir } => cmd_install(build, mod_dir.as_deref()),
+        Cmd::Install {
+            build,
+            mod_dir,
+            force,
+        } => cmd_install(build, mod_dir.as_deref(), *force),
         Cmd::Test {
             build,
             results: true,
             log,
             ..
         } => cmd_test_results(build, log.as_deref()),
-        Cmd::Test { build, mod_dir, .. } => cmd_test(build, mod_dir.as_deref()),
+        Cmd::Test {
+            build,
+            mod_dir,
+            force,
+            ..
+        } => cmd_test(build, mod_dir.as_deref(), *force),
         Cmd::Watch {
             build,
             mod_dir,
             no_install,
-        } => cmd_watch(build, mod_dir.as_deref(), *no_install),
+            force,
+        } => cmd_watch(build, mod_dir.as_deref(), *no_install, *force),
         Cmd::Fmt { check, project } => cmd_fmt(*check, project.as_deref()),
         Cmd::Preview { build, out } => cmd_preview(build, out.as_deref()),
         Cmd::Lsp => cmd_lsp(),

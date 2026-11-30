@@ -62,6 +62,10 @@ impl Parser<'_> {
     }
 
     fn item(&mut self) -> PResult<Item> {
+        self.nested(|p| p.item_inner())
+    }
+
+    fn item_inner(&mut self) -> PResult<Item> {
         let start = self.start();
         let (attrs, group) = self.attributes()?;
         if let Some((cond, gstart)) = group {

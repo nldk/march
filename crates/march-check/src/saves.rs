@@ -1,7 +1,10 @@
 //! Save compatibility (spec §8.3): the IDs save games keep (events,
-//! focuses, flags, variables, …) are recorded per build in
-//! `target/<variant>/<mod_id>.ids.json`; a later build that loses one warns
-//! (W1130). Stale `march.ids.toml` entries are W0702 (contract 3 §4).
+//! focuses, flags, variables, …) are recorded per build kind in
+//! `target/<variant>/<mod_id>.ids.json` (`<mod_id>.debug.ids.json` for
+//! `--debug` builds); a later build of the same kind that loses one warns
+//! (W1130). Compiler temporaries are never recorded. Each record also lists
+//! the `march.ids.toml` keys its build used: an entry is stale (W0702,
+//! contract 3 §4) only when no known build kind used it.
 
 use crate::UNLOCATED;
 use crate::codes::{SAVE_INCOMPATIBLE, STALE_ID};
@@ -18,6 +21,9 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedIds {
     pub ids: BTreeMap<String, BTreeSet<String>>,
+    /// `march.ids.toml` keys this build used (`Program::used_id_keys`).
+    #[serde(default)]
+    pub used_keys: BTreeSet<String>,
 }
 
 /// `<mod_id>.ids.json`, next to the source map in `target/<variant>/`.
@@ -25,9 +31,19 @@ pub fn ids_file_name(mod_id: &str) -> String {
     format!("{mod_id}.ids.json")
 }
 
+/// The record of one build kind: [`ids_file_name`], or
+/// `<mod_id>.debug.ids.json` for debug builds (which contain more).
+pub fn build_ids_file_name(mod_id: &str, debug: bool) -> String {
+    if debug {
+        format!("{mod_id}.debug.ids.json")
+    } else {
+        ids_file_name(mod_id)
+    }
+}
+
 impl SavedIds {
     /// IDs the program defines or uses that belong to the mod (externals
-    /// are left out).
+    /// and compiler temporaries are left out).
     pub fn collect(program: &Program, rules: &CheckRules, pack: &PackData) -> SavedIds {
         let mut ids: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         for decl in program.decls() {
@@ -39,13 +55,16 @@ impl SavedIds {
         }
         let uses = collect_uses(program, pack, &rules.flag_kinds);
         for (name, sites) in uses.reads.iter().chain(&uses.writes) {
-            if !program.externals.contains(name) {
+            if !program.externals.contains(name) && !program.temporaries.contains(name) {
                 ids.entry(sites.kind.clone())
                     .or_default()
                     .insert(name.clone());
             }
         }
-        SavedIds { ids }
+        SavedIds {
+            ids,
+            used_keys: program.used_id_keys.clone(),
+        }
     }
 
     pub fn to_json(&self) -> String {
@@ -103,22 +122,30 @@ pub fn save_compat(previous: &SavedIds, current: &SavedIds, program: &Program) -
     out
 }
 
-/// W0702 for every `march.ids.toml` entry this build did not use.
-pub fn stale_ids(registry: &IdRegistry, used: &BTreeSet<String>) -> Vec<Diagnostic> {
+/// W0702 for every `march.ids.toml` entry in neither `used` (this build)
+/// nor `used_elsewhere` (the records of other build kinds: variants, debug).
+pub fn stale_ids(
+    registry: &IdRegistry,
+    used: &BTreeSet<String>,
+    used_elsewhere: &BTreeSet<String>,
+) -> Vec<Diagnostic> {
     registry
         .entries()
-        .filter(|(key, _)| !used.contains(*key))
+        .filter(|(key, _)| !used.contains(*key) && !used_elsewhere.contains(*key))
         .map(|(key, id)| {
             Diagnostic::warning(
                 STALE_ID,
                 format!(
-                    "`march.ids.toml` entry `{key}` (id {id}) belongs to no declaration any more"
+                    "`march.ids.toml` entry `{key}` (id {id}) belongs to no declaration of any \
+                     build made so far"
                 ),
                 UNLOCATED,
             )
             .with_help(
-                "its number stays reserved so saves never mix it up; delete the entry once \
-                 no save game needs it, or use @renamedFrom if the declaration was renamed",
+                "keep the entry if a build variant or debug build not made since, or an existing \
+                 save game, may still use it: its number stays reserved so no other declaration \
+                 takes it over. If the declaration was renamed, add @renamedFrom(<old name>) to \
+                 it to keep its number",
             )
         })
         .collect()

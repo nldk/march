@@ -144,6 +144,9 @@ pub struct CheckOutput {
     pub externals: BTreeSet<String>,
     /// `march.ids.toml` keys this build assigned or looked up.
     pub used_id_keys: BTreeSet<String>,
+    /// Variable names the compiler made up (temporaries, runtime function
+    /// arguments): not the mod's own state (never save IDs).
+    pub temporaries: BTreeSet<String>,
     pub diagnostics: Vec<Diagnostic>,
 }
 
@@ -172,6 +175,7 @@ impl CheckOutput {
             allows: self.allows.clone(),
             externals: self.externals.clone(),
             used_id_keys: self.used_id_keys.clone(),
+            temporaries: self.temporaries.clone(),
         }
     }
 

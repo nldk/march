@@ -137,10 +137,10 @@ fn install_without_a_known_mod_folder_asks_for_one() {
     project(tmp.path(), &[("src/main.march", "x")]);
     let s = Session::open(&opts(tmp.path()), PACKS).unwrap();
     let report = s.build(&FakeCompiler::default(), BuildMode::Write).unwrap();
-    let err = s.install(&report, None).unwrap_err();
+    let err = s.install(&report, None, &Default::default()).unwrap_err();
     assert!(err.to_string().contains("--mod-dir"), "{err}");
     let dir = tmp.path().join("mods");
-    let r = s.install(&report, Some(&dir)).unwrap();
+    let r = s.install(&report, Some(&dir), &Default::default()).unwrap();
     assert!(r.folder.join("out/main.txt").is_file());
     assert!(fs::read_dir(&dir).unwrap().count() == 2);
 }
