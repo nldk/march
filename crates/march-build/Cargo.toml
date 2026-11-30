@@ -17,11 +17,15 @@ march-project.workspace = true
 march-gamepack.workspace = true
 march-assets.workspace = true
 march-pdx.workspace = true
+march-check.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
 insta.workspace = true
 image.workspace = true
+march-pdx.workspace = true
+march-ir.workspace = true
+march-codegen.workspace = true
 
 [lints]
 workspace = true

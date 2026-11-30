@@ -296,6 +296,8 @@ pub trait GamePack: Send + Sync {
     fn new_game_version(&self, installed: Option<&str>) -> Option<String> { None }
     fn steam_app_id(&self) -> Option<u64> { None }
     fn asset_spec(&self) -> Option<march_assets::AssetSpec> { None }
+    /// Lint, conflict-checker and error.log rules (HOI4: packs/hoi4/checks.toml).
+    fn check_rules(&self) -> Option<&CheckRules> { None }
 }
 
 pub trait GeneratedLayer: Send + Sync {

@@ -197,6 +197,131 @@ fn fmt_reports_syntax_errors_with_the_file() {
     assert!(err.contains("E0101") && err.contains("bad.march"), "{err}");
 }
 
+fn put(root: &Path, rel: &str, text: &str) {
+    let path = root.join(rel);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, text).unwrap();
+}
+
+fn stdout(o: &Output) -> String {
+    String::from_utf8_lossy(&o.stdout).into_owned()
+}
+
+#[test]
+fn check_conflicts_reports_other_mods() {
+    let tmp = tempfile::tempdir().unwrap();
+    assert!(march(tmp.path(), &["new", "m"]).status.success());
+    let dir = tmp.path().join("m");
+    let game = tmp.path().join("game");
+    fs::create_dir_all(&game).unwrap();
+    let mods = tmp.path().join("mods");
+    let args = [
+        "check",
+        "--conflicts",
+        "--mod-dir",
+        mods.to_str().unwrap(),
+        "--game-dir",
+        game.to_str().unwrap(),
+    ];
+
+    let out = march(&dir, &args);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(stderr(&out).contains("march build"), "{}", stderr(&out));
+
+    // the last build (the compiler is not wired in yet, so written by hand)
+    let built = dir.join("target/default/m");
+    put(&built, "descriptor.mod", "name=\"m\"\n");
+    put(
+        &built,
+        "events/m_events.txt",
+        "add_namespace = m\ncountry_event = { id = m.1 }\n",
+    );
+    // our own installed copy is not a conflict
+    put(&mods, "m.mod", "name=\"m\"\npath=\"mods/m\"\n");
+    put(
+        &mods,
+        "m/events/m_events.txt",
+        "country_event = { id = m.1 }\n",
+    );
+    // another mod: same file, same event id elsewhere, one broken file
+    let other = tmp.path().join("other");
+    let other_value = other.to_string_lossy().replace('\\', "/");
+    put(
+        &mods,
+        "other.mod",
+        &format!("name=\"Other Mod\"\npath=\"{other_value}\"\n"),
+    );
+    put(&other, "descriptor.mod", "name=\"Other Mod\"\n");
+    put(&other, "events/m_events.txt", "\n");
+    put(&other, "events/other.txt", "country_event = { id = m.1 }\n");
+    put(&other, "events/broken.txt", "country_event = { id = o.1\n");
+
+    let out = march(&dir, &args);
+    let err = stderr(&out);
+    assert!(out.status.success(), "{err}");
+    assert!(
+        err.contains("warning[W1110]: `events/m_events.txt` is also written by mod `Other Mod`"),
+        "{err}"
+    );
+    assert!(err.contains("warning[W1111]: event `m.1`"), "{err}");
+    assert!(
+        err.contains("warning[W1114]") && err.contains("events/broken.txt"),
+        "{err}"
+    );
+    assert!(err.contains("3 warnings"), "{err}");
+    assert!(!err.contains("mod `m`"), "own install: {err}");
+}
+
+#[test]
+fn log_translates_error_log_lines() {
+    let tmp = tempfile::tempdir().unwrap();
+    assert!(march(tmp.path(), &["new", "m"]).status.success());
+    let dir = tmp.path().join("m");
+    let log = tmp.path().join("error.log");
+    put(
+        tmp.path(),
+        "error.log",
+        "[10:00:00][1936.01.01.12]: events/m_events.txt:2: Unknown effect-type: foo\n\
+         [10:00:00][1936.01.01.12]: events/vanilla.txt:2: not ours\n",
+    );
+    let args = ["log", "--log", log.to_str().unwrap()];
+    let out = march(&dir, &args);
+    assert_eq!(out.status.code(), Some(1), "nothing built yet");
+
+    let target = dir.join("target/default");
+    put(
+        &target,
+        "m/events/m_events.txt",
+        "add_namespace = m\ncountry_event = { }\n",
+    );
+    put(
+        &target,
+        "m.marchmap.json",
+        r#"{ "entries": [ { "out_file": "events/m_events.txt", "out_line": 2, "src_file": "src/main.march", "src_start": 0, "src_end": 5 } ] }"#,
+    );
+    let out = march(&dir, &args);
+    let err = stderr(&out);
+    assert!(out.status.success(), "{err}");
+    assert!(
+        err.contains("warning[W1120]: Unknown effect-type: foo"),
+        "{err}"
+    );
+    assert!(err.contains("--> src/main.march:1:1"), "{err}");
+    assert!(err.contains("events/m_events.txt line 2"), "{err}");
+    assert!(!err.contains("not ours"), "{err}");
+    assert!(stdout(&out).contains("1 entry"), "{}", stdout(&out));
+
+    let missing = march(
+        &dir,
+        &[
+            "log",
+            "--log",
+            tmp.path().join("nope.log").to_str().unwrap(),
+        ],
+    );
+    assert_eq!(missing.status.code(), Some(1));
+}
+
 #[test]
 fn outside_a_project_is_a_clear_error() {
     let tmp = tempfile::tempdir().unwrap();

@@ -625,8 +625,11 @@ dependencies = [
  "image",
  "insta",
  "march-assets",
+ "march-check",
+ "march-codegen",
  "march-diagnostics",
  "march-gamepack",
+ "march-ir",
  "march-pdx",
  "march-project",
  "notify",
@@ -637,6 +640,21 @@ dependencies = [
  "tempfile",
  "thiserror",
  "toml",
+]
+
+[[package]]
+name = "march-check"
+version = "0.1.0"
+dependencies = [
+ "march-codegen",
+ "march-diagnostics",
+ "march-gamepack",
+ "march-ir",
+ "march-pdx",
+ "march-project",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
