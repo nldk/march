@@ -5,7 +5,7 @@ use crate::build::{BuildMode, BuildReport, build_checked};
 use crate::codes;
 use crate::compiler::Compiler;
 use crate::error::BuildError;
-use crate::install::{InstallReport, install};
+use crate::install::{InstallOptions, InstallReport, install_with};
 use crate::mods::{ModSearch, ModStatus, check_mods, workshop_dirs_for_install};
 use crate::pack::{load_pack, pack_cache_dir};
 use crate::project::{LoadOptions, Project, find_root};
@@ -157,10 +157,11 @@ impl<'r> Session<'r> {
         &self,
         report: &BuildReport,
         override_dir: Option<&Path>,
+        options: &InstallOptions,
     ) -> Result<InstallReport, BuildError> {
         let mod_dir = self.mod_dir(override_dir)?;
         let manifest = descriptor_manifest(&self.project.manifest, &self.variant);
-        install(&report.mod_dir, &manifest, &*self.pack, &mod_dir)
+        install_with(&report.mod_dir, &manifest, &*self.pack, &mod_dir, options)
     }
 
     /// Path-library roots, watched by `march watch`.

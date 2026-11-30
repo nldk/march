@@ -306,6 +306,9 @@ pub trait GamePack: Send + Sync {
     fn new_game_version(&self, installed: Option<&str>) -> Option<String> { None }
     fn steam_app_id(&self) -> Option<u64> { None }
     fn asset_spec(&self) -> Option<march_assets::AssetSpec> { None }
+    /// Descriptor `key=value` entries the launcher adds and `march install`
+    /// keeps (HOI4: `remote_file_id`; contract 3 §6).
+    fn descriptor_preserved_keys(&self) -> &[&str] { &[] }
     /// Prefix of global variables (HOI4: `global.`): temporaries and
     /// runtime function arguments are stored there, since the callee may
     /// read them in another scope. `None`: kept on the caller's scope.

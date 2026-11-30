@@ -2,7 +2,7 @@ mod common;
 
 use common::*;
 use march_build::build::{BuildMode, build};
-use march_build::install::install;
+use march_build::install::{InstallOptions, MARKER, install, install_with};
 use march_build::variant::{VariantSpec, descriptor_manifest, resolve_variant};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -42,16 +42,24 @@ fn build_and_install(
     s: &Setup,
     pack: &FakePack,
 ) -> Result<march_build::install::InstallReport, march_build::BuildError> {
+    build_and_install_with(s, pack, &InstallOptions::default())
+}
+
+fn build_and_install_with(
+    s: &Setup,
+    pack: &FakePack,
+    options: &InstallOptions,
+) -> Result<march_build::install::InstallReport, march_build::BuildError> {
     let p = load(&s.root);
     let v = resolve_variant(&p.manifest, &VariantSpec::Default, false).unwrap();
     let report = build(&p, &v, pack, &FakeCompiler::default(), BuildMode::Write).unwrap();
     assert!(report.written);
-    install(
-        &report.mod_dir,
-        &descriptor_manifest(&p.manifest, &v),
-        pack,
-        &s.mods,
-    )
+    let manifest = descriptor_manifest(&p.manifest, &v);
+    if *options == InstallOptions::default() {
+        install(&report.mod_dir, &manifest, pack, &s.mods)
+    } else {
+        install_with(&report.mod_dir, &manifest, pack, &s.mods, options)
+    }
 }
 
 #[test]
@@ -69,7 +77,7 @@ fn install_copies_the_mod_and_writes_the_launcher_descriptor() {
     );
     assert_eq!(
         tree(&s.mods.join("widgets")),
-        ["descriptor.mod", "out/main.txt", "out/old.txt"]
+        [MARKER, "descriptor.mod", "out/main.txt", "out/old.txt"]
     );
     let outer = fs::read_to_string(s.mods.join("widgets.mod")).unwrap();
     let expected =
@@ -105,7 +113,7 @@ fn reinstall_replaces_the_previous_install_and_nothing_else() {
 
     assert_eq!(
         tree(&s.mods.join("widgets")),
-        ["descriptor.mod", "out/main.txt"]
+        [MARKER, "descriptor.mod", "out/main.txt"]
     );
     assert_eq!(
         fs::read_to_string(s.mods.join("widgets/out/main.txt")).unwrap(),
@@ -158,4 +166,90 @@ fn descriptor_files_outside_the_mods_paths_are_refused() {
     // Build accepts it (inside target/<variant>/), install must not.
     assert!(build_and_install(&s, &pack).is_err());
     assert_eq!(tree(&s.mods), before);
+}
+
+/// A hand-made mod that happens to have the same folder name.
+fn foreign_mod(s: &Setup) {
+    write(&s.mods, "widgets/events/precious.txt", "precious");
+    write(
+        &s.mods,
+        "widgets.mod",
+        "name=\"Hand made\"\nremote_file_id=\"123456\"\npath=\"mod/widgets\"\n",
+    );
+}
+
+#[test]
+fn a_folder_march_did_not_install_is_never_replaced() {
+    let s = setup();
+    project(&s.root, &[("src/main.march", "x")]);
+    foreign_mod(&s);
+    let before = tree(&s.mods);
+    let err = build_and_install(&s, &FakePack::default()).unwrap_err();
+    let msg = err.to_string();
+    assert!(msg.contains("--force") && msg.contains("widgets"), "{msg}");
+    assert_eq!(tree(&s.mods), before);
+    assert_eq!(
+        fs::read_to_string(s.mods.join("widgets/events/precious.txt")).unwrap(),
+        "precious"
+    );
+    assert!(
+        fs::read_to_string(s.mods.join("widgets.mod"))
+            .unwrap()
+            .contains("Hand made")
+    );
+
+    // A lone hand-written descriptor is not ours either.
+    fs::remove_dir_all(s.mods.join("widgets")).unwrap();
+    assert!(build_and_install(&s, &FakePack::default()).is_err());
+    assert!(
+        fs::read_to_string(s.mods.join("widgets.mod"))
+            .unwrap()
+            .contains("Hand made")
+    );
+}
+
+#[test]
+fn force_replaces_and_keeps_the_workshop_id() {
+    let s = setup();
+    project(&s.root, &[("src/main.march", "x")]);
+    foreign_mod(&s);
+    let pack = FakePack {
+        preserved_keys: vec!["remote_file_id"],
+        ..FakePack::default()
+    };
+    build_and_install_with(&s, &pack, &InstallOptions { force: true }).unwrap();
+    assert!(!s.mods.join("widgets/events/precious.txt").exists());
+    assert!(s.mods.join("widgets").join(MARKER).is_file());
+    let outer = fs::read_to_string(s.mods.join("widgets.mod")).unwrap();
+    assert!(outer.contains("Widget Mod"), "{outer}");
+    assert_eq!(
+        outer.matches("remote_file_id=\"123456\"").count(),
+        1,
+        "{outer}"
+    );
+    // From now on the folder is ours: no --force needed.
+    build_and_install(&s, &pack).unwrap();
+    let outer = fs::read_to_string(s.mods.join("widgets.mod")).unwrap();
+    assert_eq!(outer.matches("remote_file_id").count(), 1, "{outer}");
+}
+
+#[test]
+fn reinstall_keeps_the_id_the_launcher_added_after_upload() {
+    let s = setup();
+    project(&s.root, &[("src/main.march", "x")]);
+    let pack = FakePack {
+        preserved_keys: vec!["remote_file_id"],
+        ..FakePack::default()
+    };
+    build_and_install(&s, &pack).unwrap();
+    for rel in ["widgets.mod", "widgets/descriptor.mod"] {
+        let path = s.mods.join(rel);
+        let text = fs::read_to_string(&path).unwrap();
+        fs::write(&path, format!("{text}remote_file_id=\"42\"\n")).unwrap();
+    }
+    build_and_install(&s, &pack).unwrap();
+    for rel in ["widgets.mod", "widgets/descriptor.mod"] {
+        let text = fs::read_to_string(s.mods.join(rel)).unwrap();
+        assert!(text.contains("remote_file_id=\"42\""), "{rel}: {text}");
+    }
 }

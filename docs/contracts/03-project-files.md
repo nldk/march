@@ -244,8 +244,14 @@ target/<variant>/
 
 - `path="..."` in descriptors always uses forward slashes, also on Windows
   (`paths::descriptor_path_value`). Paths with spaces are fine (quoted).
-- `march install` copies (or links, track E decides) `target/<variant>/<mod_id>/`
-  into the game's mod folder and writes the `.mod` file next to it.
+- `march install` copies `target/<variant>/<mod_id>/` into the game's mod
+  folder, adds the marker `<mod_id>/.march-install` and writes the `.mod`
+  file next to it. An existing `<mod_id>/` or `<mod_id>.mod` is replaced
+  only when the marker is there, or with `--force` (`install`, `test`,
+  `watch`); otherwise install fails and changes nothing. Single-line
+  descriptor entries named by `GamePack::descriptor_preserved_keys` (HOI4:
+  `remote_file_id`) are carried over from the replaced descriptors when the
+  new ones lack them.
 
 ## 7. Source map
 

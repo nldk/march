@@ -163,6 +163,14 @@ pub trait GamePack: Send + Sync {
         None
     }
 
+    /// Single-line `key=value` entries of descriptor files that the game's
+    /// launcher adds to an installed mod (e.g. `remote_file_id`, written
+    /// on workshop upload). `march install` keeps them when it rewrites a
+    /// descriptor that lacks them. Default: none.
+    fn descriptor_preserved_keys(&self) -> &[&str] {
+        &[]
+    }
+
     /// Steam app id: workshop mods are looked up only in
     /// `steamapps/workshop/content/<id>`. `None` → any app's folder.
     fn steam_app_id(&self) -> Option<u64> {
