@@ -32,7 +32,9 @@ march-syntax ──► march-diagnostics
 ```
 
 Rule (enforced by `crates/march-cli/tests/core_is_game_agnostic.rs`): no
-`src/` file outside `march-hoi4` mentions `hoi4`.
+`src/` file outside `march-hoi4` mentions `hoi4`, except
+`crates/march-cli/src/packs.rs`, the single place where game packs are
+registered.
 
 ## 2. Pipeline
 
@@ -140,5 +142,14 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E1313 | HOI4 `@layout` hints form a cycle | 2 §7 |
 | E1314 | HOI4 `@layout(x:, y:)`: two focuses pinned to the same position | 2 §7 |
 | E0306 | `-=` (or `+=` with a negative constant) on an `add_only` property (track B) | 2 §4.3 |
+| E0901 | invalid `mod.toml`, `march.lock`, `march.ids.toml` or library manifest | 3 §2–§4 |
+| E0902 | `mod.game` names a game pack this `march` does not have | 3 §2 |
+| E0903 | unknown `--variant`, or `--with` key not in `[mods]` | 3 §2 |
+| E0904 | library cannot be found, fetched or matched to a version | 3 §2–§3 |
+| E0905 | library requirements cannot be unified (one version per major) | 3 §3, §5 |
+| E0906 | compile stage not available in this build of `march` | 4 §2 |
+| E0907 | locked git library does not match its `march.lock` checksum | 3 §3 |
+| E0908 | generated output path is absolute, escapes the mod folder or is duplicated | 3 §6 |
+| W0901 | `[mods]` dependency is not installed | 3 §2 |
 
 Tracks add codes in their range by editing this table in the same change.

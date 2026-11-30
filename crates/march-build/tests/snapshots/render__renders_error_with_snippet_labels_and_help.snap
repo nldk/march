@@ -1,0 +1,11 @@
+---
+source: crates/march-build/tests/render.rs
+expression: "render(&d, &db, false)"
+---
+error[E0303]: unit mismatch
+ --> src/main.march:2:15
+  |
+2 |     stability += 5
+  |                  ^ plain number
+  |     --------- this is a percentage
+  = help: write `5%`

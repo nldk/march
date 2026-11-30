@@ -1,0 +1,9 @@
+---
+source: crates/march-build/tests/render.rs
+expression: "render(&d, &db, false)"
+---
+warning[W0901]: unused
+ --> src/main.march:3:5
+  |
+3 |     let x = 1
+  |     ^^^^^
