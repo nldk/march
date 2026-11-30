@@ -17,7 +17,7 @@ registry.
 | `march-preview` | game-agnostic tree preview model (`TreePreview`) and self-contained HTML/SVG renderer (spec §10) | preview |
 | `march-hoi4` | the HOI4 game pack (only crate allowed to name HOI4) | D |
 | `march-cli` | the `march` binary | E (LSP subcommand: H) |
-| `march-check` | lints over `march_check::Program` (what codegen gets + `@allow`s, externs, used ID keys), mod conflict checker, `error.log` translator, save-compatibility IDs (`target/<variant>/<mod_id>.ids.json`); game knowledge from `GamePack::check_rules()` (`march_gamepack::checks::CheckRules`) | G |
+| `march-check` | lints over `march_check::Program` (what codegen gets + `@allow`s, externs, used ID keys), mod conflict checker, `error.log` translator, save-compatibility IDs (`target/<variant>/<mod_id>.ids.json`), `march test` runner/index/results (§5); game knowledge from `GamePack::check_rules()` (`march_gamepack::checks::CheckRules`) | G, I |
 
 New crates expected in tracks: `march-codegen` (C), `march-build` (E),
 `march-assets` (F), `march-check` (G), `march-lsp` (H). They depend on the
@@ -178,6 +178,7 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E1312 | HOI4 `@layout` names a focus that is not in the same tree | 2 §7 |
 | E1313 | HOI4 `@layout` hints form a cycle | 2 §7 |
 | E1314 | HOI4 `@layout(x:, y:)`: two focuses pinned to the same position | 2 §7 |
+| E1315 | HOI4 `test` without any `expect` | 2 §7 |
 | E0306 | `-=` (or `+=` with a negative constant) on an `add_only` property (track B) | 2 §4.3 |
 | E0901 | invalid `mod.toml`, `march.lock`, `march.ids.toml` or library manifest | 3 §2–§4 |
 | E0902 | `mod.game` names a game pack this `march` does not have | 3 §2 |
@@ -191,3 +192,41 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | W0902 | installed game version is not covered by `mod.toml` `game_version` | 3 §2, 2 §6 |
 
 Tracks add codes in their range by editing this table in the same change.
+
+## 5. `march test` (spec §8.1)
+
+Tests are game pack constructs; the core only knows what the pack's
+`CheckRules::tests` (`TestRules`, TOML `[tests]`) says: `construct` (test
+declarations), `expect` (their check children, numbered from 1),
+`runner_hook`, `runner_id` (`{mod_id}` replaced), `command` (what the user
+types in game; `{runner_id}`, `{mod_id}` replaced) and `log` (the game log,
+relative to the parent of the user mod folder).
+
+- **Build** (`march-build`): only when `Variant::debug` and the compiler
+  returned the program, `march_check::test_runner(program, pack, rules,
+  sources)` calls `runner_hook` once with a synthetic `IrDecl` (`construct` =
+  the hook name, `generated_id` = the runner ID, field `run` = run ID as a
+  string, `children` = every top-level test with inlined calls replaced as in
+  code generation, `span` = the first test's). Its files are added to the mod
+  folder (paths checked like other output, E0908) and
+  `target/<variant>/<mod_id>.tests.json` (`TestIndex`: `run_id`,
+  `runner_id`, `command`, `tests: [{ id, name, at, expects }]`, positions as
+  `{ file, line, column }`, 1-based) is written. The run ID is 8 hex digits
+  fingerprinting the test IDs and the runner. A debug build without tests
+  removes an old index; normal builds never contain test code (the
+  per-test hooks produce nothing).
+- **Log protocol**: lines containing `MARCH_TEST` followed by fields
+  separated by whitespace or `|` (anything before the marker, such as the
+  game's `[time][date]: ` prefix, is ignored): `MARCH_TEST BEGIN <run>`,
+  `MARCH_TEST <test id> <n> PASS|FAIL`, `MARCH_TEST END <run>`. A run lasts
+  from `BEGIN` to its `END` (or the next `BEGIN` / end of log); only the
+  latest run is reported; malformed lines are ignored.
+- **Report** (`march_check::TestReport`): per test PASS / FAIL (any expect
+  failed) / NOT RUN (any expect missing), failed and missing expects with
+  their source position, notes for results of unknown tests, a run without
+  `END` and a run ID other than the index's (another build).
+- **CLI**: `march test [build args] [--mod-dir DIR]` builds with `debug`
+  forced on, installs and prints the console command (`index.command`).
+  `march test --results [--log FILE]` (default log: the pack's `[tests] log`)
+  prints the report; exit code 1 unless a run exists and every expect
+  passed (a FAIL, a NOT RUN or no run at all fail).

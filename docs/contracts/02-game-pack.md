@@ -296,7 +296,8 @@ pub trait GamePack: Send + Sync {
     fn new_game_version(&self, installed: Option<&str>) -> Option<String> { None }
     fn steam_app_id(&self) -> Option<u64> { None }
     fn asset_spec(&self) -> Option<march_assets::AssetSpec> { None }
-    /// Lint, conflict-checker and error.log rules (HOI4: packs/hoi4/checks.toml).
+    /// Lint, conflict-checker, error.log and `march test` rules
+    /// (HOI4: packs/hoi4/checks.toml).
     fn check_rules(&self) -> Option<&CheckRules> { None }
 }
 
@@ -392,7 +393,23 @@ test (`crates/march-hoi4/tests/overlay.rs`).
 `immediate`, `after`; child `option` many), `option` (`name text`, clause
 `when`, field `aiChance`, `body: effect`), `focusTree` (for Country,
 `name id prefixed`, `defines FocusTree`, field `default`, child `focus` many),
-`focus` (contract 1 §8.4 plus `desc`, `aiWeight`).
+`focus` (contract 1 §8.4 plus `desc`, `aiWeight`), `test` (for Country,
+`name id prefixed`, block `setup: effect`, child `expect` many) and `expect`
+(`name none`, `body: trigger`) for `march test`:
+
+```
+test "Belgium gets factories" for BEL {
+    setup { capital.civilianFactories += 2 }
+    expect { capital.civilianFactories >= 2 }
+    expect { stability > 10% }
+}
+```
+
+A repeatable check is a child construct, not a repeatable clause: the
+schema syntax and `IrDecl::clauses` (a map) hold one clause per name, while
+children keep order and a span each. `expect { … }` is an `ident { … }`
+body entry, which the checker reinterprets as the `name none` child
+(contract 1 §8.2a). Several conditions in one `expect` must all hold.
 
 **Hooks** (`march-hoi4`):
 
@@ -424,6 +441,22 @@ test (`crates/march-hoi4/tests/overlay.rs`).
   everything is shifted to x ≥ 0. Hint targets are generated IDs, or a MARCH
   name matching a unique `…__<name>` (E1312 otherwise); hint cycles are E1313.
 - `option`, `focus` → empty output (lowered by their parent).
+- `test`, `expect` → empty output: tests never reach a normal build. Debug
+  builds call **`testRunner`** once (`checks.toml [tests]`, contract 4 §5)
+  with a synthetic declaration (`generated_id` = `<mod_id>_tests.1`, field
+  `run` = run ID, children = every `test` in source order) →
+  `events/<mod_id>_tests.txt`: `add_namespace = <mod_id>_tests` and a
+  `country_event` with `id`, `hidden = yes`, `is_triggered_only = yes` and
+  `immediate = { log = "MARCH_TEST BEGIN <run>" … log = "MARCH_TEST END <run>" }`.
+  Per test, in a `<TAG> = { … }` block when it has a `for` target (else in
+  the scope the event is fired for): the `setup` effects, then per expect
+  `n` (from 1) `if = { limit = { <expect> } log = "MARCH_TEST <test id> <n>
+  PASS" } else = { log = "MARCH_TEST <test id> <n> FAIL" }`. Fields are
+  separated by spaces because the 1.20 `log` documentation reserves
+  `category|log`; `log` prints to game.log. A test without `expect` is
+  E1315. Run in game with the console command `event <mod_id>_tests.1`
+  (`event`: "Arguments: event id, <Target Country Tag>"; the tag only
+  matters for tests without a `for` target).
 - **Preview** (`march_hoi4::preview::focus_tree_preview`, `Hoi4Pack::preview`
   for `focusTree`): positions from the same code path as the hook (so equal
   to the written `x`/`y`, `@layout` included; layout errors E1312–E1314
