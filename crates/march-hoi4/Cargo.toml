@@ -5,6 +5,8 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+march-gamepack.workspace = true
+march-project.workspace = true
 
 [lints]
 workspace = true

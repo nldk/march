@@ -236,10 +236,23 @@ dependencies = [
 [[package]]
 name = "march-gamepack"
 version = "0.1.0"
+dependencies = [
+ "march-diagnostics",
+ "march-ir",
+ "march-pdx",
+ "march-project",
+ "serde",
+ "thiserror",
+ "toml",
+]
 
 [[package]]
 name = "march-hoi4"
 version = "0.1.0"
+dependencies = [
+ "march-gamepack",
+ "march-project",
+]
 
 [[package]]
 name = "march-ir"
