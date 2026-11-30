@@ -119,3 +119,53 @@ fn scope_equality_without_a_trigger_is_e0305() {
         "E0305",
     );
 }
+
+const FIRE: &str = r#"extern event KrCountry = "kr.1"
+extern event KrState = "kr.2": State
+
+event Start for Country {
+    title = "Start"
+    option "ok" {
+        fire(News)
+        fire(Plain, delay: 1 day)
+        fire(KrCountry)
+        capital.fire(St, delay: 2 days)
+        for (s in ownedStates) { s.fire(KrState) }
+    }
+}
+event News for Country {
+    title = "News"
+    news = true
+    option "ok" { }
+}
+event Plain for Country {
+    title = "Plain"
+    option "ok" { }
+}
+event St for State {
+    title = "St"
+    option "ok" { }
+}
+"#;
+
+#[test]
+fn fire_picks_the_event_kind() {
+    let s = script(FIRE);
+    has(&s, "news_event = { id = m.2 }");
+    has(&s, "country_event = { id = m.3 days = 1 }");
+    has(&s, "country_event = { id = kr.1 }");
+    has(
+        &s,
+        "capital_scope = { state_event = { id = m.4 days = 2 } }",
+    );
+    has(&s, "every_owned_state = { state_event = { id = kr.2 } }");
+}
+
+#[test]
+fn firing_a_state_event_on_a_country_is_e0301() {
+    let err = fails_with(
+        &FIRE.replace("capital.fire(St, delay: 2 days)", "fire(St)"),
+        "E0301",
+    );
+    assert!(err.contains("state_event"), "{err}");
+}

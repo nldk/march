@@ -177,6 +177,29 @@ params = [
 - `accepts_variable`: whether a runtime value (`var:x`) may be passed
   (contract 1 §5.3, E0401 otherwise). Default `false`.
 - `optional`: may be omitted. Default `false`.
+- `ref_match` (on a `{ ref = … }` parameter; default empty): **overloads**.
+  Several effects (or triggers) may share one `march_name`; when a
+  parameter carries `ref_match`, the call is resolved by the referenced
+  declaration: an entry is a candidate when every `ref_match` key equals
+  what the reference knows — `scope` = its `for` scope type, any other key
+  = one of its `Bool` fields as `"yes"`/`"no"` (schema default when not
+  written). Keys the reference does not know (an `extern` without `: Type`
+  knows nothing; `extern event X: State` knows `scope`) match anything.
+  The first candidate in file order whose `scopes` fit the call's scope
+  wins; candidates but none fits → E0301 naming the effect and its
+  scopes; no candidate → E0302. Values of the reference are read before
+  the declaration is checked (literal fields, or constants).
+
+```toml
+[[effect]]
+game_name = "news_event"
+march_name = "fire"
+scopes = ["Country"]
+params = [
+    { name = "id", ty = { ref = "Event" }, ref_match = { scope = "Country", news = "yes" } },
+    { name = "days", march_name = "delay", ty = "int", unit = "days", optional = true },
+]
+```
 
 In MARCH an effect is called as a method: `addBuildingConstruction(type: …, level: 2)`
 or `capital.addBuildingConstruction(…)`.
@@ -436,7 +459,10 @@ Country properties: `politicalPower` (fixed), `stability`, `warSupport`
 `atWar`, `government`, `factories`, `civilianFactories`, `militaryFactories`
 (comparisons). State properties: `civilianFactories`, `militaryFactories`,
 `dockyards`, `infrastructure` (add-only), `isCoastal`. Calls include
-`fire(Event, delay: Days)` (`country_event`), `hasFlag`/`setFlag`/`clearFlag`
+`fire(Event, delay: Days)` (overloads by event kind, as the event hook
+chooses it: `country_event` for Country events, `news_event` for
+`news = true`, both in Country scope; `state_event` in State scope;
+`unit_leader_event` in Character scope; `trigger_for` is not exposed), `hasFlag`/`setFlag`/`clearFlag`
 (`Flag` refs), `addIdeas`/`removeIdeas`/`hasIdea` (`Idea` refs), `isOwnedBy`,
 `tag`. Every name is checked against the 1.20 documentation by an ignored
 test (`crates/march-hoi4/tests/overlay.rs`).

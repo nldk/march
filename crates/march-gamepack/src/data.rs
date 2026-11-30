@@ -69,6 +69,12 @@ pub struct ParamDef {
     pub unit: Option<ParamUnit>,
     #[serde(default)]
     pub optional: bool,
+    /// For `{ ref = … }` parameters of calls sharing one `march_name`
+    /// (overloads): what the referenced declaration must be for this call
+    /// to be chosen, e.g. `{ scope = "Country", news = "yes" }` (`scope` =
+    /// its `for` scope type, other keys = its `Bool` fields as `yes`/`no`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub ref_match: BTreeMap<String, String>,
 }
 
 impl ParamDef {

@@ -133,6 +133,7 @@ fn parse_calls(text: &str, scopes: &mut Vec<ScopeDef>) -> Vec<CallDef> {
                 accepts_variable: false,
                 unit: None,
                 optional: false,
+                ref_match: Default::default(),
             }],
             description: description(&section.lines),
         });

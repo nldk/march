@@ -715,10 +715,19 @@ impl<'a> Checker<'a> {
                     .as_ref()
                     .and_then(crate::attrs::plain_text)
                     .unwrap_or_else(|| x.name.text.clone());
+                // `extern event X: State`: the scope it is for / lives on.
+                let mut attrs = std::collections::BTreeMap::new();
+                if let Some(t) = &x.ty
+                    && let [name] = t.name.as_slice()
+                    && self.is_scope_type(&name.text)
+                {
+                    attrs.insert("scope".to_owned(), name.text.clone());
+                }
                 TExpr::constant(
                     Value::Ref {
                         kind: kind.clone(),
                         id: game,
+                        attrs,
                     },
                     Type::Ref(kind),
                     span,

@@ -443,7 +443,9 @@ extern         = "extern" ident ident [ "=" string ] [ ":" type ] ;
   reference kind (`event`, `flag`, `idea`, any `defines` kind or pack-defined
   kind), the second the name used in MARCH code, the optional string the
   game-side name (default: same as the MARCH name). `: Type` gives the scope
-  type a flag/variable lives on. Externs are never prefixed.
+  type a flag/variable lives on, or the scope an event is for (`extern
+  event KrRiot = "kr.456": State`, which makes `fire` choose the state
+  event effect, contract 2 §4.2 `ref_match`). Externs are never prefixed.
 
 ## 10. Expressions
 

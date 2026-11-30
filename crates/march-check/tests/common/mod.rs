@@ -123,6 +123,7 @@ fn flag_call(name: &str) -> CallDef {
             accepts_variable: false,
             unit: None,
             optional: false,
+            ref_match: Default::default(),
         }],
         description: String::new(),
     }

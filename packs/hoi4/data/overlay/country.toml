@@ -44,15 +44,50 @@ scopes = ["Country"]
 params = [{ name = "value", ty = { ref = "Idea" } }]
 description = "Remove a national spirit (idea) from the country."
 
+# `fire(E)`: one MARCH name, four game effects. The event's kind picks one
+# (`ref_match`, contract 2 §4.2), the same rule as the event hook
+# (crates/march-hoi4/src/event.rs). An `extern event` without `: Type`
+# matches every entry: the first that fits the scope wins.
+
 [[effect]]
 game_name = "country_event"
 march_name = "fire"
 scopes = ["Country"]
 params = [
-    { name = "id", ty = { ref = "Event" } },
+    { name = "id", ty = { ref = "Event" }, ref_match = { scope = "Country", news = "no" } },
     { name = "days", march_name = "delay", ty = "int", unit = "days", optional = true },
 ]
 description = "Fire a country event, optionally after a delay: `fire(MyEvent, delay: 3 days)`."
+
+[[effect]]
+game_name = "news_event"
+march_name = "fire"
+scopes = ["Country"]
+params = [
+    { name = "id", ty = { ref = "Event" }, ref_match = { scope = "Country", news = "yes" } },
+    { name = "days", march_name = "delay", ty = "int", unit = "days", optional = true },
+]
+description = "Fire a news event (`news = true`) for this country."
+
+[[effect]]
+game_name = "state_event"
+march_name = "fire"
+scopes = ["State"]
+params = [
+    { name = "id", ty = { ref = "Event" }, ref_match = { scope = "State" } },
+    { name = "days", march_name = "delay", ty = "int", unit = "days", optional = true },
+]
+description = "Fire a state event (`event … for State`) for this state."
+
+[[effect]]
+game_name = "unit_leader_event"
+march_name = "fire"
+scopes = ["Character"]
+params = [
+    { name = "id", ty = { ref = "Event" }, ref_match = { scope = "Character" } },
+    { name = "days", march_name = "delay", ty = "int", unit = "days", optional = true },
+]
+description = "Fire a unit leader event (`event … for Character`) for this character."
 
 [[effect]]
 game_name = "set_country_flag"

@@ -384,6 +384,103 @@ impl<'a> Checker<'a> {
         matching.find(|c| fits(c)).or(Some(first))
     }
 
+    /// Among calls sharing `def`'s MARCH name, the one whose `ref_match`
+    /// fits the referenced declaration (`fire(NewsEvent)` → `news_event`)
+    /// and the scope `ty`. `def` itself when there are no such overloads or
+    /// the reference is not known yet (its errors come later). `Err` after
+    /// reporting that no overload fits.
+    fn ref_overload(
+        &mut self,
+        cx: &mut Ctx,
+        is_trigger: bool,
+        def: &'a CallDef,
+        ty: Option<&str>,
+        args: &[Arg],
+        span: Span,
+    ) -> Result<&'a CallDef, ()> {
+        let Some(pi) = def.params.iter().position(|p| !p.ref_match.is_empty()) else {
+            return Ok(def);
+        };
+        let list = if is_trigger {
+            &self.data.triggers
+        } else {
+            &self.data.effects
+        };
+        let cands: Vec<&'a CallDef> = list
+            .iter()
+            .filter(|c| c.march_name == def.march_name)
+            .collect();
+        let p = &def.params[pi];
+        let arg = args
+            .iter()
+            .find(|a| {
+                a.name
+                    .as_ref()
+                    .is_some_and(|x| x.text == p.march_name() || x.text == p.name)
+            })
+            .or_else(|| args.iter().filter(|a| a.name.is_none()).nth(pi));
+        let Some(arg) = arg else { return Ok(def) };
+        // Look-ahead: the argument is checked again (and reported) below.
+        let (diags, warned, pre) = (self.diags.len(), self.degraded_warned.clone(), cx.pre.len());
+        let v = self.expr(cx, &arg.value, param_def_type(p).as_ref());
+        self.diags.truncate(diags);
+        self.degraded_warned = warned;
+        cx.pre.truncate(pre);
+        let Some(Value::Ref { attrs, kind, id }) = v.value() else {
+            return Ok(def);
+        };
+        let matches = |c: &CallDef| {
+            c.params
+                .iter()
+                .find(|q| !q.ref_match.is_empty())
+                .is_none_or(|q| {
+                    q.ref_match
+                        .iter()
+                        .all(|(k, v)| attrs.get(k).is_none_or(|a| a == v))
+                })
+        };
+        let fits =
+            |c: &CallDef| c.scopes.is_empty() || ty.is_none_or(|t| c.scopes.iter().any(|s| s == t));
+        let matching: Vec<&'a CallDef> = cands.into_iter().filter(|c| matches(c)).collect();
+        if let Some(c) = matching.iter().find(|c| fits(c)) {
+            return Ok(c);
+        }
+        let n = &def.march_name;
+        let what = match attrs.get("scope") {
+            Some(s) => format!("{s} {}", kind.to_lowercase()),
+            None => kind.to_lowercase(),
+        };
+        match (matching.first(), ty) {
+            (Some(c), Some(t)) => {
+                let valid: Vec<&str> = matching
+                    .iter()
+                    .flat_map(|c| c.scopes.iter().map(String::as_str))
+                    .collect();
+                self.push(
+                    march_diagnostics::Diagnostic::error(
+                        codes::WRONG_SCOPE,
+                        format!(
+                            "`{n}` of `{id}` (a {what}, `{}`) is not valid in a {t} scope (valid in: {})",
+                            c.game_name,
+                            valid.join(", ")
+                        ),
+                        span,
+                    )
+                    .with_help(format!(
+                        "call it on a {} scope: `x.{n}(…)` or inside a `for` over them",
+                        valid.join(" or ")
+                    )),
+                );
+            }
+            _ => self.error(
+                codes::TYPE_MISMATCH,
+                format!("`{n}` has no form for `{id}` (a {what})"),
+                span,
+            ),
+        }
+        Err(())
+    }
+
     /// A pack effect/trigger called on `recv` (`None`: no scope). `None` when
     /// no effect or trigger has that MARCH name.
     pub fn pack_call(
@@ -427,6 +524,10 @@ impl<'a> Checker<'a> {
                 format!("`{n}` needs a scope; use it inside an effect or trigger block"),
                 name.span,
             );
+            return Some(TExpr::error(span));
+        };
+        let Ok(def) = self.ref_overload(cx, is_trigger, def, sv.ty.as_deref(), args, name.span)
+        else {
             return Some(TExpr::error(span));
         };
         if !def.scopes.is_empty()

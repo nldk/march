@@ -346,7 +346,11 @@ event CrisisInBrussels for Country BEL {
   (only shown when true) and `aiChance` (the AI's base weight).
 - `fire(Event, delay: …)` fires an event; it is checked like any reference,
   so a typo in the event name is an error at compile time, not a silent
-  no-op in game.
+  no-op in game. It writes the effect for the event's kind:
+  `country_event`, `news_event` (`news = true`), `state_event` (an event
+  `for State`, fired in a state: `capital.fire(StateEvent)`) or
+  `unit_leader_event` (`for Character`). Firing a state event on a
+  country is error E0301.
 
 Each event gets a numeric id (`belgium_rework.2`). MARCH remembers the
 numbers in `march.ids.toml` so adding or reordering events never changes
@@ -677,8 +681,13 @@ effect reactToOtherMod() {
 The first word is the kind (`event`, `flag`, `idea`, …), then the name you
 use in MARCH, then optionally the game's name in quotes (needed when it is
 not a valid MARCH name, like `kaiserreich.123`). `: Country` says which
-scope a flag lives on. `extern` names are used exactly as written, never
-prefixed.
+scope a flag lives on; on an event it says what the event is for
+(`extern event KrRiot = "kaiserreich.456": State`), so `fire` writes
+`state_event`. Without it `fire` writes the first event effect that fits
+where you call it (`country_event` in a country). A news event of
+another mod cannot be described yet: fire it with
+`paradox { news_event = { id = … } }`. `extern` names are used exactly as
+written, never prefixed.
 
 Mods listed in `[mods]` in `mod.toml` are read by MARCH, so their events,
 ideas and flags are usually known without `extern`.

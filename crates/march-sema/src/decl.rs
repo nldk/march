@@ -731,7 +731,7 @@ impl<'a> Checker<'a> {
             _ => {
                 let v = self.expr(cx, e, Some(&Type::Ref(kind.to_owned())));
                 match &v.kind {
-                    TKind::Const(Value::Ref { kind: k, id }) if k == kind => {
+                    TKind::Const(Value::Ref { kind: k, id, .. }) if k == kind => {
                         Some(RefExpr::Id(id.clone()))
                     }
                     TKind::Error => None,
