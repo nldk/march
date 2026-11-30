@@ -50,7 +50,7 @@ impl SNode {
         }
     }
 
-    fn block(key: impl Into<String>, children: Vec<SNode>, span: Option<Span>) -> SNode {
+    pub(crate) fn block(key: impl Into<String>, children: Vec<SNode>, span: Option<Span>) -> SNode {
         SNode {
             key: key.into(),
             op: PdxOp::Eq,
