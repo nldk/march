@@ -238,6 +238,12 @@ impl GamePack for Hoi4Pack {
         self.manifest.steam_app_id
     }
 
+    /// `set_variable = { global.x = 1 }`, read as `var:global.x` (used this
+    /// way throughout the 1.20 game files).
+    fn global_variable_prefix(&self) -> Option<&str> {
+        Some("global.")
+    }
+
     fn asset_spec(&self) -> Option<march_assets::AssetSpec> {
         Some(assets::spec())
     }

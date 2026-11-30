@@ -197,6 +197,9 @@ fn renamed_from_and_id_name_the_scripted_effect() {
     function(&out, "exact_name");
 }
 
+/// Runtime arguments travel in a variable set at the call site; the callee
+/// may read it in another scope (`capital.m(x)`, or the body enters a
+/// scope), so it is a global variable when the pack has them.
 #[test]
 fn runtime_argument_is_passed_in_a_variable() {
     let src = format!(
@@ -207,7 +210,7 @@ fn runtime_argument_is_passed_in_a_variable() {
     assert_clean(&out);
     let site = option_effects(&out, "m.1");
     assert!(
-        matches!(&site[1], IrEffect::SetVar { name, .. } if name == "m__give_n"),
+        matches!(&site[1], IrEffect::SetVar { name, .. } if name == "global.m__give_n"),
         "{site:?}"
     );
     assert!(matches!(&site[2], IrEffect::CallScripted { .. }));
@@ -215,7 +218,7 @@ fn runtime_argument_is_passed_in_a_variable() {
         panic!()
     };
     assert!(
-        matches!(&body[0], IrEffect::Call { args, .. } if args[0].1 == IrArg::Var("m__give_n".into()))
+        matches!(&body[0], IrEffect::Call { args, .. } if args[0].1 == IrArg::Var("global.m__give_n".into()))
     );
 }
 

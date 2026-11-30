@@ -157,6 +157,15 @@ pub trait GamePack: Send + Sync {
 
     /// How `icons/` and `flags/` are turned into game files. `None` → the
     /// build ignores those folders.
+    /// Prefix that makes a variable name global (one value for the whole
+    /// game, readable from any scope), e.g. `global.`. The checker stores
+    /// temporaries and runtime function arguments in global variables, so
+    /// they can be read after the code changed scope. `None`: they are kept
+    /// on the scope they are set in.
+    fn global_variable_prefix(&self) -> Option<&str> {
+        None
+    }
+
     fn asset_spec(&self) -> Option<march_assets::AssetSpec> {
         None
     }

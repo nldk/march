@@ -196,6 +196,40 @@ fn unreadable_game_install_is_degraded_mode_with_a_warning() {
     assert!(codes.contains(&"W0301"), "{codes:?}");
 }
 
+#[test]
+fn runtime_arguments_are_read_in_the_callee_scope() {
+    // The argument is set in the country and read in its capital state: it
+    // must be a global variable, or the state would read 0.
+    let tmp = tempfile::tempdir().unwrap();
+    let pack = Hoi4Pack::bundled().unwrap();
+    let src = "extend Country {\n    var r: Int = 0\n}\n\n@scriptedEffect\neffect grow(state: State, amount: Int) {\n    state.civilianFactories += amount\n}\n\nextend State {\n    effect boost(n: Int) {\n        this.civilianFactories += n\n    }\n}\n\nevent E for Country {\n    title = \"E\"\n    option \"o\" {\n        r += 2\n        grow(capital, r)\n        capital.boost(r)\n    }\n}\n";
+    let (project, variant) = load(tmp.path(), &[("src/main.march", src)], &pack);
+    let result = driver().compile(&project, &variant, &pack);
+    assert!(
+        errors(&result.diagnostics).is_empty(),
+        "{:?}",
+        result.diagnostics
+    );
+    let text = |path: &str| {
+        let f = result.files.iter().find(|f| f.path == path).unwrap();
+        String::from_utf8(f.bytes.clone()).unwrap()
+    };
+    let events = text("events/widgets_events.txt");
+    assert!(
+        events.contains("global.widgets__grow_amount = var:widgets__r"),
+        "{events}"
+    );
+    assert!(
+        events.contains("capital_scope = {\n\t\t\tadd_building_construction = {\n\t\t\t\tlevel = var:global.widgets__State_boost_n"),
+        "{events}"
+    );
+    let effects = text("common/scripted_effects/widgets_effects.txt");
+    assert!(
+        effects.contains("level = var:global.widgets__grow_amount"),
+        "{effects}"
+    );
+}
+
 fn copy_dir(from: &Path, to: &Path) {
     fs::create_dir_all(to).unwrap();
     for e in fs::read_dir(from).unwrap() {
