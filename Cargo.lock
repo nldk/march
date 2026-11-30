@@ -516,6 +516,7 @@ dependencies = [
  "march-ir",
  "march-pdx",
  "march-project",
+ "march-syntax",
  "serde",
  "serde_json",
  "toml",

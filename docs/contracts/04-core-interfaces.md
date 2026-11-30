@@ -25,7 +25,7 @@ Dependency graph (arrow = "depends on"):
 
 ```
 march-cli ──► everything
-march-hoi4 ──► march-gamepack ──► march-ir ──► march-pdx
+march-hoi4 ──► march-gamepack ──► march-ir ──► march-pdx ──► march-diagnostics
                      │                 └────► march-diagnostics
                      └──► march-project ──► march-diagnostics
 march-syntax ──► march-diagnostics
