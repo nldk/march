@@ -1,17 +1,20 @@
 //! Loading a project folder: `mod.toml`, `march.ids.toml`, `src/**/*.march`.
 
 use crate::codes;
+use crate::deps::{ResolveOptions, ResolvedLibrary, default_cache_dir, resolve_libraries};
 use crate::error::BuildError;
 use crate::source::{Origin, SourceDb, toml_key_span};
 use march_diagnostics::{Diagnostic, FileId, Span};
 use march_project::Manifest;
 use march_project::ids::IdRegistry;
+use march_project::lock::Lockfile;
 use march_project::manifest::ManifestError;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 pub const MANIFEST_FILE: &str = "mod.toml";
 pub const IDS_FILE: &str = "march.ids.toml";
+pub const LOCK_FILE: &str = "march.lock";
 pub const SOURCE_EXT: &str = "march";
 
 /// Everything the compile stage gets about the project.
@@ -23,10 +26,20 @@ pub struct Project {
     pub sources: SourceDb,
     /// `march.ids.toml` as loaded (empty if the file does not exist).
     pub ids: IdRegistry,
+    /// Resolved libraries, sorted by (name, version). Their `.march` files
+    /// are in `sources` with `Origin::Library`.
+    pub libraries: Vec<ResolvedLibrary>,
+    /// `march.lock` matching `libraries`.
+    pub lock: Lockfile,
+    /// `lock` differs from the `march.lock` on disk (build writes it).
+    pub lock_changed: bool,
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct LoadOptions {}
+pub struct LoadOptions {
+    /// Cache for git libraries; `None` → [`default_cache_dir`].
+    pub cache_dir: Option<PathBuf>,
+}
 
 /// The nearest folder at or above `start` holding a `mod.toml`.
 pub fn find_root(start: &Path) -> Result<PathBuf, BuildError> {
@@ -111,10 +124,7 @@ pub(crate) fn slash(path: &Path) -> String {
 impl Project {
     /// Loads the project at `root` (the folder holding `mod.toml`).
     /// Returns warnings with the project; errors as `BuildError::Diagnostics`.
-    pub fn load(
-        root: &Path,
-        _opts: &LoadOptions,
-    ) -> Result<(Project, Vec<Diagnostic>), BuildError> {
+    pub fn load(root: &Path, opts: &LoadOptions) -> Result<(Project, Vec<Diagnostic>), BuildError> {
         let manifest_path = root.join(MANIFEST_FILE);
         if !manifest_path.is_file() {
             return Err(BuildError::NoManifest(root.to_owned()));
@@ -133,27 +143,10 @@ impl Project {
             }
         };
 
-        let ids_path = root.join(IDS_FILE);
-        let ids = if ids_path.is_file() {
-            let text = read_text(&ids_path)?;
-            match IdRegistry::load(&text) {
-                Ok(ids) => ids,
-                Err(e) => {
-                    let file = sources.add(IDS_FILE, ids_path, text, Origin::Manifest);
-                    let diagnostics = vec![Diagnostic::error(
-                        codes::INVALID_PROJECT_FILE,
-                        format!("invalid {IDS_FILE}: {}", e.message()),
-                        toml_error_span(file, &e),
-                    )];
-                    return Err(BuildError::Diagnostics {
-                        sources,
-                        diagnostics,
-                    });
-                }
-            }
-        } else {
-            IdRegistry::default()
-        };
+        let ids =
+            load_toml_file(root, IDS_FILE, &mut sources, IdRegistry::load)?.unwrap_or_default();
+        let old_lock =
+            load_toml_file(root, LOCK_FILE, &mut sources, Lockfile::parse)?.unwrap_or_default();
 
         let src = root.join("src");
         for rel in march_files(&src)? {
@@ -162,14 +155,81 @@ impl Project {
             sources.add(format!("src/{}", slash(&rel)), path, text, Origin::Own);
         }
 
+        let (libraries, lock) = if manifest.libraries.is_empty() {
+            (Vec::new(), Lockfile::default())
+        } else {
+            let resolve_opts = ResolveOptions {
+                cache_dir: opts.cache_dir.clone().unwrap_or_else(default_cache_dir),
+            };
+            match resolve_libraries(root, &manifest.libraries, &text, &old_lock, &resolve_opts) {
+                Ok(r) => (r.libraries, r.lock),
+                Err(diagnostics) => {
+                    return Err(BuildError::Diagnostics {
+                        sources,
+                        diagnostics,
+                    });
+                }
+            }
+        };
+        for lib in &libraries {
+            let src = lib.root.join("src");
+            for rel in march_files(&src)? {
+                let path = src.join(&rel);
+                let text = read_text(&path)?;
+                let origin = Origin::Library {
+                    name: lib.name.clone(),
+                    version: lib.version.clone(),
+                };
+                sources.add(
+                    format!("{}/src/{}", lib.display_root, slash(&rel)),
+                    path,
+                    text,
+                    origin,
+                );
+            }
+        }
+
         Ok((
             Project {
                 root: root.to_owned(),
                 manifest,
                 sources,
                 ids,
+                libraries,
+                lock_changed: lock != old_lock,
+                lock,
             },
             Vec::new(),
         ))
+    }
+}
+
+/// Parses `root/name` if it exists. A parse error becomes E0901 pointing
+/// into the file (which is added to `sources` for rendering).
+fn load_toml_file<T>(
+    root: &Path,
+    name: &str,
+    sources: &mut SourceDb,
+    parse: impl FnOnce(&str) -> Result<T, toml::de::Error>,
+) -> Result<Option<T>, BuildError> {
+    let path = root.join(name);
+    if !path.is_file() {
+        return Ok(None);
+    }
+    let text = read_text(&path)?;
+    match parse(&text) {
+        Ok(v) => Ok(Some(v)),
+        Err(e) => {
+            let file = sources.add(name, path, text, Origin::Manifest);
+            let diagnostics = vec![Diagnostic::error(
+                codes::INVALID_PROJECT_FILE,
+                format!("invalid {name}: {}", e.message()),
+                toml_error_span(file, &e),
+            )];
+            Err(BuildError::Diagnostics {
+                sources: std::mem::take(sources),
+                diagnostics,
+            })
+        }
     }
 }

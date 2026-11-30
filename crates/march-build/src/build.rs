@@ -5,7 +5,7 @@
 use crate::codes;
 use crate::compiler::Compiler;
 use crate::error::BuildError;
-use crate::project::{IDS_FILE, Project};
+use crate::project::{IDS_FILE, LOCK_FILE, Project};
 use crate::source::manifest_span;
 use crate::variant::{Variant, descriptor_manifest};
 use march_diagnostics::{Diagnostic, Severity};
@@ -142,6 +142,10 @@ pub fn build(
     {
         let path = project.root.join(IDS_FILE);
         fs::write(&path, ids.to_toml()).map_err(BuildError::io(&path))?;
+    }
+    if project.lock_changed {
+        let path = project.root.join(LOCK_FILE);
+        fs::write(&path, project.lock.to_toml()).map_err(BuildError::io(&path))?;
     }
     report.written = true;
     Ok(report)
