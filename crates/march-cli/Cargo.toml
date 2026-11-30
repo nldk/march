@@ -9,6 +9,7 @@ name = "march"
 path = "src/main.rs"
 
 [dependencies]
+march-syntax.workspace = true
 clap.workspace = true
 march-build.workspace = true
 march-diagnostics.workspace = true

@@ -470,6 +470,7 @@ dependencies = [
  "march-gamepack",
  "march-hoi4",
  "march-project",
+ "march-syntax",
  "tempfile",
 ]
 

@@ -82,18 +82,60 @@ fn unknown_variant_and_with_are_errors() {
 }
 
 #[test]
-fn fmt_and_lsp_say_they_are_not_available_yet() {
+fn lsp_says_it_is_not_available_yet() {
     let tmp = tempfile::tempdir().unwrap();
     assert!(march(tmp.path(), &["new", "m"]).status.success());
-    for cmd in ["fmt", "lsp"] {
-        let out = march(&tmp.path().join("m"), &[cmd]);
-        assert_eq!(out.status.code(), Some(1), "{cmd}");
-        assert!(
-            stderr(&out).contains("not available yet"),
-            "{}",
-            stderr(&out)
-        );
-    }
+    let out = march(&tmp.path().join("m"), &["lsp"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(
+        stderr(&out).contains("not available yet"),
+        "{}",
+        stderr(&out)
+    );
+}
+
+#[test]
+fn fmt_formats_project_sources() {
+    let tmp = tempfile::tempdir().unwrap();
+    assert!(march(tmp.path(), &["new", "m"]).status.success());
+    let dir = tmp.path().join("m");
+    let messy = dir.join("src/messy.march");
+    std::fs::write(&messy, "effect a() {\npoliticalPower += 1\n}\n").unwrap();
+
+    let out = march(&dir, &["fmt", "--check"]);
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "--check fails on unformatted code"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&messy).unwrap(),
+        "effect a() {\npoliticalPower += 1\n}\n"
+    );
+
+    let out = march(&dir, &["fmt"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert_eq!(
+        std::fs::read_to_string(&messy).unwrap(),
+        "effect a() {\n    politicalPower += 1\n}\n"
+    );
+    assert!(march(&dir, &["fmt", "--check"]).status.success());
+}
+
+#[test]
+fn fmt_reports_syntax_errors_with_the_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    assert!(march(tmp.path(), &["new", "m"]).status.success());
+    let dir = tmp.path().join("m");
+    std::fs::write(
+        dir.join("src/bad.march"),
+        "effect a() {\n    paradox { x = \"}\"\n",
+    )
+    .unwrap();
+    let out = march(&dir, &["fmt"]);
+    assert_eq!(out.status.code(), Some(1));
+    let err = stderr(&out);
+    assert!(err.contains("E0101") && err.contains("bad.march"), "{err}");
 }
 
 #[test]
