@@ -16,7 +16,7 @@ effect NewHelper() {
     politicalPower += 1
 }
 
-@allow(unusedFlag)
+@allow(neverFired)
 @debugOnly
 event DebugOnly for Country BEL {
     title = "Debug"

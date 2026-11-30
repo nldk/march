@@ -160,7 +160,7 @@ by `{` is a conditional group (§3.3), otherwise a normal attribute.
 | `@layout(below: X)`, `@layout(rightOf: X)`, `@layout(leftOf: X)`, `@layout(x: 3, y: 2)` | constructs whose schema enables layout | Placement override |
 | `@renamedFrom(Old)` / `@renamedFrom("events.old::Old")` | anything with a generated ID | Keep the old generated ID (save compatibility); the string form names a declaration that moved from another module |
 | `@deprecated("msg")` | functions, classes, constructs instances | Warning W0501 at each use |
-| `@allow(lintName, …)` | any | Silence the named warnings inside |
+| `@allow(lintName, …)` | any | Silence the named warnings inside (lint names or codes, contract 4 §4: `neverFired`/`W1101` … `missingIcon`/`W1106`; anything else is W1107) |
 | `@debugOnly` | any item/entry/statement | Only included in `--debug` builds |
 | `@inline` | `effect`/`trigger` functions | Always inline |
 | `@scriptedEffect` | `effect`/`trigger` functions | Always emit one scripted effect/trigger |

@@ -105,10 +105,44 @@ impl Checker<'_> {
     /// Records `@allow(…)` for the checks, covering `span`.
     pub fn record_allow(&mut self, attrs: &[Attribute], span: march_diagnostics::Span) {
         if let Some(a) = find_attr(attrs, "allow") {
+            self.check_lint_names(a);
             self.allows.push(march_check::Allow {
                 span,
                 lints: allow_lints(a),
             });
+        }
+    }
+
+    /// W1107 for each `@allow` argument that names no lint (by name or code).
+    /// Reported once per argument, also when the item is checked again.
+    fn check_lint_names(&mut self, a: &Attribute) {
+        use march_check::codes::LINT_NAMES;
+        for arg in &a.args {
+            let name = match &arg.value.kind {
+                ExprKind::Path(p) => p
+                    .iter()
+                    .map(|i| i.text.as_str())
+                    .collect::<Vec<_>>()
+                    .join("."),
+                ExprKind::Str(s) => plain_text(s).unwrap_or_default(),
+                _ => String::new(),
+            };
+            let known = LINT_NAMES.iter().any(|(n, c)| *n == name || *c == name);
+            if known || !self.unknown_lints_warned.insert(arg.value.span) {
+                continue;
+            }
+            let names: Vec<String> = LINT_NAMES
+                .iter()
+                .map(|(n, c)| format!("{n} ({c})"))
+                .collect();
+            self.diags.push(
+                march_diagnostics::Diagnostic::warning(
+                    crate::codes::UNKNOWN_LINT,
+                    format!("`{name}` is not a lint name; this `@allow` silences nothing"),
+                    arg.value.span,
+                )
+                .with_help(format!("lint names: {}", names.join(", "))),
+            );
         }
     }
 

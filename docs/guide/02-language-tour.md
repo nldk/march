@@ -625,7 +625,8 @@ effect oldHelper() {
 
 Lint names for `@allow`: `neverFired` (W1101), `neverAvailable` (W1102),
 `neverSet` (W1103), `neverChecked` (W1104), `missingLoc` (W1105),
-`missingIcon` (W1106). An unknown attribute is error E0106.
+`missingIcon` (W1106); the codes work too (`@allow(W1101)`). Any other
+name is warning W1107. An unknown attribute is error E0106.
 
 ## Things defined elsewhere: `extern`
 

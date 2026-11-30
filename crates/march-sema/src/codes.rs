@@ -44,3 +44,6 @@ pub const BAD_ID_ATTR: &str = "E0704";
 
 pub const PACK_LIB: &str = "E0802";
 pub const LOWERING: &str = "E0803";
+
+/// `@allow(name)` with a name that is not a lint name or lint code.
+pub const UNKNOWN_LINT: &str = "W1107";

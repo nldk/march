@@ -159,6 +159,7 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | W1104 | flag or variable set but never checked; `@allow(neverChecked)` | 4, `march-check` |
 | W1105 | player-visible text without localisation; `@allow(missingLoc)` | 4, `march-check` |
 | W1106 | sprite reference no known sprite matches; `@allow(missingIcon)` | 4, `march-check` |
+| W1107 | `@allow(…)` argument is not a lint name or lint code (reported by the checker at the argument) | 1 §4, `march-sema` |
 | W1110 | another mod writes the same file (`march check --conflicts`) | 3 §6, `march-check` |
 | W1111 | another mod or the base game defines the same ID (event, focus, idea, decision, scripted effect/trigger) in another file | 3 §6, `march-check` |
 | W1112 | another mod or the base game defines the same localisation key (same language) | 3 §6, `march-check` |
@@ -210,6 +211,7 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E0908 | generated output path is absolute, escapes the mod folder or is duplicated | 3 §6 |
 | W0901 | `[mods]` dependency is not installed | 3 §2 |
 | W0902 | installed game version is not covered by `mod.toml` `game_version` | 3 §2, 2 §6 |
+| W0903 | game data cannot be read from the install (`--game-dir`/detected); the build checks without it (degraded mode) | 2 §3, `march-driver` |
 
 Tracks add codes in their range by editing this table in the same change.
 

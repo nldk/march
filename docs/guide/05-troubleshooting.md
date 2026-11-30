@@ -257,7 +257,7 @@ builds anyway, without checking them: `BEL` or `State(6)` then get one
 W0301 each ("not checked: no game data"). Pass the game folder with
 `--game-dir` to have them checked.
 
-### W1101–W1106 lints
+### W1101–W1107 lints
 
 | Code | Meaning | Silence with |
 |---|---|---|
@@ -267,6 +267,7 @@ W0301 each ("not checked: no game data"). Pass the game folder with
 | W1104 | a flag or variable set but never checked | `@allow(neverChecked)` |
 | W1105 | player-visible text without localisation | `@allow(missingLoc)` |
 | W1106 | a sprite (focus `icon`, event `picture`) that does not exist | `@allow(missingIcon)` |
+| W1107 | `@allow(…)` names something that is not one of the lints above (a typo silences nothing) | fix the name |
 
 Events fired only from the console or by another mod are the usual reason
 to `@allow(neverFired)`.
