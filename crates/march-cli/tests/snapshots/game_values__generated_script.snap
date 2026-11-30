@@ -1,0 +1,126 @@
+---
+source: crates/march-cli/tests/game_values.rs
+expression: events
+---
+add_namespace = m
+country_event = {
+	id = m.1
+	title = m.1.title
+	picture = GFX_report_event_generic_read_write
+	is_triggered_only = yes
+	trigger = {
+		tag = BEL
+		check_variable = {
+			stability > has_war_support
+		}
+		capital_scope = {
+			set_temp_variable = {
+				m__tmp_1 = industrial_complex_level
+			}
+		}
+		multiply_temp_variable = {
+			m__tmp_1 = 10
+		}
+		check_variable = {
+			political_power > var:m__tmp_1
+		}
+	}
+	option = {
+		name = m.1.option1
+		set_variable = {
+			global.m__tmp_2 = stability
+		}
+		multiply_variable = {
+			global.m__tmp_2 = 2
+		}
+		add_war_support = var:global.m__tmp_2
+		set_variable = {
+			global.m__tmp_3 = stability
+		}
+		divide_variable = {
+			global.m__tmp_3 = 2
+		}
+		add_to_variable = {
+			m__readiness = var:global.m__tmp_3
+		}
+		set_variable = {
+			global.m__tmp_4 = 1
+		}
+		subtract_from_variable = {
+			global.m__tmp_4 = stability
+		}
+		set_variable = {
+			global.m__tmp_5 = var:global.m__tmp_4
+		}
+		divide_variable = {
+			global.m__tmp_5 = 10
+		}
+		add_war_support = var:global.m__tmp_5
+		set_variable = {
+			global.m__tmp_6 = BEL.political_power
+		}
+		divide_variable = {
+			global.m__tmp_6 = 10
+		}
+		add_political_power = var:global.m__tmp_6
+		set_variable = {
+			global.m__boost_amount = stability
+		}
+		add_war_support = var:global.m__boost_amount
+		every_owned_state = {
+			set_variable = {
+				global.m__tmp_7 = industrial_complex_level
+			}
+			multiply_variable = {
+				global.m__tmp_7 = 0.01
+			}
+			PREV = {
+				add_to_variable = {
+					m__readiness = var:global.m__tmp_7
+				}
+			}
+		}
+	}
+	option = {
+		name = m.1.option2
+		if = {
+			limit = {
+				OR = {
+					NOT = {
+						AND = {
+							set_temp_variable = {
+								m__tmp_8 = stability
+							}
+							multiply_temp_variable = {
+								m__tmp_8 = 2
+							}
+							check_variable = {
+								m__tmp_8 > 0.5
+							}
+						}
+					}
+					has_war = yes
+				}
+			}
+			set_variable = {
+				global.m__tmp_9 = army_experience
+			}
+			divide_variable = {
+				global.m__tmp_9 = 2
+			}
+			add_political_power = var:global.m__tmp_9
+		}
+		if = {
+			limit = {
+				capital_scope = {
+					NOT = {
+						check_variable = {
+							industrial_complex_level < 2
+						}
+					}
+				}
+			}
+			add_stability = 0.01
+		}
+	}
+}
