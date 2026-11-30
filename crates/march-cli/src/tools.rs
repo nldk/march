@@ -38,7 +38,9 @@ impl Formatter for SyntaxFormatter {
 
 /// The language server for `march lsp` (track H).
 pub fn language_server() -> Option<Box<dyn LanguageServer>> {
-    None
+    Some(Box::new(march_lsp::MarchLanguageServer {
+        packs: crate::packs::packs(),
+    }))
 }
 
 /// The checked program's typed IR, for `march preview`.

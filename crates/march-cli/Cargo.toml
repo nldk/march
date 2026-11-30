@@ -18,6 +18,7 @@ march-project.workspace = true
 march-hoi4.workspace = true
 march-ir.workspace = true
 march-preview.workspace = true
+march-lsp.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

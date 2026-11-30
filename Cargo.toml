@@ -33,6 +33,9 @@ march-preview = { path = "crates/march-preview" }
 sha2 = "0.10"
 notify = "8"
 tempfile = "3"
+lsp-server = "0.7"
+lsp-types = "0.95"
+march-lsp = { path = "crates/march-lsp" }
 
 [workspace.lints.clippy]
 # Diagnostics are returned on the error path everywhere; boxing them adds noise.
