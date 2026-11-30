@@ -1,0 +1,771 @@
+# 2. Language tour
+
+This chapter walks through everything you can write in a `.march` file, with
+small examples. If you know Python, most of it will feel familiar — except
+that blocks use braces and every value has a type the compiler checks before
+the game ever sees your mod.
+
+The full, precise rules are in the
+[language reference](../contracts/01-language-reference.md); this is the
+friendly version.
+
+## Contents
+
+1. [Syntax basics](#syntax-basics)
+2. [Types and units](#types-and-units)
+3. [Effects, triggers and scopes](#effects-triggers-and-scopes)
+4. [Events and options](#events-and-options)
+5. [Focus trees](#focus-trees)
+6. [Functions](#functions)
+7. [Classes](#classes)
+8. [Variables on countries and states: `extend`](#variables-on-countries-and-states-extend)
+9. [Compile-time code: `const`, `comptime`, `static assert`](#compile-time-code)
+10. [Attributes](#attributes)
+11. [Things defined elsewhere: `extern`](#things-defined-elsewhere-extern)
+12. [Build variants: `@if`](#build-variants-if)
+13. [Raw Paradox script: `paradox { }`](#raw-paradox-script-paradox--)
+14. [Modules and imports](#modules-and-imports)
+15. [Text and localisation](#text-and-localisation)
+
+## Syntax basics
+
+```march
+// A line comment.
+/* A block comment. /* They nest. */ */
+
+event Example for Country BEL {
+    title = "Example"
+    option "OK" {
+        if (stability < 30%) {
+            stability += 5%
+        } else {
+            politicalPower += 25
+        }
+    }
+}
+```
+
+- **Braces** `{ }` make blocks. Indentation is only for people; `march fmt`
+  keeps it tidy (four spaces).
+- **Conditions go in parentheses**: `if (…)`, `when (…)`, `requires (…)`.
+  Inside them use `&&` (and), `||` (or) and `!` (not) — MARCH turns those
+  into Paradox's `AND`, `OR` and `NOT` blocks.
+- **A newline ends a statement.** `;` is optional; you need it only to put
+  two statements on one line:
+
+  ```march
+  effect twoInOne() {
+      politicalPower += 1; stability += 1%
+  }
+  ```
+
+  Without the `;` that line is an error (E0103):
+
+  ```march-invalid
+  effect twoInOne() {
+      politicalPower += 1 stability += 1%
+  }
+  ```
+
+- A line that ends with an operator, `,`, `(` or `.` continues on the next
+  line, so long conditions can be split:
+
+  ```march
+  trigger readyForWar() -> Bool {
+      return !atWar &&
+          stability > 50% &&
+          warSupport > 60%
+  }
+  ```
+
+  (`march fmt` puts one statement per line and currently joins such
+  split expressions back onto one line.)
+
+- One-line blocks work: `option "OK" { politicalPower += 1 }`.
+- Names are case-sensitive. MARCH uses `camelCase` for effects, triggers
+  and properties (`politicalPower`, `addIdeas`) and `PascalCase` for types
+  and your own declarations (`Country`, `BelgiumPeace`) by convention.
+- Reserved words: `import pub let var const effect trigger comptime fn
+  class extend construct extern static assert if else for in where while
+  return true false paradox this`. Words like `event`, `focus`, `option`
+  are *not* keywords — the HOI4 game pack defines them (see
+  [How it works](06-how-it-works.md)).
+
+## Types and units
+
+Every expression has a type. The basic ones:
+
+| Type | Examples | Notes |
+|---|---|---|
+| `Int` | `0`, `42`, `1_000` | whole numbers |
+| `Fixed` | `1.5`, `0.05` | Paradox decimals, at most 3 digits after the point |
+| `Percent` | `5%`, `12.5%` | `5%` is the value `0.05` |
+| `Days` | `70 days`, `2 weeks`, `1 month`, `1 year` | week = 7, month = 30, year = 365 days |
+| `Bool` | `true`, `false` | |
+| `String` | `"Liège"` | text the player sees (becomes localisation) |
+| `Ident` | `goal_unknown` | a name, e.g. a sprite or a building type |
+| `List<T>` | `[1, 2, 3]` | compile time only |
+
+Plus **scope types** from the game pack (`Country`, `State`, `Character`),
+**enums** (`Ideology`: `Democratic`, `Fascist`, `Communist`, `Neutral`),
+**reference types** for things you declare (`Event`, `Focus`) and your own
+**classes**.
+
+### Units catch real bugs
+
+Paradox stores stability as a fraction: `add_stability = 0.05` means +5%.
+Writing `0.5` by accident gives +50%, and the game never tells you. In
+MARCH, `stability` has the type `Percent`, so you write what you mean:
+
+```march
+effect calmDown() {
+    stability += 5%        // add_stability = 0.05
+    warSupport -= 2.5%     // add_war_support = -0.025
+}
+```
+
+and a plain number is rejected:
+
+```march-invalid
+effect calmDown() {
+    stability += 5         // error[E0303]: unit mismatch — did you mean `5%`?
+}
+```
+
+The same goes for time: a focus `time` is `Days`, so `time = 70` is an error
+and `time = 70 days` is right (MARCH writes the game's `cost = 10`, because
+the game counts focus cost in weeks).
+
+Arithmetic keeps units honest: `Percent * Int` is `Percent`, `Days * Int`
+is `Days`, `Percent + Percent` is `Percent`, but `Percent + Fixed` is an
+error. An `Int` may be used where a `Fixed` is expected, not the other way
+round.
+
+### Compile time and run time
+
+MARCH tracks whether a value is known while compiling (a literal, a `const`,
+the result of a `comptime fn`) or only inside the running game (a country's
+`stability`, a variable). Some places need a compile-time value — an `@id`,
+a `static assert`, text in an id — and give error E0401 if you pass a game
+value there. Chapter 5 shows what that looks like.
+
+## Effects, triggers and scopes
+
+Paradox script has **effects** (do something) and **triggers** (check
+something). MARCH decides which one you mean from where you write it:
+statements in an `option`, `reward`, `immediate` or `effect` function are
+effects; expressions in `when (…)`, `if (…)`, `available (…)` or a
+`trigger` function are triggers.
+
+### Properties: operators instead of effect names
+
+Common values have operator syntax:
+
+```march
+effect properties() {
+    politicalPower += 50          // add_political_power = 50
+    stability -= 5%               // add_stability = -0.05
+    manpower += 10000             // add_manpower = 10000
+    commandPower += 10            // add_command_power = 10
+    if (atWar && warSupport < 30%) {
+        warSupport += 10%
+    }
+    if (government == Democratic) {
+        politicalPower += 10      // has_government = democratic
+    }
+}
+```
+
+Comparisons the game does not have are rewritten: HOI4 only knows `<`, `>`
+and `=`, so `stability >= 50%` becomes `NOT = { stability < 0.5 }`.
+
+Country properties in the HOI4 pack: `politicalPower`, `stability`,
+`warSupport`, `manpower`, `commandPower`, `atWar`, `government`,
+`factories`, `civilianFactories`, `militaryFactories`. State properties:
+`civilianFactories`, `militaryFactories`, `dockyards`, `infrastructure`
+(these four can only be increased — `-=` is error E0306) and `isCoastal`.
+
+### Everything else: calls
+
+Other effects and triggers are called like functions, with the game's name
+in camelCase (`add_ideas` → `addIdeas`):
+
+```march
+extern idea BelgianNeutrality
+extern flag BrusselsCalm
+
+effect calls() {
+    addIdeas(BelgianNeutrality)
+    setFlag(BrusselsCalm)
+    if (hasFlag(BrusselsCalm)) {
+        removeIdeas(BelgianNeutrality)
+    }
+}
+```
+
+Named arguments are written `name: value`, after the positional ones:
+
+```march
+effect build() {
+    capital.addBuildingConstruction(type: arms_factory, level: 2, instant_build: true)
+}
+```
+
+After `march pack sync`, every effect and trigger in your game's
+documentation can be called this way (arguments the pack has no types for
+are passed through as written). The HOI4 pack's hand-written data adds
+types, units and scope checks for the most common ones.
+
+### Scopes
+
+Every effect runs *on* something: a country, a state, a character. That is
+the **scope**. Inside a country event the scope is that country.
+
+- `this` is the current scope; `this.stability` and `stability` mean the
+  same thing.
+- `capital.` switches to the country's capital state;
+  `owner.` and `controller.` go from a state to a country.
+- `BEL.` switches to a country by its tag; `State(6).` to a state by its
+  number.
+- `root`, `prev` and `from` are Paradox's `ROOT`, `PREV` and `FROM`.
+
+```march
+effect scopes() {
+    capital.infrastructure += 1          // capital_scope = { add_building_construction = … }
+    BEL.politicalPower += 25             // BEL = { add_political_power = 25 }
+    State(6).civilianFactories += 1
+}
+```
+
+MARCH checks that each effect fits its scope. `politicalPower` belongs to
+countries, so this is error E0301:
+
+```march-invalid
+event WrongScope for Country BEL {
+    option "OK" {
+        capital.politicalPower += 10   // error[E0301]: capital is a State
+    }
+}
+```
+
+### Loops over states and countries
+
+`for` loops over a game **iterator** and becomes Paradox's `every_…`
+effect, with `where (…)` as its `limit`:
+
+```march
+effect developCoast() {
+    for (s in ownedStates where (s.isCoastal)) {
+        s.dockyards += 1
+    }
+}
+```
+
+The HOI4 pack's iterators: `ownedStates`, `controlledStates`, `neighbors`
+(countries) and `neighborStates`.
+
+### Local values
+
+`let` names a value; `var` is a local you can change (it becomes a
+temporary Paradox variable when it holds a game value):
+
+```march
+effect locals() {
+    let bonus = 10
+    var total = politicalPower
+    total += bonus
+}
+```
+
+## Events and options
+
+```march
+event CrisisInBrussels for Country BEL {
+    title = "Crisis in Brussels"
+    desc = "The government is under pressure."
+    picture = report_event_generic_read_write
+    when (!atWar && (government == Democratic || stability < 30%))
+
+    immediate {
+        politicalPower -= 10
+    }
+
+    option "Call new elections" {
+        stability += 5%
+    }
+
+    option "Blame the opposition" when (stability > 20%) {
+        aiChance = 10
+        warSupport += 2%
+    }
+
+    option "Ignore it" {
+        fire(CrisisInBrussels, delay: 30 days)
+    }
+}
+```
+
+- `for Country BEL` — the scope type picks the kind of event:
+  `Country` → country event, `State` → state event (`for State State(6)`),
+  `Character` → unit leader event. The target (`BEL`) is optional; without
+  it the event can fire for any country.
+- Fields (all optional): `title`, `desc`, `picture` (a sprite; `GFX_` is
+  added for you), `hidden` (`true` for invisible events), `news` (`true`
+  for a news event), `fireOnlyOnce`, `triggeredOnly`, `meanTimeToHappen`.
+- `when (…)` is the event's condition. By default an event only fires when
+  something fires it; with `meanTimeToHappen = 30 days` the game checks
+  `when` itself and fires it on average after that time.
+- `immediate { }` runs as soon as the event fires; `after { }` after an
+  option is chosen.
+- Each `option "Text"` is a button. An option can have its own `when (…)`
+  (only shown when true) and `aiChance` (the AI's base weight).
+- `fire(Event, delay: …)` fires an event; it is checked like any reference,
+  so a typo in the event name is an error at compile time, not a silent
+  no-op in game.
+
+Each event gets a numeric id (`belgium_rework.2`). MARCH remembers the
+numbers in `march.ids.toml` so adding or reordering events never changes
+existing ids — see [Projects and libraries](04-projects-and-libraries.md#marchidstoml-and-save-games).
+
+## Focus trees
+
+```march
+focusTree Belgium for BEL {
+    focus Industry {
+        name = "Industrial Effort"
+        desc = "Modernise the Walloon industry."
+        icon = goal_generic_production
+        time = 70 days
+        reward {
+            politicalPower += 100
+        }
+    }
+
+    focus Factories requires (Industry) {
+        name = "Build Factories"
+        reward { capital.civilianFactories += 2 }
+    }
+
+    focus Neutrality requires (Industry) excludes (Alliance) {
+        name = "Armed Neutrality"
+        reward { warSupport += 5% }
+    }
+
+    focus Alliance requires (Industry) excludes (Neutrality) {
+        name = "Seek Allies"
+        available (!atWar)
+        reward { stability += 5% }
+    }
+
+    focus Fortify requires (Factories || Neutrality) {
+        name = "Fortify the Border"
+        time = 35 days
+        bypass (militaryFactories > 30)
+        aiWeight = 5
+        reward { politicalPower += 50 }
+    }
+}
+```
+
+- `focusTree Belgium for BEL` — a tree for Belgium. `default = true` makes
+  it the tree for every country without its own.
+- `requires (A)` — prerequisite. `requires (A && B)` needs both;
+  `requires (A || B)` needs either. You can mix them:
+  `requires (A && (B || C))`.
+- `excludes (X)` — mutually exclusive; MARCH writes it on both focuses, so
+  you only say it once (writing it twice, as above, is fine too).
+- `available (…)`, `bypass (…)` — conditions.
+- `time` (default `70 days`), `icon` (default `goal_unknown`; `GFX_` is
+  added), `aiWeight` (default 1), `name` (required) and `desc`.
+- `reward { … }` — runs on the country when the focus completes.
+
+Focus names must be unique within your mod (they become
+`belgium_rework__Industry` and so on; a clash is error E0701).
+
+### Layout: automatic, with overrides
+
+You never write `x` and `y`. Each focus is placed one row below its
+lowest prerequisite, children are centred under their parent and branches
+never overlap. To move a single focus, use `@layout`:
+
+```march
+focusTree BelgiumLayout for BEL {
+    focus Root {
+        name = "Root"
+    }
+
+    @layout(below: Root)
+    focus Left requires (Root) {
+        name = "Left"
+    }
+
+    @layout(rightOf: Left)
+    focus Right requires (Root) {
+        name = "Right"
+    }
+
+    @layout(x: 6, y: 0)
+    focus Standalone {
+        name = "Off to the side"
+    }
+}
+```
+
+`below`, `rightOf` and `leftOf` place a focus relative to another one
+(focuses that depend on it move along); `x:`/`y:` pins exact grid
+coordinates. To see the result without starting the game, run
+`march preview` — it writes `target/preview.html`, a drawing of every
+focus tree.
+
+## Functions
+
+Functions keep code in one place. There are three kinds:
+
+```march
+effect giveFactories(state: State, amount: Int = 1) {
+    state.civilianFactories += amount
+}
+
+trigger isStrong(country: Country) -> Bool {
+    let industrial = country.factories > 50
+    return industrial && country.stability > 60%
+}
+
+comptime fn cost(tier: Int) -> Days {
+    return tier * 35 days
+}
+
+event StrongBelgium for Country BEL {
+    title = "Strength"
+    when (isStrong(this))
+
+    option "Build" {
+        giveFactories(capital, amount: 2)
+    }
+}
+```
+
+- `effect` functions do things. They cannot return a value (the game has
+  no way to return one).
+- `trigger` functions check things and return `Bool`. Their body may only
+  contain `let`, `if`/`else` and `return`.
+- `comptime fn` runs while compiling; use it to compute numbers, names or
+  durations (`time = cost(3)`).
+
+Parameters have types; defaults (`amount: Int = 1`) make them optional;
+callers can name them (`amount: 2`).
+
+Functions are an organising tool: MARCH decides what reaches the game files.
+A small function or one used once is pasted in place; a large one used in
+many places becomes one scripted effect or scripted trigger; an unused one
+is dropped. Force a choice with `@inline` or `@scriptedEffect`. Effect and
+trigger functions may not call themselves, directly or through each other
+(E0501) — the game cannot run recursion.
+
+## Classes
+
+A class is a template for content. It never reaches the game; each use
+pastes its declarations, with the parameters filled in:
+
+```march
+class IndustryBranch(state: State, start: Focus) {
+    focus Infra requires (start) {
+        name = "Infrastructure in ${state.name}"
+        time = 35 days
+        reward { state.infrastructure += 1 }
+    }
+    focus Factories requires (Infra) {
+        name = "Factories in ${state.name}"
+        reward { state.civilianFactories += 2 }
+    }
+}
+
+class CoastalBranch(state: State, start: Focus) : IndustryBranch(state, start) {
+    focus Dockyard requires (Factories) {
+        name = "Dockyard in ${state.name}"
+        reward { state.dockyards += 1 }
+    }
+}
+
+focusTree BelgiumIndustry for BEL {
+    focus Industry {
+        name = "Industrial Effort"
+        reward { politicalPower += 50 }
+    }
+    IndustryBranch(State(6), Industry)     // Brabant
+    CoastalBranch(State(7), Industry)      // Flanders
+}
+```
+
+Each instance gets its own ids: `belgium_rework__IndustryBranch_6_Infra`,
+`belgium_rework__CoastalBranch_7_Infra`, … (the arguments are part of the
+name; references such as `Industry` are left out). `CoastalBranch` inherits
+everything from `IndustryBranch` and adds a focus; a function with the same
+name as one in the base class replaces it. Classes can also hold `const`s and
+functions.
+
+## Variables on countries and states: `extend`
+
+`extend` adds your own data and methods to a scope type. Variables become
+real Paradox variables stored on each country (or state), so they survive
+saving and loading:
+
+```march
+extend Country {
+    var warReadiness: Percent = 0%
+
+    effect mobilize(level: Int) {
+        this.warReadiness += level * 5%
+        this.stability -= 2%
+    }
+
+    trigger isReady() -> Bool {
+        return this.warReadiness >= 50%
+    }
+}
+
+event Mobilisation for Country BEL {
+    title = "Mobilisation"
+    when (!this.isReady())
+
+    option "Mobilise" {
+        BEL.mobilize(2)
+    }
+}
+```
+
+The variable is stored as `belgium_rework__warReadiness`, so it cannot
+clash with another mod's variable.
+
+## Compile-time code
+
+### `const`
+
+```march
+const BonusFactories = 1
+const BranchCost: Days = 35 days
+```
+
+### `comptime` blocks
+
+A `comptime { }` block runs while compiling and can create declarations.
+It can read the game's own data from your installed HOI4: `states` and
+`countries` are lists you can loop over.
+
+```march
+focusTree Development for BEL {
+    comptime {
+        for (state in states where (state.owner == BEL)) {
+            focus "Develop_${state.name}" {
+                name = "Develop ${state.name}"
+                time = 35 days
+                reward { state.civilianFactories += BonusFactories }
+            }
+        }
+    }
+}
+```
+
+This makes one focus per Belgian state of your game version. Each state
+has `id`, `name`, `owner`, `category` and `manpower`; each country has
+`id` (its tag) and `name`. States whose English name is unique can also be
+written by name (`Brabant` for `State(6)`), when the game pack knows them.
+
+### `static assert`
+
+Stops the build with your message (E0402) if a compile-time condition is
+false — handy to guard numbers you tune:
+
+```march
+static assert(BonusFactories <= 3, "too generous")
+```
+
+## Attributes
+
+Attributes are notes to the compiler, written on the line before what they
+apply to. They never appear in the game files.
+
+| Attribute | Use |
+|---|---|
+| `@id("name")` / `@id(12)` | pin the generated name or event number |
+| `@renamedFrom(Old)` | keep the old id after renaming (save games keep working) |
+| `@layout(below: X)`, `@layout(rightOf: X)`, `@layout(leftOf: X)`, `@layout(x: 3, y: 2)` | place a focus |
+| `@deprecated("message")` | warn (W0501) wherever it is used |
+| `@allow(lintName)` | silence a warning inside |
+| `@debugOnly` | only in `march build --debug` |
+| `@inline` / `@scriptedEffect` | force how a function is emitted |
+| `@if(condition)` | include only when the condition holds (next section) |
+| `@file("path")` | output file of a top-level `paradox { }` block |
+
+```march
+@id(12)
+event PinnedEvent for Country BEL {
+    title = "Pinned"
+    option "OK" { politicalPower += 1 }
+}
+
+@renamedFrom(OldPeaceEvent)
+event BelgiumPeaceRenamed for Country BEL {
+    title = "Renamed"
+    option "OK" { politicalPower += 1 }
+}
+
+@allow(neverFired)
+@debugOnly
+event DebugOnly for Country BEL {
+    title = "Debug"
+    option "OK" { politicalPower += 1000 }
+}
+
+@deprecated("use giveFactories")
+effect oldHelper() {
+    politicalPower += 1
+}
+```
+
+Lint names for `@allow`: `neverFired` (W1101), `neverAvailable` (W1102),
+`neverSet` (W1103), `neverChecked` (W1104), `missingLoc` (W1105),
+`missingIcon` (W1106). An unknown attribute is error E0106.
+
+## Things defined elsewhere: `extern`
+
+MARCH checks every reference. Things that exist outside your mod — in the
+base game, or in another mod — are declared with `extern` so they can be
+checked too:
+
+```march
+extern event KrCrisis = "kaiserreich.123"
+extern flag some_mod_flag: Country
+extern idea BelgianNeutrality
+
+effect reactToOtherMod() {
+    if (hasFlag(some_mod_flag)) {
+        fire(KrCrisis)
+    }
+}
+```
+
+The first word is the kind (`event`, `flag`, `idea`, …), then the name you
+use in MARCH, then optionally the game's name in quotes (needed when it is
+not a valid MARCH name, like `kaiserreich.123`). `: Country` says which
+scope a flag lives on. `extern` names are used exactly as written, never
+prefixed.
+
+Mods listed in `[mods]` in `mod.toml` are read by MARCH, so their events,
+ideas and flags are usually known without `extern`.
+
+## Build variants: `@if`
+
+Some code only makes sense together with another mod. Wrap it in `@if`:
+
+```march
+@if(mod("kaiserreich")) {
+    event KaiserreichOnly for Country BEL {
+        title = "Kaiserreich"
+        when (hasFlag(some_mod_flag))
+        option "OK" { fire(KrCrisis) }
+    }
+}
+
+@if(debug) {
+    effect debugDump() {
+        paradox { log = "[Root.GetName]: debug" }
+    }
+}
+```
+
+`mod("kaiserreich")` takes a key from `[mods]` in `mod.toml`. It is true
+when you build that variant: `march build --with kaiserreich`, or a named
+variant from `[variants]` (`march build --variant kr`). Each variant is a
+separate build in `target/<variant>/`, fully checked against that mod.
+`debug` is true for `march build --debug`. `@if` works for top-level items,
+inside declarations and inside effect blocks.
+
+## Raw Paradox script: `paradox { }`
+
+Anything MARCH has no syntax for yet can still be written in Paradox
+script. A `paradox { }` block is copied into the output unchanged:
+
+```march
+effect rawStuff() {
+    paradox {
+        add_ideas = my_raw_idea   # Paradox comments work in here
+        if = { limit = { has_dlc = "La Resistance" } add_stability = 0.01 }
+    }
+}
+
+trigger hasResistanceDlc() -> Bool {
+    return paradox { has_dlc = "La Resistance" }
+}
+
+event DlcCheck for Country BEL {
+    title = "DLC"
+    option "OK" {
+        if (paradox { has_dlc = "La Resistance" }) {
+            politicalPower += 10
+        }
+    }
+}
+```
+
+It works as a statement (effect), as a condition (trigger), and at the top
+of a file — then `@file` says which output file it goes to, relative to
+the mod folder:
+
+```march
+@file("common/ideas/belgium_rework_ideas.txt")
+paradox {
+    ideas = {
+        country = {
+            my_raw_idea = { modifier = { stability_factor = 0.05 } }
+        }
+    }
+}
+```
+
+`${…}` inside a raw block inserts a compile-time value
+(`set_country_flag = ${flagName}`); write `\${` for a literal `${`. Raw
+blocks are not checked, so prefer MARCH syntax when it exists.
+
+## Modules and imports
+
+Each file is a module named after its path below `src/`
+(`src/events/belgium.march` is `events.belgium`). Declarations are private
+to their file unless marked `pub`:
+
+```march
+import helpers.factories
+import focus_utils.layout.{IndustryBranch, place}
+
+pub effect sharedBoost() {
+    politicalPower += 10
+}
+```
+
+Events, focuses and other game content are always part of the mod, `pub`
+or not; `pub` only decides who can *refer* to them by name. The first part
+of an import may also be a library from `mod.toml`
+(`focus-utils` is imported as `focus_utils`).
+
+## Text and localisation
+
+Strings are text the player sees. MARCH creates the localisation keys and
+writes `localisation/english/<mod id>_l_english.yml` (UTF-8 with BOM) for
+you:
+
+| You write | Key in the game |
+|---|---|
+| event `title` / `desc` | `belgium_rework.2.title`, `belgium_rework.2.desc` |
+| option `"Call new elections"` | `belgium_rework.2.option1` |
+| focus `name` / `desc` | `belgium_rework__Industry`, `belgium_rework__Industry_desc` |
+
+`${…}` inserts compile-time values: `"Factories in ${state.name}"`.
+Escapes: `\"`, `\\`, `\n`, `\t`, `\$`. Non-English characters are fine
+(`"Liège"`, `"Ça va?"`). Strings cannot span lines.
+
+Paradox's own text formatting (`[Root.GetName]`, `§Y…§!`) passes through
+unchanged, since it is just text to MARCH.
+
+Translations into other languages are handled outside the source code, with
+a CSV table you can give to translators — see
+[Projects and libraries](04-projects-and-libraries.md#translations).
