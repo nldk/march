@@ -1228,11 +1228,22 @@ impl<'a> Checker<'a> {
                 } else if pd.kinds.contains(&Sugar::Compare) {
                     let accepts = self.trigger_accepts_var(&trigger);
                     let value = self.arg_of(cx, r, accepts, span)?;
-                    IrTrigger::Compare {
-                        game_name: trigger,
-                        op: pdx_op(op),
-                        value,
+                    let cmp = |op: PdxOp| IrTrigger::Compare {
+                        game_name: trigger.clone(),
+                        op,
+                        value: value.clone(),
                         span,
+                    };
+                    // `trigger = v` does not mean "equal" for game value
+                    // triggers (unused in the game's own script): `==` is
+                    // neither below nor above, `!=` is either.
+                    match op {
+                        BinaryOp::Eq => IrTrigger::And(vec![
+                            IrTrigger::Not(Box::new(cmp(PdxOp::Lt))),
+                            IrTrigger::Not(Box::new(cmp(PdxOp::Gt))),
+                        ]),
+                        BinaryOp::Ne => IrTrigger::Or(vec![cmp(PdxOp::Lt), cmp(PdxOp::Gt)]),
+                        _ => cmp(pdx_op(op)),
                     }
                 } else if eq
                     && pd.kinds.contains(&Sugar::BoolProperty)

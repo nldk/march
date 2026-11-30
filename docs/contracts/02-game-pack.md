@@ -221,7 +221,7 @@ Operator syntax over effects and triggers.
 name = "stability"          # MARCH name: `stability += 5%`, `stability < 30%`
 scope = "Country"
 effect = "add_stability"    # used by += -= =
-trigger = "stability"       # used by comparisons / bool / ==
+trigger = "has_stability"   # used by comparisons / bool / ==
 kinds = ["add_assign", "compare"]
 unit = "percent"
 
@@ -238,7 +238,7 @@ fixed = { type = "industrial_complex", instant_build = "yes" }   # written as-is
 |---|---|---|
 | `add_assign` | `p += v` / `p -= v` | `effect = v` / `effect = -v` |
 | `assign` | `p = v` | `effect = v` |
-| `compare` | `p < v` (`<= > >= == !=`) | `trigger < v`; operators the game does not accept are rewritten (below) |
+| `compare` | `p < v` (`<= > >= == !=`) | `trigger < v`; `p == v` → `NOT = { trigger < v } NOT = { trigger > v }`, `p != v` → `OR = { trigger < v trigger > v }` (game value triggers never use `=`, which does not mean "equal"); other operators the game does not accept are rewritten (below) |
 | `bool_property` | `p` / `!p` | `trigger = yes` / `NOT = { trigger = yes }` |
 | `equals` | `p == v` / `p != v` | `trigger = v` / `NOT = { trigger = v }` |
 
@@ -250,7 +250,7 @@ error E0306, and so is `p += v` with a negative constant `v`.
 (`GamePack::compare_ops`). HOI4 script only uses `<`, `>` and `=` (checked
 against the 1.20 game files), so code generation rewrites with
 `march_pdx::lower_compare`: `>=` → `NOT = { x < v }`, `<=` → `NOT = { x > v }`,
-`!=` → `NOT = { x = v }`. The same applies to variable comparisons.
+`!=` → `NOT = { x = v }`. The same applies to variable comparisons (property `==`/`!=` never reach this: see the table).
 
 ### 4.4 `[[link]]` — key: (`from_scope`, `march_name`)
 ```toml

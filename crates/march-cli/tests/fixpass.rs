@@ -272,3 +272,33 @@ fn bad_untyped_call_has_one_consistent_error() {
     assert!(!err.contains("has no parameter"), "{err}");
     assert_eq!(err.matches("error[").count(), 2, "{err}");
 }
+
+/// HOI4 never writes `has_stability = x` (it does not mean "equal"):
+/// `==`/`!=` on numeric properties become two strict comparisons.
+#[test]
+fn numeric_property_equality_uses_strict_comparisons() {
+    let s = script(
+        r#"event E for Country {
+    title = "E"
+    option "ok" {
+        if (stability == 30%) { politicalPower += 1 }
+        if (politicalPower != 50) { politicalPower += 2 }
+        if (capital.owner.factories == 10) { politicalPower += 3 }
+    }
+}
+"#,
+    );
+    has(
+        &s,
+        "limit = { NOT = { has_stability < 0.3 } NOT = { has_stability > 0.3 } } add_political_power = 1",
+    );
+    has(
+        &s,
+        "limit = { OR = { has_political_power < 50 has_political_power > 50 } } add_political_power = 2",
+    );
+    has(
+        &s,
+        "limit = { capital_scope = { owner = { NOT = { num_of_factories < 10 } NOT = { num_of_factories > 10 } } } } add_political_power = 3",
+    );
+    assert!(!s.contains("has_stability = 0.3"), "{s}");
+}

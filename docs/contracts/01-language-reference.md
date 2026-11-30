@@ -479,7 +479,7 @@ Primary: literal, string, path, `this`, `( expr )`, `[ list ]`, `raw_block`.
 - In **trigger context** (conditions, `trigger` bodies, `refs`/`trigger`
   clauses), `&&`/`||`/`!` lower to Paradox `AND`/`OR`/`NOT`; comparisons on
   properties lower to the game pack's `[[property]]` data (`stability < 30%` →
-  `stability < 0.3`; operators the game lacks are rewritten, contract 2 §4.3); `government == Democratic` → `has_government = democratic`.
+  `has_stability < 0.3`; operators the game lacks are rewritten, and `==`/`!=` on numbers become two strict comparisons, contract 2 §4.3); `government == Democratic` → `has_government = democratic`.
 - Equality on enum properties lowers to the matching trigger from the
   pack's `[[property]]` data; no matching trigger → E0305.
 - Equality on **scopes** (`this == BEL`, `capital.owner == root`) is
