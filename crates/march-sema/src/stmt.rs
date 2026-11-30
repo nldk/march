@@ -265,16 +265,20 @@ impl<'a> Checker<'a> {
         let mut chain = Vec::new();
         let mut else_body = None;
         for (c, block) in branches {
+            let mark = cx.pre_t.len();
             let v = self.cond_value(cx, c);
             flush(cx, out);
             match &v.kind {
                 TKind::Const(Value::Bool(true)) => {
+                    cx.pre_t.truncate(mark);
                     else_body = Some(self.effect_block(cx, &block.stmts));
                     break;
                 }
-                TKind::Const(Value::Bool(false)) => {}
+                TKind::Const(Value::Bool(false)) => cx.pre_t.truncate(mark),
                 _ => {
+                    // Temporaries the condition computes come first in it.
                     let t = self.cond_of(cx, v);
+                    let t = self.with_setup(cx, mark, t);
                     let body = self.effect_block(cx, &block.stmts);
                     chain.push((t, body, c.span));
                 }

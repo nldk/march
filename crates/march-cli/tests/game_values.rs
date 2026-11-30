@@ -181,9 +181,18 @@ fn generated_script() {
 
 #[test]
 fn generated_values_are_readable() {
-    let src = "event E for Country BEL {\n    title = \"E\"\n    when (thingCount > tick)\n    option \"o\" {\n        politicalPower += thingCount * 2\n    }\n}\n";
+    let src = "event E for Country BEL {\n    title = \"E\"\n    when (thingCount > tick)\n    option \"o\" {\n        politicalPower += thingCount * 2\n        if (hasThing(stability * 2)) {\n            politicalPower += 1\n        }\n    }\n}\n";
     let (ok, err, events) = build_in(src, true);
     assert!(ok, "{err}");
+    // A trigger argument computed in the condition, before the trigger.
+    has(
+        &events,
+        "if = { limit = {
+             set_temp_variable = { m__tmp_2 = stability }
+             multiply_temp_variable = { m__tmp_2 = 2 }
+             has_thing = var:m__tmp_2
+         } add_political_power = 1 }",
+    );
     has(&events, "check_variable = { thing_count > tick }");
     has(
         &events,
