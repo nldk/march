@@ -1,5 +1,5 @@
-//! End-to-end runs of the `march` binary. The compile stage is the
-//! placeholder until tracks A–C land, so builds stop with E0906.
+//! End-to-end runs of the `march` binary. `MARCH_GAME_DIR` points at a
+//! folder that is not a game install, so no test depends on the real game.
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Output};
@@ -10,6 +10,7 @@ fn march(cwd: &Path, args: &[&str]) -> Output {
         .args(args)
         .env("NO_COLOR", "1")
         .env("MARCH_CACHE_DIR", cwd.join(".cache"))
+        .env("MARCH_GAME_DIR", cwd.join(".no-game"))
         .output()
         .expect("run march")
 }
@@ -40,16 +41,21 @@ fn new_creates_a_project_that_parses() {
 }
 
 #[test]
-fn build_reports_that_the_compiler_is_missing_and_writes_nothing() {
+fn build_with_errors_writes_nothing() {
     let tmp = tempfile::tempdir().unwrap();
     assert!(march(tmp.path(), &["new", "m"]).status.success());
     let dir = tmp.path().join("m");
+    fs::write(
+        dir.join("src/main.march"),
+        "event E for Country {\n    title = \"E\"\n    option \"x\" { stability += 5 }\n}\n",
+    )
+    .unwrap();
     for cmd in [&["build"][..], &["check"], &["build", "--debug"]] {
         let out = march(&dir.join("src"), cmd);
         assert_eq!(out.status.code(), Some(1), "{cmd:?}");
         let err = stderr(&out);
-        assert!(err.contains("error[E0906]"), "{err}");
-        assert!(err.contains("--> mod.toml:1:1"), "{err}");
+        assert!(err.contains("error[E0303]"), "{err}");
+        assert!(err.contains("--> src/main.march:3:"), "{err}");
         assert!(!err.contains('\x1b'), "NO_COLOR is honoured");
     }
     assert!(!dir.join("target").exists());
@@ -59,6 +65,7 @@ fn build_reports_that_the_compiler_is_missing_and_writes_nothing() {
 fn install_with_errors_touches_no_mod_folder() {
     let tmp = tempfile::tempdir().unwrap();
     assert!(march(tmp.path(), &["new", "m"]).status.success());
+    fs::write(tmp.path().join("m/src/main.march"), "frobnicate X {}\n").unwrap();
     let mods = tmp.path().join("mods");
     let out = march(
         &tmp.path().join("m"),

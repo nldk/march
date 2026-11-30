@@ -39,7 +39,7 @@ pub struct SemaSemantics {
 
 impl Default for SemaSemantics {
     fn default() -> Self {
-        SemaSemantics::new(GameSource::Detect)
+        SemaSemantics::new(GameSource::from_env())
     }
 }
 

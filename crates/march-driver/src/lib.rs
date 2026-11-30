@@ -52,6 +52,18 @@ pub enum GameSource {
     Install(Option<PathBuf>),
 }
 
+impl GameSource {
+    /// `MARCH_GAME_DIR` when set (what `--game-dir` defaults to), else
+    /// [`GameSource::Detect`]. For tools without command line options
+    /// (`march lsp`).
+    pub fn from_env() -> GameSource {
+        match std::env::var_os("MARCH_GAME_DIR") {
+            Some(dir) if !dir.is_empty() => GameSource::Install(Some(PathBuf::from(dir))),
+            _ => GameSource::Detect,
+        }
+    }
+}
+
 /// The real compiler.
 #[derive(Debug, Clone)]
 pub struct Driver {
