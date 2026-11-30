@@ -336,7 +336,9 @@ pub trait LoweringHook: Send + Sync {
 - `LoweringOutput { files: Vec<OutputFile { path, nodes }>, loc: Vec<IrLoc> }`:
   a lowering decides which output file(s) its nodes go to (paths relative to
   the mod folder); the build tool concatenates nodes for the same path in
-  source order. Loc keys in `LoweringInput::loc` are built by the checker
+  source order, writing a top-level `key = value` node (not a block) that
+  repeats one already in that file only once (HOI4 `add_namespace`, which
+  every event lowering emits). Loc keys in `LoweringInput::loc` are built by the checker
   (contract 1 §11); lowerings may add entries. **Re-keyed localisation:** a
   hook whose `replaces_loc()` is `true` owns its declaration's
   localisation: code generation writes only `LoweringOutput::loc` for that

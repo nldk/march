@@ -8,7 +8,7 @@ use march_gamepack::{GamePack, OutputKind};
 use march_ir::construct::{ConstructRegistry, Lowering};
 use march_ir::ir::{IrDecl, IrLoc, OutputFile};
 use march_ir::{LoweringInput, LoweringOutput};
-use march_pdx::{LocFile, PdxNode, line_count, write_loc, write_script};
+use march_pdx::{LocFile, PdxNode, PdxValue, line_count, write_loc, write_script};
 use march_project::paths::{SourceMap, SourceMapEntry};
 use std::collections::{BTreeMap, HashMap};
 
@@ -223,6 +223,16 @@ fn add_output(
         }
         let acc = files.entry(path).or_default();
         for node in nodes {
+            // A file-level setting every lowering repeats (an event
+            // namespace declaration) is written once per file.
+            let scalar = !node.key.is_empty()
+                && !matches!(node.value, PdxValue::Block(_) | PdxValue::Raw(_));
+            if scalar {
+                if acc.scalars.contains(&node) {
+                    continue;
+                }
+                acc.scalars.push(node.clone());
+            }
             acc.push_plain(node, Some(span));
         }
     }
@@ -256,6 +266,8 @@ struct FileAcc {
     next_line: usize,
     /// Set for localisation files (written with `write_loc` instead).
     loc: Option<LocFile>,
+    /// Top-level `key = value` nodes of lowerings written so far.
+    scalars: Vec<PdxNode>,
 }
 
 impl FileAcc {

@@ -92,6 +92,8 @@ fn events_and_tree_through_codegen() {
     let events = file("events/m_events.txt");
     assert!(events.contains("country_event = {\n\tid = m.1\n"));
     assert!(events.contains("country_event = {\n\tid = m.2\n"));
+    assert!(events.starts_with("add_namespace = m\n"), "{events}");
+    assert_eq!(events.matches("add_namespace").count(), 1, "{events}");
     let tree = file("common/national_focus/m_Belgium.txt");
     assert!(tree.contains("\t\tid = m__B\n"));
     let loc = file("localisation/english/m_l_english.yml");
