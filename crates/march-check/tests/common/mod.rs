@@ -212,5 +212,6 @@ pub fn rules() -> CheckRules {
         loc_dir: Some("localisation".into()),
         ignore_files: vec!["descriptor.mod".into()],
         error_log: Some("logs/error.log".into()),
+        tests: None,
     }
 }

@@ -14,6 +14,7 @@ mod install;
 pub mod layout;
 mod manifest;
 pub mod preview;
+mod testing;
 mod util;
 
 pub use docs::{default_cache_dir, parse_docs, scope_name, sync_generated};
@@ -141,7 +142,8 @@ impl GamePack for Hoi4Pack {
         match name {
             "event" => Some(&event::EventHook),
             "focusTree" => Some(&focus::FocusTreeHook),
-            "option" | "focus" => Some(&event::ChildHook),
+            "testRunner" => Some(&testing::TestRunnerHook),
+            "option" | "focus" | "test" | "expect" => Some(&event::ChildHook),
             _ => None,
         }
     }

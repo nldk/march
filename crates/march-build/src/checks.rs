@@ -6,9 +6,10 @@ use crate::compiler::BuiltAssets;
 use crate::error::BuildError;
 use crate::session::Session;
 use march_check::{
-    ConflictInput, LintContext, LogTarget, OtherMod, Program, SavedIds, check_conflicts,
-    ids_file_name, installed_mods, lint, read_descriptor, read_mod_files, save_compat,
-    scan_sprites, sprites_in_files, stale_ids, translate_log,
+    ConflictInput, LintContext, LogTarget, OtherMod, Program, SavedIds, TestIndex, TestReport,
+    check_conflicts, ids_file_name, installed_mods, lint, parse_test_log, read_descriptor,
+    read_mod_files, save_compat, scan_sprites, sprites_in_files, stale_ids, tests_file_name,
+    translate_log,
 };
 use march_diagnostics::{Diagnostic, FileId};
 use march_gamepack::checks::CheckRules;
@@ -88,6 +89,14 @@ pub(crate) fn own_sprites(
 /// of its user mod folder.
 pub fn error_log_path(pack: &dyn GamePack) -> Option<PathBuf> {
     let rel = pack.check_rules()?.error_log.clone()?;
+    let mod_dir = pack.default_mod_dir(Os::current())?;
+    Some(mod_dir.parent()?.join(rel))
+}
+
+/// The game's log the test runner writes to (`march test --results`): the
+/// pack's `[tests] log`, relative to the parent of its user mod folder.
+pub fn test_log_path(pack: &dyn GamePack) -> Option<PathBuf> {
+    let rel = pack.check_rules()?.tests.as_ref()?.log.clone();
     let mod_dir = pack.default_mod_dir(Os::current())?;
     Some(mod_dir.parent()?.join(rel))
 }
@@ -227,5 +236,33 @@ impl Session<'_> {
                 file_ids: &file_ids,
             },
         ))
+    }
+
+    /// The game's log the tests write to, if the pack knows where it is.
+    pub fn test_log_path(&self) -> Option<PathBuf> {
+        test_log_path(&*self.pack)
+    }
+
+    /// `target/<variant>/<mod_id>.tests.json` of the last debug build.
+    pub fn test_index(&self) -> Result<TestIndex, BuildError> {
+        let (out, _) = self.built();
+        let path = out.join(tests_file_name(&self.project.manifest.r#mod.id));
+        let text = fs::read_to_string(&path).map_err(|_| {
+            BuildError::Invalid(format!(
+                "no tests are built for variant `{}`; run `march test` first",
+                self.variant.name
+            ))
+        })?;
+        TestIndex::from_json(&text)
+            .map_err(|e| BuildError::Invalid(format!("{}: {e}", path.display())))
+    }
+
+    /// The latest test run in the game's log at `log` against the built
+    /// tests.
+    pub fn test_report(&self, log: &Path) -> Result<TestReport, BuildError> {
+        let index = self.test_index()?;
+        let bytes = fs::read(log).map_err(BuildError::io(log))?;
+        let runs = parse_test_log(&String::from_utf8_lossy(&bytes));
+        Ok(TestReport::new(&index, &runs))
     }
 }

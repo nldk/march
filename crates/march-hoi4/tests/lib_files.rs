@@ -24,6 +24,8 @@ fn lib_files_declare_constructs() {
             "focusTree",
         ),
         ("focus", "construct focus {", "focus"),
+        ("test", "construct test for Country {", "test"),
+        ("expect", "construct expect {", "expect"),
     ] {
         let start = text
             .find(header)
@@ -49,6 +51,9 @@ fn lib_files_declare_constructs() {
         "defines Event",
         "defines Focus",
         "layout\n",
+        "child expect many",
+        "block setup: effect",
+        "body: trigger",
     ] {
         assert!(text.contains(needle), "{needle}");
     }

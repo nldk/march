@@ -76,6 +76,21 @@ enum Cmd {
         #[arg(long, value_name = "DIR")]
         mod_dir: Option<PathBuf>,
     },
+    /// Build with the tests (debug), install, and print the console command
+    /// that runs them in game
+    Test {
+        #[command(flatten)]
+        build: BuildArgs,
+        /// Mod folder to install into (default: the game's user mod folder)
+        #[arg(long, value_name = "DIR", conflicts_with = "results")]
+        mod_dir: Option<PathBuf>,
+        /// Instead: report the latest test run from the game's log
+        #[arg(long)]
+        results: bool,
+        /// The log to read (default: the game's game.log)
+        #[arg(long, value_name = "FILE", requires = "results")]
+        log: Option<PathBuf>,
+    },
     /// Rebuild and reinstall whenever sources, assets or mod.toml change
     Watch {
         #[command(flatten)]
@@ -335,6 +350,50 @@ fn cmd_install(args: &BuildArgs, mod_dir: Option<&Path>) -> Result<(), Failed> {
     Ok(())
 }
 
+/// `march test`: the debug build (tests included), installed.
+fn cmd_test(args: &BuildArgs, mod_dir: Option<&Path>) -> Result<(), Failed> {
+    let args = BuildArgs {
+        debug: true,
+        ..args.clone()
+    };
+    let session = open_session(&args)?;
+    let report = build(&session, BuildMode::Write)?;
+    let installed = session.install(&report, mod_dir).map_err(report_error)?;
+    println!("Installed into {}", installed.folder.display());
+    match session.test_index() {
+        Ok(index) if !index.tests.is_empty() => {
+            println!(
+                "{} tests. Start the game with this mod, load a game, open the console and run:",
+                index.tests.len()
+            );
+            println!("    {}", index.command);
+            println!("Then: march test --results");
+        }
+        _ => println!("The mod has no tests."),
+    }
+    Ok(())
+}
+
+/// `march test --results`: the latest run in the game's log.
+fn cmd_test_results(args: &BuildArgs, log: Option<&Path>) -> Result<(), Failed> {
+    let session = Session::open(&args.options(), packs()).map_err(report_error)?;
+    let Some(log) = log.map(Path::to_owned).or_else(|| session.test_log_path()) else {
+        eprintln!("error: the game's log location is not known; pass --log <file>");
+        return Err(Failed);
+    };
+    let index = session.test_index().map_err(report_error)?;
+    let report = session.test_report(&log).map_err(report_error)?;
+    print!("{}", report.render());
+    if report.run.is_none() {
+        println!(
+            "Read {}. Install with `march test`, then run `{}` in the game console.",
+            log.display(),
+            index.command
+        );
+    }
+    if report.ok() { Ok(()) } else { Err(Failed) }
+}
+
 /// One watch cycle: reload the project (mod.toml may have changed), build,
 /// install, print how to reload in game.
 fn watch_cycle(args: &BuildArgs, mod_dir: Option<&Path>, install: bool) -> Result<(), Failed> {
@@ -562,6 +621,13 @@ fn main() -> ExitCode {
         Cmd::Check { build, .. } => cmd_build(build, BuildMode::Check),
         Cmd::Log { build, log } => cmd_log(build, log.as_deref()),
         Cmd::Install { build, mod_dir } => cmd_install(build, mod_dir.as_deref()),
+        Cmd::Test {
+            build,
+            results: true,
+            log,
+            ..
+        } => cmd_test_results(build, log.as_deref()),
+        Cmd::Test { build, mod_dir, .. } => cmd_test(build, mod_dir.as_deref()),
         Cmd::Watch {
             build,
             mod_dir,
