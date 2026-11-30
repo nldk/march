@@ -18,6 +18,7 @@ pub use docs::{default_cache_dir, parse_docs, scope_name, sync_generated};
 pub use install::library_paths;
 pub use manifest::{ModDirs, PackManifest};
 
+use march_gamepack::checks::CheckRules;
 use march_gamepack::data::{PackData, PackError};
 use march_gamepack::{GameData, GamePack, LoweringHook, Os, OutputKind, VariableSyntax};
 use march_pdx::PdxOp;
@@ -29,6 +30,8 @@ pub struct Hoi4Pack {
     lib_dir: PathBuf,
     manifest: PackManifest,
     data: PackData,
+    /// `checks.toml`: rules for `march check`.
+    checks: CheckRules,
 }
 
 impl Hoi4Pack {
@@ -58,11 +61,22 @@ impl Hoi4Pack {
             }
             None => overlay,
         };
+        let checks_path = root.join("checks.toml");
+        let checks_text =
+            std::fs::read_to_string(&checks_path).map_err(|source| PackError::Io {
+                path: checks_path.clone(),
+                source,
+            })?;
+        let checks = CheckRules::from_toml(&checks_text).map_err(|source| PackError::Toml {
+            path: checks_path,
+            source,
+        })?;
         Ok(Hoi4Pack {
             root: root.to_owned(),
             lib_dir: root.join("lib"),
             manifest,
             data,
+            checks,
         })
     }
 
@@ -176,5 +190,9 @@ impl GamePack for Hoi4Pack {
             .iter()
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect()
+    }
+
+    fn check_rules(&self) -> Option<&CheckRules> {
+        Some(&self.checks)
     }
 }

@@ -44,3 +44,10 @@ fn pin_error_becomes_e0702() {
     let d = err.to_diagnostic(Span::new(FileId(0), 0, 1));
     assert_eq!(d.code, "E0702");
 }
+
+#[test]
+fn entries_lists_every_key_with_its_id() {
+    let reg = IdRegistry::load("[ids]\n\"m::B\" = 2\n\"m::A\" = 1\n").unwrap();
+    let entries: Vec<(&str, u32)> = reg.entries().collect();
+    assert_eq!(entries, [("m::A", 1), ("m::B", 2)]);
+}

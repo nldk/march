@@ -1,0 +1,107 @@
+# Rules for `march check` (lints, mod conflict checker, error.log translator):
+# march_gamepack::checks::CheckRules. Checked against the 1.20 game files.
+
+flag_kinds = ["Flag"]
+saved = ["event", "focusTree", "focus"]
+loc_dir = "localisation"
+ignore_files = ["descriptor.mod", "thumbnail.png"]
+# Relative to the parent of the user mod folder.
+error_log = "logs/error.log"
+sprites = { dirs = ["interface"], extension = "gfx", container = "spriteTypes" }
+
+# W1101: events nothing fires. Events with `triggeredOnly = false` or a
+# mean time to happen are fired by the game itself.
+[[unreferenced]]
+construct = "event"
+unless = [
+    { field = "triggeredOnly", is = "false" },
+    { field = "meanTimeToHappen", is = "nonzero" },
+]
+
+# W1102: focuses that can never become available.
+[[prerequisites]]
+construct = "focus"
+requires = "requires"
+excludes = "excludes"
+
+# W1105: player-visible text (hidden events show none).
+[[visible_text]]
+construct = "event"
+field = "title"
+loc_key = "{id}.title"
+unless = [{ field = "hidden", is = "true" }]
+
+[[visible_text]]
+construct = "event"
+field = "desc"
+loc_key = "{id}.desc"
+unless = [{ field = "hidden", is = "true" }]
+
+[[visible_text]]
+construct = "focus"
+field = "name"
+loc_key = "{id}"
+
+# W1106: sprites named by fields (defaults as in packs/hoi4/lib).
+[[icons]]
+construct = "focus"
+field = "icon"
+default = "goal_unknown"
+prefix = "GFX_"
+
+[[icons]]
+construct = "event"
+field = "picture"
+default = "report_event_generic_read_write"
+prefix = "GFX_"
+unless = [{ field = "hidden", is = "true" }]
+
+# W1111: top-level IDs in Paradox script, by folder (not recursive).
+[[ids]]
+kind = "event"
+dir = "events"
+path = ["country_event|news_event|state_event|unit_leader_event|operative_leader_event"]
+field = "id"
+
+[[ids]]
+kind = "focus tree"
+dir = "common/national_focus"
+path = ["focus_tree"]
+field = "id"
+
+[[ids]]
+kind = "focus"
+dir = "common/national_focus"
+path = ["focus_tree", "focus"]
+field = "id"
+
+[[ids]]
+kind = "focus"
+dir = "common/national_focus"
+path = ["shared_focus|joint_focus"]
+field = "id"
+
+[[ids]]
+kind = "idea"
+dir = "common/ideas"
+path = ["ideas", "*", "*"]
+
+[[ids]]
+kind = "decision category"
+dir = "common/decisions/categories"
+path = ["*"]
+
+[[ids]]
+kind = "decision"
+dir = "common/decisions"
+path = ["*", "*"]
+
+[[ids]]
+kind = "scripted effect"
+dir = "common/scripted_effects"
+path = ["*"]
+
+[[ids]]
+kind = "scripted trigger"
+dir = "common/scripted_triggers"
+path = ["*"]
