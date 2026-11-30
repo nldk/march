@@ -204,6 +204,19 @@ pub struct IrLoc {
     pub span: Span,
 }
 
+/// A persistent Paradox variable declared with `extend Type { var … }`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IrVar {
+    /// Generated name, `<mod_id>__<var>`.
+    pub name: String,
+    /// Scope type it lives on.
+    pub scope: String,
+    pub ty: Type,
+    /// Value when never set (contract 1 §9.2).
+    pub default: IrArg,
+    pub span: Span,
+}
+
 /// One output file's content from a lowering. Several lowerings may target
 /// the same path; the build tool concatenates them in source order.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -133,7 +133,17 @@ Every `*.toml` file in a data folder is loaded in file-name order and merged
 [[scope]]
 name = "Country"        # MARCH type
 game_name = "COUNTRY"   # as written in the game docs
+bare_literal = true     # optional: objects are named by a bare identifier (`BEL`)
+list = "countries"      # optional: compile-time list of all objects (also GamePack::comptime_lists)
 ```
+
+Every scope type `T` can name an object with `T(id)` (`State(6)`). With game
+data, unknown ids are E0201; without (degraded mode) they are accepted with
+W0301, and bare identifiers that look like tags (`BEL`: upper-case letters and
+digits) are taken as objects of the first `bare_literal` scope. A game object's
+prop `march_name` predeclares a bare name for it (`Brabant`). In compile-time
+code, object props are readable (`state.owner`, `state.name`, `state.id`):
+a prop value that is the id of another object becomes that object.
 
 ### 4.2 `[[effect]]` / `[[trigger]]` — key: `game_name`
 ```toml

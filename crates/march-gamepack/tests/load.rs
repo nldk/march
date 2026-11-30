@@ -84,6 +84,19 @@ fn load_overlay() {
 }
 
 #[test]
+fn scope_literal_and_list_keys() {
+    let data = PackData::from_toml(
+        "[[scope]]\nname = \"Nation\"\ngame_name = \"NATION\"\nbare_literal = true\nlist = \"nations\"\n\
+         [[scope]]\nname = \"Region\"\ngame_name = \"REGION\"\n",
+    )
+    .unwrap();
+    assert!(data.scopes[0].bare_literal);
+    assert_eq!(data.scopes[0].list.as_deref(), Some("nations"));
+    assert!(!data.scopes[1].bare_literal);
+    assert_eq!(data.scopes[1].list, None);
+}
+
+#[test]
 fn property_overlay_keyed_by_scope_and_name() {
     let base = PackData::from_toml(
         "[[property]]\nname = \"x\"\nscope = \"A\"\nkinds = [\"compare\"]\ntrigger = \"t1\"\n\

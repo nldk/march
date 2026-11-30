@@ -353,7 +353,23 @@ schema_entry    = "name" ( "id" ( "numeric" | "prefixed" ) | "text" | "none" )
   signature `comptime fn path(decl: Decl) -> Lowered`, where `Decl` mirrors
   `march_ir::IrDecl` and `Lowered` mirrors `march_ir::LoweringOutput` (output
   files with relative paths + extra localisation). Both are builtin comptime
-  types available only in pack `lib/` code.
+  types available only in pack `lib/` code. Only top-level declarations are
+  lowered (children are their parent's job). `Decl` has the fields `id`,
+  `keyword`, `scope`, `target` (Strings, empty when absent) and `children`
+  (`List<Decl>`), and the methods `field("x")` (Paradox text of a field;
+  String fields give their localisation key), `has("x")`, `block("x")`
+  (Paradox script of a block; functions it calls are always emitted as
+  scripted effects/triggers) and `clause("x")` (trigger script, or the IDs of
+  a `refs` clause). `Lowered(path, text)` is one output file; `a + b`
+  combines outputs. In compile-time code `paradox { … }` evaluates to its text
+  (a `String`), so lowerings build script with interpolation:
+  ```
+  comptime fn lowerNote(decl: Decl) -> Lowered {
+      return Lowered("common/notes/${decl.id}.txt", paradox {
+          ${decl.id} = { text = ${decl.field("text")} ${decl.block("run")} }
+      })
+  }
+  ```
 - Construct keywords are resolved through a **resolver keyed by
   (namespace, keyword)**. In v1 the only namespace is the game pack's id. This
   keeps spec §15's future namespaced library constructs possible.

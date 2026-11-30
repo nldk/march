@@ -1,6 +1,16 @@
 use march_project::ids::*;
 
 #[test]
+fn rename_moves_the_number_to_the_new_key() {
+    let mut reg = IdRegistry::load("[ids]\n\"m::Old\" = 3\n\"m::Other\" = 4\n").unwrap();
+    assert_eq!(reg.rename("m::Old", "m::New"), Some(3));
+    assert_eq!(reg.get("m::New"), Some(3));
+    assert_eq!(reg.get("m::Old"), None);
+    assert_eq!(reg.assign("m::Next"), 5, "next is unchanged");
+    assert_eq!(reg.rename("m::Missing", "m::X"), None);
+}
+
+#[test]
 fn ids_stable() {
     let mut reg =
         IdRegistry::load("[ids]\n\"events/a.march::A\" = 1\n\"events/a.march::B\" = 2\n").unwrap();

@@ -69,6 +69,14 @@ impl IdRegistry {
         Ok(())
     }
 
+    /// `@renamedFrom(Old)`: moves `old`'s number to `new` and drops `old`.
+    /// Returns the moved number, or `None` if `old` has no entry.
+    pub fn rename(&mut self, old: &str, new: &str) -> Option<u32> {
+        let id = self.ids.remove(old)?;
+        self.ids.insert(new.to_owned(), id);
+        Some(id)
+    }
+
     pub fn get(&self, key: &str) -> Option<u32> {
         self.ids.get(key).copied()
     }

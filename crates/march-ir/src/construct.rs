@@ -122,6 +122,13 @@ impl ConstructRegistry {
         Ok(())
     }
 
+    /// All schemas, ordered by (namespace, keyword).
+    pub fn iter(&self) -> impl Iterator<Item = &ConstructSchema> {
+        let mut all: Vec<_> = self.schemas.iter().collect();
+        all.sort_by(|a, b| a.0.cmp(b.0));
+        all.into_iter().map(|(_, s)| s)
+    }
+
     /// Looks the keyword up in each namespace of the search path, in order.
     pub fn resolve(&self, namespace_path: &[&str], keyword: &str) -> Option<&ConstructSchema> {
         namespace_path

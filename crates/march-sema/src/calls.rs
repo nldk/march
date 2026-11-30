@@ -1,0 +1,1002 @@
+//! Calls: game effects/triggers from pack data, user functions (comptime
+//! evaluation or specialisation), class instantiation and builtins.
+
+use crate::checker::Checker;
+use crate::codes;
+use crate::ctx::{Ctx, Mode};
+use crate::items::{Def, FnId, ItemId, Owner};
+use crate::stmt::{Flow, Sink};
+use crate::types::param_def_type;
+use crate::value::{
+    Instance, ScopeVal, TExpr, TKind, Value, value_key, wrap_effects, wrap_trigger,
+};
+use march_codegen::{FnBody, FnDef};
+use march_diagnostics::Span;
+use march_gamepack::data::{CallDef, camel_case};
+use march_ir::ir::{IrEffect, IrTrigger};
+use march_ir::types::{Type, UnitKind};
+use march_syntax::ast::{Arg, Expr, ExprKind, FnKind, Ident};
+use std::rc::Rc;
+
+/// Comptime call depth limit (contract 1 §6).
+const MAX_DEPTH: u32 = 256;
+
+/// One parameter for argument binding: accepted names and whether required.
+pub(crate) struct ParamSpec {
+    pub names: Vec<String>,
+    pub required: bool,
+}
+
+impl<'a> Checker<'a> {
+    pub fn call_expr(
+        &mut self,
+        cx: &mut Ctx,
+        callee: &Expr,
+        args: &[Arg],
+        expect: Option<&Type>,
+        span: Span,
+    ) -> TExpr {
+        match &callee.kind {
+            ExprKind::Path(segs) if segs.len() == 1 => {
+                self.call_name(cx, &segs[0], args, expect, span)
+            }
+            ExprKind::Path(segs) => {
+                if segs.len() == 2
+                    && cx.lookup(&segs[0].text).is_none()
+                    && let Some(m) = self.lookup_module_alias(cx.module, &segs[0].text)
+                {
+                    return match self.lookup_in_module(m, &segs[1].text, segs[1].span) {
+                        Some(id) => self.call_item(cx, id, args, span),
+                        None => TExpr::error(span),
+                    };
+                }
+                let n = segs.len();
+                let base = Expr {
+                    kind: ExprKind::Path(segs[..n - 1].to_vec()),
+                    span: segs[0].span.join(segs[n - 2].span),
+                };
+                let recv = self.expr(cx, &base, None);
+                self.method_call(cx, recv, &segs[n - 1], args, span)
+            }
+            ExprKind::Field { base, field } => {
+                let recv = self.expr(cx, base, None);
+                self.method_call(cx, recv, field, args, span)
+            }
+            _ => {
+                self.error(codes::TYPE_MISMATCH, "this cannot be called", callee.span);
+                TExpr::error(span)
+            }
+        }
+    }
+
+    fn call_name(
+        &mut self,
+        cx: &mut Ctx,
+        name: &Ident,
+        args: &[Arg],
+        _expect: Option<&Type>,
+        span: Span,
+    ) -> TExpr {
+        let n = name.text.as_str();
+        if cx.lookup(n).is_some() {
+            self.error(
+                codes::TYPE_MISMATCH,
+                format!("`{n}` is a value, not a function"),
+                name.span,
+            );
+            return TExpr::error(span);
+        }
+        if let Some(id) = self.lookup_item(cx.module, n) {
+            return self.call_item(cx, id, args, span);
+        }
+        match n {
+            "mod" => return self.builtin_mod(cx, args, span),
+            "range" => return self.builtin_range(cx, args, span),
+            "len" => return self.builtin_len(cx, args, span),
+            crate::lowering::LOWERED_TYPE if self.modules[cx.module].is_pack => {
+                return self.builtin_lowered(cx, args, span);
+            }
+            _ => {}
+        }
+        if self.is_scope_type(n) {
+            return self.scope_ctor(cx, n, args, span);
+        }
+        let this = if cx.has_scope() {
+            Some(ScopeVal::current(cx.depth(), cx.scope_ty()))
+        } else {
+            None
+        };
+        if let Some(v) = self.pack_call(cx, this, name, args, span) {
+            return v;
+        }
+        self.error(
+            codes::UNKNOWN_NAME,
+            format!("unknown function `{n}`"),
+            name.span,
+        );
+        TExpr::error(span)
+    }
+
+    fn call_item(&mut self, cx: &mut Ctx, id: ItemId, args: &[Arg], span: Span) -> TExpr {
+        match &self.items[id].def {
+            Def::Fn(fid) => {
+                let fid = *fid;
+                self.call_fn(cx, fid, None, None, args, span)
+            }
+            Def::Class(_) => {
+                if let Some(msg) = self.items[id].deprecated.clone() {
+                    let name = self.items[id].name.clone();
+                    self.deprecated_use(&name, &msg, span);
+                }
+                match self.instantiate(cx, id, args, span) {
+                    Some(inst) => {
+                        let name = inst.name.clone();
+                        TExpr::constant(Value::Instance(inst), Type::Class(name), span)
+                    }
+                    None => TExpr::error(span),
+                }
+            }
+            _ => {
+                let name = self.items[id].name.clone();
+                self.error(
+                    codes::TYPE_MISMATCH,
+                    format!("`{name}` is a value, not a function"),
+                    span,
+                );
+                TExpr::error(span)
+            }
+        }
+    }
+
+    /// `Call(args)` where `Call` names a class: the class item.
+    pub fn class_callee(&mut self, cx: &Ctx, e: &Expr) -> Option<ItemId> {
+        let ExprKind::Call { callee, .. } = &e.kind else {
+            return None;
+        };
+        let ExprKind::Path(segs) = &callee.kind else {
+            return None;
+        };
+        if segs.len() != 1 || cx.lookup(&segs[0].text).is_some() {
+            return None;
+        }
+        let id = self.lookup_item(cx.module, &segs[0].text)?;
+        matches!(self.items[id].def, Def::Class(_)).then_some(id)
+    }
+
+    pub fn method_call(
+        &mut self,
+        cx: &mut Ctx,
+        recv: TExpr,
+        name: &Ident,
+        args: &[Arg],
+        span: Span,
+    ) -> TExpr {
+        let n = name.text.as_str();
+        let scope = match &recv.kind {
+            TKind::Error => return TExpr::error(span),
+            TKind::Const(Value::Scope(sv)) => Some(sv.clone()),
+            TKind::Opaque => match &recv.ty {
+                Type::Scope(t) => Some(ScopeVal {
+                    base: crate::value::ScopeBase::Opaque,
+                    links: vec![],
+                    ty: Some(t.clone()),
+                }),
+                _ => return TExpr::opaque(Type::Unit, span),
+            },
+            _ => None,
+        };
+        if let Some(sv) = scope {
+            if let Some(fid) = self.find_method(sv.ty.as_deref(), n, cx.module) {
+                return self.call_fn(cx, fid, Some(sv), None, args, span);
+            }
+            if let Some(v) = self.pack_call(cx, Some(sv.clone()), name, args, span) {
+                return v;
+            }
+            let ty = sv.ty.clone().unwrap_or_else(|| "scope".into());
+            self.error(
+                codes::UNKNOWN_NAME,
+                format!("{ty} has no method, effect or trigger `{n}`"),
+                name.span,
+            );
+            return TExpr::error(span);
+        }
+        match &recv.kind {
+            TKind::Const(Value::Decl(d)) => {
+                let d = d.clone();
+                if args.len() != 1 {
+                    self.error(codes::BAD_ARGS, format!("`{n}` takes one name"), span);
+                    return TExpr::error(span);
+                }
+                let saved = cx.enter_mode(Mode::Comptime);
+                let a = self.expr(cx, &args[0].value, Some(&Type::String));
+                cx.leave(saved);
+                match a.kind {
+                    TKind::Const(Value::Str(s)) => self.decl_method(&d, n, &s, span),
+                    TKind::Error => TExpr::error(span),
+                    _ => {
+                        self.error(codes::TYPE_MISMATCH, format!("`{n}` takes a String"), span);
+                        TExpr::error(span)
+                    }
+                }
+            }
+            TKind::Const(Value::Instance(inst)) => {
+                let inst = inst.clone();
+                let fid = inst.levels.iter().rev().find_map(|l| {
+                    self.fns
+                        .iter()
+                        .position(|f| f.owner == Owner::Class(l.class) && f.name == n)
+                });
+                match fid {
+                    Some(fid) => self.call_fn(cx, fid, None, Some(inst), args, span),
+                    None => {
+                        self.error(
+                            codes::UNKNOWN_NAME,
+                            format!("class `{}` has no method `{n}`", inst.name),
+                            name.span,
+                        );
+                        TExpr::error(span)
+                    }
+                }
+            }
+            TKind::Const(Value::List(items)) if n == "len" && args.is_empty() => TExpr::constant(
+                Value::Int(items.len() as i64),
+                Type::Int(UnitKind::None),
+                span,
+            ),
+            TKind::Const(Value::List(items)) if n == "contains" && args.len() == 1 => {
+                let elem = match &recv.ty {
+                    Type::List(t) => (**t).clone(),
+                    _ => Type::Unit,
+                };
+                let items = items.clone();
+                let v = self.expr(cx, &args[0].value, Some(&elem));
+                match v.kind {
+                    TKind::Const(x) => {
+                        TExpr::constant(Value::Bool(items.contains(&x)), Type::Bool, span)
+                    }
+                    TKind::Opaque | TKind::Error => TExpr::opaque(Type::Bool, span),
+                    _ => {
+                        self.not_const("`contains` argument", v.span);
+                        TExpr::error(span)
+                    }
+                }
+            }
+            _ => {
+                self.error(
+                    codes::TYPE_MISMATCH,
+                    format!("a value of type {} has no method `{n}`", recv.ty),
+                    name.span,
+                );
+                TExpr::error(span)
+            }
+        }
+    }
+
+    /// An `extend` method callable on a scope of type `ty`.
+    fn find_method(&mut self, ty: Option<&str>, name: &str, module: usize) -> Option<FnId> {
+        let cands: Vec<FnId> = (0..self.fns.len())
+            .filter(|&i| {
+                let f = &self.fns[i];
+                f.name == name
+                    && match &f.owner {
+                        Owner::Extend(t) => ty.is_none_or(|x| x == t),
+                        _ => false,
+                    }
+                    && (f.public || f.module == module)
+            })
+            .collect();
+        cands.into_iter().find(|&i| {
+            let conds = self.fns[i].conds.clone();
+            self.conds_active(&conds)
+        })
+    }
+
+    // ---- argument binding -------------------------------------------------
+
+    /// Matches arguments to parameters: positional first, then named.
+    pub fn bind_args<'e>(
+        &mut self,
+        params: &[ParamSpec],
+        args: &'e [Arg],
+        what: &str,
+        span: Span,
+    ) -> Option<Vec<Option<&'e Expr>>> {
+        let mut out: Vec<Option<&Expr>> = vec![None; params.len()];
+        let mut ok = true;
+        let mut pos = 0;
+        let mut seen_named = false;
+        for a in args {
+            match &a.name {
+                None => {
+                    if seen_named {
+                        self.error(
+                            codes::BAD_ARGS,
+                            "positional arguments must come before named ones",
+                            a.value.span,
+                        );
+                        ok = false;
+                        continue;
+                    }
+                    if pos >= params.len() {
+                        self.error(
+                            codes::BAD_ARGS,
+                            format!("{what} takes {} argument(s)", params.len()),
+                            a.value.span,
+                        );
+                        ok = false;
+                        continue;
+                    }
+                    out[pos] = Some(&a.value);
+                    pos += 1;
+                }
+                Some(n) => {
+                    seen_named = true;
+                    match params.iter().position(|p| p.names.contains(&n.text)) {
+                        Some(i) if out[i].is_none() => out[i] = Some(&a.value),
+                        Some(_) => {
+                            self.error(
+                                codes::BAD_ARGS,
+                                format!("argument `{}` given twice", n.text),
+                                n.span,
+                            );
+                            ok = false;
+                        }
+                        None => {
+                            self.error(
+                                codes::BAD_ARGS,
+                                format!("{what} has no parameter `{}`", n.text),
+                                n.span,
+                            );
+                            ok = false;
+                        }
+                    }
+                }
+            }
+        }
+        for (p, v) in params.iter().zip(&out) {
+            if p.required && v.is_none() {
+                self.error(
+                    codes::BAD_ARGS,
+                    format!("missing argument `{}` for {what}", p.names[0]),
+                    span,
+                );
+                ok = false;
+            }
+        }
+        ok.then_some(out)
+    }
+
+    // ---- game effects and triggers ----------------------------------------
+
+    fn find_call(&self, triggers: bool, name: &str, ty: Option<&str>) -> Option<&'a CallDef> {
+        let list = if triggers {
+            &self.data.triggers
+        } else {
+            &self.data.effects
+        };
+        let mut matching = list.iter().filter(|c| c.march_name == name);
+        let first = matching.next()?;
+        let fits =
+            |c: &CallDef| c.scopes.is_empty() || ty.is_none_or(|t| c.scopes.iter().any(|s| s == t));
+        if fits(first) {
+            return Some(first);
+        }
+        matching.find(|c| fits(c)).or(Some(first))
+    }
+
+    /// A pack effect/trigger called on `recv` (`None`: no scope). `None` when
+    /// no effect or trigger has that MARCH name.
+    pub fn pack_call(
+        &mut self,
+        cx: &mut Ctx,
+        recv: Option<ScopeVal>,
+        name: &Ident,
+        args: &[Arg],
+        span: Span,
+    ) -> Option<TExpr> {
+        let n = name.text.as_str();
+        let want_trigger = cx.mode == Mode::Trigger || cx.cond;
+        let ty = recv.as_ref().and_then(|s| s.ty.clone());
+        let (def, is_trigger) = match self.find_call(want_trigger, n, ty.as_deref()) {
+            Some(d) => (d, want_trigger),
+            None => (
+                self.find_call(!want_trigger, n, ty.as_deref())?,
+                !want_trigger,
+            ),
+        };
+        if is_trigger != want_trigger {
+            let msg = if is_trigger {
+                format!("`{n}` is a trigger (a condition); use it in `if (…)` or a trigger block")
+            } else {
+                format!("`{n}` is an effect; it cannot be used as a condition")
+            };
+            self.error(codes::WRONG_CONTEXT, msg, name.span);
+            return Some(TExpr::error(span));
+        }
+        if !is_trigger && cx.mode == Mode::Comptime {
+            self.error(
+                codes::EFFECT_AT_COMPTIME,
+                format!("`{n}` changes the game; it cannot run at compile time"),
+                name.span,
+            );
+            return Some(TExpr::error(span));
+        }
+        let Some(sv) = recv else {
+            self.error(
+                codes::WRONG_SCOPE,
+                format!("`{n}` needs a scope; use it inside an effect or trigger block"),
+                name.span,
+            );
+            return Some(TExpr::error(span));
+        };
+        if !def.scopes.is_empty()
+            && let Some(t) = &sv.ty
+            && !def.scopes.contains(t)
+        {
+            self.error(
+                codes::WRONG_SCOPE,
+                format!(
+                    "`{n}` is not valid in a {t} scope (valid in: {})",
+                    def.scopes.join(", ")
+                ),
+                name.span,
+            );
+            return Some(TExpr::error(span));
+        }
+        let specs: Vec<ParamSpec> = def
+            .params
+            .iter()
+            .map(|p| ParamSpec {
+                names: vec![
+                    p.march_name().to_owned(),
+                    camel_case(&p.name),
+                    p.name.clone(),
+                ],
+                required: !p.optional,
+            })
+            .collect();
+        let bound = self.bind_args(&specs, args, &format!("`{n}`"), span)?;
+        let mut ir_args = Vec::new();
+        let mut failed = false;
+        for (p, e) in def.params.iter().zip(bound) {
+            let Some(e) = e else { continue };
+            let pty = param_def_type(p);
+            let v = self.expr(cx, e, pty.as_ref());
+            if let Some(t) = &pty
+                && !self.check_assignable(&v, t, e.span)
+            {
+                failed = true;
+                continue;
+            }
+            match self.arg_of(cx, &v, p.accepts_variable, e.span) {
+                Some(a) => ir_args.push((p.name.clone(), a)),
+                None => failed = true,
+            }
+        }
+        if failed {
+            return Some(TExpr::error(span));
+        }
+        let chain = sv.chain(cx.depth());
+        if is_trigger {
+            let t = IrTrigger::Call {
+                game_name: def.game_name.clone(),
+                args: ir_args,
+                span,
+            };
+            Some(TExpr::cond(wrap_trigger(&chain, t, span), span))
+        } else {
+            let e = IrEffect::Call {
+                game_name: def.game_name.clone(),
+                args: ir_args,
+                span,
+            };
+            cx.pre.extend(wrap_effects(&chain, vec![e], span));
+            Some(TExpr::unit(span))
+        }
+    }
+
+    // ---- user functions ---------------------------------------------------
+
+    /// Calls a user function or method. `recv` is the scope for `extend`
+    /// methods; `inst` the class instance for class methods.
+    pub fn call_fn(
+        &mut self,
+        cx: &mut Ctx,
+        fid: FnId,
+        recv: Option<ScopeVal>,
+        inst: Option<Rc<Instance>>,
+        args: &[Arg],
+        span: Span,
+    ) -> TExpr {
+        let f = &self.fns[fid];
+        let (decl, module, owner, deprecated, name) = (
+            f.decl,
+            f.module,
+            f.owner.clone(),
+            f.deprecated.clone(),
+            f.name.clone(),
+        );
+        if let Some(msg) = deprecated {
+            self.deprecated_use(&name, &msg, span);
+        }
+        if cx.generic
+            && let Some(caller) = cx.func
+        {
+            self.call_edges.push((caller, fid, span));
+        }
+        let specs: Vec<ParamSpec> = decl
+            .params
+            .iter()
+            .map(|p| ParamSpec {
+                names: vec![p.name.text.clone()],
+                required: p.default.is_none(),
+            })
+            .collect();
+        let Some(bound) = self.bind_args(&specs, args, &format!("`{name}`"), span) else {
+            return TExpr::error(span);
+        };
+        let mut values = Vec::new();
+        for (p, e) in decl.params.iter().zip(bound) {
+            let pty = self.resolve_type(module, &p.ty);
+            let v = match (e, &p.default) {
+                (Some(e), _) => {
+                    let v = self.expr(cx, e, pty.as_ref());
+                    if let Some(t) = &pty {
+                        self.check_assignable(&v, t, e.span);
+                    }
+                    v
+                }
+                (None, Some(d)) => {
+                    let mut dcx = Ctx::new(module, Mode::Comptime);
+                    self.expr(&mut dcx, d, pty.as_ref())
+                }
+                (None, None) => TExpr::error(span),
+            };
+            let mut v = v;
+            if let Some(t) = pty
+                && !v.is_error()
+                && crate::expr::assignable(&v.ty, &t)
+            {
+                v.ty = t;
+            }
+            values.push((p.name.text.clone(), v));
+        }
+        if values.iter().any(|(_, v)| v.is_error()) {
+            return TExpr::error(span);
+        }
+        match decl.kind {
+            FnKind::Comptime => self.eval_comptime_fn(cx, fid, values, inst, span),
+            FnKind::Effect | FnKind::Trigger => {
+                let is_trigger = decl.kind == FnKind::Trigger;
+                if !is_trigger && (cx.cond || cx.mode == Mode::Trigger) {
+                    self.error(
+                        codes::WRONG_CONTEXT,
+                        format!("`{name}` is an effect function; it cannot be used as a condition"),
+                        span,
+                    );
+                    return TExpr::error(span);
+                }
+                if !is_trigger && cx.mode == Mode::Comptime {
+                    self.error(
+                        codes::EFFECT_AT_COMPTIME,
+                        format!("`{name}` changes the game; it cannot run at compile time"),
+                        span,
+                    );
+                    return TExpr::error(span);
+                }
+                let recv = match (&owner, recv) {
+                    (Owner::Extend(t), r) => {
+                        let sv = match r {
+                            Some(sv) => sv,
+                            None if cx.has_scope() => ScopeVal::current(cx.depth(), cx.scope_ty()),
+                            None => {
+                                self.error(
+                                    codes::WRONG_SCOPE,
+                                    format!("`{name}` is a {t} method and needs a scope"),
+                                    span,
+                                );
+                                return TExpr::error(span);
+                            }
+                        };
+                        if sv.ty.as_ref().is_some_and(|x| x != t) {
+                            self.error(
+                                codes::WRONG_SCOPE,
+                                format!(
+                                    "`{name}` is a {t} method, called on a {}",
+                                    sv.ty.clone().unwrap_or_default()
+                                ),
+                                span,
+                            );
+                            return TExpr::error(span);
+                        }
+                        Some(sv)
+                    }
+                    (_, r) => r,
+                };
+                if cx.generic || self.fns[fid].recursive {
+                    return if is_trigger {
+                        TExpr::opaque(Type::Bool, span)
+                    } else {
+                        TExpr::unit(span)
+                    };
+                }
+                self.specialize(cx, fid, recv, inst, values, span)
+            }
+        }
+    }
+
+    pub fn eval_comptime_fn(
+        &mut self,
+        cx: &mut Ctx,
+        fid: FnId,
+        values: Vec<(String, TExpr)>,
+        inst: Option<Rc<Instance>>,
+        span: Span,
+    ) -> TExpr {
+        let (decl, module) = (self.fns[fid].decl, self.fns[fid].module);
+        let ret = decl.ret.as_ref().and_then(|t| self.resolve_type(module, t));
+        let ret_ty = ret.clone().unwrap_or(Type::Unit);
+        if cx.generic || values.iter().any(|(_, v)| v.is_opaque()) {
+            return TExpr::opaque(ret_ty, span);
+        }
+        for (_, v) in &values {
+            if !self.require_const(v, "an argument of a `comptime fn`") {
+                return TExpr::error(span);
+            }
+        }
+        if self.comptime_depth >= MAX_DEPTH {
+            self.error(
+                codes::COMPTIME_DEPTH,
+                format!("compile-time calls nest deeper than {MAX_DEPTH} (endless recursion?)"),
+                span,
+            );
+            return TExpr::error(span);
+        }
+        self.comptime_depth += 1;
+        let mut ncx = Ctx::new(module, Mode::Comptime);
+        ncx.func = Some(fid);
+        if let Some(inst) = &inst {
+            bind_instance(&mut ncx, inst);
+        }
+        for (n, v) in values {
+            ncx.bind(&n, v, false);
+        }
+        let flow = self.exec_block(&mut ncx, &decl.body.stmts, &mut Sink::None);
+        self.comptime_depth -= 1;
+        match flow {
+            Flow::Return(Some(v), rspan) => {
+                if v.is_error() {
+                    return TExpr::error(span);
+                }
+                match &ret {
+                    Some(t) => {
+                        if !self.check_assignable(&v, t, rspan) {
+                            return TExpr::error(span);
+                        }
+                        let mut v = v.with_span(span);
+                        v.ty = t.clone();
+                        v
+                    }
+                    None => v.with_span(span),
+                }
+            }
+            _ => {
+                if ret.as_ref().is_some_and(|t| *t != Type::Unit) {
+                    self.error(
+                        codes::MISSING_RETURN,
+                        format!("`{}` ended without returning a value", decl.name.text),
+                        span,
+                    );
+                    return TExpr::error(span);
+                }
+                TExpr::unit(span)
+            }
+        }
+    }
+
+    /// Specialises an effect/trigger function for these arguments and the
+    /// caller's scope; returns the call site.
+    fn specialize(
+        &mut self,
+        cx: &mut Ctx,
+        fid: FnId,
+        recv: Option<ScopeVal>,
+        inst: Option<Rc<Instance>>,
+        values: Vec<(String, TExpr)>,
+        span: Span,
+    ) -> TExpr {
+        let (decl, module, owner, base, hint) = {
+            let f = &self.fns[fid];
+            (f.decl, f.module, f.owner.clone(), f.base.clone(), f.hint)
+        };
+        let is_trigger = decl.kind == FnKind::Trigger;
+        let scope_ty = match &owner {
+            Owner::Extend(t) => Some(t.clone()),
+            _ => recv
+                .as_ref()
+                .map(|s| s.ty.clone())
+                .unwrap_or_else(|| cx.scope_ty()),
+        };
+        let chain = recv
+            .as_ref()
+            .map(|s| s.chain(cx.depth()))
+            .unwrap_or_default();
+        let call_depth = cx.depth() + chain.len() as i32;
+        let mut key = format!(
+            "{fid}|{scope_ty:?}|{}",
+            inst.as_ref().map(|i| i.key.clone()).unwrap_or_default()
+        );
+        let mut binds = Vec::new();
+        let mut runtime = Vec::new();
+        for (n, v) in values {
+            match &v.kind {
+                TKind::Const(Value::Scope(sv)) => {
+                    let rebased = Value::Scope(sv.rebase(call_depth));
+                    key.push_str(&format!("|{n}={}", value_key(&rebased)));
+                    binds.push((n, TExpr::constant(rebased, v.ty.clone(), v.span)));
+                }
+                TKind::Const(val) => {
+                    key.push_str(&format!("|{n}={}", value_key(val)));
+                    binds.push((n, v));
+                }
+                TKind::Var { .. } if !is_trigger => {
+                    let Some(arg) = self.arg_of(cx, &v, true, v.span) else {
+                        return TExpr::error(span);
+                    };
+                    key.push_str(&format!("|{n}=rt"));
+                    runtime.push((n, v.ty.clone(), arg));
+                }
+                TKind::Var { .. } => {
+                    self.error(
+                        codes::RUNTIME_MATH,
+                        "a trigger function needs arguments known at compile time",
+                        v.span,
+                    );
+                    return TExpr::error(span);
+                }
+                TKind::Opaque => binds.push((n, v)),
+                TKind::Error => return TExpr::error(span),
+                _ => {
+                    self.error(
+                        codes::RUNTIME_MATH,
+                        "this value cannot be passed to a function; store it in a `var` first",
+                        v.span,
+                    );
+                    return TExpr::error(span);
+                }
+            }
+        }
+        let name = match self.specs.get(&key) {
+            Some(&i) => self.out_fns[i].name.clone(),
+            None => {
+                let count = self.spec_counts.entry(fid).or_insert(0);
+                *count += 1;
+                let name = if *count == 1 {
+                    base.clone()
+                } else {
+                    format!("{base}_{count}")
+                };
+                if let Err(d) = self.fn_names.insert(name.clone(), decl.name.span) {
+                    self.push(d);
+                }
+                let idx = self.out_fns.len();
+                self.out_fns.push(FnDef {
+                    name: name.clone(),
+                    body: if is_trigger {
+                        FnBody::Trigger(IrTrigger::Always(true))
+                    } else {
+                        FnBody::Effect(Vec::new())
+                    },
+                    hint,
+                    external_uses: 0,
+                    span: decl.name.span,
+                });
+                self.specs.insert(key, idx);
+                let mut ncx = Ctx::new(
+                    module,
+                    if is_trigger {
+                        Mode::Trigger
+                    } else {
+                        Mode::Effect
+                    },
+                );
+                ncx.scopes = vec![scope_ty];
+                ncx.root_ty = cx.root_ty.clone();
+                ncx.func = Some(fid);
+                if let Some(inst) = &inst {
+                    bind_instance(&mut ncx, inst);
+                }
+                for (n, v) in binds {
+                    ncx.bind(&n, v, false);
+                }
+                for (n, ty, _) in &runtime {
+                    let var = TExpr {
+                        ty: ty.clone(),
+                        kind: TKind::Var {
+                            name: format!("{name}_{n}"),
+                            scope: None,
+                        },
+                        span,
+                    };
+                    ncx.bind(n, var, false);
+                }
+                let before = self.diags.len();
+                let body = if is_trigger {
+                    self.missing_return = false;
+                    let stmts: Vec<_> = decl.body.stmts.iter().collect();
+                    let t = self.trigger_fn_body(&mut ncx, &stmts);
+                    FnBody::Trigger(t.unwrap_or(IrTrigger::Always(false)))
+                } else {
+                    FnBody::Effect(self.effect_block(&mut ncx, &decl.body.stmts))
+                };
+                for d in &mut self.diags[before..] {
+                    if d.severity == march_diagnostics::Severity::Error && d.primary.span != span {
+                        d.secondary.push(march_diagnostics::Label {
+                            span,
+                            message: "in this call".into(),
+                        });
+                    }
+                }
+                self.out_fns[idx].body = body;
+                name
+            }
+        };
+        for (n, _, arg) in runtime {
+            cx.pre.push(IrEffect::SetVar {
+                name: format!("{name}_{n}"),
+                value: arg,
+                span,
+            });
+        }
+        if is_trigger {
+            let t = wrap_trigger(&chain, IrTrigger::CallScripted { name, span }, span);
+            TExpr::cond(t, span)
+        } else {
+            let e = wrap_effects(&chain, vec![IrEffect::CallScripted { name, span }], span);
+            cx.pre.extend(e);
+            TExpr::unit(span)
+        }
+    }
+
+    // ---- builtins ---------------------------------------------------------
+
+    fn one_const_arg(
+        &mut self,
+        cx: &mut Ctx,
+        args: &[Arg],
+        ty: &Type,
+        what: &str,
+        span: Span,
+    ) -> Option<Value> {
+        if args.len() != 1 || args[0].name.is_some() {
+            self.error(codes::BAD_ARGS, format!("{what} takes one argument"), span);
+            return None;
+        }
+        let v = self.expr(cx, &args[0].value, Some(ty));
+        if !self.check_assignable(&v, ty, args[0].value.span) {
+            return None;
+        }
+        match v.kind {
+            TKind::Const(val) => Some(val),
+            TKind::Opaque | TKind::Error => None,
+            _ => {
+                self.not_const(what, v.span);
+                None
+            }
+        }
+    }
+
+    fn builtin_mod(&mut self, cx: &mut Ctx, args: &[Arg], span: Span) -> TExpr {
+        match self.one_const_arg(cx, args, &Type::String, "`mod(…)`", span) {
+            Some(Value::Str(s)) => TExpr::constant(
+                Value::Bool(self.input.variant.mods.contains(&s)),
+                Type::Bool,
+                span,
+            ),
+            _ => TExpr::error(span),
+        }
+    }
+
+    fn builtin_len(&mut self, cx: &mut Ctx, args: &[Arg], span: Span) -> TExpr {
+        if args.len() != 1 {
+            self.error(codes::BAD_ARGS, "`len(…)` takes one argument", span);
+            return TExpr::error(span);
+        }
+        let v = self.expr(cx, &args[0].value, None);
+        let int = Type::Int(UnitKind::None);
+        match &v.kind {
+            TKind::Const(Value::List(l)) => TExpr::constant(Value::Int(l.len() as i64), int, span),
+            TKind::Const(Value::Str(s)) => {
+                TExpr::constant(Value::Int(s.chars().count() as i64), int, span)
+            }
+            TKind::Opaque | TKind::Error => TExpr::opaque(int, span),
+            _ => {
+                self.error(
+                    codes::TYPE_MISMATCH,
+                    format!("`len` needs a List or String, found {}", v.ty),
+                    v.span,
+                );
+                TExpr::error(span)
+            }
+        }
+    }
+
+    fn builtin_range(&mut self, cx: &mut Ctx, args: &[Arg], span: Span) -> TExpr {
+        let int = Type::Int(UnitKind::None);
+        let list = Type::List(Box::new(int.clone()));
+        if args.len() != 2 {
+            self.error(
+                codes::BAD_ARGS,
+                "`range(from, to)` takes two arguments",
+                span,
+            );
+            return TExpr::error(span);
+        }
+        let a = self.expr(cx, &args[0].value, Some(&int));
+        let b = self.expr(cx, &args[1].value, Some(&int));
+        match (&a.kind, &b.kind) {
+            (TKind::Const(Value::Int(x)), TKind::Const(Value::Int(y))) => {
+                if y.saturating_sub(*x) > 100_000 {
+                    self.error(
+                        codes::EVAL,
+                        "range too large (more than 100000 values)",
+                        span,
+                    );
+                    return TExpr::error(span);
+                }
+                let items = (*x..*y).map(Value::Int).collect();
+                TExpr::constant(Value::List(items), list, span)
+            }
+            (TKind::Opaque, _) | (_, TKind::Opaque) => TExpr::opaque(list, span),
+            _ => {
+                self.error(
+                    codes::TYPE_MISMATCH,
+                    "`range` needs two compile-time Ints",
+                    span,
+                );
+                TExpr::error(span)
+            }
+        }
+    }
+
+    /// `State(6)`: a game object by id.
+    fn scope_ctor(&mut self, cx: &mut Ctx, ty: &str, args: &[Arg], span: Span) -> TExpr {
+        if args.len() != 1 || args[0].name.is_some() {
+            self.error(
+                codes::BAD_ARGS,
+                format!("`{ty}(…)` takes one id: `{ty}(6)`"),
+                span,
+            );
+            return TExpr::error(span);
+        }
+        let v = self.expr(cx, &args[0].value, None);
+        let id = match &v.kind {
+            TKind::Const(Value::Int(i)) => i.to_string(),
+            TKind::Const(Value::Str(s)) | TKind::Const(Value::Ident(s)) => s.clone(),
+            TKind::Opaque => return TExpr::opaque(Type::Scope(ty.into()), span),
+            TKind::Error => return TExpr::error(span),
+            TKind::Const(_) => {
+                self.error(
+                    codes::TYPE_MISMATCH,
+                    format!("a {ty} id is a number or string, found {}", v.ty),
+                    v.span,
+                );
+                return TExpr::error(span);
+            }
+            _ => {
+                self.not_const("a game object id", v.span);
+                return TExpr::error(span);
+            }
+        };
+        self.literal_scope(ty, &id, span)
+    }
+}
+
+/// Binds every level's parameters and constants of a class instance.
+pub(crate) fn bind_instance(cx: &mut Ctx, inst: &Instance) {
+    for l in &inst.levels {
+        for (n, v) in &l.bindings {
+            cx.bind(n, v.clone(), false);
+        }
+    }
+}

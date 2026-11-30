@@ -108,6 +108,8 @@ fn parse_calls(text: &str, scopes: &mut Vec<ScopeDef>) -> Vec<CallDef> {
                 scopes.push(ScopeDef {
                     name: march.clone(),
                     game_name: game.to_string(),
+                    bare_literal: false,
+                    list: None,
                 });
             }
             call_scopes.push(march);

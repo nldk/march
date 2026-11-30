@@ -13,6 +13,14 @@ pub struct ScopeDef {
     pub name: String,
     /// Name in the game's documentation, e.g. `STATE`.
     pub game_name: String,
+    /// Objects of this scope can be named by a bare identifier (`BEL`).
+    /// Otherwise only the call form `State(6)` names one.
+    #[serde(default)]
+    pub bare_literal: bool,
+    /// Name of the compile-time list of all objects of this scope from the
+    /// installed game (`states`). `GameData::objects` is keyed by `name`.
+    #[serde(default)]
+    pub list: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
