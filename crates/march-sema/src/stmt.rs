@@ -14,7 +14,7 @@ use march_gamepack::data::Sugar;
 use march_ir::construct::BodyCtx;
 use march_ir::ir::{IrArg, IrEffect, VarOp};
 use march_ir::types::{Type, UnitKind};
-use march_pdx::{PdxValue};
+use march_pdx::PdxValue;
 use march_syntax::ast::{AssignOp, BinaryOp, Block, Expr, ExprKind, Ident, Stmt, StmtKind};
 
 /// Iteration limit of compile-time loops.
@@ -81,7 +81,11 @@ impl<'a> Checker<'a> {
                     f
                 }
                 _ => {
-                    self.error(codes::NOT_ALLOWED, "statements are not allowed here", s.span);
+                    self.error(
+                        codes::NOT_ALLOWED,
+                        "statements are not allowed here",
+                        s.span,
+                    );
                     Flow::Next
                 }
             },
@@ -119,7 +123,7 @@ impl<'a> Checker<'a> {
                 let bound = match &v.kind {
                     TKind::Const(_) | TKind::Var { .. } => {
                         let var = format!("{}_{}", self.temp(), name.text);
-                        match self.to_arg(cx, &v, true, value.span) {
+                        match self.arg_of(cx, &v, true, value.span) {
                             Some(arg) => {
                                 flush(cx, out);
                                 out.push(IrEffect::SetVar {
@@ -224,7 +228,13 @@ impl<'a> Checker<'a> {
         Flow::Next
     }
 
-    fn effect_if(&mut self, cx: &mut Ctx, branches: &[(Expr, Block)], els: Option<&Block>, out: &mut Vec<IrEffect>) {
+    fn effect_if(
+        &mut self,
+        cx: &mut Ctx,
+        branches: &[(Expr, Block)],
+        els: Option<&Block>,
+        out: &mut Vec<IrEffect>,
+    ) {
         let mut chain = Vec::new();
         let mut else_body = None;
         for (c, block) in branches {
@@ -237,7 +247,7 @@ impl<'a> Checker<'a> {
                 }
                 TKind::Const(Value::Bool(false)) => {}
                 _ => {
-                    let t = self.to_cond(cx, v);
+                    let t = self.cond_of(cx, v);
                     let body = self.effect_block(cx, &block.stmts);
                     chain.push((t, body, c.span));
                 }
@@ -341,7 +351,14 @@ impl<'a> Checker<'a> {
 
     // ---- assignment -------------------------------------------------------
 
-    pub fn assign(&mut self, cx: &mut Ctx, target: &Expr, op: AssignOp, value: &Expr, span: march_diagnostics::Span) {
+    pub fn assign(
+        &mut self,
+        cx: &mut Ctx,
+        target: &Expr,
+        op: AssignOp,
+        value: &Expr,
+        span: march_diagnostics::Span,
+    ) {
         if let ExprKind::Path(p) = &target.kind
             && p.len() == 1
             && let Some(local) = cx.lookup(&p[0].text).cloned()
@@ -380,7 +397,15 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn prop_assign(&mut self, cx: &mut Ctx, scope: &ScopeVal, prop: usize, op: AssignOp, value: &Expr, span: march_diagnostics::Span) {
+    fn prop_assign(
+        &mut self,
+        cx: &mut Ctx,
+        scope: &ScopeVal,
+        prop: usize,
+        op: AssignOp,
+        value: &Expr,
+        span: march_diagnostics::Span,
+    ) {
         let pd = self.data.properties[prop].clone();
         let need = match op {
             AssignOp::Assign => Some(Sugar::Assign),
@@ -434,7 +459,7 @@ impl<'a> Checker<'a> {
                 None => d.params.first(),
             })
             .is_some_and(|p| p.accepts_variable);
-        let Some(mut arg) = self.to_arg(cx, &v, accepts, value.span) else {
+        let Some(mut arg) = self.arg_of(cx, &v, accepts, value.span) else {
             return;
         };
         if op == AssignOp::SubAssign {
@@ -465,7 +490,12 @@ impl<'a> Checker<'a> {
         cx.pre.extend(wrap_effects(&chain, vec![call], span));
     }
 
-    fn negate_runtime(&mut self, cx: &mut Ctx, arg: IrArg, span: march_diagnostics::Span) -> Option<IrArg> {
+    fn negate_runtime(
+        &mut self,
+        cx: &mut Ctx,
+        arg: IrArg,
+        span: march_diagnostics::Span,
+    ) -> Option<IrArg> {
         if cx.mode != Mode::Effect {
             self.error(codes::RUNTIME_MATH, "cannot negate a game value here", span);
             return None;
@@ -486,7 +516,16 @@ impl<'a> Checker<'a> {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn var_assign(&mut self, cx: &mut Ctx, name: &str, scope: Option<&ScopeVal>, ty: &Type, op: AssignOp, value: &Expr, span: march_diagnostics::Span) {
+    fn var_assign(
+        &mut self,
+        cx: &mut Ctx,
+        name: &str,
+        scope: Option<&ScopeVal>,
+        ty: &Type,
+        op: AssignOp,
+        value: &Expr,
+        span: march_diagnostics::Span,
+    ) {
         let expect = match op {
             AssignOp::MulAssign | AssignOp::DivAssign => Type::Fixed(UnitKind::None),
             _ => ty.clone(),
@@ -495,7 +534,11 @@ impl<'a> Checker<'a> {
         let ok = match op {
             AssignOp::MulAssign | AssignOp::DivAssign => {
                 crate::types::arith_type(
-                    if op == AssignOp::MulAssign { BinaryOp::Mul } else { BinaryOp::Div },
+                    if op == AssignOp::MulAssign {
+                        BinaryOp::Mul
+                    } else {
+                        BinaryOp::Div
+                    },
                     ty,
                     &v.ty,
                 )
@@ -512,7 +555,7 @@ impl<'a> Checker<'a> {
             );
             return;
         }
-        let Some(arg) = self.to_arg(cx, &v, true, value.span) else {
+        let Some(arg) = self.arg_of(cx, &v, true, value.span) else {
             return;
         };
         let name = name.to_owned();
@@ -674,7 +717,9 @@ impl<'a> Checker<'a> {
                             cx.push_frame();
                             cx.bind(&var.text, TExpr::constant(v, elem.clone(), var.span), false);
                             let keep = match filter {
-                                Some(f) => self.const_bool(cx, f, "a `where` filter at compile time"),
+                                Some(f) => {
+                                    self.const_bool(cx, f, "a `where` filter at compile time")
+                                }
                                 None => true,
                             };
                             let flow = if keep {
@@ -781,7 +826,13 @@ impl<'a> Checker<'a> {
         Flow::Next
     }
 
-    fn comptime_update(&mut self, cur: &TExpr, op: AssignOp, v: TExpr, span: march_diagnostics::Span) -> TExpr {
+    fn comptime_update(
+        &mut self,
+        cur: &TExpr,
+        op: AssignOp,
+        v: TExpr,
+        span: march_diagnostics::Span,
+    ) -> TExpr {
         let bop = match op {
             AssignOp::Assign => {
                 if self.check_assignable(&v, &cur.ty, span) {
@@ -804,7 +855,11 @@ impl<'a> Checker<'a> {
         let ty = match crate::types::arith_type(bop, &cur.ty, &v.ty) {
             Ok(t) => t,
             Err(code) => {
-                self.error(code, format!("cannot combine {} with {}", cur.ty, v.ty), span);
+                self.error(
+                    code,
+                    format!("cannot combine {} with {}", cur.ty, v.ty),
+                    span,
+                );
                 return cur.clone();
             }
         };

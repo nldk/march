@@ -25,7 +25,15 @@ pub(crate) enum Register {
 
 impl<'a> Checker<'a> {
     /// The generated ID of a named declaration. Reports E0701/E0702/E0703/E0704.
-    pub fn decl_id(&mut self, cx: &Ctx, info: &SchemaInfo<'a>, name: &str, name_span: Span, attrs: &[Attribute], decl_span: Span) -> Option<String> {
+    pub fn decl_id(
+        &mut self,
+        cx: &Ctx,
+        info: &SchemaInfo<'a>,
+        name: &str,
+        name_span: Span,
+        attrs: &[Attribute],
+        decl_span: Span,
+    ) -> Option<String> {
         let memo_key = (decl_span, cx.instance.join("\u{1}"), name.to_owned());
         if let Some(id) = self.id_memo.remove(&memo_key) {
             return Some(id);
@@ -53,7 +61,7 @@ impl<'a> Checker<'a> {
         let pin = find_attr(attrs, "id");
         let id = match info.schema.name {
             NameKind::IdPrefixed => {
-                let id = match pin {
+                match pin {
                     Some(a) => match string_arg(a) {
                         Some(s) => s,
                         None => {
@@ -79,8 +87,7 @@ impl<'a> Checker<'a> {
                             }
                         }
                     }
-                };
-                id
+                }
             }
             NameKind::IdNumeric => {
                 let refs: Vec<&str> = parts.iter().map(String::as_str).collect();
@@ -160,7 +167,13 @@ impl<'a> Checker<'a> {
 
     /// Computes IDs of `g` and the declarations nested in it, and registers
     /// the names of those that define a reference kind.
-    pub fn precollect(&mut self, cx: &mut Ctx, attrs: &[Attribute], g: &GenericDecl, reg: Register) {
+    pub fn precollect(
+        &mut self,
+        cx: &mut Ctx,
+        attrs: &[Attribute],
+        g: &GenericDecl,
+        reg: Register,
+    ) {
         if !self.attrs_active(cx, attrs) {
             return;
         }
@@ -209,11 +222,9 @@ impl<'a> Checker<'a> {
                     self.precollect(cx, &s.attrs, g, reg);
                 }
             }
-            BodyEntryKind::CondGroup(g) => {
-                if self.group_active(cx, &g.cond) {
-                    for c in &g.contents {
-                        self.precollect_entry(cx, c, reg);
-                    }
+            BodyEntryKind::CondGroup(g) if self.group_active(cx, &g.cond) => {
+                for c in &g.contents {
+                    self.precollect_entry(cx, c, reg);
                 }
             }
             _ => {}

@@ -22,7 +22,10 @@ fn import_of_private_item_is_e0202() {
 #[test]
 fn imported_public_items_and_module_alias_resolve() {
     let out = check(&input(&[
-        ("util.nums", "pub const Shown = 2\npub comptime fn twice(x: Int) -> Int {\n    return x * 2\n}\n"),
+        (
+            "util.nums",
+            "pub const Shown = 2\npub comptime fn twice(x: Int) -> Int {\n    return x * 2\n}\n",
+        ),
         (
             "main",
             "import util.nums\nimport util.nums.{Shown}\nstatic assert(Shown == 2)\nstatic assert(nums.Shown == 2)\nstatic assert(nums.twice(3) == 6)\n",
@@ -167,7 +170,11 @@ fn deprecated_function_warns_at_each_use() {
     );
     let out = run(&src);
     assert_clean(&out);
-    let w: Vec<_> = out.diagnostics.iter().filter(|d| d.code == "W0501").collect();
+    let w: Vec<_> = out
+        .diagnostics
+        .iter()
+        .filter(|d| d.code == "W0501")
+        .collect();
     assert_eq!(w.len(), 2);
     assert_eq!(w[0].message, "`a` is deprecated: use b");
 }

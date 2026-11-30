@@ -219,9 +219,8 @@ impl<'a> Checker<'a> {
         }
         let ty = ty.unwrap_or(Type::Int(UnitKind::None));
         match (ty, p.unit) {
-            (Type::Int(_), Some(ParamUnit::Percent)) | (Type::Fixed(_), Some(ParamUnit::Percent)) => {
-                Type::Fixed(UnitKind::Percent)
-            }
+            (Type::Int(_), Some(ParamUnit::Percent))
+            | (Type::Fixed(_), Some(ParamUnit::Percent)) => Type::Fixed(UnitKind::Percent),
             (Type::Int(_), Some(ParamUnit::Days)) => Type::Int(UnitKind::Days),
             (t, _) => t,
         }

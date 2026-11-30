@@ -114,14 +114,18 @@ impl Ctx {
     }
 
     /// Starts a block whose `this` has type `scope` (depth 0).
-    pub fn enter_scope(&mut self, scope: Option<String>, root: Option<String>, mode: Mode) -> SavedScope {
-        let saved = SavedScope {
+    pub fn enter_scope(
+        &mut self,
+        scope: Option<String>,
+        root: Option<String>,
+        mode: Mode,
+    ) -> SavedScope {
+        SavedScope {
             scopes: std::mem::replace(&mut self.scopes, vec![scope]),
             root_ty: std::mem::replace(&mut self.root_ty, root),
             mode: std::mem::replace(&mut self.mode, mode),
             cond: std::mem::replace(&mut self.cond, false),
-        };
-        saved
+        }
     }
 
     /// Switches the mode only (scope unchanged).

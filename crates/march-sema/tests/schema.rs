@@ -8,7 +8,8 @@ use support::*;
 /// second registration (E0801).
 #[test]
 fn construct_in_user_code_is_e0602() {
-    let out = run("construct decision for Country {\n    name id prefixed\n    field name: String\n}\n");
+    let out =
+        run("construct decision for Country {\n    name id prefixed\n    field name: String\n}\n");
     assert_code(&out, "E0602");
 }
 
@@ -33,9 +34,7 @@ fn unknown_type_in_schema_is_e0201() {
 
 #[test]
 fn focus_schema_defaults_and_kinds_reach_the_ir() {
-    let out = run(
-        "focusTree T for BEL {\n    focus A {\n        name = \"A\"\n    }\n}\n",
-    );
+    let out = run("focusTree T for BEL {\n    focus A {\n        name = \"A\"\n    }\n}\n");
     assert_clean(&out);
     let f = decl(&out, "m__A");
     assert_eq!(f.construct, "focus");
@@ -64,11 +63,27 @@ fn schema_conversion_unit() {
     );
     assert_clean(&out);
     let w = decl(&out, "m__W");
-    assert!(matches!(w.clauses["check"], march_ir::ir::IrClause::Trigger(_)));
-    assert!(matches!(w.blocks["onUse"], march_ir::ir::IrBlock::Effect(_)));
+    assert!(matches!(
+        w.clauses["check"],
+        march_ir::ir::IrClause::Trigger(_)
+    ));
+    assert!(matches!(
+        w.blocks["onUse"],
+        march_ir::ir::IrBlock::Effect(_)
+    ));
     assert_eq!(w.children.len(), 2);
     assert_eq!(w.children[0].generated_id, "m__W.part1");
-    assert!(matches!(w.children[0].blocks["body"], march_ir::ir::IrBlock::Trigger(_)));
+    assert!(matches!(
+        w.children[0].blocks["body"],
+        march_ir::ir::IrBlock::Trigger(_)
+    ));
     assert_eq!(w.children[1].generated_id, "m__W.cap1");
-    let _ = (BlockCtx::Effect, BodyCtx::Decls, ClauseKind::Trigger, ForKind::None, Lowering::Hook(String::new()), NameKind::None);
+    let _ = (
+        BlockCtx::Effect,
+        BodyCtx::Decls,
+        ClauseKind::Trigger,
+        ForKind::None,
+        Lowering::Hook(String::new()),
+        NameKind::None,
+    );
 }

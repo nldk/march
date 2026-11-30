@@ -216,7 +216,8 @@ impl<'a> Checker<'a> {
                     });
                 }
                 ItemKind::Function(f) => {
-                    let fid = self.add_fn(m, f, Owner::Free, &item.attrs, conds.clone(), item.public);
+                    let fid =
+                        self.add_fn(m, f, Owner::Free, &item.attrs, conds.clone(), item.public);
                     self.add_item(ItemDef {
                         name: f.name.text.clone(),
                         module: m,
@@ -381,7 +382,10 @@ impl<'a> Checker<'a> {
                 if shadow {
                     self.warn(
                         codes::SHADOWED_LIBRARY,
-                        format!("project module `{}` shadows the library `{}`", path[0], path[0]),
+                        format!(
+                            "project module `{}` shadows the library `{}`",
+                            path[0], path[0]
+                        ),
                         span,
                     );
                 }
@@ -422,7 +426,11 @@ impl<'a> Checker<'a> {
                         ),
                     }
                 }
-                _ => self.error(codes::UNKNOWN_NAME, format!("unknown module `{full}`"), span),
+                _ => self.error(
+                    codes::UNKNOWN_NAME,
+                    format!("unknown module `{full}`"),
+                    span,
+                ),
             }
         }
     }
@@ -445,7 +453,10 @@ impl<'a> Checker<'a> {
         let Some(ids) = self.modules[module].items.get(name).cloned() else {
             self.error(
                 codes::UNKNOWN_NAME,
-                format!("module `{}` has no item `{name}`", self.modules[module].path),
+                format!(
+                    "module `{}` has no item `{name}`",
+                    self.modules[module].path
+                ),
                 span,
             );
             return None;
@@ -454,7 +465,10 @@ impl<'a> Checker<'a> {
         if public.is_empty() {
             self.error(
                 codes::PRIVATE_ITEM,
-                format!("`{name}` is private to module `{}`", self.modules[module].path),
+                format!(
+                    "`{name}` is private to module `{}`",
+                    self.modules[module].path
+                ),
                 span,
             );
             return None;
@@ -631,7 +645,11 @@ impl<'a> Checker<'a> {
 
     /// Item `name` of another module, which must be public.
     pub fn lookup_in_module(&mut self, target: ModId, name: &str, span: Span) -> Option<ItemId> {
-        let ids = self.modules[target].items.get(name).cloned().unwrap_or_default();
+        let ids = self.modules[target]
+            .items
+            .get(name)
+            .cloned()
+            .unwrap_or_default();
         let active: Vec<ItemId> = ids
             .into_iter()
             .filter(|i| {
@@ -642,7 +660,10 @@ impl<'a> Checker<'a> {
         if active.is_empty() {
             self.error(
                 codes::UNKNOWN_NAME,
-                format!("module `{}` has no item `{name}`", self.modules[target].path),
+                format!(
+                    "module `{}` has no item `{name}`",
+                    self.modules[target].path
+                ),
                 span,
             );
             return None;
@@ -652,7 +673,10 @@ impl<'a> Checker<'a> {
             None => {
                 self.error(
                     codes::PRIVATE_ITEM,
-                    format!("`{name}` is private to module `{}`", self.modules[target].path),
+                    format!(
+                        "`{name}` is private to module `{}`",
+                        self.modules[target].path
+                    ),
                     span,
                 );
                 None
@@ -839,7 +863,8 @@ impl<'a> Checker<'a> {
             return;
         };
         let text = self.raw_text(cx, raw);
-        self.out_items.push(march_codegen::Item::Raw { path, text, span });
+        self.out_items
+            .push(march_codegen::Item::Raw { path, text, span });
     }
 }
 
@@ -848,4 +873,3 @@ pub(crate) struct PendingImport<'a> {
     pub import: &'a march_syntax::ast::Import,
     pub span: Span,
 }
-

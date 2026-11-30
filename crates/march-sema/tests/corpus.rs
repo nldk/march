@@ -12,7 +12,9 @@ use std::path::{Path, PathBuf};
 use support::*;
 
 fn corpus(dir: &str) -> Vec<PathBuf> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples").join(dir);
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples")
+        .join(dir);
     let mut files: Vec<_> = std::fs::read_dir(root)
         .unwrap()
         .map(|e| e.unwrap().path())
@@ -23,7 +25,11 @@ fn corpus(dir: &str) -> Vec<PathBuf> {
 }
 
 /// Parse diagnostics and check output of one file.
-fn check_file(path: &Path, debug: bool, mods: &[&str]) -> (Vec<march_diagnostics::Diagnostic>, march_sema::CheckOutput) {
+fn check_file(
+    path: &Path,
+    debug: bool,
+    mods: &[&str],
+) -> (Vec<march_diagnostics::Diagnostic>, march_sema::CheckOutput) {
     let text = std::fs::read_to_string(path).unwrap();
     let (ast, parse_diags) = march_syntax::parse(FileId(0), &text);
     let module = path.file_stem().unwrap().to_string_lossy().to_string();
@@ -76,7 +82,10 @@ fn invalid_examples_report_their_code() {
         let (pd, out) = check_file(&path, false, &[]);
         let all: Vec<_> = pd.iter().chain(&out.diagnostics).map(|d| d.code).collect();
         if !all.contains(&expected.as_str()) {
-            failures.push(format!("{}: expected {expected}, got {all:?}", path.display()));
+            failures.push(format!(
+                "{}: expected {expected}, got {all:?}",
+                path.display()
+            ));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));

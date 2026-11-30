@@ -7,7 +7,9 @@ use crate::ctx::{Ctx, Mode};
 use crate::items::{Def, FnId, ItemId, Owner};
 use crate::stmt::{Flow, Sink};
 use crate::types::param_def_type;
-use crate::value::{Instance, ScopeVal, TExpr, TKind, Value, value_key, wrap_effects, wrap_trigger};
+use crate::value::{
+    Instance, ScopeVal, TExpr, TKind, Value, value_key, wrap_effects, wrap_trigger,
+};
 use march_codegen::{FnBody, FnDef};
 use march_diagnostics::Span;
 use march_gamepack::data::{CallDef, camel_case};
@@ -26,9 +28,18 @@ pub(crate) struct ParamSpec {
 }
 
 impl<'a> Checker<'a> {
-    pub fn call_expr(&mut self, cx: &mut Ctx, callee: &Expr, args: &[Arg], expect: Option<&Type>, span: Span) -> TExpr {
+    pub fn call_expr(
+        &mut self,
+        cx: &mut Ctx,
+        callee: &Expr,
+        args: &[Arg],
+        expect: Option<&Type>,
+        span: Span,
+    ) -> TExpr {
         match &callee.kind {
-            ExprKind::Path(segs) if segs.len() == 1 => self.call_name(cx, &segs[0], args, expect, span),
+            ExprKind::Path(segs) if segs.len() == 1 => {
+                self.call_name(cx, &segs[0], args, expect, span)
+            }
             ExprKind::Path(segs) => {
                 if segs.len() == 2
                     && cx.lookup(&segs[0].text).is_none()
@@ -58,7 +69,14 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn call_name(&mut self, cx: &mut Ctx, name: &Ident, args: &[Arg], _expect: Option<&Type>, span: Span) -> TExpr {
+    fn call_name(
+        &mut self,
+        cx: &mut Ctx,
+        name: &Ident,
+        args: &[Arg],
+        _expect: Option<&Type>,
+        span: Span,
+    ) -> TExpr {
         let n = name.text.as_str();
         if cx.lookup(n).is_some() {
             self.error(
@@ -88,7 +106,11 @@ impl<'a> Checker<'a> {
         if let Some(v) = self.pack_call(cx, this, name, args, span) {
             return v;
         }
-        self.error(codes::UNKNOWN_NAME, format!("unknown function `{n}`"), name.span);
+        self.error(
+            codes::UNKNOWN_NAME,
+            format!("unknown function `{n}`"),
+            name.span,
+        );
         TExpr::error(span)
     }
 
@@ -138,7 +160,14 @@ impl<'a> Checker<'a> {
         matches!(self.items[id].def, Def::Class(_)).then_some(id)
     }
 
-    pub fn method_call(&mut self, cx: &mut Ctx, recv: TExpr, name: &Ident, args: &[Arg], span: Span) -> TExpr {
+    pub fn method_call(
+        &mut self,
+        cx: &mut Ctx,
+        recv: TExpr,
+        name: &Ident,
+        args: &[Arg],
+        span: Span,
+    ) -> TExpr {
         let n = name.text.as_str();
         let scope = match &recv.kind {
             TKind::Error => return TExpr::error(span),
@@ -244,7 +273,13 @@ impl<'a> Checker<'a> {
     // ---- argument binding -------------------------------------------------
 
     /// Matches arguments to parameters: positional first, then named.
-    pub fn bind_args<'e>(&mut self, params: &[ParamSpec], args: &'e [Arg], what: &str, span: Span) -> Option<Vec<Option<&'e Expr>>> {
+    pub fn bind_args<'e>(
+        &mut self,
+        params: &[ParamSpec],
+        args: &'e [Arg],
+        what: &str,
+        span: Span,
+    ) -> Option<Vec<Option<&'e Expr>>> {
         let mut out: Vec<Option<&Expr>> = vec![None; params.len()];
         let mut ok = true;
         let mut pos = 0;
@@ -320,9 +355,8 @@ impl<'a> Checker<'a> {
         };
         let mut matching = list.iter().filter(|c| c.march_name == name);
         let first = matching.next()?;
-        let fits = |c: &CallDef| {
-            c.scopes.is_empty() || ty.is_none_or(|t| c.scopes.iter().any(|s| s == t))
-        };
+        let fits =
+            |c: &CallDef| c.scopes.is_empty() || ty.is_none_or(|t| c.scopes.iter().any(|s| s == t));
         if fits(first) {
             return Some(first);
         }
@@ -331,13 +365,23 @@ impl<'a> Checker<'a> {
 
     /// A pack effect/trigger called on `recv` (`None`: no scope). `None` when
     /// no effect or trigger has that MARCH name.
-    pub fn pack_call(&mut self, cx: &mut Ctx, recv: Option<ScopeVal>, name: &Ident, args: &[Arg], span: Span) -> Option<TExpr> {
+    pub fn pack_call(
+        &mut self,
+        cx: &mut Ctx,
+        recv: Option<ScopeVal>,
+        name: &Ident,
+        args: &[Arg],
+        span: Span,
+    ) -> Option<TExpr> {
         let n = name.text.as_str();
         let want_trigger = cx.mode == Mode::Trigger || cx.cond;
         let ty = recv.as_ref().and_then(|s| s.ty.clone());
         let (def, is_trigger) = match self.find_call(want_trigger, n, ty.as_deref()) {
             Some(d) => (d, want_trigger),
-            None => (self.find_call(!want_trigger, n, ty.as_deref())?, !want_trigger),
+            None => (
+                self.find_call(!want_trigger, n, ty.as_deref())?,
+                !want_trigger,
+            ),
         };
         if is_trigger != want_trigger {
             let msg = if is_trigger {
@@ -382,7 +426,11 @@ impl<'a> Checker<'a> {
             .params
             .iter()
             .map(|p| ParamSpec {
-                names: vec![p.march_name().to_owned(), camel_case(&p.name), p.name.clone()],
+                names: vec![
+                    p.march_name().to_owned(),
+                    camel_case(&p.name),
+                    p.name.clone(),
+                ],
                 required: !p.optional,
             })
             .collect();
@@ -399,7 +447,7 @@ impl<'a> Checker<'a> {
                 failed = true;
                 continue;
             }
-            match self.to_arg(cx, &v, p.accepts_variable, e.span) {
+            match self.arg_of(cx, &v, p.accepts_variable, e.span) {
                 Some(a) => ir_args.push((p.name.clone(), a)),
                 None => failed = true,
             }
@@ -430,7 +478,15 @@ impl<'a> Checker<'a> {
 
     /// Calls a user function or method. `recv` is the scope for `extend`
     /// methods; `inst` the class instance for class methods.
-    pub fn call_fn(&mut self, cx: &mut Ctx, fid: FnId, recv: Option<ScopeVal>, inst: Option<Rc<Instance>>, args: &[Arg], span: Span) -> TExpr {
+    pub fn call_fn(
+        &mut self,
+        cx: &mut Ctx,
+        fid: FnId,
+        recv: Option<ScopeVal>,
+        inst: Option<Rc<Instance>>,
+        args: &[Arg],
+        span: Span,
+    ) -> TExpr {
         let f = &self.fns[fid];
         let (decl, module, owner, deprecated, name) = (
             f.decl,
@@ -548,7 +604,14 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn eval_comptime_fn(&mut self, cx: &mut Ctx, fid: FnId, values: Vec<(String, TExpr)>, inst: Option<Rc<Instance>>, span: Span) -> TExpr {
+    fn eval_comptime_fn(
+        &mut self,
+        cx: &mut Ctx,
+        fid: FnId,
+        values: Vec<(String, TExpr)>,
+        inst: Option<Rc<Instance>>,
+        span: Span,
+    ) -> TExpr {
         let (decl, module) = (self.fns[fid].decl, self.fns[fid].module);
         let ret = decl.ret.as_ref().and_then(|t| self.resolve_type(module, t));
         let ret_ty = ret.clone().unwrap_or(Type::Unit);
@@ -612,7 +675,15 @@ impl<'a> Checker<'a> {
 
     /// Specialises an effect/trigger function for these arguments and the
     /// caller's scope; returns the call site.
-    fn specialize(&mut self, cx: &mut Ctx, fid: FnId, recv: Option<ScopeVal>, inst: Option<Rc<Instance>>, values: Vec<(String, TExpr)>, span: Span) -> TExpr {
+    fn specialize(
+        &mut self,
+        cx: &mut Ctx,
+        fid: FnId,
+        recv: Option<ScopeVal>,
+        inst: Option<Rc<Instance>>,
+        values: Vec<(String, TExpr)>,
+        span: Span,
+    ) -> TExpr {
         let (decl, module, owner, base, hint) = {
             let f = &self.fns[fid];
             (f.decl, f.module, f.owner.clone(), f.base.clone(), f.hint)
@@ -625,7 +696,10 @@ impl<'a> Checker<'a> {
                 .map(|s| s.ty.clone())
                 .unwrap_or_else(|| cx.scope_ty()),
         };
-        let chain = recv.as_ref().map(|s| s.chain(cx.depth())).unwrap_or_default();
+        let chain = recv
+            .as_ref()
+            .map(|s| s.chain(cx.depth()))
+            .unwrap_or_default();
         let call_depth = cx.depth() + chain.len() as i32;
         let mut key = format!(
             "{fid}|{scope_ty:?}|{}",
@@ -645,7 +719,7 @@ impl<'a> Checker<'a> {
                     binds.push((n, v));
                 }
                 TKind::Var { .. } if !is_trigger => {
-                    let Some(arg) = self.to_arg(cx, &v, true, v.span) else {
+                    let Some(arg) = self.arg_of(cx, &v, true, v.span) else {
                         return TExpr::error(span);
                     };
                     key.push_str(&format!("|{n}=rt"));
@@ -697,7 +771,14 @@ impl<'a> Checker<'a> {
                     span: decl.name.span,
                 });
                 self.specs.insert(key, idx);
-                let mut ncx = Ctx::new(module, if is_trigger { Mode::Trigger } else { Mode::Effect });
+                let mut ncx = Ctx::new(
+                    module,
+                    if is_trigger {
+                        Mode::Trigger
+                    } else {
+                        Mode::Effect
+                    },
+                );
                 ncx.scopes = vec![scope_ty];
                 ncx.root_ty = cx.root_ty.clone();
                 ncx.func = Some(fid);
@@ -758,7 +839,14 @@ impl<'a> Checker<'a> {
 
     // ---- builtins ---------------------------------------------------------
 
-    fn one_const_arg(&mut self, cx: &mut Ctx, args: &[Arg], ty: &Type, what: &str, span: Span) -> Option<Value> {
+    fn one_const_arg(
+        &mut self,
+        cx: &mut Ctx,
+        args: &[Arg],
+        ty: &Type,
+        what: &str,
+        span: Span,
+    ) -> Option<Value> {
         if args.len() != 1 || args[0].name.is_some() {
             self.error(codes::BAD_ARGS, format!("{what} takes one argument"), span);
             return None;
@@ -816,7 +904,11 @@ impl<'a> Checker<'a> {
         let int = Type::Int(UnitKind::None);
         let list = Type::List(Box::new(int.clone()));
         if args.len() != 2 {
-            self.error(codes::BAD_ARGS, "`range(from, to)` takes two arguments", span);
+            self.error(
+                codes::BAD_ARGS,
+                "`range(from, to)` takes two arguments",
+                span,
+            );
             return TExpr::error(span);
         }
         let a = self.expr(cx, &args[0].value, Some(&int));
@@ -824,7 +916,11 @@ impl<'a> Checker<'a> {
         match (&a.kind, &b.kind) {
             (TKind::Const(Value::Int(x)), TKind::Const(Value::Int(y))) => {
                 if y.saturating_sub(*x) > 100_000 {
-                    self.error(codes::EVAL, "range too large (more than 100000 values)", span);
+                    self.error(
+                        codes::EVAL,
+                        "range too large (more than 100000 values)",
+                        span,
+                    );
                     return TExpr::error(span);
                 }
                 let items = (*x..*y).map(Value::Int).collect();
@@ -832,7 +928,11 @@ impl<'a> Checker<'a> {
             }
             (TKind::Opaque, _) | (_, TKind::Opaque) => TExpr::opaque(list, span),
             _ => {
-                self.error(codes::TYPE_MISMATCH, "`range` needs two compile-time Ints", span);
+                self.error(
+                    codes::TYPE_MISMATCH,
+                    "`range` needs two compile-time Ints",
+                    span,
+                );
                 TExpr::error(span)
             }
         }

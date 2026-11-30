@@ -18,7 +18,9 @@ fn ident(s: &str) -> IrArg {
 
 fn call(e: &IrEffect) -> (&str, &Vec<(String, IrArg)>) {
     match e {
-        IrEffect::Call { game_name, args, .. } => (game_name, args),
+        IrEffect::Call {
+            game_name, args, ..
+        } => (game_name, args),
         other => panic!("not a call: {other:?}"),
     }
 }
@@ -32,7 +34,10 @@ fn effects_of(stmts: &str) -> Vec<IrEffect> {
 #[test]
 fn property_add_assign() {
     let e = effects_of("politicalPower += 50");
-    assert_eq!(call(&e[0]), ("add_political_power", &vec![("value".to_string(), int(50))]));
+    assert_eq!(
+        call(&e[0]),
+        ("add_political_power", &vec![("value".to_string(), int(50))])
+    );
 }
 
 #[test]
@@ -86,8 +91,18 @@ fn effect_method_call_with_named_args() {
 
 #[test]
 fn bad_arguments_are_e0307() {
-    assert_code(&run(&in_option("capital.addBuildingConstruction(type: arms_factory)")), "E0307");
-    assert_code(&run(&in_option("capital.addBuildingConstruction(type: x, level: 1, bogus: 2)")), "E0307");
+    assert_code(
+        &run(&in_option(
+            "capital.addBuildingConstruction(type: arms_factory)",
+        )),
+        "E0307",
+    );
+    assert_code(
+        &run(&in_option(
+            "capital.addBuildingConstruction(type: x, level: 1, bogus: 2)",
+        )),
+        "E0307",
+    );
 }
 
 #[test]
@@ -106,7 +121,10 @@ fn const_if_folds_runtime_if_lowers() {
     assert_eq!(e.len(), 1);
     assert_eq!(call(&e[0]).1[0].1, int(2));
     let e = effects_of("if (stability < 20%) { politicalPower += 1 }");
-    let IrEffect::If { cond, then, els, .. } = &e[0] else {
+    let IrEffect::If {
+        cond, then, els, ..
+    } = &e[0]
+    else {
         panic!("{e:?}")
     };
     assert!(matches!(cond, IrTrigger::Compare { .. }));
@@ -138,12 +156,30 @@ fn outer_scope_inside_a_loop_uses_prev() {
     let IrEffect::Iterate { body, .. } = &e[0] else {
         panic!()
     };
-    assert!(matches!(&body[0], IrEffect::Scoped { target: IrScopeRef::Root, .. }), "{body:?}");
+    assert!(
+        matches!(
+            &body[0],
+            IrEffect::Scoped {
+                target: IrScopeRef::Root,
+                ..
+            }
+        ),
+        "{body:?}"
+    );
     let e = effects_of("let c = this\nfor (s in ownedStates) {\n    c.politicalPower += 1\n}");
     let IrEffect::Iterate { body, .. } = &e[0] else {
         panic!()
     };
-    assert!(matches!(&body[0], IrEffect::Scoped { target: IrScopeRef::Prev, .. }), "{body:?}");
+    assert!(
+        matches!(
+            &body[0],
+            IrEffect::Scoped {
+                target: IrScopeRef::Prev,
+                ..
+            }
+        ),
+        "{body:?}"
+    );
 }
 
 #[test]
@@ -155,13 +191,19 @@ fn for_over_const_list_unrolls() {
 
 #[test]
 fn while_at_runtime_is_e0403() {
-    assert_code(&run(&in_option("while (true) { politicalPower += 1 }")), "E0403");
+    assert_code(
+        &run(&in_option("while (true) { politicalPower += 1 }")),
+        "E0403",
+    );
 }
 
 #[test]
 fn runtime_var_and_arithmetic_use_temps() {
     let e = effects_of("var x = 5\nx += 2\npoliticalPower += x");
-    assert!(matches!(&e[0], IrEffect::SetVar { value, .. } if *value == int(5)), "{e:?}");
+    assert!(
+        matches!(&e[0], IrEffect::SetVar { value, .. } if *value == int(5)),
+        "{e:?}"
+    );
     assert!(matches!(&e[1], IrEffect::VarOp { op: VarOp::Add, .. }));
     let (_, args) = call(&e[2]);
     assert!(matches!(&args[0].1, IrArg::Var(_)));
@@ -175,7 +217,9 @@ fn let_cannot_be_assigned_e0308() {
 #[test]
 fn param_without_variable_support_rejects_runtime_e0401() {
     // add_building_construction's `type` is an ident without accepts_variable.
-    let out = run(&in_option("var x = 1\ncapital.addBuildingConstruction(type: x, level: 1)"));
+    let out = run(&in_option(
+        "var x = 1\ncapital.addBuildingConstruction(type: x, level: 1)",
+    ));
     assert!(out.has_errors());
 }
 
@@ -226,13 +270,18 @@ fn raw_block_with_runtime_value_is_e0401() {
 
 #[test]
 fn comptime_block_in_effects_unrolls_statements() {
-    let e = effects_of("comptime {\n    for (i in range(0, 2)) {\n        politicalPower += i\n    }\n}");
+    let e = effects_of(
+        "comptime {\n    for (i in range(0, 2)) {\n        politicalPower += i\n    }\n}",
+    );
     assert_eq!(e.len(), 2);
 }
 
 #[test]
 fn effect_at_compile_time_is_e0406() {
-    assert_code(&run("comptime fn f() -> Int {\n    politicalPower += 1\n    return 1\n}\n"), "E0406");
+    assert_code(
+        &run("comptime fn f() -> Int {\n    politicalPower += 1\n    return 1\n}\n"),
+        "E0406",
+    );
 }
 
 #[test]

@@ -10,12 +10,15 @@ use crate::stmt::Sink;
 use crate::value::{ScopeBase, TExpr, TKind, Value};
 use march_diagnostics::Span;
 use march_ir::construct::{BlockCtx, BodyCtx, ClauseKind, FieldSchema, ForKind, NameKind};
-use march_ir::ir::{IrArg, IrBlock, IrClause, IrDecl, IrEffect, IrLoc, IrScopeRef, IrTrigger, LayoutHint, RefExpr, Typed};
+use march_ir::ir::{
+    IrArg, IrBlock, IrClause, IrDecl, IrEffect, IrLoc, IrScopeRef, IrTrigger, LayoutHint, RefExpr,
+    Typed,
+};
 use march_ir::types::{Constness, Type};
 use march_pdx::PdxValue;
 use march_syntax::ast::{
-    AssignOp, Attribute, BinaryOp, BodyEntry, BodyEntryKind, DeclName, Expr, ExprKind,
-    GenericDecl, Stmt, StmtKind,
+    AssignOp, Attribute, BinaryOp, BodyEntry, BodyEntryKind, DeclName, Expr, ExprKind, GenericDecl,
+    Stmt, StmtKind,
 };
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
@@ -42,7 +45,13 @@ impl<'a> Checker<'a> {
 
     /// Resolves one declaration; it becomes a child of `parent` or a
     /// top-level item.
-    pub fn nested_decl(&mut self, cx: &mut Ctx, attrs: &[Attribute], g: &GenericDecl, mut parent: Option<&mut BodyAcc<'a>>) {
+    pub fn nested_decl(
+        &mut self,
+        cx: &mut Ctx,
+        attrs: &[Attribute],
+        g: &GenericDecl,
+        mut parent: Option<&mut BodyAcc<'a>>,
+    ) {
         if !self.attrs_active(cx, attrs) {
             return;
         }
@@ -68,7 +77,10 @@ impl<'a> Checker<'a> {
                         .collect();
                     self.error(
                         codes::CONSTRUCT_PLACEMENT,
-                        format!("`{kw}` can only be declared inside {}", parents.join(" or ")),
+                        format!(
+                            "`{kw}` can only be declared inside {}",
+                            parents.join(" or ")
+                        ),
                         g.keyword.span,
                     );
                     return;
@@ -139,7 +151,9 @@ impl<'a> Checker<'a> {
                 };
                 let id = format!(
                     "{}.{kw}{n}",
-                    parent_id.clone().unwrap_or_else(|| self.mod_id().to_owned())
+                    parent_id
+                        .clone()
+                        .unwrap_or_else(|| self.mod_id().to_owned())
                 );
                 loc.push(IrLoc {
                     key: id.clone(),
@@ -150,15 +164,13 @@ impl<'a> Checker<'a> {
             }
             NameKind::None => {
                 if let Some((_, nspan)) = &name {
-                    self.error(
-                        codes::NOT_ALLOWED,
-                        format!("`{kw}` takes no name"),
-                        *nspan,
-                    );
+                    self.error(codes::NOT_ALLOWED, format!("`{kw}` takes no name"), *nspan);
                 }
                 format!(
                     "{}.{kw}{n}",
-                    parent_id.clone().unwrap_or_else(|| self.mod_id().to_owned())
+                    parent_id
+                        .clone()
+                        .unwrap_or_else(|| self.mod_id().to_owned())
                 )
             }
         };
@@ -211,7 +223,9 @@ impl<'a> Checker<'a> {
             }
             BodyCtx::Trigger => {
                 let t = and_all(std::mem::take(&mut acc.body_triggers));
-                acc.decl.blocks.insert(BODY_BLOCK.into(), IrBlock::Trigger(t));
+                acc.decl
+                    .blocks
+                    .insert(BODY_BLOCK.into(), IrBlock::Trigger(t));
             }
             _ => {}
         }
@@ -229,7 +243,13 @@ impl<'a> Checker<'a> {
     }
 
     /// `for Type target`: (for_scope, for_target, scope of the blocks).
-    fn for_clause(&mut self, cx: &mut Ctx, info: &SchemaInfo<'a>, g: &GenericDecl, parent_scope: Option<String>) -> (Option<String>, Option<IrScopeRef>, Option<String>) {
+    fn for_clause(
+        &mut self,
+        cx: &mut Ctx,
+        info: &SchemaInfo<'a>,
+        g: &GenericDecl,
+        parent_scope: Option<String>,
+    ) -> (Option<String>, Option<IrScopeRef>, Option<String>) {
         let kw = &info.schema.keyword;
         let kind = info.schema.for_kind.clone();
         let Some(fc) = &g.for_clause else {
@@ -382,7 +402,10 @@ impl<'a> Checker<'a> {
                     } else {
                         self.error(
                             codes::BAD_ARGS,
-                            format!("clause `{}` takes one condition: `{}(…)`", name.text, name.text),
+                            format!(
+                                "clause `{}` takes one condition: `{}(…)`",
+                                name.text, name.text
+                            ),
                             e.span,
                         );
                     }
@@ -418,7 +441,10 @@ impl<'a> Checker<'a> {
                         let kw = a.info.schema.keyword.clone();
                         self.error(
                             codes::UNKNOWN_CLAUSE,
-                            format!("`{kw}` has no clause `{}` and its body takes no calls", name.text),
+                            format!(
+                                "`{kw}` has no clause `{}` and its body takes no calls",
+                                name.text
+                            ),
                             name.span,
                         );
                     }
@@ -505,7 +531,11 @@ impl<'a> Checker<'a> {
     /// A loose statement in a declaration body.
     fn body_stmt(&mut self, cx: &mut Ctx, acc: Option<&mut BodyAcc<'a>>, s: &Stmt) {
         let Some(acc) = acc else {
-            self.error(codes::NOT_ALLOWED, "statements are not allowed at top level", s.span);
+            self.error(
+                codes::NOT_ALLOWED,
+                "statements are not allowed at top level",
+                s.span,
+            );
             return;
         };
         match acc.info.schema.body {
@@ -524,14 +554,23 @@ impl<'a> Checker<'a> {
                 let kw = acc.info.schema.keyword.clone();
                 self.error(
                     codes::NOT_ALLOWED,
-                    format!("`{kw}` takes no statements here; did you mean a field, clause or block?"),
+                    format!(
+                        "`{kw}` takes no statements here; did you mean a field, clause or block?"
+                    ),
                     s.span,
                 );
             }
         }
     }
 
-    fn set_field(&mut self, cx: &mut Ctx, acc: &mut BodyAcc<'a>, fs: &FieldSchema, value: &Expr, span: Span) {
+    fn set_field(
+        &mut self,
+        cx: &mut Ctx,
+        acc: &mut BodyAcc<'a>,
+        fs: &FieldSchema,
+        value: &Expr,
+        span: Span,
+    ) {
         if acc.decl.fields.contains_key(&fs.name) {
             self.error(
                 codes::NOT_ALLOWED,
@@ -549,7 +588,14 @@ impl<'a> Checker<'a> {
         self.store_field(cx, acc, fs, v, span);
     }
 
-    fn store_field(&mut self, cx: &mut Ctx, acc: &mut BodyAcc<'a>, fs: &FieldSchema, v: TExpr, span: Span) {
+    fn store_field(
+        &mut self,
+        cx: &mut Ctx,
+        acc: &mut BodyAcc<'a>,
+        fs: &FieldSchema,
+        v: TExpr,
+        span: Span,
+    ) {
         let node = match (&fs.ty, &v.kind) {
             (Type::String, TKind::Const(Value::Str(text))) if !text.is_empty() => {
                 let key = format!("{}.{}", acc.decl.generated_id, fs.name);
@@ -603,7 +649,14 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn clause(&mut self, cx: &mut Ctx, acc: &mut BodyAcc<'a>, name: &str, value: &Expr, span: Span) {
+    fn clause(
+        &mut self,
+        cx: &mut Ctx,
+        acc: &mut BodyAcc<'a>,
+        name: &str,
+        value: &Expr,
+        span: Span,
+    ) {
         let Some(cs) = acc.info.clause(name).cloned() else {
             let kw = acc.info.schema.keyword.clone();
             self.error(
@@ -632,8 +685,12 @@ impl<'a> Checker<'a> {
         };
         let merged = match (acc.decl.clauses.remove(name), new) {
             (None, n) => n,
-            (Some(IrClause::Trigger(a)), IrClause::Trigger(b)) => IrClause::Trigger(and_all(vec![a, b])),
-            (Some(IrClause::Refs(a)), IrClause::Refs(b)) => IrClause::Refs(RefExpr::And(vec![a, b])),
+            (Some(IrClause::Trigger(a)), IrClause::Trigger(b)) => {
+                IrClause::Trigger(and_all(vec![a, b]))
+            }
+            (Some(IrClause::Refs(a)), IrClause::Refs(b)) => {
+                IrClause::Refs(RefExpr::And(vec![a, b]))
+            }
             (Some(old), _) => old,
         };
         acc.decl.clauses.insert(name.to_owned(), merged);
@@ -667,7 +724,9 @@ impl<'a> Checker<'a> {
             _ => {
                 let v = self.expr(cx, e, Some(&Type::Ref(kind.to_owned())));
                 match &v.kind {
-                    TKind::Const(Value::Ref { kind: k, id }) if k == kind => Some(RefExpr::Id(id.clone())),
+                    TKind::Const(Value::Ref { kind: k, id }) if k == kind => {
+                        Some(RefExpr::Id(id.clone()))
+                    }
                     TKind::Error => None,
                     TKind::Opaque => Some(RefExpr::Id("?".into())),
                     TKind::Const(_) => {
@@ -687,7 +746,15 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn run_block(&mut self, cx: &mut Ctx, acc: &mut BodyAcc<'a>, name: &str, ctx: BlockCtx, scope: Option<String>, stmts: &[Stmt]) {
+    fn run_block(
+        &mut self,
+        cx: &mut Ctx,
+        acc: &mut BodyAcc<'a>,
+        name: &str,
+        ctx: BlockCtx,
+        scope: Option<String>,
+        stmts: &[Stmt],
+    ) {
         let scope = scope.or_else(|| acc.scope_ty.clone());
         let root = acc.root_ty.clone();
         match ctx {
@@ -698,7 +765,9 @@ impl<'a> Checker<'a> {
                 match acc.decl.blocks.get_mut(name) {
                     Some(IrBlock::Effect(v)) => v.extend(effects),
                     _ => {
-                        acc.decl.blocks.insert(name.to_owned(), IrBlock::Effect(effects));
+                        acc.decl
+                            .blocks
+                            .insert(name.to_owned(), IrBlock::Effect(effects));
                     }
                 }
             }
@@ -742,7 +811,11 @@ impl<'a> Checker<'a> {
             };
             match n.text.as_str() {
                 "x" | "y" => {
-                    let v = self.expr(cx, &arg.value, Some(&Type::Int(march_ir::types::UnitKind::None)));
+                    let v = self.expr(
+                        cx,
+                        &arg.value,
+                        Some(&Type::Int(march_ir::types::UnitKind::None)),
+                    );
                     match v.value() {
                         Some(Value::Int(i)) => {
                             let i = i32::try_from(*i).unwrap_or(0);
@@ -806,11 +879,10 @@ impl<'a> Checker<'a> {
 pub(crate) fn stmt_to_entry(s: &Stmt) -> BodyEntry {
     let kind = match &s.kind {
         StmtKind::Assign {
-            target:
-                Expr {
-                    kind: ExprKind::Path(p),
-                    ..
-                },
+            target: Expr {
+                kind: ExprKind::Path(p),
+                ..
+            },
             op: AssignOp::Assign,
             value,
         } if p.len() == 1 => BodyEntryKind::Field {

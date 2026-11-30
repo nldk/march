@@ -56,7 +56,7 @@ pub(crate) fn not_t(t: IrTrigger) -> IrTrigger {
 
 impl<'a> Checker<'a> {
     /// A Bool value as a trigger.
-    pub fn to_cond(&mut self, cx: &mut Ctx, v: TExpr) -> IrTrigger {
+    pub fn cond_of(&mut self, cx: &mut Ctx, v: TExpr) -> IrTrigger {
         let span = v.span;
         match v.kind {
             TKind::Error | TKind::Opaque => IrTrigger::Always(true),
@@ -68,7 +68,10 @@ impl<'a> Checker<'a> {
                     (Some(trigger), true) => {
                         let call = IrTrigger::Call {
                             game_name: trigger.clone(),
-                            args: vec![("value".into(), IrArg::Const(PdxValue::Ident("yes".into())))],
+                            args: vec![(
+                                "value".into(),
+                                IrArg::Const(PdxValue::Ident("yes".into())),
+                            )],
                             span,
                         };
                         wrap_trigger(&scope.chain(cx.depth()), call, span)
@@ -109,7 +112,7 @@ impl<'a> Checker<'a> {
             );
             return IrTrigger::Always(true);
         }
-        self.to_cond(cx, v)
+        self.cond_of(cx, v)
     }
 
     /// A condition as a value: constant when foldable, else a trigger.

@@ -184,7 +184,10 @@ pub fn check(input: &CheckInput, pack: &dyn GamePack) -> CheckOutput {
 /// Reads and parses every `*.march` file in the pack's `lib_dir` (sorted by
 /// name), giving them file ids from `first_file` on. Module path:
 /// `<pack id>.<file stem>`. Parse and read errors are returned as diagnostics.
-pub fn load_pack_lib(pack: &dyn GamePack, first_file: FileId) -> (Vec<SourceInput>, Vec<Diagnostic>) {
+pub fn load_pack_lib(
+    pack: &dyn GamePack,
+    first_file: FileId,
+) -> (Vec<SourceInput>, Vec<Diagnostic>) {
     let mut out = Vec::new();
     let mut diags = Vec::new();
     let dir = pack.lib_dir();

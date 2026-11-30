@@ -117,7 +117,10 @@ impl<'a> Checker<'a> {
                 if body.is_none() || self.missing_return {
                     self.error(
                         codes::MISSING_RETURN,
-                        format!("trigger function `{}` must end with `return …`", decl.name.text),
+                        format!(
+                            "trigger function `{}` must end with `return …`",
+                            decl.name.text
+                        ),
                         decl.name.span,
                     );
                 }

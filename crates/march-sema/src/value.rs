@@ -5,7 +5,7 @@
 use crate::items::ItemId;
 use march_diagnostics::Span;
 use march_ir::ir::{IrEffect, IrScopeRef, IrTrigger};
-use march_ir::types::{Constness, Type, UnitKind};
+use march_ir::types::{Type, UnitKind};
 use march_pdx::{Fixed, PdxNode, PdxValue};
 use std::rc::Rc;
 
@@ -154,9 +154,15 @@ pub(crate) enum TKind {
     /// A runtime boolean: a trigger.
     Cond(IrTrigger),
     /// A runtime property read (`stability`), index into `PackData::properties`.
-    Prop { scope: ScopeVal, prop: usize },
+    Prop {
+        scope: ScopeVal,
+        prop: usize,
+    },
     /// A scope iterator (`ownedStates`), index into `PackData::iterators`.
-    Iter { scope: ScopeVal, iter: usize },
+    Iter {
+        scope: ScopeVal,
+        iter: usize,
+    },
     /// Unknown value of a known type (generic checks). Counts as const.
     Opaque,
     /// Already reported; suppresses follow-up errors.
@@ -212,12 +218,6 @@ impl TExpr {
         match &self.kind {
             TKind::Const(v) => Some(v),
             _ => None,
-        }
-    }
-    pub fn constness(&self) -> Constness {
-        match self.kind {
-            TKind::Const(_) | TKind::Opaque | TKind::Error => Constness::Const,
-            _ => Constness::Runtime,
         }
     }
     pub fn with_span(mut self, span: Span) -> TExpr {

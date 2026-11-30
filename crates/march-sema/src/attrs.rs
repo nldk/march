@@ -92,7 +92,11 @@ impl Checker<'_> {
     }
 
     /// Evaluates the condition of an `@if(…) { … }` group inside a body.
-    pub fn group_active(&mut self, cx: &mut crate::ctx::Ctx, cond: &march_syntax::ast::Expr) -> bool {
+    pub fn group_active(
+        &mut self,
+        cx: &mut crate::ctx::Ctx,
+        cond: &march_syntax::ast::Expr,
+    ) -> bool {
         let saved = cx.enter_mode(crate::ctx::Mode::Comptime);
         let b = self.const_bool(cx, cond, "an `@if` condition");
         cx.leave(saved);

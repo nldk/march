@@ -6,7 +6,7 @@ use crate::items::{CondRef, ConstState, ExtVar, Func, ItemDef, ModId, Module, Wo
 use crate::schema::SchemaSet;
 use crate::{CheckInput, CheckOutput};
 use march_codegen::{FnDef, Item};
-use march_diagnostics::{Diagnostic, Severity, Span};
+use march_diagnostics::{Diagnostic, Span};
 use march_gamepack::GamePack;
 use march_gamepack::data::PackData;
 use march_ir::ir::{IrLoc, IrVar};
@@ -163,13 +163,6 @@ impl<'a> Checker<'a> {
         self.diags.push(d);
     }
 
-    pub fn error_count(&self) -> usize {
-        self.diags
-            .iter()
-            .filter(|d| d.severity == Severity::Error)
-            .count()
-    }
-
     pub fn mod_id(&self) -> &'a str {
         &self.input.mod_id
     }
@@ -189,7 +182,9 @@ impl<'a> Checker<'a> {
     pub fn not_const(&mut self, what: &str, span: Span) {
         self.error(
             codes::NOT_CONST,
-            format!("{what} must be known at compile time, but this value is only known in the game"),
+            format!(
+                "{what} must be known at compile time, but this value is only known in the game"
+            ),
             span,
         );
     }

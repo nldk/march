@@ -43,7 +43,10 @@ fn days_times_fixed_is_e0303() {
 #[test]
 fn int_where_days_expected_suggests_days() {
     let out = run("const D: Days = 70\n");
-    assert_eq!(diag(&out, "E0303").help.as_deref(), Some("did you mean `70 days`?"));
+    assert_eq!(
+        diag(&out, "E0303").help.as_deref(),
+        Some("did you mean `70 days`?")
+    );
 }
 
 #[test]
@@ -109,13 +112,19 @@ fn degraded_mode_accepts_objects_with_one_warning_each() {
     let src = "const A = BEL\nconst B = BEL\nconst S = State(6)\nconst T = State(6)\n";
     let out = run(src);
     assert_clean(&out);
-    let w: Vec<_> = out.diagnostics.iter().filter(|d| d.code == "W0301").collect();
+    let w: Vec<_> = out
+        .diagnostics
+        .iter()
+        .filter(|d| d.code == "W0301")
+        .collect();
     assert_eq!(w.len(), 2, "{w:#?}");
 }
 
 #[test]
 fn degraded_mode_comptime_lists_are_empty() {
-    assert_clean(&run("static assert(len(states) == 0)\nstatic assert(len(countries) == 0)\n"));
+    assert_clean(&run(
+        "static assert(len(states) == 0)\nstatic assert(len(countries) == 0)\n",
+    ));
 }
 
 #[test]

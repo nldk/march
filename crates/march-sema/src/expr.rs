@@ -4,7 +4,6 @@
 use crate::checker::Checker;
 use crate::codes;
 use crate::ctx::{Ctx, Mode};
-use crate::items::Def;
 use crate::types::{arith_type, fold_arith};
 use crate::value::{
     ScopeBase, ScopeVal, TExpr, TKind, Value, is_numeric, render_interp, thousandths, to_pdx,
@@ -170,7 +169,13 @@ impl<'a> Checker<'a> {
 
     // ---- names ------------------------------------------------------------
 
-    fn path_expr(&mut self, cx: &mut Ctx, segs: &[Ident], expect: Option<&Type>, span: Span) -> TExpr {
+    fn path_expr(
+        &mut self,
+        cx: &mut Ctx,
+        segs: &[Ident],
+        expect: Option<&Type>,
+        span: Span,
+    ) -> TExpr {
         let single_expect = if segs.len() == 1 { expect } else { None };
         let (mut cur, used) = self.name_value(cx, &segs[0], segs.get(1), single_expect);
         for seg in &segs[used..] {
@@ -321,7 +326,12 @@ impl<'a> Checker<'a> {
         for v in self.ext_vars.iter().filter(|v| v.name == name) {
             add(&v.scope);
         }
-        for c in d.effects.iter().chain(&d.triggers).filter(|c| c.march_name == name) {
+        for c in d
+            .effects
+            .iter()
+            .chain(&d.triggers)
+            .filter(|c| c.march_name == name)
+        {
             for s in &c.scopes {
                 add(s);
             }
@@ -372,7 +382,13 @@ impl<'a> Checker<'a> {
                 .map(|s| s.name.clone());
         }
         let kind = kind?;
-        let objs = self.input.game.objects.get(&kind).cloned().unwrap_or_default();
+        let objs = self
+            .input
+            .game
+            .objects
+            .get(&kind)
+            .cloned()
+            .unwrap_or_default();
         let (items, elem) = if self.is_scope_type(&kind) {
             (
                 objs.iter()
@@ -503,7 +519,13 @@ impl<'a> Checker<'a> {
 
     /// `name` on a scope: link, property, `extend` variable or iterator. In
     /// compile-time code, properties of game objects come first.
-    pub fn scope_member(&mut self, cx: &Ctx, sv: &ScopeVal, name: &str, span: Span) -> Option<TExpr> {
+    pub fn scope_member(
+        &mut self,
+        cx: &Ctx,
+        sv: &ScopeVal,
+        name: &str,
+        span: Span,
+    ) -> Option<TExpr> {
         let ty = sv.ty.clone();
         let fits = |s: &str| ty.as_deref().is_none_or(|t| t == s);
         let literal = match (&sv.base, sv.links.is_empty(), &ty) {
@@ -632,7 +654,10 @@ impl<'a> Checker<'a> {
                     None => {
                         self.error(
                             codes::UNKNOWN_NAME,
-                            format!("class `{}` has no parameter or constant `{name}`", inst.name),
+                            format!(
+                                "class `{}` has no parameter or constant `{name}`",
+                                inst.name
+                            ),
                             field.span,
                         );
                         TExpr::error(span)
@@ -745,7 +770,14 @@ impl<'a> Checker<'a> {
 
     // ---- operators --------------------------------------------------------
 
-    fn unary(&mut self, cx: &mut Ctx, op: UnaryOp, operand: &Expr, expect: Option<&Type>, span: Span) -> TExpr {
+    fn unary(
+        &mut self,
+        cx: &mut Ctx,
+        op: UnaryOp,
+        operand: &Expr,
+        expect: Option<&Type>,
+        span: Span,
+    ) -> TExpr {
         match op {
             UnaryOp::Not => {
                 let v = self.expr(cx, operand, Some(&Type::Bool));
@@ -756,7 +788,7 @@ impl<'a> Checker<'a> {
                         TExpr::constant(Value::Bool(!b), Type::Bool, span)
                     }
                     _ => {
-                        let t = self.to_cond(cx, v);
+                        let t = self.cond_of(cx, v);
                         TExpr::cond(crate::cond::not_t(t), span)
                     }
                 }
@@ -812,13 +844,17 @@ impl<'a> Checker<'a> {
                 }
                 match (&l.kind, &r.kind) {
                     (TKind::Const(Value::Bool(a)), TKind::Const(Value::Bool(b))) => {
-                        let v = if op == BinaryOp::And { *a && *b } else { *a || *b };
+                        let v = if op == BinaryOp::And {
+                            *a && *b
+                        } else {
+                            *a || *b
+                        };
                         TExpr::constant(Value::Bool(v), Type::Bool, span)
                     }
                     (TKind::Opaque, _) | (_, TKind::Opaque) => TExpr::opaque(Type::Bool, span),
                     _ => {
-                        let a = self.to_cond(cx, l);
-                        let b = self.to_cond(cx, r);
+                        let a = self.cond_of(cx, l);
+                        let b = self.cond_of(cx, r);
                         let t = if op == BinaryOp::And {
                             crate::cond::and_all(vec![a, b])
                         } else {
@@ -933,7 +969,14 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn compare_trigger(&mut self, cx: &mut Ctx, op: BinaryOp, l: &TExpr, r: &TExpr, span: Span) -> Option<IrTrigger> {
+    fn compare_trigger(
+        &mut self,
+        cx: &mut Ctx,
+        op: BinaryOp,
+        l: &TExpr,
+        r: &TExpr,
+        span: Span,
+    ) -> Option<IrTrigger> {
         let depth = cx.depth();
         match &l.kind {
             TKind::Prop { scope, prop } => {
@@ -949,7 +992,7 @@ impl<'a> Checker<'a> {
                 };
                 let eq = matches!(op, BinaryOp::Eq | BinaryOp::Ne);
                 let t = if eq && pd.kinds.contains(&Sugar::Equals) {
-                    let arg = self.to_arg(cx, r, true, span)?;
+                    let arg = self.arg_of(cx, r, true, span)?;
                     let call = IrTrigger::Call {
                         game_name: trigger,
                         args: vec![("value".into(), arg)],
@@ -962,7 +1005,7 @@ impl<'a> Checker<'a> {
                     }
                 } else if pd.kinds.contains(&Sugar::Compare) {
                     let accepts = self.trigger_accepts_var(&trigger);
-                    let value = self.to_arg(cx, r, accepts, span)?;
+                    let value = self.arg_of(cx, r, accepts, span)?;
                     IrTrigger::Compare {
                         game_name: trigger,
                         op: pdx_op(op),
@@ -995,7 +1038,7 @@ impl<'a> Checker<'a> {
             }
             TKind::Var { name, scope } => {
                 let chain = scope.as_ref().map(|s| s.chain(depth)).unwrap_or_default();
-                let value = self.to_arg(cx, r, true, span)?;
+                let value = self.arg_of(cx, r, true, span)?;
                 Some(wrap_trigger(
                     &chain,
                     IrTrigger::CompareVar {
@@ -1026,7 +1069,15 @@ impl<'a> Checker<'a> {
     }
 
     /// `l op r` at runtime: `SetVar tmp = l; VarOp op tmp r` (effect context only).
-    pub fn runtime_arith(&mut self, cx: &mut Ctx, op: BinaryOp, l: TExpr, r: TExpr, ty: Type, span: Span) -> TExpr {
+    pub fn runtime_arith(
+        &mut self,
+        cx: &mut Ctx,
+        op: BinaryOp,
+        l: TExpr,
+        r: TExpr,
+        ty: Type,
+        span: Span,
+    ) -> TExpr {
         if cx.mode != Mode::Effect || cx.cond {
             self.error(
                 codes::RUNTIME_MATH,
@@ -1036,8 +1087,8 @@ impl<'a> Checker<'a> {
             return TExpr::error(span);
         }
         let (Some(la), Some(ra)) = (
-            self.to_arg(cx, &l, true, l.span),
-            self.to_arg(cx, &r, true, r.span),
+            self.arg_of(cx, &l, true, l.span),
+            self.arg_of(cx, &r, true, r.span),
         ) else {
             return TExpr::error(span);
         };
@@ -1170,7 +1221,7 @@ impl<'a> Checker<'a> {
     }
 
     /// A value as an effect/trigger argument.
-    pub fn to_arg(&mut self, cx: &Ctx, v: &TExpr, accepts_var: bool, span: Span) -> Option<IrArg> {
+    pub fn arg_of(&mut self, cx: &Ctx, v: &TExpr, accepts_var: bool, span: Span) -> Option<IrArg> {
         match &v.kind {
             TKind::Error => None,
             TKind::Opaque => Some(IrArg::Const(PdxValue::Ident("?".into()))),
@@ -1186,7 +1237,10 @@ impl<'a> Checker<'a> {
                 }
             },
             TKind::Var { name, scope } => {
-                if scope.as_ref().is_some_and(|s| !s.chain(cx.depth()).is_empty()) {
+                if scope
+                    .as_ref()
+                    .is_some_and(|s| !s.chain(cx.depth()).is_empty())
+                {
                     self.error(
                         codes::RUNTIME_MATH,
                         "a variable of another scope cannot be used here; copy it into a `var` first",
@@ -1226,7 +1280,7 @@ impl<'a> Checker<'a> {
     /// A compile-time value as an argument (fields, defaults); E0401 for runtime.
     pub fn const_arg(&mut self, cx: &mut Ctx, v: &TExpr, what: &str) -> Option<IrArg> {
         match &v.kind {
-            TKind::Const(_) | TKind::Opaque | TKind::Error => self.to_arg(cx, v, false, v.span),
+            TKind::Const(_) | TKind::Opaque | TKind::Error => self.arg_of(cx, v, false, v.span),
             _ => {
                 self.not_const(what, v.span);
                 None
@@ -1282,6 +1336,3 @@ impl JoinOr for Span {
         }
     }
 }
-
-#[allow(dead_code)]
-fn _unused(_: Def<'_>) {}

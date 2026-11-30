@@ -192,21 +192,23 @@ impl<'a> Checker<'a> {
                 }
                 SchemaEntryKind::Block { name, ctx, scope } => {
                     let scope = match scope {
-                        Some(t) => match self.basic_type(t) {
-                            Ok(Type::Scope(s)) => Some(s),
-                            Ok(other) => {
-                                self.error(
+                        Some(t) => {
+                            match self.basic_type(t) {
+                                Ok(Type::Scope(s)) => Some(s),
+                                Ok(other) => {
+                                    self.error(
                                     codes::TYPE_MISMATCH,
                                     format!("a block's `in` type must be a scope type, found {other}"),
                                     t.span,
                                 );
-                                None
+                                    None
+                                }
+                                Err(msg) => {
+                                    self.error(codes::UNKNOWN_NAME, msg, t.span);
+                                    None
+                                }
                             }
-                            Err(msg) => {
-                                self.error(codes::UNKNOWN_NAME, msg, t.span);
-                                None
-                            }
-                        },
+                        }
                         None => None,
                     };
                     schema.blocks.push(BlockSchema {

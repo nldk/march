@@ -5,19 +5,26 @@ use crate::calls::ParamSpec;
 use crate::checker::Checker;
 use crate::codes;
 use crate::ctx::{Ctx, Mode};
-use crate::decl::stmt_to_entry;
 use crate::ids::Register;
 use crate::items::{Def, ItemId};
 use crate::stmt::Sink;
 use crate::value::{Instance, Level, TExpr, render_id_part, value_key};
 use march_diagnostics::Span;
 use march_ir::ir::IrEffect;
-use march_syntax::ast::{Arg, AssignOp, BodyEntry, BodyEntryKind, ClassEntry, Expr, ExprKind, Stmt, StmtKind};
+use march_syntax::ast::{
+    Arg, AssignOp, BodyEntry, BodyEntryKind, ClassEntry, Expr, ExprKind, Stmt, StmtKind,
+};
 use std::rc::Rc;
 
 impl<'a> Checker<'a> {
     /// Evaluates class arguments (all compile-time) into an instance.
-    pub fn instantiate(&mut self, cx: &mut Ctx, class: ItemId, args: &[Arg], span: Span) -> Option<Rc<Instance>> {
+    pub fn instantiate(
+        &mut self,
+        cx: &mut Ctx,
+        class: ItemId,
+        args: &[Arg],
+        span: Span,
+    ) -> Option<Rc<Instance>> {
         let Def::Class(decl) = self.items[class].def else {
             return None;
         };
@@ -144,7 +151,14 @@ impl<'a> Checker<'a> {
 
     /// `Class(args)` where body entries are allowed: pastes the instance's
     /// entries (base class first) into `sink`.
-    pub fn paste_class(&mut self, cx: &mut Ctx, class: ItemId, args: &[Arg], span: Span, sink: &mut Sink<'_, 'a>) {
+    pub fn paste_class(
+        &mut self,
+        cx: &mut Ctx,
+        class: ItemId,
+        args: &[Arg],
+        span: Span,
+        sink: &mut Sink<'_, 'a>,
+    ) {
         if let Some(msg) = self.items[class].deprecated.clone() {
             let name = self.items[class].name.clone();
             self.deprecated_use(&name, &msg, span);
@@ -263,9 +277,4 @@ impl<'a> Checker<'a> {
         self.exec_stmt(cx, &stmt, &mut Sink::Effects(out));
         cx.leave(saved);
     }
-}
-
-#[allow(dead_code)]
-fn _entry(s: &Stmt) -> BodyEntry {
-    stmt_to_entry(s)
 }
