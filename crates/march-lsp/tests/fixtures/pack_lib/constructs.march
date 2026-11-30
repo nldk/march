@@ -1,0 +1,41 @@
+// Test stand-in for a game pack's lib/ (construct declarations only).
+
+/// A game event.
+construct event for scope {
+    name id numeric
+    defines Event
+    field title: String
+    field desc: String
+    field picture: Ident = news_event_generic
+    clause when: trigger
+    block immediate: effect
+    child option many
+    lower with hook "event"
+}
+
+/// An answer to an event.
+construct option {
+    name text
+    body: effect
+}
+
+construct focusTree for Country {
+    name id prefixed
+    body: decls
+    child focus many
+    lower with hook "focusTree"
+}
+
+construct focus {
+    name id prefixed
+    defines Focus
+    layout
+    field name: String
+    field icon: Ident = goal_unknown
+    field time: Days = 70 days
+    clause requires: refs Focus
+    clause excludes: refs Focus
+    clause available: trigger
+    block reward: effect in Country
+    lower with hook "focus"
+}

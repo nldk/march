@@ -1,0 +1,298 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "MARCH",
+  "scopeName": "source.march",
+  "fileTypes": ["march"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#raw-block" },
+    { "include": "#cond-group" },
+    { "include": "#attribute" },
+    { "include": "#string" },
+    { "include": "#number" },
+    { "include": "#declaration" },
+    { "include": "#keyword" },
+    { "include": "#type" },
+    { "include": "#call" },
+    { "include": "#operator" },
+    { "include": "#punctuation" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        { "include": "#doc-comment" },
+        { "include": "#line-comment" },
+        { "include": "#block-comment" }
+      ]
+    },
+    "doc-comment": {
+      "name": "comment.line.documentation.march",
+      "match": "///.*$"
+    },
+    "line-comment": {
+      "name": "comment.line.double-slash.march",
+      "match": "//.*$"
+    },
+    "block-comment": {
+      "name": "comment.block.march",
+      "begin": "/\\*",
+      "end": "\\*/",
+      "patterns": [{ "include": "#block-comment" }]
+    },
+    "raw-block": {
+      "begin": "\\b(paradox)\\s*(\\{)",
+      "beginCaptures": {
+        "1": { "name": "keyword.other.paradox.march" },
+        "2": { "name": "punctuation.section.embedded.begin.march" }
+      },
+      "end": "\\}",
+      "endCaptures": {
+        "0": { "name": "punctuation.section.embedded.end.march" }
+      },
+      "contentName": "meta.embedded.block.paradox source.paradox",
+      "patterns": [{ "include": "#paradox-content" }]
+    },
+    "paradox-content": {
+      "patterns": [
+        {
+          "name": "comment.line.number-sign.paradox",
+          "match": "#.*$"
+        },
+        { "include": "#interpolation" },
+        {
+          "name": "string.quoted.double.paradox",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            { "name": "constant.character.escape.paradox", "match": "\\\\." },
+            { "include": "#interpolation" }
+          ]
+        },
+        {
+          "begin": "\\{",
+          "end": "\\}",
+          "patterns": [{ "include": "#paradox-content" }]
+        },
+        {
+          "name": "constant.language.boolean.paradox",
+          "match": "\\b(yes|no)\\b"
+        },
+        {
+          "name": "constant.numeric.paradox",
+          "match": "-?\\b\\d+(\\.\\d+)?\\b"
+        },
+        {
+          "name": "keyword.operator.paradox",
+          "match": "[=<>]"
+        },
+        {
+          "name": "variable.other.key.paradox",
+          "match": "\\b[A-Za-z_][A-Za-z0-9_.:@]*(?=\\s*[=<>])"
+        }
+      ]
+    },
+    "interpolation": {
+      "name": "meta.interpolation.march",
+      "begin": "\\$\\{",
+      "beginCaptures": {
+        "0": { "name": "punctuation.section.interpolation.begin.march" }
+      },
+      "end": "\\}",
+      "endCaptures": {
+        "0": { "name": "punctuation.section.interpolation.end.march" }
+      },
+      "contentName": "source.march.embedded",
+      "patterns": [{ "include": "$self" }]
+    },
+    "string": {
+      "name": "string.quoted.double.march",
+      "begin": "\"",
+      "beginCaptures": {
+        "0": { "name": "punctuation.definition.string.begin.march" }
+      },
+      "end": "\"|$",
+      "endCaptures": {
+        "0": { "name": "punctuation.definition.string.end.march" }
+      },
+      "patterns": [
+        {
+          "name": "constant.character.escape.march",
+          "match": "\\\\[\"\\\\nt$]"
+        },
+        {
+          "name": "invalid.illegal.escape.march",
+          "match": "\\\\."
+        },
+        { "include": "#interpolation" }
+      ]
+    },
+    "cond-group": {
+      "match": "(@)(if)\\b",
+      "captures": {
+        "1": { "name": "punctuation.definition.annotation.march" },
+        "2": { "name": "keyword.control.conditional.compile-time.march" }
+      }
+    },
+    "attribute": {
+      "match": "(@)([A-Za-z_][A-Za-z0-9_]*)",
+      "captures": {
+        "1": { "name": "punctuation.definition.annotation.march" },
+        "2": { "name": "entity.name.function.decorator.march" }
+      }
+    },
+    "number": {
+      "patterns": [
+        {
+          "comment": "70 days, 2 weeks, 1 month, 1 year",
+          "match": "\\b(\\d[\\d_]*)\\s+(days?|weeks?|months?|years?)\\b",
+          "captures": {
+            "1": { "name": "constant.numeric.integer.march" },
+            "2": { "name": "keyword.other.unit.duration.march" }
+          }
+        },
+        {
+          "comment": "5%, 12.5%",
+          "match": "\\b(\\d[\\d_]*(?:\\.\\d[\\d_]*)?)(%)",
+          "captures": {
+            "1": { "name": "constant.numeric.percent.march" },
+            "2": { "name": "keyword.other.unit.percent.march" }
+          }
+        },
+        {
+          "name": "constant.numeric.decimal.march",
+          "match": "\\b\\d[\\d_]*\\.\\d[\\d_]*\\b"
+        },
+        {
+          "name": "constant.numeric.integer.march",
+          "match": "\\b\\d[\\d_]*\\b"
+        }
+      ]
+    },
+    "declaration": {
+      "patterns": [
+        {
+          "match": "\\b(effect|trigger)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(?=\\()",
+          "captures": {
+            "1": { "name": "storage.type.function.march" },
+            "2": { "name": "entity.name.function.march" }
+          }
+        },
+        {
+          "match": "\\b(comptime)\\s+(fn)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "storage.modifier.comptime.march" },
+            "2": { "name": "storage.type.function.march" },
+            "3": { "name": "entity.name.function.march" }
+          }
+        },
+        {
+          "match": "\\b(class)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "storage.type.class.march" },
+            "2": { "name": "entity.name.type.class.march" }
+          }
+        },
+        {
+          "match": "\\b(construct)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "storage.type.construct.march" },
+            "2": { "name": "entity.name.type.construct.march" }
+          }
+        },
+        {
+          "match": "\\b(const)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "storage.type.const.march" },
+            "2": { "name": "variable.other.constant.march" }
+          }
+        }
+      ]
+    },
+    "keyword": {
+      "patterns": [
+        {
+          "name": "keyword.control.march",
+          "match": "\\b(if|else|for|in|where|while|return)\\b"
+        },
+        {
+          "name": "keyword.other.import.march",
+          "match": "\\b(import)\\b"
+        },
+        {
+          "name": "storage.type.march",
+          "match": "\\b(let|var|const|effect|trigger|fn|class|extend|construct|extern)\\b"
+        },
+        {
+          "name": "storage.modifier.march",
+          "match": "\\b(pub|comptime|static)\\b"
+        },
+        {
+          "name": "keyword.other.assert.march",
+          "match": "\\b(assert)\\b"
+        },
+        {
+          "name": "keyword.other.paradox.march",
+          "match": "\\b(paradox)\\b"
+        },
+        {
+          "name": "constant.language.boolean.march",
+          "match": "\\b(true|false)\\b"
+        },
+        {
+          "name": "variable.language.this.march",
+          "match": "\\b(this)\\b"
+        },
+        {
+          "name": "variable.language.scope.march",
+          "match": "\\b(root|prev|from)\\b"
+        }
+      ]
+    },
+    "type": {
+      "name": "support.type.builtin.march",
+      "match": "\\b(Bool|Int|Fixed|Percent|Days|String|Ident|List)\\b"
+    },
+    "call": {
+      "match": "\\b([a-z_][A-Za-z0-9_]*)\\s*(?=\\()",
+      "captures": {
+        "1": { "name": "entity.name.function.call.march" }
+      }
+    },
+    "operator": {
+      "patterns": [
+        {
+          "name": "keyword.operator.arrow.march",
+          "match": "->"
+        },
+        {
+          "name": "keyword.operator.logical.march",
+          "match": "&&|\\|\\||!(?!=)"
+        },
+        {
+          "name": "keyword.operator.comparison.march",
+          "match": "==|!=|<=|>=|<|>"
+        },
+        {
+          "name": "keyword.operator.assignment.compound.march",
+          "match": "\\+=|-=|\\*=|/="
+        },
+        {
+          "name": "keyword.operator.assignment.march",
+          "match": "="
+        },
+        {
+          "name": "keyword.operator.arithmetic.march",
+          "match": "\\+|-|\\*|/"
+        }
+      ]
+    },
+    "punctuation": {
+      "patterns": [
+        { "name": "punctuation.separator.comma.march", "match": "," },
+        { "name": "punctuation.terminator.statement.march", "match": ";" },
+        { "name": "punctuation.accessor.march", "match": "\\." },
+        { "name": "punctuation.separator.colon.march", "match": ":" }
+      ]
+    }
+  }
+}

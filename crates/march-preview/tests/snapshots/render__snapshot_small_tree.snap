@@ -1,0 +1,183 @@
+---
+source: crates/march-preview/tests/render.rs
+expression: "render_html(&[small_tree()])"
+---
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Belgium</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f4f1ea; --fg: #1f1d1a; --muted: #6d675d;
+  --box: #fffdf8; --box-stroke: #8c806a; --line: #5b5347;
+  --excl: #c62828; --accent: #2f6fde;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #16171a; --fg: #e9e6e0; --muted: #9b958a;
+    --box: #23252a; --box-stroke: #7a705e; --line: #aaa192;
+    --excl: #ef5350; --accent: #7aa7ff;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg);
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+body { display: flex; flex-direction: column; }
+header { display: flex; gap: 16px; align-items: center; flex-wrap: wrap;
+  padding: 8px 16px; border-bottom: 1px solid var(--box-stroke); }
+h1 { font-size: 16px; margin: 0; }
+select { font: inherit; color: inherit; background: var(--box);
+  border: 1px solid var(--box-stroke); border-radius: 4px; padding: 2px 6px; }
+.hint { color: var(--muted); font-size: 12px; }
+.legend { display: flex; gap: 12px; color: var(--muted); font-size: 12px; align-items: center; }
+.legend svg { vertical-align: middle; }
+main { flex: 1; min-height: 0; position: relative; }
+.view { position: absolute; inset: 0; }
+.view[hidden] { display: none; }
+svg.tree { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none;
+  user-select: none; -webkit-user-select: none; }
+svg.tree.dragging { cursor: grabbing; }
+.prereq, .lg-req, .lg-or { fill: none; stroke: var(--line); stroke-width: 2; }
+.prereq.or, .lg-or { stroke-dasharray: 7 5; }
+.excl, .lg-excl { stroke: var(--excl); stroke-width: 2.5; }
+.excl-mark circle { fill: var(--bg); stroke: var(--excl); stroke-width: 2.5; }
+.excl-mark path { stroke: var(--excl); stroke-width: 2.5; }
+.focus rect { fill: var(--box); stroke: var(--box-stroke); stroke-width: 1.5; }
+.focus:hover rect, .focus:focus rect, .focus.hl rect { stroke: var(--accent); stroke-width: 3; }
+.focus:focus { outline: none; }
+.label { fill: var(--fg); font-size: 13px; font-weight: 600; text-anchor: middle; }
+.cost { fill: var(--muted); font-size: 11px; text-anchor: middle; }
+.prereq.hl { stroke: var(--accent); stroke-width: 3; }
+.excl.hl { stroke-width: 4; }
+</style>
+</head>
+<body>
+<header>
+<h1>Belgium</h1>
+<span class="legend"><span><svg width="28" height="8"><path class="lg-req" d="M0 4H28"/></svg> required</span><span><svg width="28" height="8"><path class="lg-or" d="M0 4H28"/></svg> one of</span><span><svg width="28" height="8"><path class="lg-excl" d="M0 4H28"/></svg> mutually exclusive</span></span>
+<span class="hint">Drag to pan · wheel to zoom · double-click or 0 to reset · hover for details</span>
+</header>
+<main>
+<section class="view" data-index="0">
+<svg class="tree" viewBox="-124 -82 632 424" role="img" aria-label="Belgium">
+<g class="edges">
+<path class="prereq" data-from="m__Root" data-to="m__A" d="M192 42V65H0V88"/>
+<path class="prereq" data-from="m__Root" data-to="m__B" d="M192 42V65H384V88"/>
+<path class="prereq" data-from="m__Root" data-to="m__C" d="M192 42V195H192V218"/>
+<path class="prereq or" data-from="m__A" data-to="m__C" d="M0 172V195H192V218"/>
+<path class="prereq or" data-from="m__B" data-to="m__C" d="M384 172V195H192V218"/>
+</g>
+<g class="nodes">
+<g class="focus" tabindex="0" data-id="m__Root" data-x="192" data-y="0">
+<title>Industrial Effort
+m__Root · 35 days · GFX_production
+
+Build more factories.</title>
+<rect x="108" y="-42" width="168" height="84" rx="6"/>
+<text class="label" x="192" y="-6"><tspan x="192" dy="0">Industrial Effort</tspan></text>
+<text class="cost" x="192" y="33">35 days</text>
+</g>
+<g class="focus" tabindex="0" data-id="m__A" data-x="0" data-y="130">
+<title>Alliance
+m__A · 70 days</title>
+<rect x="-84" y="88" width="168" height="84" rx="6"/>
+<text class="label" x="0" y="124"><tspan x="0" dy="0">Alliance</tspan></text>
+<text class="cost" x="0" y="163">70 days</text>
+</g>
+<g class="focus" tabindex="0" data-id="m__B" data-x="384" data-y="130">
+<title>Neutrality
+m__B · 70 days</title>
+<rect x="300" y="88" width="168" height="84" rx="6"/>
+<text class="label" x="384" y="124"><tspan x="384" dy="0">Neutrality</tspan></text>
+<text class="cost" x="384" y="163">70 days</text>
+</g>
+<g class="focus" tabindex="0" data-id="m__C" data-x="192" data-y="260">
+<title>A rather long focus name that needs wrapping over lines
+m__C · 70 days</title>
+<rect x="108" y="218" width="168" height="84" rx="6"/>
+<text class="label" x="192" y="239"><tspan x="192" dy="0">A rather long focus</tspan>
+<tspan x="192" dy="15">name that needs</tspan>
+<tspan x="192" dy="15">wrapping over lines</tspan></text>
+<text class="cost" x="192" y="293">70 days</text>
+</g>
+</g>
+<g class="exclusions">
+<line class="excl" data-from="m__A" data-to="m__B" x1="84" y1="130" x2="300" y2="130"/>
+<g class="excl-mark"><title>mutually exclusive</title><circle cx="192" cy="130" r="9"/><path d="M187 135L197 125"/></g>
+</g>
+</svg>
+</section>
+</main>
+<script>
+(function () {
+  "use strict";
+  var views = document.querySelectorAll(".view");
+  function box(svg) { var v = svg.viewBox.baseVal; return [v.x, v.y, v.width, v.height]; }
+  function set(svg, b) { svg.setAttribute("viewBox", b.join(" ")); }
+  function point(svg, e) {
+    var m = svg.getScreenCTM();
+    if (!m) { return null; }
+    var p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
+    return p.matrixTransform(m.inverse());
+  }
+  views.forEach(function (view) {
+    var svg = view.querySelector("svg");
+    var initial = box(svg);
+    var drag = null;
+    svg.addEventListener("wheel", function (e) {
+      e.preventDefault();
+      var p = point(svg, e); if (!p) { return; }
+      var k = Math.pow(1.0015, e.deltaY), b = box(svg);
+      var w = b[2] * k, h = b[3] * k;
+      if (w < 50 || w > initial[2] * 20) { return; }
+      set(svg, [p.x - (p.x - b[0]) * k, p.y - (p.y - b[1]) * k, w, h]);
+    }, { passive: false });
+    svg.addEventListener("pointerdown", function (e) {
+      if (e.button !== 0) { return; }
+      var m = svg.getScreenCTM(); if (!m) { return; }
+      drag = { x: e.clientX, y: e.clientY, b: box(svg), s: 1 / m.a };
+      svg.setPointerCapture(e.pointerId); svg.classList.add("dragging");
+    });
+    svg.addEventListener("pointermove", function (e) {
+      if (!drag) { return; }
+      var b = drag.b.slice();
+      b[0] -= (e.clientX - drag.x) * drag.s; b[1] -= (e.clientY - drag.y) * drag.s;
+      set(svg, b);
+    });
+    function end() { drag = null; svg.classList.remove("dragging"); }
+    svg.addEventListener("pointerup", end);
+    svg.addEventListener("pointercancel", end);
+    svg.addEventListener("dblclick", function () { set(svg, initial); });
+    view.resetView = function () { set(svg, initial); };
+    var edges = svg.querySelectorAll("[data-from]");
+    svg.querySelectorAll(".focus").forEach(function (node) {
+      var id = node.getAttribute("data-id");
+      function mark(on) {
+        node.classList.toggle("hl", on);
+        edges.forEach(function (edge) {
+          if (edge.getAttribute("data-from") === id || edge.getAttribute("data-to") === id) {
+            edge.classList.toggle("hl", on);
+          }
+        });
+      }
+      node.addEventListener("mouseenter", function () { mark(true); });
+      node.addEventListener("mouseleave", function () { mark(false); });
+    });
+  });
+  var select = document.getElementById("tree-select");
+  if (select) {
+    select.addEventListener("change", function () {
+      views.forEach(function (v) { v.hidden = v.getAttribute("data-index") !== select.value; });
+    });
+  }
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "0" || e.target.tagName === "SELECT") { return; }
+    views.forEach(function (v) { if (!v.hidden && v.resetView) { v.resetView(); } });
+  });
+})();
+</script>
+</body>
+</html>

@@ -2,14 +2,17 @@
 //! `target/<variant>/<mod_id>/…`, the descriptor, the source map and
 //! `march.ids.toml` (contract 3 §6). Nothing is written if any error exists.
 
+use crate::assets::build_assets;
 use crate::codes;
-use crate::compiler::Compiler;
+use crate::compiler::{BuiltAssets, Compiler};
 use crate::error::BuildError;
+use crate::loc::translated_files;
 use crate::project::{IDS_FILE, LOCK_FILE, Project};
 use crate::source::manifest_span;
 use crate::variant::{Variant, descriptor_manifest};
 use march_diagnostics::{Diagnostic, Severity};
 use march_gamepack::GamePack;
+use march_pdx::LocFile;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -34,6 +37,10 @@ pub struct BuildReport {
     pub changed: Vec<String>,
     /// Whether anything was written (false on errors and in check mode).
     pub written: bool,
+    /// What was built from `icons/` and `flags/` (also in check mode).
+    pub assets: BuiltAssets,
+    /// The compiler's default-language localisation (`CompileResult::loc`).
+    pub loc: Option<LocFile>,
 }
 
 impl BuildReport {
@@ -75,12 +82,27 @@ pub fn build(
     let mod_id = &project.manifest.r#mod.id;
     let out_dir = project.root.join("target").join(&variant.name);
     let mod_dir = out_dir.join(mod_id);
-    let result = compiler.compile(project, variant, pack);
-    let mut diagnostics = result.diagnostics;
+    let asset_build = build_assets(project, pack)?;
+    let result = compiler.compile_with_assets(project, variant, pack, &asset_build.assets);
+    let mut diagnostics = asset_build.diagnostics;
+    diagnostics.extend(result.diagnostics);
+    let translated = match &result.loc {
+        Some(source) => {
+            let (files, mut diags) = translated_files(project, pack, source)?;
+            diagnostics.append(&mut diags);
+            files
+        }
+        None => Vec::new(),
+    };
 
     // Everything below target/<variant>/, keyed by forward-slash path.
     let mut files: BTreeMap<String, Vec<u8>> = BTreeMap::new();
-    for f in result.files {
+    for f in result
+        .files
+        .into_iter()
+        .chain(asset_build.files)
+        .chain(translated)
+    {
         match safe_relative(&f.path) {
             None => diagnostics.push(bad_path(format!(
                 "generated file path `{}` is not a relative path inside the mod folder",
@@ -121,6 +143,8 @@ pub fn build(
         mod_dir,
         changed: Vec::new(),
         written: false,
+        assets: asset_build.assets,
+        loc: result.loc,
     };
     if mode == BuildMode::Check || report.has_errors() {
         return Ok(report);

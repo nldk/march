@@ -13,7 +13,7 @@ pub fn packs() -> &'static [PackRegistration] {
 static PACKS: &[PackRegistration] = &[PackRegistration {
     id: "hoi4",
     load: load_hoi4,
-    game_version: "1.16.*",
+    game_version: "1.20.*",
     main_template: HOI4_MAIN,
     reload_hint: hoi4_reload_hint,
 }];
@@ -39,31 +39,96 @@ event Welcome for Country {
 }
 "#;
 
-// TODO(track D): verify against the game; this is a first approximation.
+/// Reload commands from the 1.20 console documentation
+/// (`documentation/console_commands_documentation.md`): `reload_textures`
+/// (alias `rt`), `reloadinterface`, `reloadtechnologies`, `reloadoob`. It
+/// lists no command to reload localisation or other script files.
+const RELOADS: &[(&str, &str)] = &[
+    ("gfx/", "reload_textures"),
+    ("interface/", "reloadinterface"),
+    ("common/technologies/", "reloadtechnologies"),
+    ("history/units/", "reloadoob <TAG>"),
+];
+
 fn hoi4_reload_hint(changed: &[String]) -> Vec<String> {
-    if changed.is_empty() {
-        return Vec::new();
-    }
-    let mut lines = vec!["In the game console (`~`), reload what changed:".to_owned()];
-    if changed.iter().any(|c| c.starts_with("localisation/")) {
-        lines.push("  reloadloc".to_owned());
-    }
-    if changed
-        .iter()
-        .any(|c| c.starts_with("interface/") || c.starts_with("gfx/"))
-    {
-        lines.push("  reloadinterface".to_owned());
-    }
+    let mut commands = Vec::new();
+    let mut others = 0;
     for c in changed {
-        let script = !["localisation/", "interface/", "gfx/"]
-            .iter()
-            .any(|p| c.starts_with(p))
-            && c.ends_with(".txt");
-        if script {
-            let name = c.rsplit('/').next().unwrap_or(c);
-            lines.push(format!("  reload {name}"));
+        match RELOADS.iter().find(|(prefix, _)| c.starts_with(prefix)) {
+            Some((_, cmd)) if !commands.contains(cmd) => commands.push(*cmd),
+            Some(_) => {}
+            None => others += 1,
         }
     }
-    lines.push("New focus trees or changed descriptors need a game restart.".to_owned());
+    let mut lines = Vec::new();
+    if !commands.is_empty() {
+        lines.push("In the game console (`~`), reload what changed:".to_owned());
+        lines.extend(commands.iter().map(|c| format!("  {c}")));
+    }
+    if others > 0 {
+        let files = if others == 1 { "file" } else { "files" };
+        lines.push(format!(
+            "{others} changed {files} (events, focuses, localisation, …) have no reload \
+             command in the game console; restart the game to load them."
+        ));
+    }
     lines
+}
+
+#[cfg(test)]
+mod tests {
+    use super::hoi4_reload_hint;
+
+    fn hint(changed: &[&str]) -> Vec<String> {
+        let changed: Vec<String> = changed.iter().map(|s| s.to_string()).collect();
+        hoi4_reload_hint(&changed)
+    }
+
+    #[test]
+    fn nothing_changed_needs_nothing() {
+        assert!(hint(&[]).is_empty());
+    }
+
+    #[test]
+    fn documented_console_commands_per_folder() {
+        let lines = hint(&[
+            "gfx/interface/goals/m/m__a.dds",
+            "gfx/flags/BEL.tga",
+            "interface/m_goals.gfx",
+            "common/technologies/m.txt",
+            "history/units/BEL_1936.txt",
+        ]);
+        let text = lines.join("\n");
+        assert!(lines[0].contains("console"), "{text}");
+        for cmd in [
+            "  reload_textures",
+            "  reloadinterface",
+            "  reloadtechnologies",
+            "  reloadoob <TAG>",
+        ] {
+            assert_eq!(
+                lines.iter().filter(|l| l.starts_with(cmd)).count(),
+                1,
+                "{text}"
+            );
+        }
+        assert!(!text.contains("restart"), "{text}");
+        assert!(!text.contains("reloadloc"), "{text}");
+    }
+
+    #[test]
+    fn other_changes_need_a_restart() {
+        let lines = hint(&[
+            "events/m_events.txt",
+            "localisation/english/m_l_english.yml",
+        ]);
+        let text = lines.join("\n");
+        assert_eq!(lines.len(), 1, "{text}");
+        assert!(text.contains("restart"), "{text}");
+        assert!(text.contains("2 changed files"), "{text}");
+        assert!(
+            !lines.iter().any(|l| l.trim_start().starts_with("reload")),
+            "no undocumented `reload <file>`: {text}"
+        );
+    }
 }

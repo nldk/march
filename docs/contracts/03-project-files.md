@@ -14,11 +14,57 @@ my_mod/
 ├── march.lock          resolved library versions (committed)
 ├── march.ids.toml      stable numeric IDs (committed — never delete)
 ├── src/                .march source; module path = path below src/
-├── icons/              PNG images → .dds + .gfx (track F)
-├── flags/              flag images (track F)
-├── loc/                translation CSVs (track F)
+├── icons/              PNG images → .dds + .gfx (§1a)
+├── flags/              flag images → .tga (§1a)
+├── loc/translations.csv  translation table (§1b)
 └── target/             build output (not committed)
 ```
+
+## 1a. Assets (`icons/`, `flags/`)
+
+`march build` / `check` convert every PNG below `icons/` and `flags/` with
+the game pack's `asset_spec()` (contract 2 §6; HOI4 values in contract 2 §7)
+through `march_assets::{build_icons, build_flags}`. Their outputs (textures,
+`.gfx` sprite files written with `march_pdx::write_script`, flag images) are
+added to the compiler's files: the same E0908 rules apply (a compiled file
+and an asset with one path is E0908), and nothing is written on any error.
+Other files there get W1002. Packs without an asset spec ignore the folders.
+
+Every file in `icons/`, `flags/` and `loc/translations.csv` is registered in
+the project's `SourceDb` when it is loaded (`Origin::Manifest`; images with
+empty text, rendered as just `--> icons/a.png`), so asset diagnostics
+(E1001–E1006, W1001–W1005) point at their file.
+
+The built assets reach the compile stage: the build calls
+`Compiler::compile_with_assets(project, variant, pack, &BuiltAssets)`
+(default: `compile`, ignoring them), where `BuiltAssets { icons:
+Vec<IconSprite>, flags: Vec<String> }` lists every icon (key, group,
+generated name, texture, sprite names) and flag name. The checker resolves
+icon references and lints report missing icons through it (contract 4 §2);
+`BuildReport::assets` holds the same.
+
+## 1b. Translations (`loc/translations.csv`)
+
+The translation table (format: `march_assets::loc_csv`) holds the source
+text and one column per language. The default-language text comes from the
+compiler: `CompileResult::loc` (`Option<LocFile>`; contract 4 §2).
+
+- **Build:** when the compiler provides `loc` and `loc/translations.csv`
+  exists, one localisation file per table language is added at the pack's
+  `OutputKind::Localisation { language }` path (`to_loc_files`, untranslated
+  texts fall back to the source text). CSV errors (E1005/E1006) stop the
+  build. The build reports no W1003–W1005 (that is `march loc report`).
+- `march loc export [-o FILE] [--source FILE]`: refreshes the table from the
+  source (keeps translations, adds the `[localisation] languages`) and
+  writes it to `loc/translations.csv` (or `FILE`).
+- `march loc import <CSV>`: merges a translator's file into
+  `loc/translations.csv` (`march_assets::loc::import`).
+- `march loc report [--source FILE]`: per language `N of M translated, …
+  missing, … outdated`, plus W1003 (missing), W1004 (stale), W1005 (keys no
+  longer used) pointing at the table.
+- `--source FILE` reads the source text from a Paradox localisation file
+  (`l_<language>:` header; malformed lines E1305) instead of compiling (check
+  mode, which uses `--variant`/`--with`/`--debug` like `march check`).
 
 ## 2. `mod.toml`
 
@@ -41,6 +87,9 @@ my-helpers  = { path = "../my-helpers" }
 
 [variants]                        # build variants (spec §15)
 kaiserreich = { with = ["some-mod"] }
+
+[localisation]                    # optional (§1b)
+languages = ["french", "german"]  # translation columns besides the default language
 ```
 
 Rules (enforced by `Manifest::parse`, unknown keys are errors):
@@ -52,6 +101,8 @@ Rules (enforced by `Manifest::parse`, unknown keys are errors):
 | `mods.<name>` | needs `workshop` or `path`; `load` is `before`/`after`, default `after` |
 | `libraries.<name>` | needs `git` or `path`; `git` needs `version` (semver requirement) or `rev` |
 | `variants.<name>.with` | every entry must be a key of `[mods]` |
+| `localisation.languages` | optional list of language names (default: none) |
+| `mod.game_version` | descriptor `supported_version`; the build warns (W0902) when the installed game's version is not covered by it (contract 2 §6). `march new` writes the installed game's `<major>.<minor>.*` (`--game-dir`, `$MARCH_GAME_DIR`, or detected), else the pack's default |
 
 **Deviation from spec §8.2:** the spec example wrote `hoi4 = "1.16.*"`. The key is
 `game_version` so the core never names a game.
@@ -203,4 +254,5 @@ both with forward slashes; `out_line` 1-based; `src_*` byte offsets. Used by the
 ## 8. Diagnostic codes used here
 
 E0701 generated-name collision, E0702 pinned ID already used, E0703 empty
-generated name, W0702 stale ID entry.
+generated name, W0702 stale ID entry, W0902 installed game version not
+covered by `game_version`, E1001–E1006 / W1001–W1005 assets and translations.
