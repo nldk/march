@@ -543,13 +543,13 @@ focusTree BelgiumIndustry for BEL {
         name = "Industrial Effort"
         reward { politicalPower += 50 }
     }
-    IndustryBranch(State(6), Industry)     // Brabant
-    CoastalBranch(State(7), Industry)      // Flanders
+    IndustryBranch(State(34), Industry)    // Wallonia
+    CoastalBranch(State(6), Industry)      // Flanders (coastal)
 }
 ```
 
-Each instance gets its own ids: `belgium_rework__IndustryBranch_6_Infra`,
-`belgium_rework__CoastalBranch_7_Infra`, … (the arguments are part of the
+Each instance gets its own ids: `belgium_rework__IndustryBranch_34_Infra`,
+`belgium_rework__CoastalBranch_6_Infra`, … (the arguments are part of the
 name; references such as `Industry` are left out). `CoastalBranch` inherits
 everything from `IndustryBranch` and adds a focus; a function with the same
 name as one in the base class replaces it. Classes can also hold `const`s and
@@ -622,7 +622,7 @@ focusTree Development for BEL {
 This makes one focus per Belgian state of your game version. Each state
 has `id`, `name`, `owner`, `category` and `manpower`; each country has
 `id` (its tag) and `name`. States whose English name is unique can also be
-written by name (`Brabant` for `State(6)`), when the game pack knows them.
+written by name (`Flanders` for `State(6)`), when the game pack knows them.
 
 ### `static assert`
 
