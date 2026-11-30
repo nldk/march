@@ -179,6 +179,7 @@ effect = "add_political_power"
 trigger = "has_political_power"
 kinds = ["add_assign", "compare"]
 ty = "fixed"
+value = "political_power"
 
 [[property]]
 name = "stability"
@@ -187,6 +188,7 @@ effect = "add_stability"
 trigger = "has_stability"
 kinds = ["add_assign", "compare"]
 unit = "percent"
+value = "stability"
 
 [[property]]
 name = "warSupport"
@@ -195,6 +197,7 @@ effect = "add_war_support"
 trigger = "has_war_support"
 kinds = ["add_assign", "compare"]
 unit = "percent"
+value = "has_war_support"
 
 [[property]]
 name = "manpower"
@@ -209,6 +212,7 @@ scope = "Country"
 effect = "add_command_power"
 kinds = ["add_assign"]
 ty = "fixed"
+value = "command_power"
 
 [[property]]
 name = "atWar"
@@ -229,6 +233,7 @@ scope = "Country"
 trigger = "num_of_factories"
 kinds = ["compare"]
 ty = "int"
+value = "num_of_factories"
 
 [[property]]
 name = "civilianFactories"
@@ -236,6 +241,7 @@ scope = "Country"
 trigger = "num_of_civilian_factories"
 kinds = ["compare"]
 ty = "int"
+value = "num_of_civilian_factories"
 
 [[property]]
 name = "militaryFactories"
@@ -243,3 +249,4 @@ scope = "Country"
 trigger = "num_of_military_factories"
 kinds = ["compare"]
 ty = "int"
+value = "num_of_military_factories"

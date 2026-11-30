@@ -34,6 +34,7 @@ add_only = true
 ty = "int"
 value_param = "level"
 fixed = { type = "industrial_complex", instant_build = "yes" }
+value = "industrial_complex_level"
 
 [[property]]
 name = "militaryFactories"
@@ -44,6 +45,7 @@ add_only = true
 ty = "int"
 value_param = "level"
 fixed = { type = "arms_factory", instant_build = "yes" }
+value = "arms_factory_level"
 
 [[property]]
 name = "dockyards"
@@ -54,6 +56,7 @@ add_only = true
 ty = "int"
 value_param = "level"
 fixed = { type = "dockyard", instant_build = "yes" }
+value = "building_level@dockyard"
 
 [[property]]
 name = "infrastructure"
@@ -64,6 +67,7 @@ add_only = true
 ty = "int"
 value_param = "level"
 fixed = { type = "infrastructure", instant_build = "yes" }
+value = "infrastructure_level"
 
 [[property]]
 name = "isCoastal"

@@ -17,7 +17,7 @@ pub mod preview;
 mod testing;
 mod util;
 
-pub use docs::{default_cache_dir, parse_docs, scope_name, sync_generated};
+pub use docs::{default_cache_dir, parse_docs, parse_values, scope_name, sync_generated};
 pub use install::library_paths;
 pub use manifest::{ModDirs, PackManifest};
 

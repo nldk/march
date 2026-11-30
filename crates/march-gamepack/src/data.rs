@@ -145,6 +145,35 @@ pub struct PropertyDef {
     /// `-=` is an error, and so is `+=` with a negative constant.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub add_only: bool,
+    /// The game value that holds the property's current value, written as
+    /// it is where the game reads a variable (`stability`,
+    /// `building_level@dockyard`). Without it the property cannot be used in
+    /// arithmetic (E0309).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+}
+
+/// A value the game computes and lets script read like a variable
+/// (e.g. the game's documented "dynamic variables"): `stability`,
+/// `num_of_factories`, `industrial_complex_level`. Read-only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ValueDef {
+    /// As written in script; may carry a target (`building_level@dockyard`).
+    pub game_name: String,
+    /// Defaults to `camel_case(game_name)`.
+    #[serde(default)]
+    pub march_name: String,
+    /// MARCH scope type names; empty = any scope (global values).
+    #[serde(default)]
+    pub scopes: Vec<String>,
+    /// `int` or `fixed`; `None` (generated entries) reads as `Fixed`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ty: Option<ParamType>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit: Option<ParamUnit>,
+    #[serde(default)]
+    pub description: String,
 }
 
 /// `capital`, `owner`, … : one scope to another.
@@ -203,6 +232,8 @@ pub struct PackData {
     pub iterators: Vec<IteratorDef>,
     #[serde(default, rename = "enum")]
     pub enums: Vec<EnumDef>,
+    #[serde(default, rename = "value")]
+    pub values: Vec<ValueDef>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -255,6 +286,11 @@ impl PackData {
                 call.march_name = camel_case(&call.game_name);
             }
         }
+        for v in &mut data.values {
+            if v.march_name.is_empty() {
+                v.march_name = camel_case(&v.game_name);
+            }
+        }
         Ok(data)
     }
 
@@ -299,6 +335,7 @@ impl PackData {
                 (i.from_scope.clone(), i.march_name.clone())
             }),
             enums: merge(self.enums, over.enums, |e| e.name.clone()),
+            values: merge(self.values, over.values, |v| v.game_name.clone()),
         }
     }
 
@@ -308,6 +345,10 @@ impl PackData {
 
     pub fn trigger(&self, game_name: &str) -> Option<&TriggerDef> {
         self.triggers.iter().find(|t| t.game_name == game_name)
+    }
+
+    pub fn value(&self, game_name: &str) -> Option<&ValueDef> {
+        self.values.iter().find(|v| v.game_name == game_name)
     }
 
     pub fn property(&self, scope: &str, name: &str) -> Option<&PropertyDef> {

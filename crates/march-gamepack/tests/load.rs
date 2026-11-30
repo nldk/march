@@ -184,3 +184,45 @@ fn add_only_property() {
     assert!(d.property("State", "dockyards").unwrap().add_only);
     assert!(!d.property("Country", "pp").unwrap().add_only);
 }
+
+#[test]
+fn value_table_defaults_and_overlay() {
+    let base = PackData::from_toml(
+        "[[value]]\ngame_name = \"army_experience\"\nscopes = [\"Country\"]\ndescription = \"a\"\n\
+         [[value]]\ngame_name = \"year\"\n",
+    )
+    .unwrap();
+    let v = base.value("army_experience").unwrap();
+    assert_eq!(v.march_name, "armyExperience");
+    assert_eq!(v.ty, None);
+    assert_eq!(v.unit, None);
+    assert!(base.value("year").unwrap().scopes.is_empty());
+    let over = PackData::from_toml(
+        "[[value]]\ngame_name = \"army_experience\"\nmarch_name = \"armyXp\"\nscopes = [\"Country\"]\nty = \"int\"\n\
+         [[value]]\ngame_name = \"stability\"\nscopes = [\"Country\"]\nty = \"fixed\"\nunit = \"percent\"\n",
+    )
+    .unwrap();
+    let merged = base.overlay(over);
+    assert_eq!(merged.values.len(), 3);
+    let v = merged.value("army_experience").unwrap();
+    assert_eq!(v.march_name, "armyXp");
+    assert_eq!(v.ty, Some(ParamType::Int));
+    assert_eq!(
+        merged.value("stability").unwrap().unit,
+        Some(ParamUnit::Percent)
+    );
+}
+
+#[test]
+fn property_value_link() {
+    let d = PackData::from_toml(
+        "[[property]]\nname = \"dockyards\"\nscope = \"State\"\neffect = \"e\"\nkinds = [\"add_assign\"]\nvalue = \"building_level@dockyard\"\n\
+         [[property]]\nname = \"pp\"\nscope = \"Country\"\neffect = \"e\"\nkinds = [\"add_assign\"]\n",
+    )
+    .unwrap();
+    assert_eq!(
+        d.property("State", "dockyards").unwrap().value.as_deref(),
+        Some("building_level@dockyard")
+    );
+    assert_eq!(d.property("Country", "pp").unwrap().value, None);
+}
