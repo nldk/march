@@ -1,5 +1,6 @@
 ---
 source: crates/march-cli/tests/e2e.rs
+assertion_line: 177
 expression: "generated(\"focus_tree_basic\", \"common/national_focus/corpus_Belgium.txt\")"
 ---
 focus_tree = {
@@ -14,7 +15,7 @@ focus_tree = {
 	default = no
 	focus = {
 		id = corpus__Industry
-		icon = GFX_production
+		icon = GFX_goal_generic_production
 		x = 2
 		y = 0
 		cost = 10

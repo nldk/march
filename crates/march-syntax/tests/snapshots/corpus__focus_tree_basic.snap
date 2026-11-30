@@ -1,5 +1,6 @@
 ---
 source: crates/march-syntax/tests/corpus.rs
+assertion_line: 83
 expression: file
 ---
 {
@@ -129,11 +130,11 @@ expression: file
                             "kind": {
                               "Path": [
                                 {
-                                  "text": "production",
+                                  "text": "goal_generic_production",
                                   "span": {
                                     "file": 0,
                                     "start": 175,
-                                    "end": 185
+                                    "end": 198
                                   }
                                 }
                               ]
@@ -141,7 +142,7 @@ expression: file
                             "span": {
                               "file": 0,
                               "start": 175,
-                              "end": 185
+                              "end": 198
                             }
                           }
                         }
@@ -149,7 +150,7 @@ expression: file
                       "span": {
                         "file": 0,
                         "start": 168,
-                        "end": 185
+                        "end": 198
                       }
                     },
                     {
@@ -160,8 +161,8 @@ expression: file
                             "text": "time",
                             "span": {
                               "file": 0,
-                              "start": 194,
-                              "end": 198
+                              "start": 207,
+                              "end": 211
                             }
                           },
                           "value": {
@@ -173,8 +174,8 @@ expression: file
                                   },
                                   "span": {
                                     "file": 0,
-                                    "start": 201,
-                                    "end": 203
+                                    "start": 214,
+                                    "end": 216
                                   }
                                 },
                                 "unit": "Days"
@@ -182,16 +183,16 @@ expression: file
                             },
                             "span": {
                               "file": 0,
-                              "start": 201,
-                              "end": 208
+                              "start": 214,
+                              "end": 221
                             }
                           }
                         }
                       },
                       "span": {
                         "file": 0,
-                        "start": 194,
-                        "end": 208
+                        "start": 207,
+                        "end": 221
                       }
                     },
                     {
@@ -202,8 +203,8 @@ expression: file
                             "text": "reward",
                             "span": {
                               "file": 0,
-                              "start": 217,
-                              "end": 223
+                              "start": 230,
+                              "end": 236
                             }
                           },
                           "stmts": [
@@ -218,16 +219,16 @@ expression: file
                                           "text": "politicalPower",
                                           "span": {
                                             "file": 0,
-                                            "start": 238,
-                                            "end": 252
+                                            "start": 251,
+                                            "end": 265
                                           }
                                         }
                                       ]
                                     },
                                     "span": {
                                       "file": 0,
-                                      "start": 238,
-                                      "end": 252
+                                      "start": 251,
+                                      "end": 265
                                     }
                                   },
                                   "op": "AddAssign",
@@ -237,16 +238,16 @@ expression: file
                                     },
                                     "span": {
                                       "file": 0,
-                                      "start": 256,
-                                      "end": 259
+                                      "start": 269,
+                                      "end": 272
                                     }
                                   }
                                 }
                               },
                               "span": {
                                 "file": 0,
-                                "start": 238,
-                                "end": 259
+                                "start": 251,
+                                "end": 272
                               }
                             }
                           ]
@@ -254,22 +255,22 @@ expression: file
                       },
                       "span": {
                         "file": 0,
-                        "start": 217,
-                        "end": 269
+                        "start": 230,
+                        "end": 282
                       }
                     }
                   ],
                   "span": {
                     "file": 0,
                     "start": 108,
-                    "end": 275
+                    "end": 288
                   }
                 }
               },
               "span": {
                 "file": 0,
                 "start": 108,
-                "end": 275
+                "end": 288
               }
             },
             {
@@ -280,8 +281,8 @@ expression: file
                     "text": "focus",
                     "span": {
                       "file": 0,
-                      "start": 281,
-                      "end": 286
+                      "start": 294,
+                      "end": 299
                     }
                   },
                   "name": {
@@ -289,8 +290,8 @@ expression: file
                       "text": "Factories",
                       "span": {
                         "file": 0,
-                        "start": 287,
-                        "end": 296
+                        "start": 300,
+                        "end": 309
                       }
                     }
                   },
@@ -301,8 +302,8 @@ expression: file
                         "text": "requires",
                         "span": {
                           "file": 0,
-                          "start": 297,
-                          "end": 305
+                          "start": 310,
+                          "end": 318
                         }
                       },
                       "value": {
@@ -312,22 +313,22 @@ expression: file
                               "text": "Industry",
                               "span": {
                                 "file": 0,
-                                "start": 307,
-                                "end": 315
+                                "start": 320,
+                                "end": 328
                               }
                             }
                           ]
                         },
                         "span": {
                           "file": 0,
-                          "start": 307,
-                          "end": 315
+                          "start": 320,
+                          "end": 328
                         }
                       },
                       "span": {
                         "file": 0,
-                        "start": 297,
-                        "end": 316
+                        "start": 310,
+                        "end": 329
                       }
                     }
                   ],
@@ -340,8 +341,8 @@ expression: file
                             "text": "name",
                             "span": {
                               "file": 0,
-                              "start": 327,
-                              "end": 331
+                              "start": 340,
+                              "end": 344
                             }
                           },
                           "value": {
@@ -354,23 +355,23 @@ expression: file
                                 ],
                                 "span": {
                                   "file": 0,
-                                  "start": 334,
-                                  "end": 351
+                                  "start": 347,
+                                  "end": 364
                                 }
                               }
                             },
                             "span": {
                               "file": 0,
-                              "start": 334,
-                              "end": 351
+                              "start": 347,
+                              "end": 364
                             }
                           }
                         }
                       },
                       "span": {
                         "file": 0,
-                        "start": 327,
-                        "end": 351
+                        "start": 340,
+                        "end": 364
                       }
                     },
                     {
@@ -381,8 +382,8 @@ expression: file
                             "text": "time",
                             "span": {
                               "file": 0,
-                              "start": 360,
-                              "end": 364
+                              "start": 373,
+                              "end": 377
                             }
                           },
                           "value": {
@@ -394,8 +395,8 @@ expression: file
                                   },
                                   "span": {
                                     "file": 0,
-                                    "start": 367,
-                                    "end": 369
+                                    "start": 380,
+                                    "end": 382
                                   }
                                 },
                                 "unit": "Days"
@@ -403,16 +404,16 @@ expression: file
                             },
                             "span": {
                               "file": 0,
-                              "start": 367,
-                              "end": 374
+                              "start": 380,
+                              "end": 387
                             }
                           }
                         }
                       },
                       "span": {
                         "file": 0,
-                        "start": 360,
-                        "end": 374
+                        "start": 373,
+                        "end": 387
                       }
                     },
                     {
@@ -423,8 +424,8 @@ expression: file
                             "text": "reward",
                             "span": {
                               "file": 0,
-                              "start": 383,
-                              "end": 389
+                              "start": 396,
+                              "end": 402
                             }
                           },
                           "stmts": [
@@ -439,24 +440,24 @@ expression: file
                                           "text": "capital",
                                           "span": {
                                             "file": 0,
-                                            "start": 392,
-                                            "end": 399
+                                            "start": 405,
+                                            "end": 412
                                           }
                                         },
                                         {
                                           "text": "civilianFactories",
                                           "span": {
                                             "file": 0,
-                                            "start": 400,
-                                            "end": 417
+                                            "start": 413,
+                                            "end": 430
                                           }
                                         }
                                       ]
                                     },
                                     "span": {
                                       "file": 0,
-                                      "start": 392,
-                                      "end": 417
+                                      "start": 405,
+                                      "end": 430
                                     }
                                   },
                                   "op": "AddAssign",
@@ -466,16 +467,16 @@ expression: file
                                     },
                                     "span": {
                                       "file": 0,
-                                      "start": 421,
-                                      "end": 422
+                                      "start": 434,
+                                      "end": 435
                                     }
                                   }
                                 }
                               },
                               "span": {
                                 "file": 0,
-                                "start": 392,
-                                "end": 422
+                                "start": 405,
+                                "end": 435
                               }
                             }
                           ]
@@ -483,22 +484,22 @@ expression: file
                       },
                       "span": {
                         "file": 0,
-                        "start": 383,
-                        "end": 424
+                        "start": 396,
+                        "end": 437
                       }
                     }
                   ],
                   "span": {
                     "file": 0,
-                    "start": 281,
-                    "end": 430
+                    "start": 294,
+                    "end": 443
                   }
                 }
               },
               "span": {
                 "file": 0,
-                "start": 281,
-                "end": 430
+                "start": 294,
+                "end": 443
               }
             },
             {
@@ -509,8 +510,8 @@ expression: file
                     "text": "focus",
                     "span": {
                       "file": 0,
-                      "start": 436,
-                      "end": 441
+                      "start": 449,
+                      "end": 454
                     }
                   },
                   "name": {
@@ -518,8 +519,8 @@ expression: file
                       "text": "Neutrality",
                       "span": {
                         "file": 0,
-                        "start": 442,
-                        "end": 452
+                        "start": 455,
+                        "end": 465
                       }
                     }
                   },
@@ -530,8 +531,8 @@ expression: file
                         "text": "requires",
                         "span": {
                           "file": 0,
-                          "start": 453,
-                          "end": 461
+                          "start": 466,
+                          "end": 474
                         }
                       },
                       "value": {
@@ -541,22 +542,22 @@ expression: file
                               "text": "Industry",
                               "span": {
                                 "file": 0,
-                                "start": 463,
-                                "end": 471
+                                "start": 476,
+                                "end": 484
                               }
                             }
                           ]
                         },
                         "span": {
                           "file": 0,
-                          "start": 463,
-                          "end": 471
+                          "start": 476,
+                          "end": 484
                         }
                       },
                       "span": {
                         "file": 0,
-                        "start": 453,
-                        "end": 472
+                        "start": 466,
+                        "end": 485
                       }
                     },
                     {
@@ -564,8 +565,8 @@ expression: file
                         "text": "excludes",
                         "span": {
                           "file": 0,
-                          "start": 473,
-                          "end": 481
+                          "start": 486,
+                          "end": 494
                         }
                       },
                       "value": {
@@ -575,22 +576,22 @@ expression: file
                               "text": "Alliance",
                               "span": {
                                 "file": 0,
-                                "start": 483,
-                                "end": 491
+                                "start": 496,
+                                "end": 504
                               }
                             }
                           ]
                         },
                         "span": {
                           "file": 0,
-                          "start": 483,
-                          "end": 491
+                          "start": 496,
+                          "end": 504
                         }
                       },
                       "span": {
                         "file": 0,
-                        "start": 473,
-                        "end": 492
+                        "start": 486,
+                        "end": 505
                       }
                     }
                   ],
@@ -603,8 +604,8 @@ expression: file
                             "text": "name",
                             "span": {
                               "file": 0,
-                              "start": 503,
-                              "end": 507
+                              "start": 516,
+                              "end": 520
                             }
                           },
                           "value": {
@@ -617,23 +618,23 @@ expression: file
                                 ],
                                 "span": {
                                   "file": 0,
-                                  "start": 510,
-                                  "end": 528
+                                  "start": 523,
+                                  "end": 541
                                 }
                               }
                             },
                             "span": {
                               "file": 0,
-                              "start": 510,
-                              "end": 528
+                              "start": 523,
+                              "end": 541
                             }
                           }
                         }
                       },
                       "span": {
                         "file": 0,
-                        "start": 503,
-                        "end": 528
+                        "start": 516,
+                        "end": 541
                       }
                     },
                     {
@@ -644,8 +645,8 @@ expression: file
                             "text": "reward",
                             "span": {
                               "file": 0,
-                              "start": 537,
-                              "end": 543
+                              "start": 550,
+                              "end": 556
                             }
                           },
                           "stmts": [
@@ -660,16 +661,16 @@ expression: file
                                           "text": "warSupport",
                                           "span": {
                                             "file": 0,
-                                            "start": 546,
-                                            "end": 556
+                                            "start": 559,
+                                            "end": 569
                                           }
                                         }
                                       ]
                                     },
                                     "span": {
                                       "file": 0,
-                                      "start": 546,
-                                      "end": 556
+                                      "start": 559,
+                                      "end": 569
                                     }
                                   },
                                   "op": "AddAssign",
@@ -679,16 +680,16 @@ expression: file
                                     },
                                     "span": {
                                       "file": 0,
-                                      "start": 560,
-                                      "end": 562
+                                      "start": 573,
+                                      "end": 575
                                     }
                                   }
                                 }
                               },
                               "span": {
                                 "file": 0,
-                                "start": 546,
-                                "end": 562
+                                "start": 559,
+                                "end": 575
                               }
                             }
                           ]
@@ -696,22 +697,22 @@ expression: file
                       },
                       "span": {
                         "file": 0,
-                        "start": 537,
-                        "end": 564
+                        "start": 550,
+                        "end": 577
                       }
                     }
                   ],
                   "span": {
                     "file": 0,
-                    "start": 436,
-                    "end": 570
+                    "start": 449,
+                    "end": 583
                   }
                 }
               },
               "span": {
                 "file": 0,
-                "start": 436,
-                "end": 570
+                "start": 449,
+                "end": 583
               }
             },
             {
@@ -722,8 +723,8 @@ expression: file
                     "text": "focus",
                     "span": {
                       "file": 0,
-                      "start": 576,
-                      "end": 581
+                      "start": 589,
+                      "end": 594
                     }
                   },
                   "name": {
@@ -731,8 +732,8 @@ expression: file
                       "text": "Alliance",
                       "span": {
                         "file": 0,
-                        "start": 582,
-                        "end": 590
+                        "start": 595,
+                        "end": 603
                       }
                     }
                   },
@@ -743,8 +744,8 @@ expression: file
                         "text": "requires",
                         "span": {
                           "file": 0,
-                          "start": 591,
-                          "end": 599
+                          "start": 604,
+                          "end": 612
                         }
                       },
                       "value": {
@@ -754,22 +755,22 @@ expression: file
                               "text": "Industry",
                               "span": {
                                 "file": 0,
-                                "start": 601,
-                                "end": 609
+                                "start": 614,
+                                "end": 622
                               }
                             }
                           ]
                         },
                         "span": {
                           "file": 0,
-                          "start": 601,
-                          "end": 609
+                          "start": 614,
+                          "end": 622
                         }
                       },
                       "span": {
                         "file": 0,
-                        "start": 591,
-                        "end": 610
+                        "start": 604,
+                        "end": 623
                       }
                     },
                     {
@@ -777,8 +778,8 @@ expression: file
                         "text": "excludes",
                         "span": {
                           "file": 0,
-                          "start": 611,
-                          "end": 619
+                          "start": 624,
+                          "end": 632
                         }
                       },
                       "value": {
@@ -788,22 +789,22 @@ expression: file
                               "text": "Neutrality",
                               "span": {
                                 "file": 0,
-                                "start": 621,
-                                "end": 631
+                                "start": 634,
+                                "end": 644
                               }
                             }
                           ]
                         },
                         "span": {
                           "file": 0,
-                          "start": 621,
-                          "end": 631
+                          "start": 634,
+                          "end": 644
                         }
                       },
                       "span": {
                         "file": 0,
-                        "start": 611,
-                        "end": 632
+                        "start": 624,
+                        "end": 645
                       }
                     }
                   ],
@@ -816,8 +817,8 @@ expression: file
                             "text": "name",
                             "span": {
                               "file": 0,
-                              "start": 643,
-                              "end": 647
+                              "start": 656,
+                              "end": 660
                             }
                           },
                           "value": {
@@ -830,23 +831,23 @@ expression: file
                                 ],
                                 "span": {
                                   "file": 0,
-                                  "start": 650,
-                                  "end": 663
+                                  "start": 663,
+                                  "end": 676
                                 }
                               }
                             },
                             "span": {
                               "file": 0,
-                              "start": 650,
-                              "end": 663
+                              "start": 663,
+                              "end": 676
                             }
                           }
                         }
                       },
                       "span": {
                         "file": 0,
-                        "start": 643,
-                        "end": 663
+                        "start": 656,
+                        "end": 676
                       }
                     },
                     {
@@ -857,8 +858,8 @@ expression: file
                             "text": "available",
                             "span": {
                               "file": 0,
-                              "start": 672,
-                              "end": 681
+                              "start": 685,
+                              "end": 694
                             }
                           },
                           "args": [
@@ -875,24 +876,24 @@ expression: file
                                             "text": "atWar",
                                             "span": {
                                               "file": 0,
-                                              "start": 684,
-                                              "end": 689
+                                              "start": 697,
+                                              "end": 702
                                             }
                                           }
                                         ]
                                       },
                                       "span": {
                                         "file": 0,
-                                        "start": 684,
-                                        "end": 689
+                                        "start": 697,
+                                        "end": 702
                                       }
                                     }
                                   }
                                 },
                                 "span": {
                                   "file": 0,
-                                  "start": 683,
-                                  "end": 689
+                                  "start": 696,
+                                  "end": 702
                                 }
                               }
                             }
@@ -901,8 +902,8 @@ expression: file
                       },
                       "span": {
                         "file": 0,
-                        "start": 672,
-                        "end": 690
+                        "start": 685,
+                        "end": 703
                       }
                     },
                     {
@@ -913,8 +914,8 @@ expression: file
                             "text": "reward",
                             "span": {
                               "file": 0,
-                              "start": 699,
-                              "end": 705
+                              "start": 712,
+                              "end": 718
                             }
                           },
                           "stmts": [
@@ -929,16 +930,16 @@ expression: file
                                           "text": "stability",
                                           "span": {
                                             "file": 0,
-                                            "start": 708,
-                                            "end": 717
+                                            "start": 721,
+                                            "end": 730
                                           }
                                         }
                                       ]
                                     },
                                     "span": {
                                       "file": 0,
-                                      "start": 708,
-                                      "end": 717
+                                      "start": 721,
+                                      "end": 730
                                     }
                                   },
                                   "op": "AddAssign",
@@ -948,16 +949,16 @@ expression: file
                                     },
                                     "span": {
                                       "file": 0,
-                                      "start": 721,
-                                      "end": 723
+                                      "start": 734,
+                                      "end": 736
                                     }
                                   }
                                 }
                               },
                               "span": {
                                 "file": 0,
-                                "start": 708,
-                                "end": 723
+                                "start": 721,
+                                "end": 736
                               }
                             }
                           ]
@@ -965,22 +966,22 @@ expression: file
                       },
                       "span": {
                         "file": 0,
-                        "start": 699,
-                        "end": 725
+                        "start": 712,
+                        "end": 738
                       }
                     }
                   ],
                   "span": {
                     "file": 0,
-                    "start": 576,
-                    "end": 731
+                    "start": 589,
+                    "end": 744
                   }
                 }
               },
               "span": {
                 "file": 0,
-                "start": 576,
-                "end": 731
+                "start": 589,
+                "end": 744
               }
             },
             {
@@ -991,8 +992,8 @@ expression: file
                     "text": "focus",
                     "span": {
                       "file": 0,
-                      "start": 737,
-                      "end": 742
+                      "start": 750,
+                      "end": 755
                     }
                   },
                   "name": {
@@ -1000,8 +1001,8 @@ expression: file
                       "text": "Fortify",
                       "span": {
                         "file": 0,
-                        "start": 743,
-                        "end": 750
+                        "start": 756,
+                        "end": 763
                       }
                     }
                   },
@@ -1012,8 +1013,8 @@ expression: file
                         "text": "requires",
                         "span": {
                           "file": 0,
-                          "start": 751,
-                          "end": 759
+                          "start": 764,
+                          "end": 772
                         }
                       },
                       "value": {
@@ -1027,16 +1028,16 @@ expression: file
                                     "text": "Factories",
                                     "span": {
                                       "file": 0,
-                                      "start": 761,
-                                      "end": 770
+                                      "start": 774,
+                                      "end": 783
                                     }
                                   }
                                 ]
                               },
                               "span": {
                                 "file": 0,
-                                "start": 761,
-                                "end": 770
+                                "start": 774,
+                                "end": 783
                               }
                             },
                             "rhs": {
@@ -1046,30 +1047,30 @@ expression: file
                                     "text": "Neutrality",
                                     "span": {
                                       "file": 0,
-                                      "start": 774,
-                                      "end": 784
+                                      "start": 787,
+                                      "end": 797
                                     }
                                   }
                                 ]
                               },
                               "span": {
                                 "file": 0,
-                                "start": 774,
-                                "end": 784
+                                "start": 787,
+                                "end": 797
                               }
                             }
                           }
                         },
                         "span": {
                           "file": 0,
-                          "start": 761,
-                          "end": 784
+                          "start": 774,
+                          "end": 797
                         }
                       },
                       "span": {
                         "file": 0,
-                        "start": 751,
-                        "end": 785
+                        "start": 764,
+                        "end": 798
                       }
                     }
                   ],
@@ -1082,8 +1083,8 @@ expression: file
                             "text": "name",
                             "span": {
                               "file": 0,
-                              "start": 796,
-                              "end": 800
+                              "start": 809,
+                              "end": 813
                             }
                           },
                           "value": {
@@ -1096,23 +1097,23 @@ expression: file
                                 ],
                                 "span": {
                                   "file": 0,
-                                  "start": 803,
-                                  "end": 823
+                                  "start": 816,
+                                  "end": 836
                                 }
                               }
                             },
                             "span": {
                               "file": 0,
-                              "start": 803,
-                              "end": 823
+                              "start": 816,
+                              "end": 836
                             }
                           }
                         }
                       },
                       "span": {
                         "file": 0,
-                        "start": 796,
-                        "end": 823
+                        "start": 809,
+                        "end": 836
                       }
                     },
                     {
@@ -1123,8 +1124,8 @@ expression: file
                             "text": "time",
                             "span": {
                               "file": 0,
-                              "start": 832,
-                              "end": 836
+                              "start": 845,
+                              "end": 849
                             }
                           },
                           "value": {
@@ -1136,8 +1137,8 @@ expression: file
                                   },
                                   "span": {
                                     "file": 0,
-                                    "start": 839,
-                                    "end": 841
+                                    "start": 852,
+                                    "end": 854
                                   }
                                 },
                                 "unit": "Days"
@@ -1145,16 +1146,16 @@ expression: file
                             },
                             "span": {
                               "file": 0,
-                              "start": 839,
-                              "end": 846
+                              "start": 852,
+                              "end": 859
                             }
                           }
                         }
                       },
                       "span": {
                         "file": 0,
-                        "start": 832,
-                        "end": 846
+                        "start": 845,
+                        "end": 859
                       }
                     },
                     {
@@ -1165,8 +1166,8 @@ expression: file
                             "text": "reward",
                             "span": {
                               "file": 0,
-                              "start": 855,
-                              "end": 861
+                              "start": 868,
+                              "end": 874
                             }
                           },
                           "stmts": [
@@ -1181,16 +1182,16 @@ expression: file
                                           "text": "politicalPower",
                                           "span": {
                                             "file": 0,
-                                            "start": 864,
-                                            "end": 878
+                                            "start": 877,
+                                            "end": 891
                                           }
                                         }
                                       ]
                                     },
                                     "span": {
                                       "file": 0,
-                                      "start": 864,
-                                      "end": 878
+                                      "start": 877,
+                                      "end": 891
                                     }
                                   },
                                   "op": "AddAssign",
@@ -1200,16 +1201,16 @@ expression: file
                                     },
                                     "span": {
                                       "file": 0,
-                                      "start": 882,
-                                      "end": 884
+                                      "start": 895,
+                                      "end": 897
                                     }
                                   }
                                 }
                               },
                               "span": {
                                 "file": 0,
-                                "start": 864,
-                                "end": 884
+                                "start": 877,
+                                "end": 897
                               }
                             }
                           ]
@@ -1217,42 +1218,42 @@ expression: file
                       },
                       "span": {
                         "file": 0,
-                        "start": 855,
-                        "end": 886
+                        "start": 868,
+                        "end": 899
                       }
                     }
                   ],
                   "span": {
                     "file": 0,
-                    "start": 737,
-                    "end": 892
+                    "start": 750,
+                    "end": 905
                   }
                 }
               },
               "span": {
                 "file": 0,
-                "start": 737,
-                "end": 892
+                "start": 750,
+                "end": 905
               }
             }
           ],
           "span": {
             "file": 0,
             "start": 76,
-            "end": 894
+            "end": 907
           }
         }
       },
       "span": {
         "file": 0,
         "start": 76,
-        "end": 894
+        "end": 907
       }
     }
   ],
   "span": {
     "file": 0,
     "start": 0,
-    "end": 895
+    "end": 908
   }
 }

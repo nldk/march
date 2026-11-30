@@ -2,7 +2,7 @@
 focusTree Belgium for BEL {
     focus Industry {
         name = "Industrial Effort"
-        icon = production
+        icon = goal_generic_production
         time = 70 days
         reward {
             politicalPower += 100
