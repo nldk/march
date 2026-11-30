@@ -1,0 +1,8 @@
+//! The MARCH build tool: project loading, dependency resolution, the build
+//! pipeline (with the compile stage injected through [`compiler::Compiler`]),
+//! installing into the game's mod folder and terminal diagnostics.
+//! Game-agnostic: everything game-specific comes through `GamePack`.
+
+pub mod codes;
+pub mod render;
+pub mod source;
