@@ -813,7 +813,7 @@ impl<'a> Checker<'a> {
                     let var = TExpr {
                         ty: ty.clone(),
                         kind: TKind::Var {
-                            name: format!("{name}_{n}"),
+                            name: self.global_var(&format!("{name}_{n}")),
                             scope: None,
                         },
                         span,
@@ -843,7 +843,7 @@ impl<'a> Checker<'a> {
         };
         for (n, _, arg) in runtime {
             cx.pre.push(IrEffect::SetVar {
-                name: format!("{name}_{n}"),
+                name: self.global_var(&format!("{name}_{n}")),
                 value: arg,
                 span,
             });

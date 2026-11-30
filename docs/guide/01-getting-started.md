@@ -4,12 +4,9 @@ This chapter takes you from nothing to a mod that shows up in the Hearts of
 Iron IV launcher: install `march`, create a project, write an event, build
 it, install it, and edit it with live feedback in VS Code.
 
-> **Status (0.1.0, unreleased).** The parser, formatter, build tool,
-> installer, checks and language server work today. The type checker that
-> turns `.march` files into Paradox script is still being finished: until it
-> lands, `march build`, `check`, `install`, `watch` and `preview` stop with
-> `error[E0906]: the MARCH compiler is not available yet`. This guide
-> describes how they behave once it is plugged in.
+> **Status (0.1.0, unreleased).** Everything in this guide works: building,
+> checking, installing, watching, previewing, testing and the language
+> server.
 
 ## Install `march`
 
@@ -169,6 +166,7 @@ and writes the finished mod to `target/default/`:
 target/default/
 ├── belgium_rework.mod             the launcher's descriptor
 ├── belgium_rework.marchmap.json   maps generated lines back to your .march code
+├── belgium_rework.ids.json        ids save games use (to warn when one disappears)
 └── belgium_rework/
     ├── descriptor.mod
     ├── events/belgium_rework_events.txt

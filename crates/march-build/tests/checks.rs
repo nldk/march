@@ -328,9 +328,19 @@ fn missing_icon_lint_knows_the_built_icon_sprites() {
         focus("widgets__A", &sprite, 0),
         focus("widgets__B", "S_missing", 5),
     ]));
+    // A folder without any sprite file is not a game install: W1106 would
+    // report every sprite of the game, so the lint is skipped.
     let env = CheckEnv {
-        sprite_roots: vec![game],
+        sprite_roots: vec![game.clone()],
     };
+    let report = build_checked(&p, &v, &pack, &c, BuildMode::Check, &env).unwrap();
+    assert!(report.diagnostics.is_empty(), "{:?}", report.diagnostics);
+
+    write(
+        &game,
+        "interface/game.gfx",
+        "spriteTypes = { spriteType = { name = \"GFX_game\" texturefile = \"x.dds\" } }\n",
+    );
     let report = build_checked(&p, &v, &pack, &c, BuildMode::Check, &env).unwrap();
     assert_eq!(
         codes(&report.diagnostics),

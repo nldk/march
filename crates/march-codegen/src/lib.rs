@@ -147,5 +147,9 @@ pub struct CodegenOutput {
     pub source_map: SourceMap,
     /// What became of each function.
     pub functions: BTreeMap<String, Emission>,
+    /// The default-language localisation as written to its file (`None`
+    /// when there is no localisation). The build tool makes the other
+    /// languages from it.
+    pub loc: Option<march_pdx::LocFile>,
     pub diagnostics: Vec<Diagnostic>,
 }

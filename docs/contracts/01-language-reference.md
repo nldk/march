@@ -158,9 +158,9 @@ by `{` is a conditional group (§3.3), otherwise a normal attribute.
 |---|---|---|
 | `@id("x")` / `@id(12)` | anything that gets a generated ID | Pin the generated ID (string for names, int for numeric IDs) |
 | `@layout(below: X)`, `@layout(rightOf: X)`, `@layout(leftOf: X)`, `@layout(x: 3, y: 2)` | constructs whose schema enables layout | Placement override |
-| `@renamedFrom(Old)` | anything with a generated ID | Keep the old generated ID (save compatibility) |
+| `@renamedFrom(Old)` / `@renamedFrom("events.old::Old")` | anything with a generated ID | Keep the old generated ID (save compatibility); the string form names a declaration that moved from another module |
 | `@deprecated("msg")` | functions, classes, constructs instances | Warning W0501 at each use |
-| `@allow(lintName, …)` | any | Silence the named warnings inside |
+| `@allow(lintName, …)` | any | Silence the named warnings inside (lint names or codes, contract 4 §4: `neverFired`/`W1101` … `missingIcon`/`W1106`; anything else is W1107) |
 | `@debugOnly` | any item/entry/statement | Only included in `--debug` builds |
 | `@inline` | `effect`/`trigger` functions | Always inline |
 | `@scriptedEffect` | `effect`/`trigger` functions | Always emit one scripted effect/trigger |
@@ -180,7 +180,7 @@ Unknown attributes are error E0106.
 | `Percent` | a `Fixed` that is a fraction (`5%` = 0.05) |
 | `Days` | an `Int` number of days |
 | `String` | player-visible text (becomes localisation) |
-| `Ident` | an identifier value (compile-time only; used to build names) |
+| `Ident` | an identifier value (compile-time only; used to build names). A bare identifier naming one of the project's icons by key (`industry` for `icons/focus/industry.png`, `army_tank` for `icons/army/tank.png`) becomes the icon's generated name (contract 3 §1a) |
 | `List<T>` | compile-time list |
 | scope types | from the game pack, e.g. `Country`, `State`, `Character` |
 | reference kinds | from construct schemas (`defines`), e.g. `Focus`, `Event` |
@@ -419,8 +419,9 @@ class_entry = function | const_decl | body_entry ;
 extend      = "extend" type "{" { "var" ident ":" type [ "=" expr ] | function } "}" ;
 ```
 - `var` declares a persistent Paradox variable stored on every scope of that
-  type (name: `<mod_id>__<var>`). Default value is applied when first read
-  (lowering: `check_variable`/`set_variable` idiom, track C decides).
+  type (name: `<mod_id>__<var>`). The game starts every variable at 0, so
+  the default, when given, must be zero (`0`, `0%`, `0 days`, `false`);
+  anything else is E0311 (v1 has no variable initialiser).
 - Functions inside `extend` are methods; `this` is the extended scope.
   `BEL.mobilize(2)`.
 

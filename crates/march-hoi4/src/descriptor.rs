@@ -15,8 +15,15 @@ fn body(manifest: &Manifest) -> String {
         quote(&m.game_version)
     );
     // The build passes only the current variant's [mods]; all of them are
-    // dependencies (the launcher matches them by mod name).
-    let deps: Vec<&String> = manifest.mods.keys().collect();
+    // dependencies, which the game loads before this mod. The launcher
+    // matches them by mod name (`name`, else the key).
+    let mut deps: Vec<&str> = manifest
+        .mods
+        .iter()
+        .map(|(key, dep)| dep.launcher_name(key))
+        .collect();
+    deps.sort_unstable();
+    deps.dedup();
     if !deps.is_empty() {
         out.push_str("dependencies={\n");
         for name in deps {

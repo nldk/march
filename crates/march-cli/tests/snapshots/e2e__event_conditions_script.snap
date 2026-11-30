@@ -1,0 +1,48 @@
+---
+source: crates/march-cli/tests/e2e.rs
+expression: "generated(\"event_conditions\", \"events/corpus_events.txt\")"
+---
+add_namespace = corpus
+country_event = {
+	id = corpus.1
+	title = corpus.1.title
+	desc = corpus.1.desc
+	picture = GFX_report_event_generic_read_write
+	is_triggered_only = yes
+	trigger = {
+		tag = BEL
+		NOT = {
+			has_war = yes
+		}
+		OR = {
+			has_government = democratic
+			has_stability < 0.3
+		}
+	}
+	option = {
+		name = corpus.1.option1
+		if = {
+			limit = {
+				has_stability < 0.2
+			}
+			add_stability = 0.1
+		}
+		else_if = {
+			limit = {
+				has_stability < 0.4
+			}
+			add_stability = 0.05
+		}
+		else = {
+			add_political_power = 25
+		}
+	}
+	option = {
+		name = corpus.1.option2
+		add_war_support = -0.02
+		country_event = {
+			id = corpus.1
+			days = 30
+		}
+	}
+}

@@ -40,10 +40,12 @@ fn load_hoi4_from(
 }
 
 const HOI4_MAIN: &str = r#"// Your mod's first event. `march build` compiles the mod into target/,
-// `march install` copies it into the game's mod folder.
+// `march install` copies it into the game's mod folder. Nothing fires this
+// event yet: try it in the game console with `event <your mod id>.1`.
+@allow(neverFired)
 event Welcome for Country {
     title = "Welcome"
-    desc  = "This event was written in MARCH."
+    desc = "This event was written in MARCH."
 
     option "Thanks" {
         politicalPower += 10
@@ -78,10 +80,14 @@ fn hoi4_reload_hint(changed: &[String]) -> Vec<String> {
         lines.extend(commands.iter().map(|c| format!("  {c}")));
     }
     if others > 0 {
-        let files = if others == 1 { "file" } else { "files" };
+        let (files, have, them) = if others == 1 {
+            ("file", "has", "it")
+        } else {
+            ("files", "have", "them")
+        };
         lines.push(format!(
-            "{others} changed {files} (events, focuses, localisation, …) have no reload \
-             command in the game console; restart the game to load them."
+            "{others} changed {files} (events, focuses, localisation, …) {have} no reload \
+             command in the game console; restart the game to load {them}."
         ));
     }
     lines
@@ -184,7 +190,15 @@ mod tests {
         let text = lines.join("\n");
         assert_eq!(lines.len(), 1, "{text}");
         assert!(text.contains("restart"), "{text}");
-        assert!(text.contains("2 changed files"), "{text}");
+        assert!(
+            text.contains("2 changed files (events, focuses, localisation, …) have"),
+            "{text}"
+        );
+        let one = hint(&["events/m_events.txt"]).join("\n");
+        assert!(
+            one.contains("1 changed file (events, focuses, localisation, …) has"),
+            "{one}"
+        );
         assert!(
             !lines.iter().any(|l| l.trim_start().starts_with("reload")),
             "no undocumented `reload <file>`: {text}"

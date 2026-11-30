@@ -18,6 +18,7 @@ registry.
 | `march-preview` | game-agnostic tree preview model (`TreePreview`) and self-contained HTML/SVG renderer (spec §10) | preview |
 | `march-hoi4` | the HOI4 game pack (only crate allowed to name HOI4) | D |
 | `march-cli` | the `march` binary | E (LSP subcommand: H) |
+| `march-driver` | the compile stage: parse → `march_sema::check` → `march_codegen::generate` as a `march_build::compiler::Compiler` (`Driver`), `check_project` for `march preview`, `lsp::SemaSemantics` for the language server | integration |
 | `march-check` | lints over `march_check::Program` (what codegen gets + `@allow`s, externs, used ID keys), mod conflict checker, `error.log` translator, save-compatibility IDs (`target/<variant>/<mod_id>.ids.json`), `march test` runner/index/results (§5); game knowledge from `GamePack::check_rules()` (`march_gamepack::checks::CheckRules`) | G, I |
 
 New crates expected in tracks: `march-codegen` (C), `march-build` (E),
@@ -28,6 +29,7 @@ Dependency graph (arrow = "depends on"):
 
 ```
 march-cli ──► everything
+march-driver ──► march-build, march-sema, march-codegen, march-syntax, march-lsp
 march-build ──► march-gamepack, march-assets, march-pdx, march-project
 march-hoi4 ──► march-gamepack ──► march-ir ──► march-pdx ──► march-diagnostics
                      │                 └────► march-diagnostics
@@ -64,11 +66,49 @@ assets (contract 3 §1a), then calls `Compiler::compile_with_assets(project,
 variant, pack, &BuiltAssets)` — default: `compile(project, variant, pack)` —
 so the checker can resolve icon references against `BuiltAssets::icons`
 (sprite names per icon) and flags. The compiler returns
-`CompileResult { files, source_map, diagnostics, ids, loc }`; `loc` is the
-default-language `LocFile` (also written in `files`), from which the build
-writes the other languages from `loc/translations.csv` and `march loc`
+`CompileResult { files, source_map, diagnostics, ids, loc, program }`; `loc`
+is the default-language `LocFile` (also written in `files`), from which the
+build writes the other languages from `loc/translations.csv` and `march loc`
 exports/reports (contract 3 §1b). Codegen's own `CodegenInput::translations`
 must not be used as well, or the two write the same paths (E0908).
+
+**The driver** (`march-driver`, game-agnostic): `Driver { game: GameSource }`
+implements `Compiler`; the CLI (`march-cli/src/tools.rs: compiler(session)`)
+creates it with the session's game install (`--game-dir`, `MARCH_GAME_DIR`,
+or detected). Per build it:
+
+1. Parses every `.march` file of `Project::sources` (`march_syntax::parse`,
+   with the `FileId`s the project registered). Own files are the modules of
+   their path below `src/` (`src/events/belgium.march` → `events.belgium`,
+   `NameOrigin::Own`); library files get the library's import name in front
+   (`focus-utils` → `focus_utils.<path>`) and `NameOrigin::library(name,
+   version)`.
+2. Loads the pack's `lib/` with `march_sema::load_pack_lib`, using the
+   `FileId`s `Session::open` registered for them
+   (`Project::register_pack_lib`, `Origin::PackLib`), so diagnostics in pack
+   files render as `<pack>/lib/<file>`. Without a session (tests) the ids
+   follow the project's files.
+3. Reads game data with `GamePack::load_game(install)`; if that fails the
+   build continues without it (degraded mode, W0903).
+4. Builds `march_sema::CheckInput` (variant mods/debug, game data,
+   `Project::ids`, library import names, the icon names of `BuiltAssets`)
+   and runs `march_sema::check`.
+5. Without errors so far: `march_codegen::generate(output.codegen_input(),
+   output.construct_registry(), pack)`; its default-language
+   `CodegenOutput::loc` becomes `CompileResult::loc`.
+6. Returns every diagnostic (parse, game data, checker, codegen), the
+   updated `IdRegistry` (always), and — only without errors — the files,
+   source map, `loc` and `program = output.program(mod_id)`, on which the
+   build runs the lints (W1101–W1106, with the icons' sprites and the
+   game install's sprite files as known sprites; W1106 is skipped when the
+   install folder holds no sprite at all), save-compatibility checks and, in
+   debug builds, the `march test` runner.
+
+`march_driver::check_project` (steps 1–4) also serves `march preview`
+(`tools::checked_program`), and `march_driver::lsp::SemaSemantics`
+implements the language server's `Semantics` seam with the same module and
+origin rules (game data read once per pack from `MARCH_GAME_DIR` or the
+detected install; diagnostics of the checked files only).
 
 Every stage returns its result **and** a `Vec<Diagnostic>`; a stage runs on
 partial input when earlier stages reported errors where it can (the language
@@ -77,9 +117,8 @@ server needs that), but nothing is written to disk if any error exists.
 `march preview [--out FILE]` branches off after B: the checked `IrDecl`s and
 `IrLoc`s go to `march_gamepack::previews` (each pack's `GamePack::preview`,
 contract 2 §6) and `march_preview::render_html`, written to
-`target/preview.html` by default. Until B is plugged into the CLI
-(`march-cli/src/tools.rs: checked_program`) the command reports that it
-needs the type checker.
+`target/preview.html` by default (`march-cli/src/tools.rs:
+checked_program`, using `march_driver::check_project`).
 
 Each `Diagnostic` has a code from the registry below, a primary span, optional
 secondary labels and an optional help line. Rendering (colours, source
@@ -159,6 +198,7 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | W1104 | flag or variable set but never checked; `@allow(neverChecked)` | 4, `march-check` |
 | W1105 | player-visible text without localisation; `@allow(missingLoc)` | 4, `march-check` |
 | W1106 | sprite reference no known sprite matches; `@allow(missingIcon)` | 4, `march-check` |
+| W1107 | `@allow(…)` argument is not a lint name or lint code (reported by the checker at the argument) | 1 §4, `march-sema` |
 | W1110 | another mod writes the same file (`march check --conflicts`) | 3 §6, `march-check` |
 | W1111 | another mod or the base game defines the same ID (event, focus, idea, decision, scripted effect/trigger) in another file | 3 §6, `march-check` |
 | W1112 | another mod or the base game defines the same localisation key (same language) | 3 §6, `march-check` |
@@ -189,6 +229,7 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E0308 | cannot assign: not a `var`, property or variable, or the property lacks that operator | 1 §7 |
 | E0309 | runtime arithmetic/value not possible here (condition, other scope's variable, trigger function argument) | 1 §5.3 |
 | E0310 | effect used as a condition, or trigger used as a statement | 1 §7 |
+| E0311 | `extend var` default is not zero/`false` (the game starts variables at 0; no initialiser in v1) | 1 §9.2 |
 | W0301 | game object not checked: no game data (degraded mode, once per object) | 2 §3 |
 | E0404 | compile-time evaluation failed (overflow, division by zero, index out of range, loop limit 100000) | 1 §9.3 |
 | E0405 | constant or `@if` condition depends on itself | 1 §3.2 |
@@ -210,6 +251,7 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E0908 | generated output path is absolute, escapes the mod folder or is duplicated | 3 §6 |
 | W0901 | `[mods]` dependency is not installed | 3 §2 |
 | W0902 | installed game version is not covered by `mod.toml` `game_version` | 3 §2, 2 §6 |
+| W0903 | game data cannot be read from the install (`--game-dir`/detected); the build checks without it (degraded mode) | 2 §3, `march-driver` |
 
 Tracks add codes in their range by editing this table in the same change.
 

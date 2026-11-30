@@ -95,6 +95,7 @@ enum Cmd {
     Watch {
         #[command(flatten)]
         build: BuildArgs,
+        /// Mod folder to install into (default: the game's user mod folder)
         #[arg(long, value_name = "DIR")]
         mod_dir: Option<PathBuf>,
         /// Only rebuild, do not install
@@ -106,6 +107,7 @@ enum Cmd {
         /// Report files that would change, write nothing
         #[arg(long)]
         check: bool,
+        /// Project folder (default: the current folder or a parent with mod.toml)
         #[arg(short = 'C', long = "project", value_name = "DIR")]
         project: Option<PathBuf>,
     },
@@ -149,6 +151,7 @@ enum LocCmd {
     Import {
         /// The CSV returned by a translator
         file: PathBuf,
+        /// Project folder (default: the current folder or a parent with mod.toml)
         #[arg(short = 'C', long = "project", value_name = "DIR")]
         project: Option<PathBuf>,
     },
@@ -273,7 +276,7 @@ fn open_session(args: &BuildArgs) -> Result<Session<'static>, Failed> {
 
 /// Builds (and prints diagnostics); `Err` when there were errors.
 fn build(session: &Session, mode: BuildMode) -> Result<BuildReport, Failed> {
-    let compiler = tools::compiler();
+    let compiler = tools::compiler(session);
     let report = session.build(&*compiler, mode).map_err(report_error)?;
     print_diagnostics(&report.diagnostics, &session.project.sources);
     if report.has_errors() {

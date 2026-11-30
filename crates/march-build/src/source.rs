@@ -15,6 +15,9 @@ pub enum Origin {
         name: String,
         version: semver::Version,
     },
+    /// A `.march` file of the game pack's `lib/` (construct declarations),
+    /// registered so diagnostics in it render with its path.
+    PackLib { pack: String },
 }
 
 #[derive(Debug, Clone)]
@@ -71,7 +74,9 @@ impl SourceDb {
 
     /// `.march` files (own and library), in `FileId` order.
     pub fn march_files(&self) -> impl Iterator<Item = &SourceFile> {
-        self.files.iter().filter(|f| f.origin != Origin::Manifest)
+        self.files
+            .iter()
+            .filter(|f| matches!(f.origin, Origin::Own | Origin::Library { .. }))
     }
 }
 

@@ -245,12 +245,42 @@ longer uses) pointing into the table.
 |---|---|
 | `--source <FILE>` | As for `march loc export`. |
 
-## `march test` (coming)
+## `march test`
 
-Planned in the design and being built: `test { }` blocks compile into a
-debug event you trigger from the game console; `march test` with the flag
-`--results` then reads `game.log` and reports which checks passed. Not in
-0.1.0 yet; this section is completed when it lands.
+```text
+march test [-C DIR] [--variant V | --with MOD…] [--game-dir DIR] [--mod-dir DIR]
+march test --results [-C DIR] [--log FILE]
+```
+
+In-game tests. A `test` declaration sets something up and checks
+conditions afterwards:
+
+```march
+test "Belgium gets power" for BEL {
+    setup { politicalPower += 50 }
+    expect { politicalPower >= 50 }
+    expect {
+        stability > 10%
+        !atWar
+    }
+}
+```
+
+`march test` builds the debug variant (as `--debug`), installs it like
+`march install` and prints the console command that runs every test, e.g.
+`event belgium_rework_tests.1`. Start the game with the mod, load a game,
+open the console (`~`) and run it: each `expect` writes PASS or FAIL to the
+game's `game.log`. Then `march test --results` reads the log and reports
+each test with its source location; it exits with 1 when a check failed,
+did not run, or no run is in the log. Tests are only built into debug
+builds: `march build` never ships them. The list of tests of the last debug
+build is kept in `target/<variant>/<mod_id>.tests.json`.
+
+| Flag | Meaning |
+|---|---|
+| `--mod-dir <DIR>` | Mod folder to install into (as for `march install`). |
+| `--results` | Instead of building: report the latest test run from the game's log. |
+| `--log <FILE>` | With `--results`: the log to read. Default: the game's `logs/game.log` next to its user mod folder. |
 
 ## Environment variables
 

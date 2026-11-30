@@ -14,6 +14,7 @@ pub const BAD_ARGS: &str = "E0307";
 pub const BAD_ASSIGN: &str = "E0308";
 pub const RUNTIME_MATH: &str = "E0309";
 pub const WRONG_CONTEXT: &str = "E0310";
+pub const VAR_DEFAULT: &str = "E0311";
 pub const UNCHECKED_OBJECT: &str = "W0301";
 
 pub const NOT_CONST: &str = "E0401";
@@ -44,3 +45,6 @@ pub const BAD_ID_ATTR: &str = "E0704";
 
 pub const PACK_LIB: &str = "E0802";
 pub const LOWERING: &str = "E0803";
+
+/// `@allow(name)` with a name that is not a lint name or lint code.
+pub const UNKNOWN_LINT: &str = "W1107";

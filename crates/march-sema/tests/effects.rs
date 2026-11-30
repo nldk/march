@@ -226,7 +226,7 @@ fn param_without_variable_support_rejects_runtime_e0401() {
 #[test]
 fn extend_var_ops_and_defaults() {
     let src = format!(
-        "extend Country {{\n    var readiness: Percent = 10%\n}}\n{}",
+        "extend Country {{\n    var readiness: Percent = 0%\n}}\n{}",
         in_option("readiness += 5%\nBEL.readiness = 0%")
     );
     let out = run(&src);
@@ -246,7 +246,25 @@ fn extend_var_ops_and_defaults() {
     );
     assert!(matches!(&e[1], IrEffect::Scoped { target: IrScopeRef::Literal(t), .. } if t == "BEL"));
     assert_eq!(out.vars[0].name, "m__readiness");
-    assert_eq!(out.vars[0].default, fixed(100));
+    assert_eq!(out.vars[0].default, fixed(0));
+}
+
+#[test]
+fn extend_var_default_must_be_zero_e0311() {
+    // The game starts every variable at 0; nothing would set another value.
+    for (decl, bad) in [
+        ("var a: Percent = 10%", true),
+        ("var a: Int = 5", true),
+        ("var a: Bool = true", true),
+        ("var a: Int = 0", false),
+        ("var a: Percent = 0%", false),
+        ("var a: Bool = false", false),
+        ("var a: Int", false),
+    ] {
+        let out = run(&format!("extend Country {{\n    {decl}\n}}\n"));
+        let codes = codes(&out);
+        assert_eq!(codes.contains(&"E0311"), bad, "{decl}: {codes:?}");
+    }
 }
 
 #[test]

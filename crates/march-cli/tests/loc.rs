@@ -1,6 +1,6 @@
-//! `march loc export / import / report` through the binary. The compile
-//! stage is the placeholder, so the default-language text comes from a
-//! localisation file passed with `--source`.
+//! `march loc export / import / report` through the binary, with the
+//! default-language text from a localisation file passed with `--source` or
+//! from compiling the project; and translated files in `march build`.
 
 use march_assets::loc_csv::{Translation, read_csv, write_csv};
 use march_diagnostics::FileId;
@@ -101,12 +101,38 @@ fn export_to_another_file() {
 }
 
 #[test]
-fn without_source_the_compiler_is_needed() {
+fn without_source_the_compiled_text_is_exported_and_built() {
     let (_tmp, dir) = setup();
     let out = march(&dir, &["loc", "export"]);
-    assert_eq!(out.status.code(), Some(1));
-    assert!(stderr(&out).contains("E0906"), "{}", stderr(&out));
-    assert!(!dir.join("loc/translations.csv").exists());
+    assert!(out.status.success(), "{}", stderr(&out));
+    let table_path = dir.join("loc/translations.csv");
+    let (mut table, diags) = read_csv(&fs::read(&table_path).unwrap(), FileId(0));
+    assert!(diags.is_empty());
+    let keys: Vec<&str> = table.rows.iter().map(|r| r.key.as_str()).collect();
+    assert_eq!(keys, ["m.1.title", "m.1.desc", "m.1.option1"]);
+    table.rows[0].translations.insert(
+        "french".into(),
+        Translation {
+            text: "Bienvenue".into(),
+            source_hash: None,
+        },
+    );
+    fs::write(&table_path, write_csv(&table)).unwrap();
+
+    // The compiler writes English, the build French and German: no E0908.
+    let out = march(&dir, &["build"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let loc = dir.join("target/default/m/localisation");
+    let english = fs::read_to_string(loc.join("english/m_l_english.yml")).unwrap();
+    assert!(english.contains("m.1.title:0 \"Welcome\""), "{english}");
+    let french = fs::read_to_string(loc.join("french/m_l_french.yml")).unwrap();
+    assert!(french.starts_with("\u{feff}l_french:"), "{french}");
+    assert!(french.contains("m.1.title:0 \"Bienvenue\""), "{french}");
+    assert!(
+        french.contains("m.1.desc:0 \"This event"),
+        "falls back: {french}"
+    );
+    assert!(loc.join("german/m_l_german.yml").is_file());
 }
 
 #[test]

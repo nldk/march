@@ -70,6 +70,38 @@ fn renamed_from_keeps_the_number() {
 }
 
 #[test]
+fn renamed_from_another_module_takes_a_string() {
+    // Moved from module `events.old` (contract 3 §4).
+    let mut inp = input(&[(
+        "main",
+        "@renamedFrom(\"events.old::BelgiumPeace\")\nevent Peace for Country BEL {}\n",
+    )]);
+    inp.ids = IdRegistry::load("[ids]\n\"events.old::BelgiumPeace\" = 9\n").unwrap();
+    let out = check(&inp);
+    assert_clean(&out);
+    decl(&out, "m.9");
+    assert_eq!(out.ids.get("main::Peace"), Some(9));
+    assert_eq!(out.ids.get("events.old::BelgiumPeace"), None);
+
+    // Same module, as a string.
+    let mut inp = input(&[(
+        "main",
+        "@renamedFrom(\"Old\")\nevent New for Country BEL {}\n",
+    )]);
+    inp.ids = IdRegistry::load("[ids]\n\"main::Old\" = 7\n").unwrap();
+    decl(&check(&inp), "m.7");
+}
+
+#[test]
+fn renamed_focus_from_a_string_keeps_its_name() {
+    let out = run(
+        "focusTree T for BEL {\n    @renamedFrom(\"focus.old::Industry\")\n    focus Factories { name = \"F\" }\n}\n",
+    );
+    assert_clean(&out);
+    decl(&out, "m__Industry");
+}
+
+#[test]
 fn bad_id_attribute_is_e0704() {
     assert_code(&run("@id(\"x\")\nevent A for Country BEL {}\n"), "E0704");
     assert_code(
@@ -277,4 +309,25 @@ fn state_scoped_construct_blocks_run_in_state_scope() {
         &run("statePlan P for State(6) {\n    plan { politicalPower += 1 }\n}\n"),
         "E0301",
     );
+}
+
+#[test]
+fn icon_keys_name_the_project_icons() {
+    // icons/focus/industry.png and icons/army/tank.png were built as
+    // `m__industry` and `m__army_tank`; other names stay as written.
+    let mut inp = input(&[(
+        "main",
+        "focusTree T for BEL {\n    focus A { name = \"A\"\n        icon = industry }\n    focus B { name = \"B\"\n        icon = army_tank }\n    focus C { name = \"C\"\n        icon = goal_generic_production }\n    focus D { name = \"D\"\n        icon = m__industry }\n}\n",
+    )]);
+    inp.icons = vec!["m__industry".into(), "m__army_tank".into()];
+    let out = check(&inp);
+    assert_clean(&out);
+    let icon = |id: &str| match &decl(&out, id).fields["icon"].node {
+        march_ir::ir::IrArg::Const(march_pdx::PdxValue::Ident(s)) => s.clone(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(icon("m__A"), "m__industry");
+    assert_eq!(icon("m__B"), "m__army_tank");
+    assert_eq!(icon("m__C"), "goal_generic_production");
+    assert_eq!(icon("m__D"), "m__industry");
 }

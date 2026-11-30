@@ -38,6 +38,8 @@ pub(crate) struct Checker<'a> {
     pub const_state: HashMap<usize, ConstState>,
     pub cond_memo: HashMap<(usize, ModId), Option<bool>>,
     pub degraded_warned: HashSet<(String, String)>,
+    /// `@allow` arguments already reported as unknown lint names (W1107).
+    pub unknown_lints_warned: HashSet<Span>,
     pub temp_counter: u32,
     pub call_edges: Vec<(usize, usize, Span)>,
     pub comptime_depth: u32,
@@ -78,6 +80,7 @@ impl<'a> Checker<'a> {
             const_state: HashMap::new(),
             cond_memo: HashMap::new(),
             degraded_warned: HashSet::new(),
+            unknown_lints_warned: HashSet::new(),
             temp_counter: 0,
             call_edges: Vec::new(),
             comptime_depth: 0,
@@ -184,7 +187,17 @@ impl<'a> Checker<'a> {
     /// A fresh temporary variable name.
     pub fn temp(&mut self) -> String {
         self.temp_counter += 1;
-        format!("{}__tmp_{}", self.mod_id(), self.temp_counter)
+        self.global_var(&format!("{}__tmp_{}", self.mod_id(), self.temp_counter))
+    }
+
+    /// `name` as a global variable when the pack has them
+    /// (`GamePack::global_variable_prefix`): temporaries are set in one
+    /// scope and may be read in another.
+    pub fn global_var(&self, name: &str) -> String {
+        match self.pack.global_variable_prefix() {
+            Some(prefix) => format!("{prefix}{name}"),
+            None => name.to_owned(),
+        }
     }
 
     /// Reports `code` unless `span` is already covered by an error (keeps

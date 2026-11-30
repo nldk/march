@@ -42,12 +42,18 @@ impl Config {
 /// `march lsp`: the server on stdin/stdout.
 pub struct MarchLanguageServer {
     pub packs: &'static [PackRegistration],
+    /// Builds the semantic layer ([`Config::semantics`]).
+    pub semantics: fn() -> Box<dyn Semantics>,
 }
 
 impl LanguageServer for MarchLanguageServer {
     fn run(&self) -> Result<(), String> {
         let (connection, io) = Connection::stdio();
-        run(connection, Config::new(self.packs))?;
+        let config = Config {
+            packs: self.packs,
+            semantics: self.semantics,
+        };
+        run(connection, config)?;
         io.join().map_err(|e| e.to_string())
     }
 }

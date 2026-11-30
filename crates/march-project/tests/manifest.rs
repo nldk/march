@@ -9,8 +9,8 @@ game    = "hoi4"
 game_version = "1.20.*"
 
 [mods]
-some-mod = { workshop = 1234567890, load = "after" }
-local-mod = { path = "../other", load = "before" }
+some-mod = { workshop = 1234567890, name = "Some Mod" }
+local-mod = { path = "../other" }
 
 [libraries]
 focus-utils = { git = "https://github.com/someone/focus-utils", version = "1.2" }
@@ -29,8 +29,8 @@ fn manifest_full() {
     assert_eq!(m.r#mod.game, "hoi4");
     assert_eq!(m.r#mod.game_version, "1.20.*");
     assert_eq!(m.mods["some-mod"].workshop, Some(1234567890));
-    assert_eq!(m.mods["some-mod"].load, LoadOrder::After);
-    assert_eq!(m.mods["local-mod"].load, LoadOrder::Before);
+    assert_eq!(m.mods["some-mod"].name.as_deref(), Some("Some Mod"));
+    assert_eq!(m.mods["local-mod"].name, None);
     let fu = &m.libraries["focus-utils"];
     assert_eq!(
         fu.git.as_deref(),
@@ -46,7 +46,7 @@ fn manifest_defaults() {
         "[mod]\nname = \"X\"\nid = \"x\"\nversion = \"1.0.0\"\ngame = \"g\"\ngame_version = \"1.*\"\n[mods]\na = { workshop = 1 }\n",
     )
     .unwrap();
-    assert_eq!(m.mods["a"].load, LoadOrder::After);
+    assert_eq!(m.mods["a"].name, None);
     assert!(m.libraries.is_empty());
     assert!(m.variants.is_empty());
     assert!(m.localisation.languages.is_empty());
@@ -114,4 +114,14 @@ fn manifest_id_cannot_contain_separator() {
             "{bad}"
         );
     }
+}
+
+#[test]
+fn mods_load_order_is_not_a_key() {
+    // Dependencies always load first; there is no way to load before one.
+    let e = Manifest::parse(
+        "[mod]\nname = \"X\"\nid = \"x\"\nversion = \"1.0.0\"\ngame = \"g\"\ngame_version = \"1.*\"\n[mods]\na = { workshop = 1, load = \"before\" }\n",
+    )
+    .unwrap_err();
+    assert!(e.to_string().contains("load"), "{e}");
 }

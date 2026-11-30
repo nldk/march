@@ -112,6 +112,7 @@ pub fn input(files: &[(&str, &str)]) -> CheckInput {
         variant: Variant::default(),
         game: GameData::default(),
         ids: IdRegistry::default(),
+        icons: Vec::new(),
     }
 }
 

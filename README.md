@@ -25,10 +25,10 @@ event BelgiumPeace for Country BEL {
 }
 ```
 
-> **Status: 0.1.0, unreleased.** Parser, formatter, build tool, installer,
-> assets, checks and the language server work. End-to-end builds arrive with
-> the type checker, which is being finished: until then `march build`
-> reports `E0906 compiler not available yet`.
+> **Status: 0.1.0, unreleased.** The whole pipeline works end to end:
+> parser, formatter, type checker, code generation, build tool, installer,
+> assets, translations, checks, in-game tests, the focus tree preview and
+> the language server.
 
 ## Quick start
 

@@ -31,8 +31,9 @@ game         = "hoi4"             # game pack
 game_version = "1.20.*"           # supported_version shown in the launcher
 
 [mods]                            # other mods this one needs
-"Road to 56" = { workshop = 820260968 }
-local-mod    = { path = "../other_mod" }
+r56         = { workshop = 820260968, name = "Road to 56" }
+kaiserreich = { workshop = 1521695605, name = "Kaiserreich" }
+local-mod   = { path = "../other_mod" }
 
 [libraries]                       # MARCH libraries
 focus-utils = { git = "https://github.com/someone/focus-utils", version = "1.2" }
@@ -64,16 +65,19 @@ Each entry is a mod your mod needs, found either in the Steam Workshop
 folder (`workshop = <id>`, the number in the Workshop URL) or on disk
 (`path = "…"`, relative to `mod.toml`).
 
-- The key is written into your descriptor's `dependencies`, and the
-  launcher matches dependencies **by the other mod's name** — so use the
-  name the launcher shows, quoted when it has spaces or capitals:
-  `"Road to 56" = { … }`.
-- MARCH reads the declared mods' files, so their events, ideas, flags and
-  focuses can be referenced without `extern`, and are type-checked.
-  Broken files in other mods are skipped with a warning (W1114).
+- The key is the id you use in your code (`mod("kr")`), with `--with` and
+  in `[variants]`.
+- Every entry of the build's variant is written into your descriptor's
+  `dependencies`, which the game loads **before** your mod. The launcher
+  matches dependencies **by the other mod's name**: set `name` to the name
+  the launcher shows, e.g. `kr = { workshop = 1521695605, name =
+  "Kaiserreich" }`. Without `name` the key is written.
+- Refer to the other mod's events, ideas, flags and focuses with `extern`
+  declarations. `march check --conflicts` reads the other mods' files to
+  find clashes; broken files are skipped with a warning (W1114).
 - A mod that is not installed is warning W0901.
-- `load = "before"` / `"after"` (default `after`) is accepted and recorded;
-  the build does not use it yet.
+- There is no way to load your mod *before* a dependency: the game always
+  loads dependencies first.
 
 ## Variants
 
@@ -225,10 +229,16 @@ next = 3
   ```
 
 - Moving an event to another file changes its key too
-  (`events.old::BelgiumPeace` → `events.belgium::BelgiumPeace`). The
-  contract's form for that, `@renamedFrom(events.old::BelgiumPeace)`, is
-  not accepted by the parser yet; until it is, rename the key in
-  `march.ids.toml` by hand (keep the number).
+  (`events.old::BelgiumPeace` → `events.belgium::BelgiumPeace`). Name the
+  old module and name in a string to keep the number:
+
+  ```march
+  @renamedFrom("events.old::BelgiumPeace")
+  event BelgiumPeace for Country BEL {
+      title = "Peace"
+      option "OK" { politicalPower += 1 }
+  }
+  ```
 - `@id(12)` pins a number by hand; a number another event already has is
   E0702.
 - Entries whose event is gone are reported as W0702 by `march check`;
@@ -257,9 +267,15 @@ the kind:
 
 | You add | Sprite name | Use it as |
 |---|---|---|
-| `icons/focus/industry.png` | `GFX_belgium_rework__industry` (plus the `_shine` animation) | `icon = belgium_rework__industry` on a focus |
+| `icons/focus/industry.png` | `GFX_belgium_rework__industry` (plus the `_shine` animation) | `icon = industry` on a focus |
 | `icons/ideas/neutrality.png` | `GFX_idea_belgium_rework__neutrality` | a national spirit's picture |
-| `icons/events/brussels.png` (any other folder) | `GFX_belgium_rework__events_brussels` | `picture = belgium_rework__events_brussels` |
+| `icons/events/brussels.png` (any other folder) | `GFX_belgium_rework__events_brussels` | `picture = events_brussels` on an event |
+
+In code, name an icon by its path below its kind's folder, with `_` for
+sub-folders (`icons/army/tank.png` → `army_tank`); MARCH writes the
+generated name. Any other name is used as written, so the game's own
+sprites work too (`icon = goal_generic_production`). Writing the generated
+name (`belgium_rework__industry`) also works.
 
 For flags, name the file after the country tag: `flags/BEL.png`. MARCH writes
 the three sizes the game needs (82×52, 41×26 and 10×7, TGA). An image with a

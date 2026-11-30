@@ -1,5 +1,5 @@
-//! End-to-end runs of the `march` binary. The compile stage is the
-//! placeholder until tracks A–C land, so builds stop with E0906.
+//! End-to-end runs of the `march` binary. `MARCH_GAME_DIR` points at a
+//! folder that is not a game install, so no test depends on the real game.
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Output};
@@ -10,6 +10,7 @@ fn march(cwd: &Path, args: &[&str]) -> Output {
         .args(args)
         .env("NO_COLOR", "1")
         .env("MARCH_CACHE_DIR", cwd.join(".cache"))
+        .env("MARCH_GAME_DIR", cwd.join(".no-game"))
         .output()
         .expect("run march")
 }
@@ -40,16 +41,42 @@ fn new_creates_a_project_that_parses() {
 }
 
 #[test]
-fn build_reports_that_the_compiler_is_missing_and_writes_nothing() {
+fn new_project_is_formatted_and_builds_without_warnings() {
     let tmp = tempfile::tempdir().unwrap();
     assert!(march(tmp.path(), &["new", "m"]).status.success());
     let dir = tmp.path().join("m");
+    let out = march(&dir, &["fmt", "--check"]);
+    assert!(out.status.success(), "{}{}", stdout(&out), stderr(&out));
+    // Only the warning that there is no game install in this test.
+    let out = march(&dir, &["build", "--game-dir", "."]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let warnings: Vec<String> = stderr(&out)
+        .lines()
+        .filter(|l| l.starts_with("warning["))
+        .map(str::to_owned)
+        .collect();
+    assert!(
+        warnings.iter().all(|w| w.starts_with("warning[W0903]")),
+        "{warnings:?}"
+    );
+}
+
+#[test]
+fn build_with_errors_writes_nothing() {
+    let tmp = tempfile::tempdir().unwrap();
+    assert!(march(tmp.path(), &["new", "m"]).status.success());
+    let dir = tmp.path().join("m");
+    fs::write(
+        dir.join("src/main.march"),
+        "event E for Country {\n    title = \"E\"\n    option \"x\" { stability += 5 }\n}\n",
+    )
+    .unwrap();
     for cmd in [&["build"][..], &["check"], &["build", "--debug"]] {
         let out = march(&dir.join("src"), cmd);
         assert_eq!(out.status.code(), Some(1), "{cmd:?}");
         let err = stderr(&out);
-        assert!(err.contains("error[E0906]"), "{err}");
-        assert!(err.contains("--> mod.toml:1:1"), "{err}");
+        assert!(err.contains("error[E0303]"), "{err}");
+        assert!(err.contains("--> src/main.march:3:"), "{err}");
         assert!(!err.contains('\x1b'), "NO_COLOR is honoured");
     }
     assert!(!dir.join("target").exists());
@@ -59,6 +86,7 @@ fn build_reports_that_the_compiler_is_missing_and_writes_nothing() {
 fn install_with_errors_touches_no_mod_folder() {
     let tmp = tempfile::tempdir().unwrap();
     assert!(march(tmp.path(), &["new", "m"]).status.success());
+    fs::write(tmp.path().join("m/src/main.march"), "frobnicate X {}\n").unwrap();
     let mods = tmp.path().join("mods");
     let out = march(
         &tmp.path().join("m"),
@@ -323,18 +351,6 @@ fn log_translates_error_log_lines() {
 }
 
 #[test]
-fn test_builds_through_the_compiler() {
-    let tmp = tempfile::tempdir().unwrap();
-    assert!(march(tmp.path(), &["new", "m"]).status.success());
-    let dir = tmp.path().join("m");
-    let mods = tmp.path().join("mods");
-    let out = march(&dir, &["test", "--mod-dir", mods.to_str().unwrap()]);
-    assert_eq!(out.status.code(), Some(1));
-    assert!(stderr(&out).contains("error[E0906]"), "{}", stderr(&out));
-    assert!(!mods.exists());
-}
-
-#[test]
 fn test_results_report_the_latest_run() {
     let tmp = tempfile::tempdir().unwrap();
     assert!(march(tmp.path(), &["new", "m"]).status.success());
@@ -412,4 +428,56 @@ fn outside_a_project_is_a_clear_error() {
     let out = march(tmp.path(), &["build"]);
     assert_eq!(out.status.code(), Some(1));
     assert!(stderr(&out).contains("no mod.toml"), "{}", stderr(&out));
+}
+
+/// Every option of every command has a help line.
+#[test]
+fn every_flag_has_help_text() {
+    let tmp = tempfile::tempdir().unwrap();
+    let help = |args: &[&str]| {
+        let mut a = args.to_vec();
+        a.push("--help");
+        stdout(&march(tmp.path(), &a))
+    };
+    let commands = |text: &str| -> Vec<String> {
+        text.lines()
+            .skip_while(|l| !l.starts_with("Commands:"))
+            .skip(1)
+            .take_while(|l| l.starts_with("  "))
+            .filter_map(|l| l.split_whitespace().next().map(str::to_owned))
+            .filter(|c| c != "help")
+            .collect()
+    };
+    let mut missing = Vec::new();
+    let mut paths: Vec<Vec<String>> = Vec::new();
+    for c in commands(&help(&[])) {
+        for n in commands(&help(&[&c])) {
+            paths.push(vec![c.clone(), n]);
+        }
+        paths.push(vec![c]);
+    }
+    assert!(paths.len() > 10, "{paths:?}");
+    for path in paths {
+        let args: Vec<&str> = path.iter().map(String::as_str).collect();
+        let text = help(&args);
+        for line in text
+            .lines()
+            .skip_while(|l| !l.starts_with("Options:"))
+            .skip(1)
+        {
+            let t = line.trim();
+            if !t.starts_with('-') {
+                continue;
+            }
+            // "-C, --project <DIR>  Project folder …": two spaces before the help.
+            if !t.contains("  ") {
+                missing.push(format!("march {}: {t}", args.join(" ")));
+            }
+        }
+    }
+    assert!(
+        missing.is_empty(),
+        "flags without help:\n{}",
+        missing.join("\n")
+    );
 }

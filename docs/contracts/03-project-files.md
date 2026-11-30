@@ -40,7 +40,13 @@ The built assets reach the compile stage: the build calls
 (default: `compile`, ignoring them), where `BuiltAssets { icons:
 Vec<IconSprite>, flags: Vec<String> }` lists every icon (key, group,
 generated name, texture, sprite names) and flag name. The checker resolves
-icon references and lints report missing icons through it (contract 4 §2);
+icon references through it (`CheckInput::icons` = the generated names):
+where an `Ident` is expected, a bare identifier equal to an icon's key with
+`_` for folders (`icons/focus/industry.png` → `industry`,
+`icons/events/brussels.png` → `events_brussels`) becomes the icon's
+generated name (`<mod_id>__industry`); every other identifier is kept (a
+game sprite, or the generated name written out). The missing-icon lint
+(W1106) counts the icons' sprites as existing (contract 4 §2).
 `BuildReport::assets` holds the same.
 
 ## 1b. Translations (`loc/translations.csv`)
@@ -77,8 +83,8 @@ game         = "hoi4"             # game pack id
 game_version = "1.20.*"           # descriptor supported_version
 
 [mods]                            # other mods this one depends on
-some-mod  = { workshop = 1234567890, load = "after" }
-local-mod = { path = "../other", load = "before" }
+kr        = { workshop = 1521695605, name = "Kaiserreich" }
+local-mod = { path = "../other" }
 
 [libraries]                       # MARCH libraries
 focus-utils = { git = "https://github.com/someone/focus-utils", version = "1.2" }
@@ -98,7 +104,7 @@ Rules (enforced by `Manifest::parse`, unknown keys are errors):
 |---|---|
 | `mod.id` | `^[a-z][a-z0-9_]*$`, no `__`, not ending in `_` (so `__` is always a separator) |
 | `mod.version` | semver |
-| `mods.<name>` | needs `workshop` or `path`; `load` is `before`/`after`, default `after` |
+| `mods.<key>` | needs `workshop` or `path`; optional `name` = the mod's name in the launcher (default: the key). The key is the id for `mod("…")`, `--with` and `[variants]`; the descriptor lists every included mod's `name` under `dependencies`, which the game loads before this mod. (There is no `load` key: a descriptor cannot make the game load a mod after this one.) |
 | `libraries.<name>` | needs `git` or `path`; `git` needs `version` (semver requirement) or `rev` |
 | `variants.<name>.with` | every entry must be a key of `[mods]` |
 | `localisation.languages` | optional list of language names (default: none) |
@@ -168,8 +174,8 @@ next = 3
 
 - Key: `<module path>::<name>` (`events.belgium::BelgiumPeace`; class
   instances: `<module>::<Class>_<Args…>_<Name>`). Moving a declaration to
-  another module changes its key; `@renamedFrom(events.old::BelgiumPeace)`
-  keeps the number.
+  another module changes its key; `@renamedFrom("events.old::BelgiumPeace")`
+  (a string: `<old module path>::<old name>`) keeps the number.
 - `next = N` records the next number to hand out. It never decreases, so a
   number is never reused (also after pinning the highest key to a lower one).
 - New keys get `next` (first is 1).
@@ -177,7 +183,10 @@ next = 3
   reused. `march check` warns (W0702) about stale entries; deleting them is the
   user's decision.
 - `@id(12)` pins a number; pinning a number another key holds is error E0702.
-- `@renamedFrom(Old)` moves the old key's number to the new key.
+- `@renamedFrom(Old)` (same module) or `@renamedFrom("events.old::Old")`
+  (another module) moves the old key's number to the new key. For prefixed
+  names (focuses) only the old name counts: the generated name stays
+  `<mod_id>__Old`.
 - Event ID = `<mod_id>.<number>`, e.g. `belgium_rework.2`. The namespace line
   `add_namespace = belgium_rework` is emitted in every event file.
 

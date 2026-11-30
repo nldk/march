@@ -1,8 +1,8 @@
 // In-game tests (spec §8.1, `march test`).
 //
-//     test "Belgium gets factories" for BEL {
-//         setup { capital.civilianFactories += 2 }
-//         expect { capital.civilianFactories >= 2 }
+//     test "Belgium gets power" for BEL {
+//         setup { politicalPower += 50 }
+//         expect { politicalPower >= 50 }
 //         expect { stability > 10% }
 //     }
 //

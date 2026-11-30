@@ -88,8 +88,9 @@ impl Hoi4Pack {
         })
     }
 
-    /// The pack folder in this source tree. Locating an installed pack next to
-    /// the `march` binary is track E's job.
+    /// The pack folder of this source tree (tests, development builds). The
+    /// `march` binary finds installed or embedded packs itself
+    /// (`march-cli/src/packs.rs`).
     pub fn bundled() -> Result<Hoi4Pack, PackError> {
         Self::from_dir(&Self::bundled_root())
     }
@@ -235,6 +236,12 @@ impl GamePack for Hoi4Pack {
 
     fn steam_app_id(&self) -> Option<u64> {
         self.manifest.steam_app_id
+    }
+
+    /// `set_variable = { global.x = 1 }`, read as `var:global.x` (used this
+    /// way throughout the 1.20 game files).
+    fn global_variable_prefix(&self) -> Option<&str> {
+        Some("global.")
     }
 
     fn asset_spec(&self) -> Option<march_assets::AssetSpec> {

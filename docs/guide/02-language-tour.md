@@ -376,7 +376,8 @@ focusTree Belgium for BEL {
   you only say it once (writing it twice, as above, is fine too).
 - `available (…)`, `bypass (…)` — conditions.
 - `time` (default `70 days`), `icon` (default `goal_unknown`; `GFX_` is
-  added), `aiWeight` (default 1), `name` (required) and `desc`.
+  added; an image of your own from `icons/focus/industry.png` is
+  `icon = industry`), `aiWeight` (default 1), `name` (required) and `desc`.
 - `reward { … }` — runs on the country when the focus completes.
 
 Focus names must be unique within your mod (they become
@@ -535,7 +536,9 @@ event Mobilisation for Country BEL {
 ```
 
 The variable is stored as `belgium_rework__warReadiness`, so it cannot
-clash with another mod's variable.
+clash with another mod's variable. Every variable starts at 0 in the game,
+so a default other than zero (or `false`) is error E0311: set the starting
+value in an effect instead.
 
 ## Compile-time code
 
@@ -588,7 +591,7 @@ apply to. They never appear in the game files.
 | Attribute | Use |
 |---|---|
 | `@id("name")` / `@id(12)` | pin the generated name or event number |
-| `@renamedFrom(Old)` | keep the old id after renaming (save games keep working) |
+| `@renamedFrom(Old)`, `@renamedFrom("events.old::Old")` | keep the old id after renaming or moving to another file (save games keep working) |
 | `@layout(below: X)`, `@layout(rightOf: X)`, `@layout(leftOf: X)`, `@layout(x: 3, y: 2)` | place a focus |
 | `@deprecated("message")` | warn (W0501) wherever it is used |
 | `@allow(lintName)` | silence a warning inside |
@@ -625,7 +628,8 @@ effect oldHelper() {
 
 Lint names for `@allow`: `neverFired` (W1101), `neverAvailable` (W1102),
 `neverSet` (W1103), `neverChecked` (W1104), `missingLoc` (W1105),
-`missingIcon` (W1106). An unknown attribute is error E0106.
+`missingIcon` (W1106); the codes work too (`@allow(W1101)`). Any other
+name is warning W1107. An unknown attribute is error E0106.
 
 ## Things defined elsewhere: `extern`
 

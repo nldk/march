@@ -26,7 +26,8 @@ fn rules(pack: &dyn GamePack) -> CheckRules {
 
 /// Lints, stale `march.ids.toml` entries and save compatibility against the
 /// previous build's `<mod_id>.ids.json` in `out_dir`. Known sprites (W1106):
-/// `own_sprites` ([`own_sprites`]) and the sprite files below `env.sprite_roots`. Returns the
+/// `own_sprites` ([`own_sprites`]) and the sprite files below `env.sprite_roots`
+/// (skipped when those hold no sprite at all). Returns the
 /// diagnostics and this build's IDs (to be written next to the source map).
 pub(crate) fn program_checks(
     program: &Program,
@@ -40,11 +41,18 @@ pub(crate) fn program_checks(
     let rules = rules(pack);
     let known_sprites = match &rules.sprites {
         Some(rule) if !env.sprite_roots.is_empty() => {
-            let mut known = own_sprites;
-            for root in &env.sprite_roots {
-                known.extend(scan_sprites(root, rule));
-            }
-            Some(known)
+            let found: BTreeSet<String> = env
+                .sprite_roots
+                .iter()
+                .flat_map(|root| scan_sprites(root, rule))
+                .collect();
+            // Roots without a single sprite are not a game install (wrong
+            // `--game-dir`): every game sprite would be reported missing.
+            (!found.is_empty()).then(|| {
+                let mut known = own_sprites;
+                known.extend(found);
+                known
+            })
         }
         _ => None,
     };

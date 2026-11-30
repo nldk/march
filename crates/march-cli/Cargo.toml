@@ -20,10 +20,14 @@ march-ir.workspace = true
 march-preview.workspace = true
 march-lsp.workspace = true
 march-pdx.workspace = true
+march-driver.workspace = true
+march-codegen.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
 march-assets.workspace = true
+insta.workspace = true
+image.workspace = true
 
 [lints]
 workspace = true

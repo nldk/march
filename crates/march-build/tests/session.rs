@@ -35,6 +35,40 @@ fn opts(dir: &std::path::Path) -> Options {
 }
 
 #[test]
+fn pack_lib_files_are_registered_after_the_project() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut p = project(tmp.path(), &[("src/main.march", "x")]);
+    let lib = tmp.path().join("packlib");
+    write(&lib, "b.march", "construct b {}");
+    write(&lib, "a.march", "construct a {}");
+    write(&lib, "notes.txt", "ignored");
+    let before = p.sources.files().len() as u32;
+    let pack = FakePack {
+        lib: lib.clone(),
+        ..FakePack::default()
+    };
+    let ids = p.register_pack_lib(&pack);
+    assert_eq!(
+        ids,
+        vec![
+            march_diagnostics::FileId(before),
+            march_diagnostics::FileId(before + 1)
+        ]
+    );
+    let a = p.sources.get(ids[0]).unwrap();
+    assert_eq!(a.display, "game/lib/a.march");
+    assert_eq!(a.text, "construct a {}");
+    assert!(matches!(
+        a.origin,
+        march_build::source::Origin::PackLib { .. }
+    ));
+    // Not project sources (fmt, the compiler's own files).
+    assert_eq!(p.sources.march_files().count(), 1);
+    // Idempotent.
+    assert_eq!(p.register_pack_lib(&pack), ids);
+}
+
+#[test]
 fn opens_from_a_subfolder_and_builds() {
     let tmp = tempfile::tempdir().unwrap();
     project(tmp.path(), &[("src/main.march", "x")]);
