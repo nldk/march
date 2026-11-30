@@ -121,7 +121,15 @@ pub fn lower_arg(arg: &IrArg, ctx: &LowerCtx) -> PdxValue {
                 .map(|(k, v)| PdxNode::new(k.clone(), lower_arg(v, ctx)))
                 .collect(),
         ),
+        IrArg::GameValue { name, scope } => PdxValue::Ident(game_value(name, scope.as_ref(), ctx)),
     }
+}
+
+/// `name`, or `<scope keys>.name` (`BEL.stability`, `PREV.level`).
+fn game_value(name: &str, scope: Option<&IrScopeRef>, ctx: &LowerCtx) -> String {
+    let mut parts = scope.map(|s| scope_keys(s, ctx)).unwrap_or_default();
+    parts.push(name.to_owned());
+    parts.join(".")
 }
 
 /// The negated constant, for `prop -= v` → `effect = -v`. `None` for
@@ -321,6 +329,15 @@ fn compare(key: &str, op: PdxOp, value: &IrArg, span: Span, ctx: &LowerCtx) -> S
     }
 }
 
+fn temp_key(op: VarOp, vars: &march_gamepack::VariableSyntax) -> &'static str {
+    match op {
+        VarOp::Add => vars.temp_add,
+        VarOp::Sub => vars.temp_sub,
+        VarOp::Mul => vars.temp_mul,
+        VarOp::Div => vars.temp_div,
+    }
+}
+
 fn compare_var(name: &str, op: PdxOp, value: &IrArg, span: Span, ctx: &LowerCtx) -> SNode {
     let (op, wrap) = lower_compare(op, ctx.compare_ops);
     let inner = SNode {
@@ -356,6 +373,34 @@ fn trigger_into(t: &IrTrigger, ctx: &LowerCtx, out: &mut Vec<SNode>) {
             value,
             span,
         } => out.push(compare_var(name, *op, value, *span, ctx)),
+        IrTrigger::CompareGameValue {
+            name,
+            scope,
+            op,
+            value,
+            span,
+        } => out.push(compare_var(
+            &game_value(name, scope.as_ref(), ctx),
+            *op,
+            value,
+            *span,
+            ctx,
+        )),
+        IrTrigger::SetTemp { name, value, span } => {
+            out.push(var_effect(ctx.variables.temp_set, name, value, *span, ctx));
+        }
+        IrTrigger::TempOp {
+            op,
+            name,
+            value,
+            span,
+        } => out.push(var_effect(
+            temp_key(*op, ctx.variables),
+            name,
+            value,
+            *span,
+            ctx,
+        )),
         IrTrigger::And(items) => {
             for item in items {
                 trigger_into(item, ctx, out);
@@ -379,6 +424,19 @@ fn trigger_into(t: &IrTrigger, ctx: &LowerCtx, out: &mut Vec<SNode>) {
                 value,
                 span,
             } => out.push(compare_var(name, negate(*op), value, *span, ctx)),
+            IrTrigger::CompareGameValue {
+                name,
+                scope,
+                op,
+                value,
+                span,
+            } => out.push(compare_var(
+                &game_value(name, scope.as_ref(), ctx),
+                negate(*op),
+                value,
+                *span,
+                ctx,
+            )),
             IrTrigger::Not(t) => trigger_into(t, ctx, out),
             IrTrigger::Always(b) => trigger_into(&IrTrigger::Always(!b), ctx, out),
             other => out.push(SNode::block("NOT", vec![trigger_single(other, ctx)], None)),

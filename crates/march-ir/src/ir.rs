@@ -25,6 +25,15 @@ pub enum IrArg {
     Var(String),
     /// `key = { a = 1 b = 2 }` style parameters.
     Block(Vec<(String, IrArg)>),
+    /// A value the game computes, read like a variable where the game reads
+    /// variables (variable effects, variable comparisons): written bare
+    /// (`stability`), or after a scope keyword (`BEL.stability`,
+    /// `PREV.level`). `scope` is `None` for the current scope and otherwise
+    /// a single scope keyword (`Root`, `Prev`, `From`, `Literal`).
+    GameValue {
+        name: String,
+        scope: Option<IrScopeRef>,
+    },
 }
 
 /// A scope target.
@@ -118,6 +127,30 @@ pub enum IrTrigger {
     CompareVar {
         name: String,
         op: PdxOp,
+        value: IrArg,
+        span: Span,
+    },
+    /// Compare a game value (see [`IrArg::GameValue`]) with the variable
+    /// comparison trigger: `check_variable = { BEL.stability > 0.5 }`.
+    CompareGameValue {
+        name: String,
+        scope: Option<IrScopeRef>,
+        op: PdxOp,
+        value: IrArg,
+        span: Span,
+    },
+    /// Sets a temporary variable inside a condition (always true), with the
+    /// pack's trigger-side temporary syntax (`set_temp_variable`). Later
+    /// triggers of the same condition read it.
+    SetTemp {
+        name: String,
+        value: IrArg,
+        span: Span,
+    },
+    /// Arithmetic on a temporary variable inside a condition (always true).
+    TempOp {
+        op: VarOp,
+        name: String,
         value: IrArg,
         span: Span,
     },

@@ -19,6 +19,11 @@ pub const VARS: VariableSyntax = VariableSyntax {
     div: "div_var",
     check: "check_var",
     reference_prefix: "v:",
+    temp_set: "set_temp",
+    temp_add: "add_temp",
+    temp_sub: "sub_temp",
+    temp_mul: "mul_temp",
+    temp_div: "div_temp",
 };
 
 pub const OPS: [PdxOp; 3] = [PdxOp::Lt, PdxOp::Gt, PdxOp::Eq];

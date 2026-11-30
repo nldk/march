@@ -234,6 +234,12 @@ impl<'a> Walker<'a> {
                 self.mention(name);
             }
             IrArg::Block(kv) => kv.iter().for_each(|(_, v)| self.arg(v, span)),
+            // The game's own value: never set by the mod.
+            IrArg::GameValue { scope, .. } => {
+                if let Some(s) = scope {
+                    self.scope(s, span);
+                }
+            }
         }
     }
 
@@ -335,6 +341,21 @@ impl<'a> Walker<'a> {
                 name, value, span, ..
             } => {
                 self.record(false, VARIABLE, name, *span);
+                self.arg(value, *span);
+            }
+            IrTrigger::CompareGameValue {
+                scope, value, span, ..
+            } => {
+                if let Some(s) = scope {
+                    self.scope(s, *span);
+                }
+                self.arg(value, *span);
+            }
+            IrTrigger::SetTemp { name, value, span }
+            | IrTrigger::TempOp {
+                name, value, span, ..
+            } => {
+                self.record(true, VARIABLE, name, *span);
                 self.arg(value, *span);
             }
             IrTrigger::And(v) | IrTrigger::Or(v) => v.iter().for_each(|t| self.trigger(t)),
