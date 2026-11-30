@@ -79,7 +79,7 @@ snippets) is track E/H's job; `LineIndex` maps offsets to line/column.
 Codes are stable once released. `E` = error (build fails), `W` = warning.
 Ranges: 01 lexing/parsing, 02 names/imports, 03 types/scopes, 04 constness and
 compile-time evaluation, 05 functions, 06 constructs, 07 naming/IDs, 08 schema
-registry, 09 project/manifest, 10 assets, 11 checks/lints.
+registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 
 | Code | Meaning | Contract |
 |---|---|---|
@@ -124,5 +124,10 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints.
 | W1003 | translations missing for a language | 3 §1, `march-assets` |
 | W1004 | stale translations (source text changed since translation) | 3 §1, `march-assets` |
 | W1005 | translation table has keys the source no longer has | 3 §1, `march-assets` |
+| E1201 | recursion between functions reached code generation (guard; normally E0501) | 4 |
+| E1202 | effect function used as a condition, or trigger function as a statement | 4 |
+| E1203 | construct cannot be lowered (unknown, pack has no such hook, or comptime lowering output missing) | 2 §6 |
+| E1204 | output path not relative to the mod folder (absolute, `\`, `..`, drive letter) | 3 §6 |
+| E1205 | one localisation key with two different texts | 1 §11 |
 
 Tracks add codes in their range by editing this table in the same change.

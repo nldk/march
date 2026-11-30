@@ -1,0 +1,294 @@
+//! Putting it together: hooks, output files, localisation and the source map.
+
+use crate::functions::{FnBody, FnPlan};
+use crate::lower::{LowerCtx, SNode, dedent, lower_effects_spanned, lower_trigger_spanned};
+use crate::{CodegenInput, CodegenOutput, GeneratedFile, Item};
+use march_diagnostics::{Diagnostic, Span};
+use march_gamepack::{GamePack, OutputKind};
+use march_ir::construct::{ConstructRegistry, Lowering};
+use march_ir::ir::{IrDecl, IrLoc, OutputFile};
+use march_ir::{LoweringInput, LoweringOutput};
+use march_pdx::{LocFile, PdxNode, line_count, write_loc, write_script};
+use march_project::paths::{SourceMap, SourceMapEntry};
+use std::collections::{BTreeMap, HashMap};
+
+/// Generates all output files for one mod. See the crate docs.
+pub fn generate(
+    input: &CodegenInput,
+    constructs: &ConstructRegistry,
+    pack: &dyn GamePack,
+) -> CodegenOutput {
+    let ctx = LowerCtx::from_pack(pack);
+    let mut diags = Vec::new();
+
+    let decls: Vec<&IrDecl> = input
+        .items
+        .iter()
+        .filter_map(|i| match i {
+            Item::Decl { decl, .. } => Some(decl),
+            _ => None,
+        })
+        .collect();
+    let (plan, plan_diags) = FnPlan::new(&input.functions, &decls);
+    diags.extend(plan_diags);
+
+    let mut files: BTreeMap<String, FileAcc> = BTreeMap::new();
+    let mut loc = LocAcc::default();
+
+    for item in &input.items {
+        match item {
+            Item::Decl {
+                decl,
+                loc: decl_loc,
+            } => {
+                let Some(output) = lower_decl(decl, decl_loc, input, constructs, pack, &plan)
+                    .map_err(|d| diags.extend(d))
+                    .ok()
+                else {
+                    continue;
+                };
+                loc.extend(decl_loc, &mut diags);
+                add_output(&mut files, output, decl.span, &mut loc, &mut diags);
+            }
+            Item::Lowered {
+                output,
+                loc: item_loc,
+                span,
+            } => {
+                loc.extend(item_loc, &mut diags);
+                add_output(&mut files, output.clone(), *span, &mut loc, &mut diags);
+            }
+            Item::Raw { path, text, span } => {
+                if check_path(path, *span, &mut diags) {
+                    files
+                        .entry(path.clone())
+                        .or_default()
+                        .push_plain(PdxNode::raw(dedent(text)), Some(*span));
+                }
+            }
+        }
+    }
+
+    for (name, body) in plan.scripted() {
+        let span = input
+            .functions
+            .iter()
+            .find(|f| f.name == name)
+            .map(|f| f.span);
+        let (kind, children) = match body {
+            FnBody::Effect(e) => (OutputKind::ScriptedEffects, lower_effects_spanned(e, &ctx)),
+            FnBody::Trigger(t) => (OutputKind::ScriptedTriggers, lower_trigger_spanned(t, &ctx)),
+        };
+        files
+            .entry(pack.output_path(&kind, &input.mod_id))
+            .or_default()
+            .push_spanned(&SNode::block(name, children, span));
+    }
+
+    loc.extend(&input.loc, &mut diags);
+    if !loc.entries.is_empty() {
+        let mut languages = vec![(input.default_language.clone(), None)];
+        languages.extend(
+            input
+                .translations
+                .iter()
+                .filter(|t| t.language != input.default_language)
+                .map(|t| (t.language.clone(), Some(&t.entries))),
+        );
+        for (language, translated) in languages {
+            let entries = loc
+                .entries
+                .iter()
+                .map(|e| {
+                    let text = translated
+                        .and_then(|t| t.get(&e.key))
+                        .unwrap_or(&e.text)
+                        .clone();
+                    (e.key.clone(), text)
+                })
+                .collect();
+            let path = pack.output_path(
+                &OutputKind::Localisation {
+                    language: language.clone(),
+                },
+                &input.mod_id,
+            );
+            let acc = files.entry(path).or_default();
+            acc.loc = Some(LocFile { language, entries });
+            acc.map = loc
+                .entries
+                .iter()
+                .enumerate()
+                .map(|(i, e)| (i + 2, e.span))
+                .collect();
+        }
+    }
+
+    let mut source_map = SourceMap::default();
+    let mut out_files = Vec::new();
+    for (path, acc) in files {
+        let bytes = match &acc.loc {
+            Some(loc) => write_loc(loc),
+            None => write_script(&acc.nodes).into_bytes(),
+        };
+        let mut last = None;
+        for (line, span) in acc.map {
+            let Some(src_file) = input.files.get(&span.file) else {
+                continue;
+            };
+            if last == Some((line, span)) {
+                continue;
+            }
+            last = Some((line, span));
+            source_map.entries.push(SourceMapEntry {
+                out_file: path.clone(),
+                out_line: line as u32,
+                src_file: src_file.clone(),
+                src_start: span.start,
+                src_end: span.end,
+            });
+        }
+        out_files.push(GeneratedFile { path, bytes });
+    }
+
+    CodegenOutput {
+        files: out_files,
+        source_map,
+        functions: plan.decisions().clone(),
+        diagnostics: diags,
+    }
+}
+
+/// Calls the hook the declaration's construct schema names.
+fn lower_decl(
+    decl: &IrDecl,
+    loc: &[IrLoc],
+    input: &CodegenInput,
+    constructs: &ConstructRegistry,
+    pack: &dyn GamePack,
+    plan: &FnPlan,
+) -> Result<LoweringOutput, Vec<Diagnostic>> {
+    let fail = |msg: String| vec![Diagnostic::error("E1203", msg, decl.span)];
+    let Some(schema) = constructs.resolve(&[pack.id()], &decl.construct) else {
+        return Err(fail(format!("unknown construct `{}`", decl.construct)));
+    };
+    let hook_name = match &schema.lowering {
+        Lowering::Hook(name) => name,
+        Lowering::Comptime(path) => {
+            return Err(fail(format!(
+                "construct `{}` is lowered by comptime fn `{path}`, but no lowered output was given",
+                decl.construct
+            )));
+        }
+    };
+    let Some(hook) = pack.hook(hook_name) else {
+        return Err(fail(format!(
+            "game pack `{}` has no lowering hook `{hook_name}` (construct `{}`)",
+            pack.id(),
+            decl.construct
+        )));
+    };
+    hook.lower(&LoweringInput {
+        decl: plan.inline_decl(decl),
+        loc: loc.to_vec(),
+        mod_id: input.mod_id.clone(),
+    })
+}
+
+fn add_output(
+    files: &mut BTreeMap<String, FileAcc>,
+    output: LoweringOutput,
+    span: Span,
+    loc: &mut LocAcc,
+    diags: &mut Vec<Diagnostic>,
+) {
+    for OutputFile { path, nodes } in output.files {
+        if !check_path(&path, span, diags) {
+            continue;
+        }
+        let acc = files.entry(path).or_default();
+        for node in nodes {
+            acc.push_plain(node, Some(span));
+        }
+    }
+    loc.extend(&output.loc, diags);
+}
+
+/// Output paths must stay inside the mod folder: relative, `/`-separated,
+/// no empty, `.` or `..` segments, no drive letters.
+fn check_path(path: &str, span: Span, diags: &mut Vec<Diagnostic>) -> bool {
+    let ok = !path.is_empty()
+        && !path.contains('\\')
+        && !path.contains(':')
+        && path
+            .split('/')
+            .all(|seg| !seg.is_empty() && seg != "." && seg != "..");
+    if !ok {
+        diags.push(
+            Diagnostic::error("E1204", format!("invalid output path `{path}`"), span)
+                .with_help("output paths are relative to the mod folder and use `/`"),
+        );
+    }
+    ok
+}
+
+/// One output file being built.
+#[derive(Default)]
+struct FileAcc {
+    nodes: Vec<PdxNode>,
+    /// `(1-based line, span)`.
+    map: Vec<(usize, Span)>,
+    next_line: usize,
+    /// Set for localisation files (written with `write_loc` instead).
+    loc: Option<LocFile>,
+}
+
+impl FileAcc {
+    fn line(&self) -> usize {
+        self.next_line.max(1)
+    }
+
+    fn push_plain(&mut self, node: PdxNode, span: Option<Span>) {
+        let line = self.line();
+        if let Some(span) = span {
+            self.map.push((line, span));
+        }
+        self.next_line = line + line_count(&node);
+        self.nodes.push(node);
+    }
+
+    fn push_spanned(&mut self, node: &SNode) {
+        let line = self.line();
+        let node = node.finish(line, &mut self.map);
+        self.next_line = line + line_count(&node);
+        self.nodes.push(node);
+    }
+}
+
+#[derive(Default)]
+struct LocAcc {
+    entries: Vec<IrLoc>,
+    by_key: HashMap<String, usize>,
+}
+
+impl LocAcc {
+    fn extend(&mut self, entries: &[IrLoc], diags: &mut Vec<Diagnostic>) {
+        for e in entries {
+            match self.by_key.get(&e.key) {
+                Some(&i) if self.entries[i].text == e.text => {}
+                Some(&i) => diags.push(
+                    Diagnostic::error(
+                        "E1205",
+                        format!("localisation key `{}` has two different texts", e.key),
+                        e.span,
+                    )
+                    .with_label(self.entries[i].span, "first text here"),
+                ),
+                None => {
+                    self.by_key.insert(e.key.clone(), self.entries.len());
+                    self.entries.push(e.clone());
+                }
+            }
+        }
+    }
+}
