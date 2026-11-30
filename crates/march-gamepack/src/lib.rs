@@ -6,8 +6,10 @@ pub mod data;
 use data::PackData;
 use data::PackError;
 use march_diagnostics::Diagnostic;
+use march_ir::ir::{IrDecl, IrLoc};
 use march_ir::{LoweringInput, LoweringOutput};
 use march_pdx::PdxOp;
+use march_preview::TreePreview;
 use march_project::Manifest;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -104,5 +106,49 @@ pub trait GamePack: Send + Sync {
     /// GameData::objects)`, e.g. `("states", "State")`. Default: none.
     fn comptime_lists(&self) -> Vec<(String, String)> {
         Vec::new()
+    }
+    /// A preview of a declaration this pack can draw (e.g. a tree laid out
+    /// exactly as in the generated files), given the checker's localisation
+    /// entries for display text. `None`: this construct has no preview.
+    /// Default: no previews.
+    fn preview(
+        &self,
+        decl: &IrDecl,
+        loc: &[IrLoc],
+    ) -> Option<Result<TreePreview, Vec<Diagnostic>>> {
+        let _ = (decl, loc);
+        None
+    }
+}
+
+/// Every preview `pack` draws for `decls`, in source order. Children of a
+/// declaration without a preview are searched too. Errors of all
+/// declarations are collected; any error → `Err`.
+pub fn previews(
+    pack: &dyn GamePack,
+    decls: &[IrDecl],
+    loc: &[IrLoc],
+) -> Result<Vec<TreePreview>, Vec<Diagnostic>> {
+    fn walk(
+        pack: &dyn GamePack,
+        decls: &[IrDecl],
+        loc: &[IrLoc],
+        out: &mut Vec<TreePreview>,
+        errors: &mut Vec<Diagnostic>,
+    ) {
+        for decl in decls {
+            match pack.preview(decl, loc) {
+                Some(Ok(tree)) => out.push(tree),
+                Some(Err(e)) => errors.extend(e),
+                None => walk(pack, &decl.children, loc, out, errors),
+            }
+        }
+    }
+    let (mut out, mut errors) = (Vec::new(), Vec::new());
+    walk(pack, decls, loc, &mut out, &mut errors);
+    if errors.is_empty() {
+        Ok(out)
+    } else {
+        Err(errors)
     }
 }

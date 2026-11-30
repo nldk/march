@@ -469,6 +469,8 @@ dependencies = [
  "march-diagnostics",
  "march-gamepack",
  "march-hoi4",
+ "march-ir",
+ "march-preview",
  "march-project",
  "march-syntax",
  "tempfile",
@@ -500,6 +502,7 @@ dependencies = [
  "march-diagnostics",
  "march-ir",
  "march-pdx",
+ "march-preview",
  "march-project",
  "serde",
  "thiserror",
@@ -515,6 +518,7 @@ dependencies = [
  "march-gamepack",
  "march-ir",
  "march-pdx",
+ "march-preview",
  "march-project",
  "march-syntax",
  "serde",
@@ -537,6 +541,13 @@ version = "0.1.0"
 dependencies = [
  "march-diagnostics",
  "serde",
+]
+
+[[package]]
+name = "march-preview"
+version = "0.1.0"
+dependencies = [
+ "insta",
 ]
 
 [[package]]

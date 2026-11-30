@@ -269,6 +269,9 @@ pub trait GamePack: Send + Sync {
     fn output_path(&self, kind: &OutputKind, mod_id: &str) -> String;
     fn variables(&self) -> &VariableSyntax;
     fn compare_ops(&self) -> &[PdxOp];
+    fn comptime_lists(&self) -> Vec<(String, String)> { Vec::new() }
+    fn preview(&self, decl: &IrDecl, loc: &[IrLoc])
+        -> Option<Result<TreePreview, Vec<Diagnostic>>> { None }
 }
 
 pub trait LoweringHook: Send + Sync {
@@ -304,6 +307,20 @@ pub trait LoweringHook: Send + Sync {
   `[mods]` key should be the other mod's launcher name. No `tags`.
 - `comptime_lists()` (default: none): `(MARCH list name, GameData kind)` pairs.
 - Hooks are named by construct schemas: `lower with hook "focus"`.
+- `preview(decl, loc)` (default: `None`, nothing to preview): a
+  `march_preview::TreePreview` of a declaration the pack can draw (spec §10),
+  laid out exactly as in the generated files; `loc` are the checker's
+  entries, used for display text. `Some(Err(..))` carries the same
+  diagnostics lowering would report. `march_gamepack::previews(pack, decls,
+  loc)` collects every preview of a program in source order (searching the
+  children of declarations without one); `march_preview::render_html(&trees)`
+  turns them into one self-contained HTML page (inline SVG; no network, no
+  external files). Model: `TreePreview { title, nodes, edges }`,
+  `PreviewNode { id, label, x, y, icon, cost_days, tooltip }` with `x`/`y`
+  in game grid units (drawn at 96 × 130 px per unit), `PreviewEdge { from,
+  to, kind }` with `EdgeKind::Prerequisite { group }` (edges into one node
+  with the same group are alternatives, drawn dashed) or
+  `EdgeKind::Exclusive` (red line with a marker, one per pair).
 
 ## 7. The HOI4 pack
 
@@ -358,6 +375,14 @@ test (`crates/march-hoi4/tests/overlay.rs`).
   everything is shifted to x ≥ 0. Hint targets are generated IDs, or a MARCH
   name matching a unique `…__<name>` (E1312 otherwise); hint cycles are E1313.
 - `option`, `focus` → empty output (lowered by their parent).
+- **Preview** (`march_hoi4::preview::focus_tree_preview`, `Hoi4Pack::preview`
+  for `focusTree`): positions from the same code path as the hook (so equal
+  to the written `x`/`y`, `@layout` included; layout errors E1312–E1314
+  as in lowering); label = `<focus id>.name` loc entry, else the `name`
+  text, else the focus ID; tooltip = `desc`; icon = the written `GFX_…`;
+  cost = `time` in days; one edge per `prerequisite` member (`group` = block
+  index); one exclusive edge per pair; references to focuses outside the
+  tree are not drawn. Title = the tree's name (generated ID after `__`).
 
 Hooks lower blocks and clauses with `march_codegen::{lower_effects,
 lower_trigger}`.
