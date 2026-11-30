@@ -159,11 +159,30 @@ fn indent(out: &mut String, depth: usize) {
     out.extend(std::iter::repeat_n('\t', depth));
 }
 
+/// Number of lines `write_script` writes for `node` (used for source maps).
+pub fn line_count(node: &PdxNode) -> usize {
+    let comment = node
+        .comment
+        .as_deref()
+        .map_or(0, |c| c.matches('\n').count());
+    comment
+        + match &node.value {
+            PdxValue::Raw(text) => text.lines().count(),
+            PdxValue::Block(children) if children.is_empty() => 1,
+            PdxValue::Block(children) => 2 + children.iter().map(line_count).sum::<usize>(),
+            PdxValue::Ident(s) | PdxValue::Str(s) => 1 + s.matches('\n').count(),
+            PdxValue::Int(_) | PdxValue::Fixed(_) => 1,
+        }
+}
+
 fn write_node(out: &mut String, node: &PdxNode, depth: usize) {
     if let PdxValue::Raw(text) = &node.value {
         for line in text.lines() {
-            indent(out, depth);
-            out.push_str(line.trim_end());
+            let line = line.trim_end();
+            if !line.is_empty() {
+                indent(out, depth);
+                out.push_str(line);
+            }
             out.push('\n');
         }
         return;

@@ -130,3 +130,36 @@ fn compare_lowering_for_games_without_ge_le_ne() {
     ];
     assert_eq!(lower_compare(PdxOp::Ge, &all), (PdxOp::Ge, false));
 }
+
+#[test]
+fn line_count_matches_writer() {
+    let nodes = vec![
+        kv(
+            "a",
+            PdxValue::Block(vec![
+                kv("b", PdxValue::Int(1)),
+                kv(
+                    "c",
+                    PdxValue::Block(vec![kv("d", PdxValue::Ident("yes".into()))]),
+                ),
+                PdxNode::raw("x = 1\ny = {\n}"),
+            ]),
+        ),
+        kv("empty", PdxValue::Block(vec![])),
+        PdxNode::raw("one\ntwo\nthree"),
+        kv("s", PdxValue::Str("multi\nline".into())),
+    ];
+    for n in &nodes {
+        assert_eq!(
+            line_count(n),
+            write_script(std::slice::from_ref(n)).lines().count(),
+            "{n:?}"
+        );
+    }
+}
+
+#[test]
+fn raw_blank_lines_have_no_indent() {
+    let nodes = vec![kv("k", PdxValue::Block(vec![PdxNode::raw("a\n\nb")]))];
+    assert_eq!(write_script(&nodes), "k = {\n\ta\n\n\tb\n}\n");
+}
