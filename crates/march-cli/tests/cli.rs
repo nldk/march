@@ -41,6 +41,27 @@ fn new_creates_a_project_that_parses() {
 }
 
 #[test]
+fn new_project_is_formatted_and_builds_without_warnings() {
+    let tmp = tempfile::tempdir().unwrap();
+    assert!(march(tmp.path(), &["new", "m"]).status.success());
+    let dir = tmp.path().join("m");
+    let out = march(&dir, &["fmt", "--check"]);
+    assert!(out.status.success(), "{}{}", stdout(&out), stderr(&out));
+    // Only the warning that there is no game install in this test.
+    let out = march(&dir, &["build", "--game-dir", "."]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let warnings: Vec<String> = stderr(&out)
+        .lines()
+        .filter(|l| l.starts_with("warning["))
+        .map(str::to_owned)
+        .collect();
+    assert!(
+        warnings.iter().all(|w| w.starts_with("warning[W0903]")),
+        "{warnings:?}"
+    );
+}
+
+#[test]
 fn build_with_errors_writes_nothing() {
     let tmp = tempfile::tempdir().unwrap();
     assert!(march(tmp.path(), &["new", "m"]).status.success());

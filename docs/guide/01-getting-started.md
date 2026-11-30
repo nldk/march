@@ -166,6 +166,7 @@ and writes the finished mod to `target/default/`:
 target/default/
 ├── belgium_rework.mod             the launcher's descriptor
 ├── belgium_rework.marchmap.json   maps generated lines back to your .march code
+├── belgium_rework.ids.json        ids save games use (to warn when one disappears)
 └── belgium_rework/
     ├── descriptor.mod
     ├── events/belgium_rework_events.txt

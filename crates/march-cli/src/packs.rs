@@ -40,10 +40,12 @@ fn load_hoi4_from(
 }
 
 const HOI4_MAIN: &str = r#"// Your mod's first event. `march build` compiles the mod into target/,
-// `march install` copies it into the game's mod folder.
+// `march install` copies it into the game's mod folder. Nothing fires this
+// event yet: try it in the game console with `event <your mod id>.1`.
+@allow(neverFired)
 event Welcome for Country {
     title = "Welcome"
-    desc  = "This event was written in MARCH."
+    desc = "This event was written in MARCH."
 
     option "Thanks" {
         politicalPower += 10
