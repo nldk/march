@@ -536,7 +536,7 @@ expression: file
                 "kind": {
                   "Path": [
                     {
-                      "text": "unusedFlag",
+                      "text": "neverFired",
                       "span": {
                         "file": 0,
                         "start": 335,
