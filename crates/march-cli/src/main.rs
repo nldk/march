@@ -95,6 +95,7 @@ enum Cmd {
     Watch {
         #[command(flatten)]
         build: BuildArgs,
+        /// Mod folder to install into (default: the game's user mod folder)
         #[arg(long, value_name = "DIR")]
         mod_dir: Option<PathBuf>,
         /// Only rebuild, do not install
@@ -106,6 +107,7 @@ enum Cmd {
         /// Report files that would change, write nothing
         #[arg(long)]
         check: bool,
+        /// Project folder (default: the current folder or a parent with mod.toml)
         #[arg(short = 'C', long = "project", value_name = "DIR")]
         project: Option<PathBuf>,
     },
@@ -149,6 +151,7 @@ enum LocCmd {
     Import {
         /// The CSV returned by a translator
         file: PathBuf,
+        /// Project folder (default: the current folder or a parent with mod.toml)
         #[arg(short = 'C', long = "project", value_name = "DIR")]
         project: Option<PathBuf>,
     },

@@ -88,8 +88,9 @@ impl Hoi4Pack {
         })
     }
 
-    /// The pack folder in this source tree. Locating an installed pack next to
-    /// the `march` binary is track E's job.
+    /// The pack folder of this source tree (tests, development builds). The
+    /// `march` binary finds installed or embedded packs itself
+    /// (`march-cli/src/packs.rs`).
     pub fn bundled() -> Result<Hoi4Pack, PackError> {
         Self::from_dir(&Self::bundled_root())
     }

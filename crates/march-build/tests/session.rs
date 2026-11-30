@@ -58,7 +58,10 @@ fn pack_lib_files_are_registered_after_the_project() {
     let a = p.sources.get(ids[0]).unwrap();
     assert_eq!(a.display, "game/lib/a.march");
     assert_eq!(a.text, "construct a {}");
-    assert!(matches!(a.origin, march_build::source::Origin::PackLib { .. }));
+    assert!(matches!(
+        a.origin,
+        march_build::source::Origin::PackLib { .. }
+    ));
     // Not project sources (fmt, the compiler's own files).
     assert_eq!(p.sources.march_files().count(), 1);
     // Idempotent.

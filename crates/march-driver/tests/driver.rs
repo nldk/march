@@ -66,7 +66,11 @@ fn builds_event_files_and_loc() {
     let pack = Hoi4Pack::bundled().unwrap();
     let (project, variant) = load(tmp.path(), &[("src/main.march", EVENT)], &pack);
     let result = driver().compile(&project, &variant, &pack);
-    assert!(errors(&result.diagnostics).is_empty(), "{:?}", result.diagnostics);
+    assert!(
+        errors(&result.diagnostics).is_empty(),
+        "{:?}",
+        result.diagnostics
+    );
     let paths: Vec<&str> = result.files.iter().map(|f| f.path.as_str()).collect();
     assert!(paths.contains(&"events/widgets_events.txt"), "{paths:?}");
     assert!(
@@ -104,7 +108,11 @@ fn module_paths_follow_folders() {
         &pack,
     );
     let result = driver().compile(&project, &variant, &pack);
-    assert!(errors(&result.diagnostics).is_empty(), "{:?}", result.diagnostics);
+    assert!(
+        errors(&result.diagnostics).is_empty(),
+        "{:?}",
+        result.diagnostics
+    );
 }
 
 #[test]
@@ -152,7 +160,10 @@ fn pack_lib_diagnostics_point_into_registered_files() {
         .iter()
         .find(|d| d.severity == Severity::Error)
         .expect("an error in the pack lib");
-    let file = project.sources.get(d.primary.span.file).expect("registered");
+    let file = project
+        .sources
+        .get(d.primary.span.file)
+        .expect("registered");
     assert!(matches!(file.origin, Origin::PackLib { .. }), "{d:?}");
     assert_eq!(file.display, "hoi4/lib/event.march");
 }
@@ -175,7 +186,11 @@ fn unreadable_game_install_is_degraded_mode_with_a_warning() {
         game: GameSource::Install(Some(not_an_install)),
     };
     let result = d.compile(&project, &variant, &pack);
-    assert!(errors(&result.diagnostics).is_empty(), "{:?}", result.diagnostics);
+    assert!(
+        errors(&result.diagnostics).is_empty(),
+        "{:?}",
+        result.diagnostics
+    );
     let codes: Vec<&str> = result.diagnostics.iter().map(|d| d.code).collect();
     assert!(codes.contains(&"W0903"), "{codes:?}");
     assert!(codes.contains(&"W0301"), "{codes:?}");

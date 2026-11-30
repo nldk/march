@@ -152,7 +152,11 @@ fn valid_examples_build_together() {
     assert!(!err.contains("error["), "{err}");
     let mod_dir = tmp.path().join("target/default/corpus");
     assert!(mod_dir.join("events/corpus_events.txt").is_file());
-    assert!(mod_dir.join("localisation/english/corpus_l_english.yml").is_file());
+    assert!(
+        mod_dir
+            .join("localisation/english/corpus_l_english.yml")
+            .is_file()
+    );
 }
 
 /// The generated script of one example built alone.
@@ -351,7 +355,10 @@ fn march_test_builds_the_runner_only_in_debug_builds() {
         "{runner}"
     );
     let index = read(&dir.join("target/default/m.tests.json"));
-    assert!(index.contains("\"name\": \"Belgium gets power\""), "{index}");
+    assert!(
+        index.contains("\"name\": \"Belgium gets power\""),
+        "{index}"
+    );
     assert!(index.contains("\"file\": \"src/tests.march\""), "{index}");
 
     let out = march(&dir, &["build"]);
@@ -376,8 +383,7 @@ fn corpus_with_the_real_game() {
         .map(PathBuf::from)
         .or_else(|| {
             std::env::var_os("HOME").map(|h| {
-                PathBuf::from(h)
-                    .join(".local/share/Steam/steamapps/common/Hearts of Iron IV")
+                PathBuf::from(h).join(".local/share/Steam/steamapps/common/Hearts of Iron IV")
             })
         })
         .filter(|p| p.join("launcher-settings.json").is_file())

@@ -84,7 +84,10 @@ fn renamed_from_another_module_takes_a_string() {
     assert_eq!(out.ids.get("events.old::BelgiumPeace"), None);
 
     // Same module, as a string.
-    let mut inp = input(&[("main", "@renamedFrom(\"Old\")\nevent New for Country BEL {}\n")]);
+    let mut inp = input(&[(
+        "main",
+        "@renamedFrom(\"Old\")\nevent New for Country BEL {}\n",
+    )]);
     inp.ids = IdRegistry::load("[ids]\n\"main::Old\" = 7\n").unwrap();
     decl(&check(&inp), "m.7");
 }

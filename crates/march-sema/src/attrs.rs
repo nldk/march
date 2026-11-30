@@ -70,10 +70,7 @@ pub(crate) fn path_arg(a: &Attribute) -> Option<Vec<String>> {
                 .map(|m| m.split('.').map(str::to_owned).collect())
                 .unwrap_or_default();
             parts.push(name.to_owned());
-            parts
-                .iter()
-                .all(|p| !p.is_empty())
-                .then_some(parts)
+            parts.iter().all(|p| !p.is_empty()).then_some(parts)
         }
         _ => None,
     }

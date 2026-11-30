@@ -429,3 +429,55 @@ fn outside_a_project_is_a_clear_error() {
     assert_eq!(out.status.code(), Some(1));
     assert!(stderr(&out).contains("no mod.toml"), "{}", stderr(&out));
 }
+
+/// Every option of every command has a help line.
+#[test]
+fn every_flag_has_help_text() {
+    let tmp = tempfile::tempdir().unwrap();
+    let help = |args: &[&str]| {
+        let mut a = args.to_vec();
+        a.push("--help");
+        stdout(&march(tmp.path(), &a))
+    };
+    let commands = |text: &str| -> Vec<String> {
+        text.lines()
+            .skip_while(|l| !l.starts_with("Commands:"))
+            .skip(1)
+            .take_while(|l| l.starts_with("  "))
+            .filter_map(|l| l.split_whitespace().next().map(str::to_owned))
+            .filter(|c| c != "help")
+            .collect()
+    };
+    let mut missing = Vec::new();
+    let mut paths: Vec<Vec<String>> = Vec::new();
+    for c in commands(&help(&[])) {
+        for n in commands(&help(&[&c])) {
+            paths.push(vec![c.clone(), n]);
+        }
+        paths.push(vec![c]);
+    }
+    assert!(paths.len() > 10, "{paths:?}");
+    for path in paths {
+        let args: Vec<&str> = path.iter().map(String::as_str).collect();
+        let text = help(&args);
+        for line in text
+            .lines()
+            .skip_while(|l| !l.starts_with("Options:"))
+            .skip(1)
+        {
+            let t = line.trim();
+            if !t.starts_with('-') {
+                continue;
+            }
+            // "-C, --project <DIR>  Project folder …": two spaces before the help.
+            if !t.contains("  ") {
+                missing.push(format!("march {}: {t}", args.join(" ")));
+            }
+        }
+    }
+    assert!(
+        missing.is_empty(),
+        "flags without help:\n{}",
+        missing.join("\n")
+    );
+}

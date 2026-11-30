@@ -236,7 +236,7 @@ fn check_game_version(
 
 /// Where a game pack's `data/` and `lib/` live for an installed `march`:
 /// `$MARCH_PACKS_DIR/<id>`, else `<exe dir>/packs/<id>`, else
-/// `<exe dir>/../share/march/packs/<id>`. `None` → use the source tree copy.
+/// `<exe dir>/../share/march/packs/<id>`. `None` → the caller falls back (the CLI: the copy embedded in the binary).
 pub fn locate_pack_dir(id: &str) -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("MARCH_PACKS_DIR") {
         let dir = PathBuf::from(dir).join(id);

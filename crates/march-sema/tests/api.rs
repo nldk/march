@@ -55,10 +55,20 @@ fn unknown_allow_names_are_w1107() {
     let src = "@allow(unusedFlag, W1101, missingLoc)\nevent A for Country BEL {}\n";
     let out = run(src);
     assert_clean(&out);
-    let d: Vec<_> = out.diagnostics.iter().filter(|d| d.code == "W1107").collect();
+    let d: Vec<_> = out
+        .diagnostics
+        .iter()
+        .filter(|d| d.code == "W1107")
+        .collect();
     assert_eq!(d.len(), 1, "{:#?}", out.diagnostics);
     assert!(d[0].message.contains("`unusedFlag`"), "{}", d[0].message);
-    assert_eq!(&src[d[0].primary.span.start as usize..d[0].primary.span.end as usize], "unusedFlag");
+    assert_eq!(
+        &src[d[0].primary.span.start as usize..d[0].primary.span.end as usize],
+        "unusedFlag"
+    );
     let help = d[0].help.as_deref().unwrap_or_default();
-    assert!(help.contains("neverFired") && help.contains("missingIcon"), "{help}");
+    assert!(
+        help.contains("neverFired") && help.contains("missingIcon"),
+        "{help}"
+    );
 }

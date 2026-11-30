@@ -156,8 +156,7 @@ impl Semantics for SemaSemantics {
                         own.push(input(shown, module, NameOrigin::Own));
                     } else if let Some((module, origin)) =
                         info.libraries.iter().find_map(|(src, name, origin)| {
-                            rel_module(src, f.path)
-                                .map(|m| (format!("{name}.{m}"), origin.clone()))
+                            rel_module(src, f.path).map(|m| (format!("{name}.{m}"), origin.clone()))
                         })
                     {
                         own.push(input(shown, module, origin));

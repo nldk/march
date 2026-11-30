@@ -18,8 +18,8 @@ fn preview_renders_the_focus_tree() {
     let tmp = tempfile::tempdir().unwrap();
     assert!(march(tmp.path(), &["new", "m"]).status.success());
     let dir = tmp.path().join("m");
-    let example = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../examples/valid/focus_tree_basic.march");
+    let example =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/valid/focus_tree_basic.march");
     std::fs::copy(example, dir.join("src/main.march")).unwrap();
     let out = march(&dir, &["preview", "--out", "tree.html"]);
     let err = String::from_utf8_lossy(&out.stderr);

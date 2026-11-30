@@ -128,7 +128,10 @@ fn without_source_the_compiled_text_is_exported_and_built() {
     let french = fs::read_to_string(loc.join("french/m_l_french.yml")).unwrap();
     assert!(french.starts_with("\u{feff}l_french:"), "{french}");
     assert!(french.contains("m.1.title:0 \"Bienvenue\""), "{french}");
-    assert!(french.contains("m.1.desc:0 \"This event"), "falls back: {french}");
+    assert!(
+        french.contains("m.1.desc:0 \"This event"),
+        "falls back: {french}"
+    );
     assert!(loc.join("german/m_l_german.yml").is_file());
 }
 
