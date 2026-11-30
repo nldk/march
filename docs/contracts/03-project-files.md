@@ -76,6 +76,31 @@ checksum = "sha256 hex of the library's source files"
 `source` is `git+<url>#<commit>` or `path+<relative path>`. One entry per
 (name, major version) — 1.x and 2.x of the same library may both appear.
 
+## 3a. Libraries (`march-lib.toml`)
+
+A MARCH library is a folder (or git repository) with:
+
+```
+my_lib/
+├── march-lib.toml      [library] version = "1.2.3"; optional [libraries]
+└── src/                .march source
+```
+
+- Git libraries are resolved from tags `v1.2.3` or `1.2.3`; the version in
+  `march-lib.toml` must match the tag (E0904 otherwise).
+- Git libraries may not have `path` dependencies.
+- Library files appear in diagnostics as `<rel path>/src/…` (path libraries)
+  or `name@version/src/…` (git libraries).
+- Resolution is Cargo-style and greedy: one version per compatibility class
+  (major, or `0.<minor>`); a locked version is kept while it still satisfies
+  all requirements; resolution works offline when the lock is satisfied.
+
+Build inclusion of `[mods]`: keys not named by any variant are always
+included; the selected variant's (or `--with`) keys are added. `--with a
+--with b` is an ad-hoc variant named `a+b`. A `[variants.default]` entry, if
+present, is what a plain `march build` uses. `--debug` builds into the same
+`target/<variant>/`.
+
 ## 4. `march.ids.toml` — stable numeric IDs
 
 Paradox requires events to be `namespace.number`. If numbers were assigned in

@@ -32,7 +32,9 @@ march-syntax ──► march-diagnostics
 ```
 
 Rule (enforced by `crates/march-cli/tests/core_is_game_agnostic.rs`): no
-`src/` file outside `march-hoi4` mentions `hoi4`.
+`src/` file outside `march-hoi4` mentions `hoi4`, except
+`crates/march-cli/src/packs.rs`, the single place where game packs are
+registered.
 
 ## 2. Pipeline
 
