@@ -1,0 +1,29 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+serde_json = "1"
+semver = { version = "1", features = ["serde"] }
+thiserror = "2"
+clap = { version = "4", features = ["derive"] }
+insta = { version = "1", features = ["json"] }
+unicode-normalization = "0.1"
+march-diagnostics = { path = "crates/march-diagnostics" }
+march-syntax = { path = "crates/march-syntax" }
+march-ir = { path = "crates/march-ir" }
+march-pdx = { path = "crates/march-pdx" }
+march-gamepack = { path = "crates/march-gamepack" }
+march-project = { path = "crates/march-project" }
+march-hoi4 = { path = "crates/march-hoi4" }
+
+[workspace.lints.clippy]
+# Diagnostics are returned on the error path everywhere; boxing them adds noise.
+result_large_err = "allow"

@@ -1,0 +1,23 @@
+// Runtime variables and methods on a scope type (spec §5.6).
+extend Country {
+    var warReadiness: Percent = 0%
+
+    effect mobilize(level: Int) {
+        this.warReadiness += level * 5%
+        this.stability -= 2%
+    }
+
+    trigger isReady() -> Bool {
+        return this.warReadiness >= 50%
+    }
+}
+
+event Mobilisation for Country BEL {
+    title = "Mobilisation"
+    desc = "The army prepares."
+    when (!this.isReady())
+
+    option "Mobilise" {
+        BEL.mobilize(2)
+    }
+}

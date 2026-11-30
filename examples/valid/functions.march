@@ -1,0 +1,45 @@
+// effect, trigger and comptime fn.
+effect giveFactories(state: State, amount: Int = 1) {
+    state.civilianFactories += amount
+}
+
+trigger isStrong(country: Country) -> Bool {
+    let industrial = country.factories > 50
+    return industrial && country.stability > 60%
+}
+
+comptime fn cost(tier: Int) -> Days {
+    return tier * 35 days
+}
+
+@inline
+effect smallBoost() {
+    politicalPower += 5
+}
+
+@scriptedEffect
+effect bigBoost() {
+    politicalPower += 100
+    stability += 5%
+    warSupport += 5%
+}
+
+event StrongBelgium for Country BEL {
+    title = "Strength"
+    desc = "Belgium is strong."
+    when (isStrong(this))
+
+    option "Build" {
+        giveFactories(capital, amount: 2)
+        smallBoost()
+        bigBoost()
+    }
+}
+
+focusTree CostDemo for BEL {
+    focus Tiered {
+        name = "Tiered"
+        time = cost(3)
+        reward { bigBoost() }
+    }
+}

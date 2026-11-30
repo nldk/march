@@ -1,0 +1,100 @@
+use march_project::manifest::*;
+
+const FULL: &str = r#"
+[mod]
+name    = "Belgium Rework"
+id      = "belgium_rework"
+version = "0.3.0"
+game    = "hoi4"
+game_version = "1.20.*"
+
+[mods]
+some-mod = { workshop = 1234567890, load = "after" }
+local-mod = { path = "../other", load = "before" }
+
+[libraries]
+focus-utils = { git = "https://github.com/someone/focus-utils", version = "1.2" }
+my-helpers  = { path = "../my-helpers" }
+
+[variants]
+kaiserreich = { with = ["some-mod"] }
+"#;
+
+#[test]
+fn manifest_full() {
+    let m = Manifest::parse(FULL).unwrap();
+    assert_eq!(m.r#mod.name, "Belgium Rework");
+    assert_eq!(m.r#mod.id, "belgium_rework");
+    assert_eq!(m.r#mod.version, semver::Version::new(0, 3, 0));
+    assert_eq!(m.r#mod.game, "hoi4");
+    assert_eq!(m.r#mod.game_version, "1.20.*");
+    assert_eq!(m.mods["some-mod"].workshop, Some(1234567890));
+    assert_eq!(m.mods["some-mod"].load, LoadOrder::After);
+    assert_eq!(m.mods["local-mod"].load, LoadOrder::Before);
+    let fu = &m.libraries["focus-utils"];
+    assert_eq!(
+        fu.git.as_deref(),
+        Some("https://github.com/someone/focus-utils")
+    );
+    assert_eq!(fu.version, Some(semver::VersionReq::parse("1.2").unwrap()));
+    assert_eq!(m.variants["kaiserreich"].with, vec!["some-mod".to_string()]);
+}
+
+#[test]
+fn manifest_defaults() {
+    let m = Manifest::parse(
+        "[mod]\nname = \"X\"\nid = \"x\"\nversion = \"1.0.0\"\ngame = \"g\"\ngame_version = \"1.*\"\n[mods]\na = { workshop = 1 }\n",
+    )
+    .unwrap();
+    assert_eq!(m.mods["a"].load, LoadOrder::After);
+    assert!(m.libraries.is_empty());
+    assert!(m.variants.is_empty());
+}
+
+#[test]
+fn manifest_bad_id() {
+    let text = FULL.replace("id      = \"belgium_rework\"", "id = \"Belgium Rework\"");
+    assert!(matches!(
+        Manifest::parse(&text),
+        Err(ManifestError::InvalidId(_))
+    ));
+}
+
+#[test]
+fn manifest_lib_missing_source() {
+    let text = FULL.replace(
+        "my-helpers  = { path = \"../my-helpers\" }",
+        "my-helpers = { version = \"1\" }",
+    );
+    assert!(
+        matches!(Manifest::parse(&text), Err(ManifestError::LibraryWithoutSource(n)) if n == "my-helpers")
+    );
+}
+
+#[test]
+fn manifest_git_lib_needs_version_or_rev() {
+    let text = FULL.replace(", version = \"1.2\" }", " }");
+    assert!(
+        matches!(Manifest::parse(&text), Err(ManifestError::GitWithoutVersion(n)) if n == "focus-utils")
+    );
+}
+
+#[test]
+fn manifest_variant_unknown_mod() {
+    let text = FULL.replace("with = [\"some-mod\"]", "with = [\"nope\"]");
+    assert!(matches!(
+        Manifest::parse(&text),
+        Err(ManifestError::UnknownVariantMod { .. })
+    ));
+}
+
+#[test]
+fn manifest_id_cannot_contain_separator() {
+    for bad in ["belgium_", "bel__gium"] {
+        let text = FULL.replace("\"belgium_rework\"", &format!("\"{bad}\""));
+        assert!(
+            matches!(Manifest::parse(&text), Err(ManifestError::InvalidId(_))),
+            "{bad}"
+        );
+    }
+}

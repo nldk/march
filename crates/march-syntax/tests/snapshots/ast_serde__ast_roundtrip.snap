@@ -1,0 +1,224 @@
+---
+source: crates/march-syntax/tests/ast_serde.rs
+expression: file
+---
+{
+  "items": [
+    {
+      "attrs": [],
+      "public": false,
+      "kind": {
+        "Declaration": {
+          "keyword": {
+            "text": "event",
+            "span": {
+              "file": 0,
+              "start": 0,
+              "end": 5
+            }
+          },
+          "name": {
+            "Ident": {
+              "text": "E",
+              "span": {
+                "file": 0,
+                "start": 6,
+                "end": 7
+              }
+            }
+          },
+          "for_clause": {
+            "path": [
+              {
+                "text": "Country",
+                "span": {
+                  "file": 0,
+                  "start": 12,
+                  "end": 19
+                }
+              }
+            ],
+            "target": {
+              "kind": {
+                "Path": [
+                  {
+                    "text": "BEL",
+                    "span": {
+                      "file": 0,
+                      "start": 20,
+                      "end": 23
+                    }
+                  }
+                ]
+              },
+              "span": {
+                "file": 0,
+                "start": 20,
+                "end": 23
+              }
+            },
+            "span": {
+              "file": 0,
+              "start": 8,
+              "end": 23
+            }
+          },
+          "clauses": [],
+          "body": [
+            {
+              "attrs": [],
+              "kind": {
+                "Field": {
+                  "key": {
+                    "text": "title",
+                    "span": {
+                      "file": 0,
+                      "start": 26,
+                      "end": 31
+                    }
+                  },
+                  "value": {
+                    "kind": {
+                      "Str": {
+                        "parts": [
+                          {
+                            "Text": "T"
+                          }
+                        ],
+                        "span": {
+                          "file": 0,
+                          "start": 34,
+                          "end": 37
+                        }
+                      }
+                    },
+                    "span": {
+                      "file": 0,
+                      "start": 34,
+                      "end": 37
+                    }
+                  }
+                }
+              },
+              "span": {
+                "file": 0,
+                "start": 26,
+                "end": 37
+              }
+            },
+            {
+              "attrs": [],
+              "kind": {
+                "Nested": {
+                  "keyword": {
+                    "text": "option",
+                    "span": {
+                      "file": 0,
+                      "start": 37,
+                      "end": 43
+                    }
+                  },
+                  "name": {
+                    "Str": {
+                      "parts": [
+                        {
+                          "Text": "O"
+                        }
+                      ],
+                      "span": {
+                        "file": 0,
+                        "start": 44,
+                        "end": 47
+                      }
+                    }
+                  },
+                  "for_clause": null,
+                  "clauses": [],
+                  "body": [
+                    {
+                      "attrs": [],
+                      "kind": {
+                        "Stmt": {
+                          "attrs": [],
+                          "kind": {
+                            "Assign": {
+                              "target": {
+                                "kind": {
+                                  "Path": [
+                                    {
+                                      "text": "politicalPower",
+                                      "span": {
+                                        "file": 0,
+                                        "start": 50,
+                                        "end": 64
+                                      }
+                                    }
+                                  ]
+                                },
+                                "span": {
+                                  "file": 0,
+                                  "start": 50,
+                                  "end": 64
+                                }
+                              },
+                              "op": "AddAssign",
+                              "value": {
+                                "kind": {
+                                  "Int": 50
+                                },
+                                "span": {
+                                  "file": 0,
+                                  "start": 68,
+                                  "end": 70
+                                }
+                              }
+                            }
+                          },
+                          "span": {
+                            "file": 0,
+                            "start": 50,
+                            "end": 70
+                          }
+                        }
+                      },
+                      "span": {
+                        "file": 0,
+                        "start": 50,
+                        "end": 70
+                      }
+                    }
+                  ],
+                  "span": {
+                    "file": 0,
+                    "start": 37,
+                    "end": 72
+                  }
+                }
+              },
+              "span": {
+                "file": 0,
+                "start": 37,
+                "end": 72
+              }
+            }
+          ],
+          "span": {
+            "file": 0,
+            "start": 0,
+            "end": 74
+          }
+        }
+      },
+      "span": {
+        "file": 0,
+        "start": 0,
+        "end": 74
+      }
+    }
+  ],
+  "span": {
+    "file": 0,
+    "start": 0,
+    "end": 74
+  }
+}

@@ -1,0 +1,147 @@
+use march_gamepack::data::*;
+use std::path::Path;
+
+fn overlay_dir() -> &'static Path {
+    // The HOI4 overlay doubles as the format's reference sample.
+    Box::leak(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../packs/hoi4/data/overlay")
+            .into_boxed_path(),
+    )
+}
+
+#[test]
+fn load_overlay() {
+    let data = PackData::load_dir(overlay_dir()).unwrap();
+
+    let pp = data.effect("add_political_power").unwrap();
+    assert_eq!(pp.march_name, "addPoliticalPower");
+    assert_eq!(pp.scopes, vec!["Country".to_string()]);
+    assert!(pp.params[0].accepts_variable);
+
+    let prop = data.property("Country", "politicalPower").unwrap();
+    assert_eq!(prop.effect.as_deref(), Some("add_political_power"));
+    assert_eq!(prop.kinds, vec![Sugar::AddAssign, Sugar::Compare]);
+
+    let stab = data.property("Country", "stability").unwrap();
+    assert_eq!(stab.unit, Some(ParamUnit::Percent));
+    assert_eq!(stab.trigger.as_deref(), Some("stability"));
+
+    let civ = data.property("State", "civilianFactories").unwrap();
+    assert_eq!(civ.effect.as_deref(), Some("add_building_construction"));
+    assert_eq!(civ.value_param.as_deref(), Some("level"));
+    assert_eq!(
+        civ.fixed.get("type").map(String::as_str),
+        Some("industrial_complex")
+    );
+
+    let state = data.scopes.iter().find(|s| s.name == "State").unwrap();
+    assert_eq!(state.game_name, "STATE");
+
+    let war = data.property("Country", "atWar").unwrap();
+    assert_eq!(war.trigger.as_deref(), Some("has_war"));
+    assert_eq!(war.kinds, vec![Sugar::BoolProperty]);
+
+    let gov = data.trigger("has_government").unwrap();
+    assert_eq!(gov.params[0].ty, ParamType::Enum("Ideology".into()));
+    assert_eq!(
+        data.property("Country", "government").unwrap().kinds,
+        vec![Sugar::Equals]
+    );
+
+    let it = data
+        .iterators
+        .iter()
+        .find(|i| i.march_name == "ownedStates")
+        .unwrap();
+    assert_eq!(it.effect_form, "every_owned_state");
+    assert_eq!(it.trigger_form.as_deref(), Some("any_owned_state"));
+    assert_eq!(
+        (it.from_scope.as_str(), it.to_scope.as_str()),
+        ("Country", "State")
+    );
+
+    let cap = data
+        .links
+        .iter()
+        .find(|l| l.march_name == "capital")
+        .unwrap();
+    assert_eq!(
+        (
+            cap.from_scope.as_str(),
+            cap.to_scope.as_str(),
+            cap.game_name.as_str()
+        ),
+        ("Country", "State", "capital_scope")
+    );
+
+    let ideology = data.enums.iter().find(|e| e.name == "Ideology").unwrap();
+    assert!(
+        ideology
+            .values
+            .contains(&("Democratic".to_string(), "democratic".to_string()))
+    );
+}
+
+#[test]
+fn property_overlay_keyed_by_scope_and_name() {
+    let base = PackData::from_toml(
+        "[[property]]\nname = \"x\"\nscope = \"A\"\nkinds = [\"compare\"]\ntrigger = \"t1\"\n\
+         [[property]]\nname = \"x\"\nscope = \"B\"\nkinds = [\"compare\"]\ntrigger = \"t2\"\n",
+    )
+    .unwrap();
+    let over = PackData::from_toml(
+        "[[property]]\nname = \"x\"\nscope = \"A\"\nkinds = [\"compare\"]\ntrigger = \"t3\"\n",
+    )
+    .unwrap();
+    let merged = base.overlay(over);
+    assert_eq!(
+        merged.property("A", "x").unwrap().trigger.as_deref(),
+        Some("t3")
+    );
+    assert_eq!(
+        merged.property("B", "x").unwrap().trigger.as_deref(),
+        Some("t2")
+    );
+}
+
+#[test]
+fn overlay_wins() {
+    let base = PackData::from_toml(
+        "[[effect]]\ngame_name = \"add_stability\"\nscopes = [\"Country\"]\ndescription = \"a\"\n\
+         [[effect]]\ngame_name = \"only_in_base\"\nscopes = [\"Country\"]\n",
+    )
+    .unwrap();
+    let over = PackData::from_toml(
+        "[[effect]]\ngame_name = \"add_stability\"\nscopes = [\"Country\"]\ndescription = \"b\"\n",
+    )
+    .unwrap();
+    let merged = base.overlay(over);
+    assert_eq!(merged.effect("add_stability").unwrap().description, "b");
+    assert!(merged.effect("only_in_base").is_some());
+    assert_eq!(merged.effects.len(), 2);
+}
+
+#[test]
+fn march_name_defaults_to_camel_case() {
+    let d = PackData::from_toml(
+        "[[trigger]]\ngame_name = \"has_war_support\"\nscopes = [\"Country\"]\n",
+    )
+    .unwrap();
+    assert_eq!(
+        d.trigger("has_war_support").unwrap().march_name,
+        "hasWarSupport"
+    );
+}
+
+#[test]
+fn camel_case_names() {
+    assert_eq!(camel_case("add_political_power"), "addPoliticalPower");
+    assert_eq!(camel_case("has_war"), "hasWar");
+    assert_eq!(camel_case("x"), "x");
+}
+
+#[test]
+fn unknown_keys_are_errors() {
+    assert!(PackData::from_toml("[[effect]]\ngame_name = \"a\"\nscopes = []\ntypo = 1\n").is_err());
+}

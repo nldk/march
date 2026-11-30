@@ -1,0 +1,6 @@
+﻿// Saved with CRLF line endings and a UTF-8 BOM; must parse like any other file.
+event CrlfBom for Country BEL {
+    title = "CRLF"
+    desc = "Windows line endings."
+    option "OK" { politicalPower += 1 }
+}

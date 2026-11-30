@@ -1,0 +1,4 @@
+// expect: E0601 no game pack construct named frobnicate
+frobnicate BuildRailway for BEL {
+    name = "Build a railway"
+}

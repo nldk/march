@@ -1,0 +1,18 @@
+// The escape hatch: raw Paradox script, braces inside strings and # comments
+// must not end the block.
+effect rawStuff() {
+    paradox {
+        add_ideas = my_raw_idea   # a comment with a } brace
+        set_country_flag = "weird_{name}"
+        if = { limit = { has_dlc = "La Resistance" } add_stability = 0.01 }
+    }
+}
+
+trigger hasResistanceDlc() -> Bool {
+    return paradox { has_dlc = "La Resistance" }
+}
+
+@file("common/scripted_triggers/legacy_triggers.txt")
+paradox {
+    legacy_trigger = { always = yes }
+}

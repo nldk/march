@@ -1,0 +1,273 @@
+//! Game pack data: scopes, effects, triggers, properties (operator sugar),
+//! scope links, iterators and enums. Loaded from TOML; see
+//! `docs/contracts/02-game-pack.md`.
+
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScopeDef {
+    /// MARCH type name, e.g. `State`.
+    pub name: String,
+    /// Name in the game's documentation, e.g. `STATE`.
+    pub game_name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ParamType {
+    Int,
+    Fixed,
+    Bool,
+    Ident,
+    String,
+    Scope(String),
+    Enum(String),
+    /// Unknown shape: passed through as written (generated layer default).
+    Raw,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ParamUnit {
+    Percent,
+    Days,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ParamDef {
+    /// `value` for single-value effects (`add_political_power = 50`),
+    /// otherwise the block key (`level` in `{ level = 2 }`).
+    pub name: String,
+    pub ty: ParamType,
+    #[serde(default)]
+    pub accepts_variable: bool,
+    #[serde(default)]
+    pub unit: Option<ParamUnit>,
+    #[serde(default)]
+    pub optional: bool,
+}
+
+/// One effect or trigger.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CallDef {
+    pub game_name: String,
+    /// Defaults to `camel_case(game_name)`.
+    #[serde(default)]
+    pub march_name: String,
+    /// MARCH scope type names; empty = any scope.
+    pub scopes: Vec<String>,
+    #[serde(default)]
+    pub params: Vec<ParamDef>,
+    #[serde(default)]
+    pub description: String,
+}
+
+pub type EffectDef = CallDef;
+pub type TriggerDef = CallDef;
+
+/// Operator forms a property supports.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Sugar {
+    /// `prop += v` / `prop -= v` → `effect = v` / `effect = -v`.
+    AddAssign,
+    /// `prop = v` → `effect = v`.
+    Assign,
+    /// `prop < v` etc. → `trigger < v`.
+    Compare,
+    /// `prop` / `!prop` as a condition → `trigger = yes` / `NOT = { trigger = yes }`.
+    BoolProperty,
+    /// `prop == v` → `trigger = v` (enums, tags).
+    Equals,
+}
+
+/// A readable/writable property of a scope, giving operator syntax to
+/// effects and triggers: `stability += 5%`, `stability < 30%`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PropertyDef {
+    pub name: String,
+    pub scope: String,
+    #[serde(default)]
+    pub effect: Option<String>,
+    #[serde(default)]
+    pub trigger: Option<String>,
+    pub kinds: Vec<Sugar>,
+    #[serde(default)]
+    pub unit: Option<ParamUnit>,
+    #[serde(default)]
+    pub ty: Option<ParamType>,
+    /// For block effects: which parameter receives the value.
+    #[serde(default)]
+    pub value_param: Option<String>,
+    /// For block effects: fixed parameters written alongside the value.
+    #[serde(default)]
+    pub fixed: BTreeMap<String, String>,
+}
+
+/// `capital`, `owner`, … : one scope to another.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LinkDef {
+    pub march_name: String,
+    pub game_name: String,
+    pub from_scope: String,
+    pub to_scope: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct IteratorDef {
+    pub march_name: String,
+    pub from_scope: String,
+    pub to_scope: String,
+    /// `every_owned_state`
+    pub effect_form: String,
+    /// `any_owned_state`
+    #[serde(default)]
+    pub trigger_form: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EnumDef {
+    pub name: String,
+    /// (MARCH name, game name)
+    pub values: Vec<(String, String)>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PackData {
+    #[serde(default, rename = "scope")]
+    pub scopes: Vec<ScopeDef>,
+    #[serde(default, rename = "effect")]
+    pub effects: Vec<EffectDef>,
+    #[serde(default, rename = "trigger")]
+    pub triggers: Vec<TriggerDef>,
+    #[serde(default, rename = "property")]
+    pub properties: Vec<PropertyDef>,
+    #[serde(default, rename = "link")]
+    pub links: Vec<LinkDef>,
+    #[serde(default, rename = "iterator")]
+    pub iterators: Vec<IteratorDef>,
+    #[serde(default, rename = "enum")]
+    pub enums: Vec<EnumDef>,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum PackError {
+    #[error("{path}: {source}")]
+    Toml {
+        path: PathBuf,
+        source: toml::de::Error,
+    },
+    #[error("{path}: {source}")]
+    Io {
+        path: PathBuf,
+        source: std::io::Error,
+    },
+}
+
+/// `add_political_power` → `addPoliticalPower`.
+pub fn camel_case(game_name: &str) -> String {
+    let mut out = String::with_capacity(game_name.len());
+    let mut upper = false;
+    for c in game_name.chars() {
+        if c == '_' {
+            upper = !out.is_empty();
+        } else if upper {
+            out.extend(c.to_uppercase());
+            upper = false;
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// Replaces entries of `base` that have the same key as an entry of `over`,
+/// keeps the rest, appends new ones.
+fn merge<T, K: PartialEq>(base: Vec<T>, over: Vec<T>, key: impl Fn(&T) -> K) -> Vec<T> {
+    let mut out: Vec<T> = base
+        .into_iter()
+        .filter(|b| !over.iter().any(|o| key(o) == key(b)))
+        .collect();
+    out.extend(over);
+    out
+}
+
+impl PackData {
+    pub fn from_toml(text: &str) -> Result<PackData, toml::de::Error> {
+        let mut data: PackData = toml::from_str(text)?;
+        for call in data.effects.iter_mut().chain(data.triggers.iter_mut()) {
+            if call.march_name.is_empty() {
+                call.march_name = camel_case(&call.game_name);
+            }
+        }
+        Ok(data)
+    }
+
+    /// Loads and merges every `*.toml` in `dir`, in file-name order.
+    pub fn load_dir(dir: &Path) -> Result<PackData, PackError> {
+        let io = |source| PackError::Io {
+            path: dir.to_owned(),
+            source,
+        };
+        let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
+            .map_err(io)?
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.extension().is_some_and(|e| e == "toml"))
+            .collect();
+        files.sort();
+        let mut data = PackData::default();
+        for path in files {
+            let text = std::fs::read_to_string(&path).map_err(|source| PackError::Io {
+                path: path.clone(),
+                source,
+            })?;
+            let part =
+                PackData::from_toml(&text).map_err(|source| PackError::Toml { path, source })?;
+            data = data.overlay(part);
+        }
+        Ok(data)
+    }
+
+    /// `over` wins for entries with the same key; everything else is kept.
+    pub fn overlay(self, over: PackData) -> PackData {
+        PackData {
+            scopes: merge(self.scopes, over.scopes, |s| s.name.clone()),
+            effects: merge(self.effects, over.effects, |e| e.game_name.clone()),
+            triggers: merge(self.triggers, over.triggers, |t| t.game_name.clone()),
+            properties: merge(self.properties, over.properties, |p| {
+                (p.scope.clone(), p.name.clone())
+            }),
+            links: merge(self.links, over.links, |l| {
+                (l.from_scope.clone(), l.march_name.clone())
+            }),
+            iterators: merge(self.iterators, over.iterators, |i| {
+                (i.from_scope.clone(), i.march_name.clone())
+            }),
+            enums: merge(self.enums, over.enums, |e| e.name.clone()),
+        }
+    }
+
+    pub fn effect(&self, game_name: &str) -> Option<&EffectDef> {
+        self.effects.iter().find(|e| e.game_name == game_name)
+    }
+
+    pub fn trigger(&self, game_name: &str) -> Option<&TriggerDef> {
+        self.triggers.iter().find(|t| t.game_name == game_name)
+    }
+
+    pub fn property(&self, scope: &str, name: &str) -> Option<&PropertyDef> {
+        self.properties
+            .iter()
+            .find(|p| p.scope == scope && p.name == name)
+    }
+}

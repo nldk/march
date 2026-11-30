@@ -1,0 +1,29 @@
+// Compile-time class generating a reusable focus branch (spec §5.5).
+class IndustryBranch(state: State, start: Focus) {
+    focus Infra requires (start) {
+        name = "Infrastructure in ${state.name}"
+        time = 35 days
+        reward { state.infrastructure += 1 }
+    }
+    focus Factories requires (Infra) {
+        name = "Factories in ${state.name}"
+        time = 70 days
+        reward { state.civilianFactories += 2 }
+    }
+}
+
+class CoastalBranch(state: State, start: Focus) : IndustryBranch(state, start) {
+    focus Dockyard requires (Factories) {
+        name = "Dockyard in ${state.name}"
+        reward { state.dockyards += 1 }
+    }
+}
+
+focusTree BelgiumIndustry for BEL {
+    focus Industry {
+        name = "Industrial Effort"
+        reward { politicalPower += 50 }
+    }
+    IndustryBranch(State(6), Industry)     // Brabant
+    CoastalBranch(State(7), Industry)      // Flanders
+}

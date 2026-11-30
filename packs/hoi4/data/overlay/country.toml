@@ -1,0 +1,99 @@
+# Hand-written typed data for common Country/State effects and triggers.
+# Sample for Phase 0; track D extends it.
+
+[[effect]]
+game_name = "add_political_power"
+scopes = ["Country"]
+params = [{ name = "value", ty = "int", accepts_variable = true }]
+description = "Add political power to the country."
+
+[[effect]]
+game_name = "add_stability"
+scopes = ["Country"]
+params = [{ name = "value", ty = "fixed", unit = "percent", accepts_variable = true }]
+description = "Add stability (0.05 = 5%)."
+
+[[effect]]
+game_name = "add_war_support"
+scopes = ["Country"]
+params = [{ name = "value", ty = "fixed", unit = "percent", accepts_variable = true }]
+description = "Add war support (0.05 = 5%)."
+
+[[effect]]
+game_name = "add_building_construction"
+scopes = ["State"]
+params = [
+    { name = "type", ty = "ident" },
+    { name = "level", ty = "int", accepts_variable = true },
+    { name = "instant_build", ty = "bool", optional = true },
+]
+description = "Add building levels to a state."
+
+[[trigger]]
+game_name = "has_war"
+scopes = ["Country"]
+params = [{ name = "value", ty = "bool" }]
+description = "Is the country at war."
+
+[[trigger]]
+game_name = "has_government"
+scopes = ["Country"]
+params = [{ name = "value", ty = { enum = "Ideology" } }]
+description = "Does the country have this ruling ideology."
+
+[[trigger]]
+game_name = "stability"
+scopes = ["Country"]
+params = [{ name = "value", ty = "fixed", unit = "percent" }]
+description = "Compare stability."
+
+[[trigger]]
+game_name = "has_political_power"
+scopes = ["Country"]
+params = [{ name = "value", ty = "int" }]
+description = "Compare political power."
+
+# Properties: operator syntax over the effects/triggers above.
+
+[[property]]
+name = "politicalPower"
+scope = "Country"
+effect = "add_political_power"
+trigger = "has_political_power"
+kinds = ["add_assign", "compare"]
+
+[[property]]
+name = "stability"
+scope = "Country"
+effect = "add_stability"
+trigger = "stability"
+kinds = ["add_assign", "compare"]
+unit = "percent"
+
+[[property]]
+name = "warSupport"
+scope = "Country"
+effect = "add_war_support"
+kinds = ["add_assign"]
+unit = "percent"
+
+[[property]]
+name = "atWar"
+scope = "Country"
+trigger = "has_war"
+kinds = ["bool_property"]
+
+[[property]]
+name = "government"
+scope = "Country"
+trigger = "has_government"
+kinds = ["equals"]
+ty = { enum = "Ideology" }
+
+[[property]]
+name = "civilianFactories"
+scope = "State"
+effect = "add_building_construction"
+kinds = ["add_assign"]
+value_param = "level"
+fixed = { type = "industrial_complex", instant_build = "yes" }

@@ -1,0 +1,41 @@
+# Scope types, links between scopes, iterators and enums.
+
+[[scope]]
+name = "Country"
+game_name = "COUNTRY"
+
+[[scope]]
+name = "State"
+game_name = "STATE"
+
+[[scope]]
+name = "Character"
+game_name = "CHARACTER"
+
+[[link]]
+march_name = "capital"
+game_name = "capital_scope"
+from_scope = "Country"
+to_scope = "State"
+
+[[link]]
+march_name = "owner"
+game_name = "owner"
+from_scope = "State"
+to_scope = "Country"
+
+[[iterator]]
+march_name = "ownedStates"
+from_scope = "Country"
+to_scope = "State"
+effect_form = "every_owned_state"
+trigger_form = "any_owned_state"
+
+[[enum]]
+name = "Ideology"
+values = [
+    ["Democratic", "democratic"],
+    ["Fascist", "fascism"],
+    ["Communist", "communism"],
+    ["Neutral", "neutrality"],
+]

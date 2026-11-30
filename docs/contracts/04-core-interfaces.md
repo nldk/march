@@ -1,0 +1,117 @@
+# Contract 4 — Core Interfaces
+
+Status: **draft for review** (Phase 0). The Rust crates are the normative
+form of this contract; this document maps them and owns the diagnostic code
+registry.
+
+## 1. Crates
+
+| Crate | Holds | Owned by track |
+|---|---|---|
+| `march-diagnostics` | `FileId`, `Span`, `LineIndex`, `Diagnostic`, `Severity`, `Label` | shared (changes need review) |
+| `march-syntax` | `ast` (contract), later lexer + parser + formatter | A |
+| `march-pdx` | `PdxNode`/`PdxValue`/`Fixed`, script + localisation writers; later a Paradox reader for other mods' files | C (reader: G) |
+| `march-ir` | `types` (`Type`, `UnitKind`, `Constness`), `ir` (typed IR, `LoweringInput`), `construct` (`ConstructSchema`, `ConstructRegistry`); later the type checker and comptime evaluator | B |
+| `march-project` | `mod.toml`, `march.lock`, `march.ids.toml`, naming, output layout, source maps | E |
+| `march-gamepack` | pack data format, `GamePack` and `LoweringHook` traits | D |
+| `march-hoi4` | the HOI4 game pack (only crate allowed to name HOI4) | D |
+| `march-cli` | the `march` binary | E (LSP subcommand: H) |
+
+New crates expected in tracks: `march-codegen` (C), `march-build` (E),
+`march-assets` (F), `march-check` (G), `march-lsp` (H). They depend on the
+crates above, never the other way round.
+
+Dependency graph (arrow = "depends on"):
+
+```
+march-cli ──► everything
+march-hoi4 ──► march-gamepack ──► march-ir ──► march-pdx
+                     │                 └────► march-diagnostics
+                     └──► march-project ──► march-diagnostics
+march-syntax ──► march-diagnostics
+```
+
+Rule (enforced by `crates/march-cli/tests/core_is_game_agnostic.rs`): no
+`src/` file outside `march-hoi4` mentions `hoi4`.
+
+## 2. Pipeline
+
+```
+.march files
+  │  A: lex + parse                      → ast::SourceFile          (+ Diagnostics)
+  │  B: resolve imports, constructs,
+  │     types, constness, comptime,
+  │     classes, IDs (march.ids.toml)    → Vec<ir::IrDecl>, scripted fns, IrLoc
+  │  C: lower IR → Paradox               → Vec<PdxNode> per output file, LocFile
+  │     (D's LoweringHooks for constructs
+  │      that name a hook)
+  │  E: write files, descriptor,
+  │     source map, install              → target/<variant>/…
+  ▼
+mod folder
+```
+
+Every stage returns its result **and** a `Vec<Diagnostic>`; a stage runs on
+partial input when earlier stages reported errors where it can (the language
+server needs that), but nothing is written to disk if any error exists.
+
+Each `Diagnostic` has a code from the registry below, a primary span, optional
+secondary labels and an optional help line. Rendering (colours, source
+snippets) is track E/H's job; `LineIndex` maps offsets to line/column.
+
+## 3. Key types (summary — see rustdoc)
+
+- `ir::Typed<T> { node, ty: Type, constness: Constness, span }`
+- `types::Type::is_assignable_to` — `Int(u)` → `Fixed(u)` ok; units must match
+  (`Int(None)` → `Fixed(Percent)` is the `stability += 5` error E0303).
+- `ir::IrDecl` — one construct instance: generated ID, fields, clauses
+  (`IrClause::Trigger` or `IrClause::Refs(RefExpr)`), blocks (effect/trigger),
+  children, layout hint.
+- `ir::LoweringInput { decl, loc, mod_id }` — handed to a game pack's
+  `LoweringHook`, which returns `LoweringOutput { files, loc }` or diagnostics.
+- `ir::IrTrigger::CompareVar` — comparing a Paradox variable; written with the
+  pack's `VariableSyntax`.
+- `construct::ConstructRegistry::resolve(namespace_path, keyword)` — searches
+  namespaces in order. In v1 the path is just `[pack_id]`.
+
+## 4. Diagnostic code registry
+
+Codes are stable once released. `E` = error (build fails), `W` = warning.
+Ranges: 01 lexing/parsing, 02 names/imports, 03 types/scopes, 04 constness and
+compile-time evaluation, 05 functions, 06 constructs, 07 naming/IDs, 08 schema
+registry, 09 project/manifest, 10 assets, 11 checks/lints.
+
+| Code | Meaning | Contract |
+|---|---|---|
+| E0101 | unterminated string or raw block | 1 §2.5, §2.7 |
+| E0102 | unexpected token | 1 |
+| E0103 | two statements on one line without `;` | 1 §2.8 |
+| E0104 | decimal with more than 3 decimals | 1 §2.4 |
+| E0105 | invalid escape in string | 1 §2.5 |
+| E0106 | unknown attribute | 1 §4 |
+| E0107 | top-level raw block without `@file` | 1 §10 |
+| E0201 | unknown name | 1 |
+| W0201 | project module shadows a library name | 1 §3.1 |
+| E0301 | effect/trigger/property not valid in this scope | 1 §7 |
+| E0302 | type mismatch | 1 §5 |
+| E0303 | unit mismatch (`stability += 5`) | 1 §5.2 |
+| E0305 | no trigger for this comparison | 1 §10 |
+| E0401 | runtime value where a compile-time value is required | 1 §5.3 |
+| E0402 | `static assert` failed | 1 §9.3 |
+| E0403 | compile-time-only statement (`while`) at runtime | 1 §7 |
+| E0501 | recursion between effect/trigger functions | 1 §6 |
+| E0502 | effect function returns a value | 1 §6 |
+| E0503 | statement not allowed in a trigger function | 1 §6 |
+| E0504 | comptime recursion limit (256) exceeded | 1 §6 |
+| W0501 | use of something marked `@deprecated` | 1 §4 |
+| E0601 | unknown construct keyword | 1 §8 |
+| E0602 | `construct` declared outside a game pack | 1 §8.4 |
+| E0603 | wrong `for` clause for this construct | 1 §8.2 |
+| E0604 | unknown clause (and body takes no calls) | 1 §8.3 |
+| E0701 | two sources produce the same generated name | 3 §5 |
+| E0702 | pinned ID already used by another declaration | 3 §4 |
+| E0703 | generated name is empty after sanitising | 3 §5 |
+| W0702 | stale entry in `march.ids.toml` | 3 §4 |
+| E0801 | construct declared twice in one namespace | 4 |
+
+Tracks add codes in their range by editing this table in the same change.

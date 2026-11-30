@@ -1,0 +1,16 @@
+[package]
+name = "march-syntax"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+march-diagnostics.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+insta.workspace = true
+
+[lints]
+workspace = true

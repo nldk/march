@@ -1,0 +1,34 @@
+// A focus tree with prerequisites, mutually exclusive focuses and rewards.
+focusTree Belgium for BEL {
+    focus Industry {
+        name = "Industrial Effort"
+        icon = production
+        time = 70 days
+        reward {
+            politicalPower += 100
+        }
+    }
+
+    focus Factories requires (Industry) {
+        name = "Build Factories"
+        time = 70 days
+        reward { capital.civilianFactories += 2 }
+    }
+
+    focus Neutrality requires (Industry) excludes (Alliance) {
+        name = "Armed Neutrality"
+        reward { warSupport += 5% }
+    }
+
+    focus Alliance requires (Industry) excludes (Neutrality) {
+        name = "Seek Allies"
+        available (!atWar)
+        reward { stability += 5% }
+    }
+
+    focus Fortify requires (Factories || Neutrality) {
+        name = "Fortify the Border"
+        time = 35 days
+        reward { politicalPower += 50 }
+    }
+}
