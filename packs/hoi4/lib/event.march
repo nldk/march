@@ -1,0 +1,60 @@
+// HOI4 events (spec §6.1). Lowered by the pack's Rust hook "event"
+// (crates/march-hoi4/src/event.rs), which also lowers the options.
+//
+//     event CrisisInBrussels for Country BEL {
+//         title = "Crisis in Brussels"
+//         desc  = "The government is under pressure."
+//         when (stability < 30%)
+//         option "Call new elections" { stability += 5% }
+//     }
+//
+// Scope types: Country → country_event (news_event with `news = true`),
+// State → state_event, Character → unit_leader_event. A `for` target adds
+// `tag = BEL` / `state = 6` to the event's trigger.
+//
+// Firing: an event is triggered only (`is_triggered_only = yes`) unless
+// `meanTimeToHappen` is set, in which case the game checks `when` and fires
+// it on its own: `mean_time_to_happen = { days = N }`.
+construct event for scope {
+    name id numeric
+    defines Event
+
+    // Player-visible text; becomes `<id>.title` / `<id>.desc` localisation.
+    // Empty text is not written (hidden events need none).
+    field title: String = ""
+    field desc: String = ""
+    // GFX sprite; `GFX_` is added when missing. Not written for hidden events.
+    field picture: Ident = report_event_generic_read_write
+    field hidden: Bool = false
+    field news: Bool = false
+    field triggeredOnly: Bool = true
+    field fireOnlyOnce: Bool = false
+    field meanTimeToHappen: Days = 0 days
+
+    // `trigger = { … }`
+    clause when: trigger
+
+    block immediate: effect
+    block after: effect
+
+    body: decls
+    child option many
+
+    lower with hook "event"
+}
+
+// One choice of an event. Its display name is `<event id>.option<n>`
+// localisation. Lowered by its event's hook (the "option" hook itself
+// produces nothing).
+construct option {
+    name text
+
+    // Only shown when true: `trigger = { … }` inside the option.
+    clause when: trigger
+    // `ai_chance = { base = N }`; 0 = not written (game default).
+    field aiChance: Int = 0
+
+    body: effect
+
+    lower with hook "option"
+}

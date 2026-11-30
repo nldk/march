@@ -1,0 +1,401 @@
+use common::ir::*;
+use common::{lower, script};
+use march_hoi4::layout::{FocusNode, layout};
+use march_ir::ir::{IrBlock, IrClause, IrDecl, IrScopeRef, LayoutHint, RefExpr};
+use std::collections::HashSet;
+
+mod common;
+
+fn node(id: &str, prereqs: &[&str], hint: Option<LayoutHint>) -> FocusNode {
+    FocusNode {
+        id: id.into(),
+        prereqs: prereqs.iter().map(|s| s.to_string()).collect(),
+        hint,
+        span: sp(0),
+    }
+}
+
+fn below(x: &str) -> Option<LayoutHint> {
+    Some(LayoutHint::Below(x.into()))
+}
+
+#[test]
+fn layout_basic_tree() {
+    let nodes = [
+        node("Industry", &[], None),
+        node("Factories", &["Industry"], None),
+        node("Neutrality", &["Industry"], None),
+        node("Alliance", &["Industry"], None),
+        node("Fortify", &["Factories", "Neutrality"], None),
+    ];
+    assert_eq!(
+        layout(&nodes).unwrap(),
+        vec![(2, 0), (0, 1), (2, 1), (4, 1), (0, 2)]
+    );
+}
+
+#[test]
+fn layout_hints_example() {
+    let nodes = [
+        node("Root", &[], None),
+        node("Left", &["Root"], below("Root")),
+        node("Right", &["Root"], Some(LayoutHint::RightOf("Left".into()))),
+        node("Standalone", &[], Some(LayoutHint::At { x: 4, y: 0 })),
+    ];
+    assert_eq!(
+        layout(&nodes).unwrap(),
+        vec![(1, 0), (1, 1), (3, 1), (4, 0)]
+    );
+}
+
+#[test]
+fn hint_targets_match_generated_suffix() {
+    let nodes = [
+        node("m__Root", &[], None),
+        node("m__Child", &[], below("Root")),
+    ];
+    assert_eq!(layout(&nodes).unwrap(), vec![(0, 0), (0, 1)]);
+}
+
+#[test]
+fn left_of_normalises_to_zero() {
+    let nodes = [
+        node("Root", &[], None),
+        node("A", &[], Some(LayoutHint::LeftOf("Root".into()))),
+    ];
+    assert_eq!(layout(&nodes).unwrap(), vec![(2, 0), (0, 0)]);
+}
+
+#[test]
+fn subtree_follows_moved_focus() {
+    let nodes = [
+        node("A", &[], Some(LayoutHint::At { x: 10, y: 0 })),
+        node("B", &["A"], None),
+        node("C", &["B"], None),
+        node("D", &[], below("C")),
+    ];
+    assert_eq!(
+        layout(&nodes).unwrap(),
+        vec![(10, 0), (10, 1), (10, 2), (10, 3)]
+    );
+}
+
+#[test]
+fn hinted_focus_displaces_auto_focus() {
+    // `X` claims the cell A's auto-placed child would take; the child moves right.
+    let nodes = [
+        node("A", &[], None),
+        node("Child", &["A"], None),
+        node("X", &[], below("A")),
+    ];
+    let pos = layout(&nodes).unwrap();
+    assert_eq!(pos[2], (pos[0].0, 1));
+    assert_eq!(pos[1].1, 1);
+    assert_ne!(pos[1], pos[2]);
+}
+
+#[test]
+fn prerequisite_cycle_does_not_hang() {
+    let nodes = [node("A", &["B"], None), node("B", &["A"], None)];
+    let pos = layout(&nodes).unwrap();
+    assert_ne!(pos[0], pos[1]);
+}
+
+#[test]
+fn no_overlap_many() {
+    let mut seed: u64 = 42;
+    let mut rand = |n: usize| {
+        seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        ((seed >> 33) as usize) % n
+    };
+    for round in 0..50 {
+        let count = 5 + round % 40;
+        let mut nodes = Vec::new();
+        for i in 0..count {
+            let id = format!("F{i}");
+            let mut prereqs = Vec::new();
+            if i > 0 && rand(4) != 0 {
+                prereqs.push(format!("F{}", rand(i)));
+                if rand(3) == 0 {
+                    prereqs.push(format!("F{}", rand(i)));
+                }
+            }
+            let hint = if i > 0 && rand(5) == 0 {
+                let t = format!("F{}", rand(i));
+                Some(match rand(3) {
+                    0 => LayoutHint::Below(t),
+                    1 => LayoutHint::RightOf(t),
+                    _ => LayoutHint::LeftOf(t),
+                })
+            } else {
+                None
+            };
+            nodes.push(FocusNode {
+                id,
+                prereqs,
+                hint,
+                span: sp(0),
+            });
+        }
+        let pos = layout(&nodes).unwrap();
+        let unique: HashSet<_> = pos.iter().collect();
+        assert_eq!(unique.len(), pos.len(), "overlap in round {round}");
+        assert!(pos.iter().all(|&(x, y)| x >= 0 && y >= 0));
+        // Unhinted focuses sit below their prerequisites.
+        for (i, n) in nodes.iter().enumerate() {
+            if n.hint.is_none() && nodes.iter().all(|m| m.hint.is_none()) {
+                for p in &n.prereqs {
+                    let j: usize = p[1..].parse().unwrap();
+                    assert!(pos[j].1 < pos[i].1);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn pin_clash_e1314() {
+    let nodes = [
+        node("A", &[], Some(LayoutHint::At { x: 0, y: 0 })),
+        node("B", &[], Some(LayoutHint::At { x: 0, y: 0 })),
+    ];
+    let errs = layout(&nodes).unwrap_err();
+    assert_eq!(errs[0].code, "E1314");
+    assert_eq!(errs[0].secondary.len(), 1);
+}
+
+#[test]
+fn hint_cycle_e1313() {
+    let nodes = [node("A", &[], below("B")), node("B", &[], below("A"))];
+    assert_eq!(layout(&nodes).unwrap_err()[0].code, "E1313");
+}
+
+#[test]
+fn unknown_hint_target_e1312() {
+    let nodes = [node("A", &[], below("Nope"))];
+    assert_eq!(layout(&nodes).unwrap_err()[0].code, "E1312");
+}
+
+fn focus(id: &str, requires: Option<RefExpr>, excludes: Option<RefExpr>) -> IrDecl {
+    let mut f = decl("focus", id);
+    f.fields.insert("name".into(), text(id));
+    if let Some(r) = requires {
+        f.clauses.insert("requires".into(), IrClause::Refs(r));
+    }
+    if let Some(e) = excludes {
+        f.clauses.insert("excludes".into(), IrClause::Refs(e));
+    }
+    f
+}
+
+fn id(s: &str) -> RefExpr {
+    RefExpr::Id(s.into())
+}
+
+fn tree(children: Vec<IrDecl>) -> IrDecl {
+    let mut t = decl("focusTree", "m__Belgium");
+    t.for_scope = Some("Country".into());
+    t.for_target = Some(IrScopeRef::Literal("BEL".into()));
+    t.children = children;
+    t
+}
+
+#[test]
+fn focus_tree_lowering() {
+    let mut industry = focus("m__Industry", None, None);
+    industry.fields.insert("icon".into(), ident("production"));
+    industry.fields.insert("time".into(), days(70));
+    industry
+        .blocks
+        .insert("reward".into(), IrBlock::Effect(vec![pp(100)]));
+    let mut alliance = focus(
+        "m__Alliance",
+        Some(id("m__Industry")),
+        Some(id("m__Neutrality")),
+    );
+    alliance.fields.insert("time".into(), days(30));
+    alliance.fields.insert("desc".into(), text("Find friends."));
+    alliance.fields.insert("aiWeight".into(), int(3));
+    alliance.clauses.insert(
+        "available".into(),
+        IrClause::Trigger(march_ir::ir::IrTrigger::Not(Box::new(trig(
+            "has_war", "yes",
+        )))),
+    );
+    alliance
+        .clauses
+        .insert("bypass".into(), IrClause::Trigger(trig("has_war", "yes")));
+    let neutrality = focus("m__Neutrality", Some(id("m__Industry")), None);
+    let out = lower(
+        "focusTree",
+        &input(
+            tree(vec![industry, alliance, neutrality]),
+            vec![loc("m__Industry.name", "Industrial Effort")],
+        ),
+    )
+    .unwrap();
+    let (path, text) = script(&out);
+    assert_eq!(path, "common/national_focus/m_Belgium.txt");
+    assert_eq!(
+        text,
+        "focus_tree = {\n\
+         \tid = m__Belgium\n\
+         \tcountry = {\n\
+         \t\tfactor = 0\n\
+         \t\tmodifier = {\n\
+         \t\t\tadd = 10\n\
+         \t\t\ttag = BEL\n\
+         \t\t}\n\
+         \t}\n\
+         \tdefault = no\n\
+         \tfocus = {\n\
+         \t\tid = m__Industry\n\
+         \t\ticon = GFX_production\n\
+         \t\tx = 1\n\
+         \t\ty = 0\n\
+         \t\tcost = 10\n\
+         \t\tai_will_do = {\n\
+         \t\t\tfactor = 1\n\
+         \t\t}\n\
+         \t\tcompletion_reward = {\n\
+         \t\t\tadd_political_power = 100\n\
+         \t\t}\n\
+         \t}\n\
+         \tfocus = {\n\
+         \t\tid = m__Alliance\n\
+         \t\ticon = GFX_goal_unknown\n\
+         \t\tx = 0\n\
+         \t\ty = 1\n\
+         \t\tcost = 4.286\n\
+         \t\tprerequisite = {\n\
+         \t\t\tfocus = m__Industry\n\
+         \t\t}\n\
+         \t\tmutually_exclusive = {\n\
+         \t\t\tfocus = m__Neutrality\n\
+         \t\t}\n\
+         \t\tavailable = {\n\
+         \t\t\tNOT = {\n\
+         \t\t\t\thas_war = yes\n\
+         \t\t\t}\n\
+         \t\t}\n\
+         \t\tbypass = {\n\
+         \t\t\thas_war = yes\n\
+         \t\t}\n\
+         \t\tai_will_do = {\n\
+         \t\t\tfactor = 3\n\
+         \t\t}\n\
+         \t}\n\
+         \tfocus = {\n\
+         \t\tid = m__Neutrality\n\
+         \t\ticon = GFX_goal_unknown\n\
+         \t\tx = 2\n\
+         \t\ty = 1\n\
+         \t\tcost = 10\n\
+         \t\tprerequisite = {\n\
+         \t\t\tfocus = m__Industry\n\
+         \t\t}\n\
+         \t\tmutually_exclusive = {\n\
+         \t\t\tfocus = m__Alliance\n\
+         \t\t}\n\
+         \t\tai_will_do = {\n\
+         \t\t\tfactor = 1\n\
+         \t\t}\n\
+         \t}\n\
+         }\n"
+    );
+    let loc: Vec<(&str, &str)> = out
+        .loc
+        .iter()
+        .map(|l| (l.key.as_str(), l.text.as_str()))
+        .collect();
+    assert_eq!(
+        loc,
+        vec![
+            ("m__Industry", "Industrial Effort"),
+            ("m__Alliance", "m__Alliance"),
+            ("m__Alliance_desc", "Find friends."),
+            ("m__Neutrality", "m__Neutrality"),
+        ]
+    );
+}
+
+#[test]
+fn prerequisites_cnf() {
+    // (A && B) || C  →  (A || C) && (B || C)
+    let f = focus(
+        "m__F",
+        Some(RefExpr::Or(vec![
+            RefExpr::And(vec![id("m__A"), id("m__B")]),
+            id("m__C"),
+        ])),
+        None,
+    );
+    let tree = tree(vec![
+        focus("m__A", None, None),
+        focus("m__B", None, None),
+        focus("m__C", None, None),
+        f,
+    ]);
+    let (_, text) = script(&lower("focusTree", &input(tree, vec![])).unwrap());
+    assert!(
+        text.contains(
+            "\t\tprerequisite = {\n\t\t\tfocus = m__A\n\t\t\tfocus = m__C\n\t\t}\n\
+             \t\tprerequisite = {\n\t\t\tfocus = m__B\n\t\t\tfocus = m__C\n\t\t}\n"
+        ),
+        "{text}"
+    );
+
+    // (A || B) && C  →  two blocks as written.
+    let g = focus(
+        "m__G",
+        Some(RefExpr::And(vec![
+            RefExpr::Or(vec![id("m__A"), id("m__B")]),
+            id("m__C"),
+        ])),
+        None,
+    );
+    let tree2 = super_tree(g);
+    let (_, text) = script(&lower("focusTree", &input(tree2, vec![])).unwrap());
+    assert!(
+        text.contains(
+            "\t\tprerequisite = {\n\t\t\tfocus = m__A\n\t\t\tfocus = m__B\n\t\t}\n\
+             \t\tprerequisite = {\n\t\t\tfocus = m__C\n\t\t}\n"
+        ),
+        "{text}"
+    );
+}
+
+fn super_tree(last: IrDecl) -> IrDecl {
+    tree(vec![
+        focus("m__A", None, None),
+        focus("m__B", None, None),
+        focus("m__C", None, None),
+        last,
+    ])
+}
+
+#[test]
+fn layout_errors_surface_from_hook() {
+    let mut a = focus("m__A", None, None);
+    a.layout = Some(LayoutHint::Below("Missing".into()));
+    let errs = lower("focusTree", &input(tree(vec![a]), vec![])).unwrap_err();
+    assert_eq!(errs[0].code, "E1312");
+}
+
+#[test]
+fn tree_target_must_be_a_tag() {
+    let mut t = tree(vec![]);
+    t.for_target = Some(IrScopeRef::Var("x".into()));
+    assert_eq!(
+        lower("focusTree", &input(t, vec![])).unwrap_err()[0].code,
+        "E1311"
+    );
+    // No target: a tree no country picks unless `default`.
+    let mut generic = tree(vec![]);
+    generic.for_target = None;
+    generic.fields.insert("default".into(), boolean(true));
+    let (_, text) = script(&lower("focusTree", &input(generic, vec![])).unwrap());
+    assert!(text.contains("\tcountry = {\n\t\tfactor = 0\n\t}\n\tdefault = yes\n"));
+}

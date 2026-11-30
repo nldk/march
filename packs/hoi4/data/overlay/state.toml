@@ -1,0 +1,72 @@
+# Hand-written typed data for State effects, triggers and properties.
+
+[[effect]]
+game_name = "add_building_construction"
+scopes = ["State"]
+params = [
+    { name = "type", ty = "ident" },
+    { name = "level", ty = "int", accepts_variable = true },
+    { name = "instant_build", ty = "bool", optional = true },
+]
+description = "Add building levels to a state."
+
+[[trigger]]
+game_name = "is_coastal"
+scopes = ["State"]
+params = [{ name = "value", ty = "bool" }]
+description = "Does the state border the sea."
+
+[[trigger]]
+game_name = "is_owned_by"
+scopes = ["State"]
+params = [{ name = "value", ty = { scope = "Country" } }]
+description = "Is the state owned by this country."
+
+# Building levels can only be added with add_building_construction, so these
+# properties are add-only (`-=` is an error, contract 2 §4.3).
+
+[[property]]
+name = "civilianFactories"
+scope = "State"
+effect = "add_building_construction"
+kinds = ["add_assign"]
+add_only = true
+ty = "int"
+value_param = "level"
+fixed = { type = "industrial_complex", instant_build = "yes" }
+
+[[property]]
+name = "militaryFactories"
+scope = "State"
+effect = "add_building_construction"
+kinds = ["add_assign"]
+add_only = true
+ty = "int"
+value_param = "level"
+fixed = { type = "arms_factory", instant_build = "yes" }
+
+[[property]]
+name = "dockyards"
+scope = "State"
+effect = "add_building_construction"
+kinds = ["add_assign"]
+add_only = true
+ty = "int"
+value_param = "level"
+fixed = { type = "dockyard", instant_build = "yes" }
+
+[[property]]
+name = "infrastructure"
+scope = "State"
+effect = "add_building_construction"
+kinds = ["add_assign"]
+add_only = true
+ty = "int"
+value_param = "level"
+fixed = { type = "infrastructure", instant_build = "yes" }
+
+[[property]]
+name = "isCoastal"
+scope = "State"
+trigger = "is_coastal"
+kinds = ["bool_property"]

@@ -100,4 +100,9 @@ pub trait GamePack: Send + Sync {
     /// Comparison operators the game accepts; others are rewritten with
     /// `march_pdx::lower_compare`.
     fn compare_ops(&self) -> &[PdxOp];
+    /// Predeclared compile-time lists of game data: `(MARCH name, key in
+    /// GameData::objects)`, e.g. `("states", "State")`. Default: none.
+    fn comptime_lists(&self) -> Vec<(String, String)> {
+        Vec::new()
+    }
 }

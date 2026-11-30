@@ -25,6 +25,10 @@ pub enum ParamType {
     String,
     Scope(String),
     Enum(String),
+    /// A reference of this kind: a construct's `defines` kind (`Event`,
+    /// `Focus`) or a pack-defined kind (`Flag`, `Idea`), e.g. declared with
+    /// `extern`. Written as the referenced game-side name.
+    Ref(String),
     /// Unknown shape: passed through as written (generated layer default).
     Raw,
 }
@@ -42,6 +46,10 @@ pub struct ParamDef {
     /// `value` for single-value effects (`add_political_power = 50`),
     /// otherwise the block key (`level` in `{ level = 2 }`).
     pub name: String,
+    /// Name of the argument in MARCH (`delay` in `fire(e, delay: 3 days)`)
+    /// when it differs from the game key (`days`). Defaults to `name`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub march_name: Option<String>,
     pub ty: ParamType,
     #[serde(default)]
     pub accepts_variable: bool,
@@ -49,6 +57,13 @@ pub struct ParamDef {
     pub unit: Option<ParamUnit>,
     #[serde(default)]
     pub optional: bool,
+}
+
+impl ParamDef {
+    /// The argument name used in MARCH calls.
+    pub fn march_name(&self) -> &str {
+        self.march_name.as_deref().unwrap_or(&self.name)
+    }
 }
 
 /// One effect or trigger.
@@ -108,6 +123,10 @@ pub struct PropertyDef {
     /// For block effects: fixed parameters written alongside the value.
     #[serde(default)]
     pub fixed: BTreeMap<String, String>,
+    /// The game value cannot be reduced with the effect (building levels):
+    /// `-=` is an error, and so is `+=` with a negative constant.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub add_only: bool,
 }
 
 /// `capital`, `owner`, … : one scope to another.

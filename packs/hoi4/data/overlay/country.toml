@@ -1,11 +1,12 @@
-# Hand-written typed data for common Country/State effects and triggers.
-# Sample for Phase 0; track D extends it.
+# Hand-written typed data for Country effects, triggers and properties.
+# Names checked against the HOI4 1.20 documentation
+# (crates/march-hoi4/tests/overlay.rs, ignored test with an installed game).
 
 [[effect]]
 game_name = "add_political_power"
 scopes = ["Country"]
-params = [{ name = "value", ty = "int", accepts_variable = true }]
-description = "Add political power to the country."
+params = [{ name = "value", ty = "fixed", accepts_variable = true }]
+description = "Add political power to the country (decimals allowed)."
 
 [[effect]]
 game_name = "add_stability"
@@ -20,14 +21,65 @@ params = [{ name = "value", ty = "fixed", unit = "percent", accepts_variable = t
 description = "Add war support (0.05 = 5%)."
 
 [[effect]]
-game_name = "add_building_construction"
-scopes = ["State"]
+game_name = "add_manpower"
+scopes = ["Country", "State"]
+params = [{ name = "value", ty = "int", accepts_variable = true }]
+description = "Add manpower."
+
+[[effect]]
+game_name = "add_command_power"
+scopes = ["Country"]
+params = [{ name = "value", ty = "fixed", accepts_variable = true }]
+description = "Add command power."
+
+[[effect]]
+game_name = "add_ideas"
+scopes = ["Country"]
+params = [{ name = "value", ty = { ref = "Idea" } }]
+description = "Add a national spirit (idea) to the country."
+
+[[effect]]
+game_name = "remove_ideas"
+scopes = ["Country"]
+params = [{ name = "value", ty = { ref = "Idea" } }]
+description = "Remove a national spirit (idea) from the country."
+
+[[effect]]
+game_name = "country_event"
+march_name = "fire"
+scopes = ["Country"]
 params = [
-    { name = "type", ty = "ident" },
-    { name = "level", ty = "int", accepts_variable = true },
-    { name = "instant_build", ty = "bool", optional = true },
+    { name = "id", ty = { ref = "Event" } },
+    { name = "days", march_name = "delay", ty = "int", unit = "days", optional = true },
 ]
-description = "Add building levels to a state."
+description = "Fire a country event, optionally after a delay: `fire(MyEvent, delay: 3 days)`."
+
+[[effect]]
+game_name = "set_country_flag"
+march_name = "setFlag"
+scopes = ["Country"]
+params = [{ name = "value", ty = { ref = "Flag" } }]
+description = "Set a country flag."
+
+[[effect]]
+game_name = "clr_country_flag"
+march_name = "clearFlag"
+scopes = ["Country"]
+params = [{ name = "value", ty = { ref = "Flag" } }]
+description = "Clear a country flag."
+
+[[trigger]]
+game_name = "has_country_flag"
+march_name = "hasFlag"
+scopes = ["Country"]
+params = [{ name = "value", ty = { ref = "Flag" } }]
+description = "Is this country flag set."
+
+[[trigger]]
+game_name = "has_idea"
+scopes = ["Country"]
+params = [{ name = "value", ty = { ref = "Idea" } }]
+description = "Does the country have this national spirit."
 
 [[trigger]]
 game_name = "has_war"
@@ -42,16 +94,46 @@ params = [{ name = "value", ty = { enum = "Ideology" } }]
 description = "Does the country have this ruling ideology."
 
 [[trigger]]
-game_name = "stability"
+game_name = "has_stability"
 scopes = ["Country"]
 params = [{ name = "value", ty = "fixed", unit = "percent" }]
 description = "Compare stability."
 
 [[trigger]]
+game_name = "has_war_support"
+scopes = ["Country"]
+params = [{ name = "value", ty = "fixed", unit = "percent" }]
+description = "Compare war support."
+
+[[trigger]]
 game_name = "has_political_power"
 scopes = ["Country"]
-params = [{ name = "value", ty = "int" }]
+params = [{ name = "value", ty = "fixed" }]
 description = "Compare political power."
+
+[[trigger]]
+game_name = "num_of_factories"
+scopes = ["Country"]
+params = [{ name = "value", ty = "int" }]
+description = "Compare the number of factories (civilian + military + naval)."
+
+[[trigger]]
+game_name = "num_of_civilian_factories"
+scopes = ["Country"]
+params = [{ name = "value", ty = "int" }]
+description = "Compare the number of civilian factories."
+
+[[trigger]]
+game_name = "num_of_military_factories"
+scopes = ["Country"]
+params = [{ name = "value", ty = "int" }]
+description = "Compare the number of military factories."
+
+[[trigger]]
+game_name = "tag"
+scopes = ["Country"]
+params = [{ name = "value", ty = { scope = "Country" } }]
+description = "Is this country the given tag."
 
 # Properties: operator syntax over the effects/triggers above.
 
@@ -61,12 +143,13 @@ scope = "Country"
 effect = "add_political_power"
 trigger = "has_political_power"
 kinds = ["add_assign", "compare"]
+ty = "fixed"
 
 [[property]]
 name = "stability"
 scope = "Country"
 effect = "add_stability"
-trigger = "stability"
+trigger = "has_stability"
 kinds = ["add_assign", "compare"]
 unit = "percent"
 
@@ -74,8 +157,23 @@ unit = "percent"
 name = "warSupport"
 scope = "Country"
 effect = "add_war_support"
-kinds = ["add_assign"]
+trigger = "has_war_support"
+kinds = ["add_assign", "compare"]
 unit = "percent"
+
+[[property]]
+name = "manpower"
+scope = "Country"
+effect = "add_manpower"
+kinds = ["add_assign"]
+ty = "int"
+
+[[property]]
+name = "commandPower"
+scope = "Country"
+effect = "add_command_power"
+kinds = ["add_assign"]
+ty = "fixed"
 
 [[property]]
 name = "atWar"
@@ -91,9 +189,22 @@ kinds = ["equals"]
 ty = { enum = "Ideology" }
 
 [[property]]
+name = "factories"
+scope = "Country"
+trigger = "num_of_factories"
+kinds = ["compare"]
+ty = "int"
+
+[[property]]
 name = "civilianFactories"
-scope = "State"
-effect = "add_building_construction"
-kinds = ["add_assign"]
-value_param = "level"
-fixed = { type = "industrial_complex", instant_build = "yes" }
+scope = "Country"
+trigger = "num_of_civilian_factories"
+kinds = ["compare"]
+ty = "int"
+
+[[property]]
+name = "militaryFactories"
+scope = "Country"
+trigger = "num_of_military_factories"
+kinds = ["compare"]
+ty = "int"

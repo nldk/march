@@ -510,10 +510,15 @@ dependencies = [
 name = "march-hoi4"
 version = "0.1.0"
 dependencies = [
+ "march-codegen",
+ "march-diagnostics",
  "march-gamepack",
+ "march-ir",
  "march-pdx",
  "march-project",
+ "serde",
  "serde_json",
+ "toml",
 ]
 
 [[package]]
@@ -529,6 +534,7 @@ dependencies = [
 name = "march-pdx"
 version = "0.1.0"
 dependencies = [
+ "march-diagnostics",
  "serde",
 ]
 
