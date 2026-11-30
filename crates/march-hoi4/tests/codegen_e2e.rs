@@ -1,0 +1,107 @@
+//! The hooks plugged into track C's code generation with the real pack.
+
+use common::ir::*;
+use march_codegen::{CodegenInput, Item, generate};
+use march_ir::construct::{
+    BodyCtx, ConstructRegistry, ConstructSchema, ForKind, Lowering, NameKind,
+};
+use march_ir::ir::{IrBlock, IrClause, IrScopeRef, RefExpr};
+
+mod common;
+
+fn schema(keyword: &str, hook: &str) -> ConstructSchema {
+    ConstructSchema {
+        namespace: "hoi4".into(),
+        keyword: keyword.into(),
+        for_kind: ForKind::AnyScope,
+        name: NameKind::IdNumeric,
+        defines: None,
+        fields: vec![],
+        clauses: vec![],
+        blocks: vec![],
+        body: BodyCtx::Decls,
+        children: vec![],
+        layout: false,
+        lowering: Lowering::Hook(hook.into()),
+        span: sp(0),
+    }
+}
+
+#[test]
+fn events_and_tree_through_codegen() {
+    let pack = march_hoi4::Hoi4Pack::bundled().unwrap();
+    let mut registry = ConstructRegistry::default();
+    registry.register(schema("event", "event")).unwrap();
+    registry.register(schema("focusTree", "focusTree")).unwrap();
+
+    let event = |id: &str, title: &str| {
+        let mut e = decl("event", id);
+        e.for_scope = Some("Country".into());
+        e.for_target = Some(IrScopeRef::Literal("BEL".into()));
+        e.fields.insert("title".into(), text(title));
+        let mut o = decl("option", "");
+        o.blocks.insert("body".into(), IrBlock::Effect(vec![pp(1)]));
+        e.children.push(o);
+        e
+    };
+    let mut tree = decl("focusTree", "m__Belgium");
+    tree.for_target = Some(IrScopeRef::Literal("BEL".into()));
+    let mut a = decl("focus", "m__A");
+    a.fields.insert("name".into(), text("A"));
+    let mut b = decl("focus", "m__B");
+    b.fields.insert("name".into(), text("B"));
+    b.clauses.insert(
+        "requires".into(),
+        IrClause::Refs(RefExpr::Id("m__A".into())),
+    );
+    tree.children = vec![a, b];
+
+    let input = CodegenInput {
+        mod_id: "m".into(),
+        items: vec![
+            Item::Decl {
+                decl: event("m.1", "One"),
+                loc: vec![loc("m.1.title", "One"), loc("m.1.option1", "OK")],
+            },
+            Item::Decl {
+                decl: tree,
+                loc: vec![loc("m__A.name", "A"), loc("m__B.name", "B")],
+            },
+            Item::Decl {
+                decl: event("m.2", "Two"),
+                loc: vec![loc("m.2.title", "Two"), loc("m.2.option1", "OK")],
+            },
+        ],
+        ..CodegenInput::default()
+    };
+    let out = generate(&input, &registry, &pack);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    let file = |path: &str| {
+        let f = out
+            .files
+            .iter()
+            .find(|f| f.path == path)
+            .unwrap_or_else(|| {
+                panic!(
+                    "{path} missing: {:?}",
+                    out.files.iter().map(|f| &f.path).collect::<Vec<_>>()
+                )
+            });
+        String::from_utf8_lossy(&f.bytes).into_owned()
+    };
+    let events = file("events/m_events.txt");
+    assert!(events.contains("country_event = {\n\tid = m.1\n"));
+    assert!(events.contains("country_event = {\n\tid = m.2\n"));
+    let tree = file("common/national_focus/m_Belgium.txt");
+    assert!(tree.contains("\t\tid = m__B\n"));
+    let loc = file("localisation/english/m_l_english.yml");
+    for key in [
+        " m.1.title:",
+        " m.1.option1:",
+        " m__A:",
+        " m__B:",
+        " m__A.name:",
+    ] {
+        assert!(loc.contains(key), "{key} missing in\n{loc}");
+    }
+}
