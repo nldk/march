@@ -227,6 +227,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "march-codegen"
+version = "0.1.0"
+dependencies = [
+ "march-diagnostics",
+ "march-gamepack",
+ "march-hoi4",
+ "march-ir",
+ "march-pdx",
+ "march-project",
+]
+
+[[package]]
 name = "march-diagnostics"
 version = "0.1.0"
 dependencies = [
