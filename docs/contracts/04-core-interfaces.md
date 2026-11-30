@@ -25,9 +25,11 @@ Dependency graph (arrow = "depends on"):
 
 ```
 march-cli ──► everything
+march-build ──► march-gamepack, march-assets, march-pdx, march-project
 march-hoi4 ──► march-gamepack ──► march-ir ──► march-pdx ──► march-diagnostics
                      │                 └────► march-diagnostics
-                     └──► march-project ──► march-diagnostics
+                     ├──► march-project ──► march-diagnostics
+                     └──► march-assets ──► march-pdx, march-project
 march-syntax ──► march-diagnostics
 ```
 
@@ -52,6 +54,17 @@ registered.
   ▼
 mod folder
 ```
+
+**Build-tool seams** (`march-build::compiler`): the build first converts
+assets (contract 3 §1a), then calls `Compiler::compile_with_assets(project,
+variant, pack, &BuiltAssets)` — default: `compile(project, variant, pack)` —
+so the checker can resolve icon references against `BuiltAssets::icons`
+(sprite names per icon) and flags. The compiler returns
+`CompileResult { files, source_map, diagnostics, ids, loc }`; `loc` is the
+default-language `LocFile` (also written in `files`), from which the build
+writes the other languages from `loc/translations.csv` and `march loc`
+exports/reports (contract 3 §1b). Codegen's own `CodegenInput::translations`
+must not be used as well, or the two write the same paths (E0908).
 
 Every stage returns its result **and** a `Vec<Diagnostic>`; a stage runs on
 partial input when earlier stages reported errors where it can (the language
@@ -152,5 +165,6 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E0907 | locked git library does not match its `march.lock` checksum | 3 §3 |
 | E0908 | generated output path is absolute, escapes the mod folder or is duplicated | 3 §6 |
 | W0901 | `[mods]` dependency is not installed | 3 §2 |
+| W0902 | installed game version is not covered by `mod.toml` `game_version` | 3 §2, 2 §6 |
 
 Tracks add codes in their range by editing this table in the same change.

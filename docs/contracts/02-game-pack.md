@@ -38,6 +38,7 @@ name = "Hearts of Iron IV"
 game_versions = ">=1.16"              # versions the overlay was written for
 steam_folder = "Hearts of Iron IV"    # under steamapps/common
 steam_app_id = 394360                 # workshop: steamapps/workshop/content/<id>
+default_game_version = "1.20.*"       # `march new` without an installed game
 effects_doc = "documentation/effects_documentation.md"
 triggers_doc = "documentation/triggers_documentation.md"
 
@@ -53,7 +54,8 @@ countries = "Country"
 
 `pack.toml` is the single source of truth for these values: `march-hoi4`
 reads it (`PackManifest`, unknown keys are errors) for the mod folder, the
-Steam folder and app id, the documentation paths and the comptime lists.
+Steam folder and app id, the documentation paths, the comptime lists and the
+default `game_version` for new projects.
 
 ## 3. Two data layers
 
@@ -72,7 +74,8 @@ add political power to country
 ```
 ```
 
-`march pack sync` (track D) parses these from the **installed** game into
+`march pack sync [--game <id>] [--game-dir <folder>]` parses these from the
+**installed** game into
 `<user cache>/march/packs/hoi4/<game version>/generated.toml` (same TOML format
 as the overlay, with `params = [{ name = "value", ty = "raw" }]`). It is
 regenerated when the installed game version changes and is **never committed
@@ -85,6 +88,19 @@ plus `march/packs/hoi4`), and `Hoi4Pack::load(root, Some(generated))` to merge
 it under the overlay. The version folder is `rawVersion` from
 `launcher-settings.json` with characters outside `[A-Za-z0-9._-]` replaced by
 `_`; an existing file for that version is reused.
+
+**In the build tool** (game-agnostic, through `GamePack::generated_layer()`,
+§6): the pack cache folder is `<march cache>/packs/<pack id>`, where
+`<march cache>` is `$MARCH_CACHE_DIR`, else the OS user cache folder +
+`march` (so HOI4's is `default_cache_dir()`). `march pack sync` calls
+`GeneratedLayer::sync` for the game at `--game-dir` / `$MARCH_GAME_DIR` / the
+detected install; the pack defaults to the current project's `mod.game`, else
+the first compiled-in pack. Every command that opens a project (`build`,
+`check`, `install`, `watch`, `loc`) loads the pack, finds the game install,
+and when `GeneratedLayer::cached_path` exists reloads the pack with
+`load_with(path)`; otherwise it runs on overlay data only and prints one line
+`note: the installed game's data (version …) is not cached; … run `march pack
+sync``. Without an install there is no note (degraded mode, spec §7.3).
 
 Parsing rules: an entry is a `## name` heading (outside code fences) whose
 section has a `* Supported Scopes:` line (other headings, e.g. the table of
@@ -269,6 +285,21 @@ pub trait GamePack: Send + Sync {
     fn output_path(&self, kind: &OutputKind, mod_id: &str) -> String;
     fn variables(&self) -> &VariableSyntax;
     fn compare_ops(&self) -> &[PdxOp];
+    fn comptime_lists(&self) -> Vec<(String, String)> { vec![] }
+
+    // Optional capabilities, all with defaults (a pack implements what its
+    // game has; fake packs in tests need none of them):
+    fn generated_layer(&self) -> Option<&dyn GeneratedLayer> { None }
+    fn installed_version(&self, install: &Path) -> Option<String> { None }
+    fn new_game_version(&self, installed: Option<&str>) -> Option<String> { None }
+    fn steam_app_id(&self) -> Option<u64> { None }
+    fn asset_spec(&self) -> Option<march_assets::AssetSpec> { None }
+}
+
+pub trait GeneratedLayer: Send + Sync {
+    fn cached_path(&self, install: &Path, cache: &Path) -> Result<PathBuf, PackError>;
+    fn sync(&self, install: &Path, cache: &Path) -> Result<PathBuf, PackError>;
+    fn load_with(&self, generated: &Path) -> Result<Box<dyn GamePack>, PackError>;
 }
 
 pub trait LoweringHook: Send + Sync {
@@ -303,6 +334,23 @@ pub trait LoweringHook: Send + Sync {
   current variant's mods). The launcher matches dependencies by mod name, so a
   `[mods]` key should be the other mod's launcher name. No `tags`.
 - `comptime_lists()` (default: none): `(MARCH list name, GameData kind)` pairs.
+- `generated_layer()` (default: none): the generated data layer (§3).
+  `cached_path(install, cache)` is where `sync` writes for that install (no
+  writing); `sync` generates it unless it exists; `load_with(path)` returns
+  the pack with that file merged under its overlay.
+- `installed_version(install)` (default: unknown): the game version of an
+  install. The build warns (**W0902**) when it is not covered by
+  `mod.game_version` (spec §7.2): dot-separated parts compared in order, `*`
+  matches the rest, a leading `v` is ignored, a pattern without `*` that is
+  shorter than the version matches as a prefix (`march_build::version::matches`).
+- `new_game_version(installed)` (default: none → the registration's
+  `game_version`): the `game_version` `march new` writes, from the installed
+  version (`--game-dir`, `$MARCH_GAME_DIR` or detected) or the pack's default.
+- `steam_app_id()` (default: none): workshop `[mods]` are only looked up in
+  `steamapps/workshop/content/<app id>/`.
+- `asset_spec()` (default: none → `icons/`, `flags/` ignored): how asset
+  images are converted (`march_assets::AssetSpec`, contract 3 §1a).
+  `march-gamepack` depends on `march-assets` for these types.
 - Hooks are named by construct schemas: `lower with hook "focus"`.
 
 ## 7. The HOI4 pack
@@ -361,6 +409,38 @@ test (`crates/march-hoi4/tests/overlay.rs`).
 
 Hooks lower blocks and clauses with `march_codegen::{lower_effects,
 lower_trigger}`.
+
+**Generated layer and version**: `installed_version` = `rawVersion` from
+`launcher-settings.json`; `new_game_version(Some("1.20.0.0"))` = `"1.20.*"`
+(first two parts), `None` → `pack.toml` `default_game_version`; the
+generated layer is §3's `sync_generated`. `steam_app_id` from `pack.toml`.
+
+**Assets** (`asset_spec`):
+
+| Folder in `icons/` | Texture (`.dds`, `Bgra8`) | Sprites |
+|---|---|---|
+| (any other) | `gfx/interface/<mod_id>/<name>.dds` | `interface/<mod_id>_icons.gfx`: `GFX_<name>` |
+| `focus/` | `gfx/interface/goals/<mod_id>/<name>.dds` | `interface/<mod_id>_goals.gfx`: `GFX_<name>`; `interface/<mod_id>_goals_shine.gfx`: `GFX_<name>_shine` |
+| `ideas/` | `gfx/interface/ideas/<mod_id>/<name>.dds` | `interface/<mod_id>_ideas.gfx`: `GFX_idea_<name>` |
+
+`<name>` is the generated name (`<mod_id>__<path parts>`). The shine sprite
+is the game's standard focus shine: `effectFile = "gfx/FX/buttonstate.lua"`,
+two `animation` blocks (`animationmaskfile` = the texture,
+`animationtexturefile = "gfx/interface/goals/shine_overlay.dds"`,
+`animationrotation` -90 and 90, `animationlooping = no`, `animationtime =
+0.75`, `animationdelay = 0`, `animationblendmode = "add"`, `animationtype =
+"scrolling"`, `animationrotationoffset = { x = 0 y = 0 }`,
+`animationtexturescale = { x = 1 y = 1 }`), `legacy_lazy_load = no`.
+Flags (`flags/BEL.png`): TGA, bottom-left origin, `gfx/flags/` 82×52,
+`gfx/flags/medium/` 41×26, `gfx/flags/small/` 10×7; aspect tolerance 0.02.
+
+**Reload hint** (`march watch`, `march-cli/src/packs.rs`): only commands
+listed in the 1.20 `documentation/console_commands_documentation.md`:
+`gfx/` → `reload_textures` (alias `rt`), `interface/` → `reloadinterface`,
+`common/technologies/` → `reloadtechnologies`, `history/units/` →
+`reloadoob <TAG>`. The console documents no command that reloads
+localisation or other script files (`reload <file>`/`reloadloc` do not
+exist there), so other changes get a "restart the game" line.
 
 **Install detection**: the default Steam folders per OS and every library in
 `steamapps/libraryfolders.vdf`; the game folder is recognised by
