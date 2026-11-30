@@ -17,6 +17,9 @@ pub struct ModSearch {
     /// The game's user mod folder; `ugc_<workshop id>.mod` there (written by
     /// the launcher) points to the downloaded mod.
     pub mod_dir: Option<PathBuf>,
+    /// The game's Steam app id: only `<content>/<app id>/<workshop id>` is
+    /// searched. `None` → any app's folder.
+    pub app_id: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,6 +57,12 @@ fn find_workshop(id: u64, search: &ModSearch) -> Option<PathBuf> {
             continue;
         };
         for app in apps.flatten() {
+            if search
+                .app_id
+                .is_some_and(|want| app.file_name() != want.to_string().as_str())
+            {
+                continue;
+            }
             let dir = app.path().join(id.to_string());
             if dir.is_dir() {
                 return Some(dir);

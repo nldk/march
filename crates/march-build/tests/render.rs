@@ -69,3 +69,19 @@ fn span_in_unknown_file_still_renders_message() {
     );
     assert!(render(&d, &db, false).starts_with("error[E0901]: broken\n"));
 }
+
+#[test]
+fn files_without_text_show_only_their_location() {
+    let mut db = SourceDb::default();
+    let id = db.add(
+        "icons/a.png",
+        PathBuf::from("/p/icons/a.png"),
+        String::new(),
+        Origin::Manifest,
+    );
+    let d = Diagnostic::error("E1001", "not a PNG", Span::new(id, 0, 0)).with_help("re-export it");
+    assert_eq!(
+        render(&d, &db, false),
+        "error[E1001]: not a PNG\n --> icons/a.png\n  = help: re-export it\n"
+    );
+}

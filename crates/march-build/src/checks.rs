@@ -2,6 +2,7 @@
 //! after compiling, the mod conflict checker and the `error.log` translator.
 
 use crate::build::CheckEnv;
+use crate::compiler::BuiltAssets;
 use crate::error::BuildError;
 use crate::session::Session;
 use march_check::{
@@ -23,13 +24,14 @@ fn rules(pack: &dyn GamePack) -> CheckRules {
 }
 
 /// Lints, stale `march.ids.toml` entries and save compatibility against the
-/// previous build's `<mod_id>.ids.json` in `out_dir`. Returns the
+/// previous build's `<mod_id>.ids.json` in `out_dir`. Known sprites (W1106):
+/// `own_sprites` ([`own_sprites`]) and the sprite files below `env.sprite_roots`. Returns the
 /// diagnostics and this build's IDs (to be written next to the source map).
 pub(crate) fn program_checks(
     program: &Program,
     pack: &dyn GamePack,
     ids: &IdRegistry,
-    generated: &BTreeMap<&str, &[u8]>,
+    own_sprites: BTreeSet<String>,
     out_dir: &Path,
     mod_id: &str,
     env: &CheckEnv,
@@ -37,7 +39,7 @@ pub(crate) fn program_checks(
     let rules = rules(pack);
     let known_sprites = match &rules.sprites {
         Some(rule) if !env.sprite_roots.is_empty() => {
-            let mut known = sprites_in_files(generated.iter().map(|(k, v)| (*k, *v)), rule);
+            let mut known = own_sprites;
             for root in &env.sprite_roots {
                 known.extend(scan_sprites(root, rule));
             }
@@ -59,6 +61,27 @@ pub(crate) fn program_checks(
         .unwrap_or_default();
     diags.extend(save_compat(&previous, &current, program));
     (diags, current)
+}
+
+/// This build's sprites: the asset stage's `IconSprite::sprites` and sprite
+/// files among the generated files (e.g. raw `@file` blocks).
+pub(crate) fn own_sprites(
+    pack: &dyn GamePack,
+    generated: &BTreeMap<&str, &[u8]>,
+    assets: &BuiltAssets,
+) -> BTreeSet<String> {
+    let mut out: BTreeSet<String> = assets
+        .icons
+        .iter()
+        .flat_map(|i| i.sprites.iter().cloned())
+        .collect();
+    if let Some(rule) = pack.check_rules().and_then(|r| r.sprites.as_ref()) {
+        out.extend(sprites_in_files(
+            generated.iter().map(|(k, v)| (*k, *v)),
+            rule,
+        ));
+    }
+    out
 }
 
 /// The game's error log: the pack's `error_log` rule, relative to the parent

@@ -189,6 +189,8 @@ impl Project {
             }
         }
 
+        register_project_files(root, &mut sources)?;
+
         Ok((
             Project {
                 root: root.to_owned(),
@@ -202,6 +204,42 @@ impl Project {
             Vec::new(),
         ))
     }
+}
+
+/// Registers asset images and the translation table in `sources` so
+/// diagnostics can point at them: every file below `icons/` and `flags/`
+/// (no text; images are read by the build) and `loc/translations.csv`.
+fn register_project_files(root: &Path, sources: &mut SourceDb) -> Result<(), BuildError> {
+    fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), BuildError> {
+        for entry in fs::read_dir(dir).map_err(BuildError::io(dir))? {
+            let path = entry.map_err(BuildError::io(dir))?.path();
+            if path.is_dir() {
+                walk(&path, out)?;
+            } else {
+                out.push(path);
+            }
+        }
+        Ok(())
+    }
+    let mut files = Vec::new();
+    for dir in [crate::assets::ICONS_DIR, crate::assets::FLAGS_DIR] {
+        let dir = root.join(dir);
+        if dir.is_dir() {
+            walk(&dir, &mut files)?;
+        }
+    }
+    files.sort();
+    for path in files {
+        let display = slash(path.strip_prefix(root).expect("below root"));
+        sources.add(display, path, String::new(), Origin::Manifest);
+    }
+    let csv = root.join(crate::loc::TRANSLATIONS_FILE);
+    if csv.is_file() {
+        let bytes = fs::read(&csv).map_err(BuildError::io(&csv))?;
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        sources.add(crate::loc::TRANSLATIONS_FILE, csv, text, Origin::Manifest);
+    }
+    Ok(())
 }
 
 /// Parses `root/name` if it exists. A parse error becomes E0901 pointing

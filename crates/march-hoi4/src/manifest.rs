@@ -18,6 +18,9 @@ pub struct PackManifest {
     /// Steam app id (workshop folder `steamapps/workshop/content/<id>`).
     #[serde(default)]
     pub steam_app_id: Option<u64>,
+    /// `game_version` written by `march new` when no game is installed.
+    #[serde(default)]
+    pub default_game_version: Option<String>,
     /// Relative to the game folder.
     pub effects_doc: String,
     pub triggers_doc: String,

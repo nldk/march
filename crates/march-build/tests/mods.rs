@@ -38,6 +38,7 @@ fn reports_missing_mods_as_w0901_and_finds_installed_ones() {
     let search = ModSearch {
         workshop_dirs: workshop_dirs_for_install(&install),
         mod_dir: Some(mod_dir),
+        app_id: None,
     };
     let (status, diags) = check_mods(&p, &search);
 
@@ -64,4 +65,32 @@ fn reports_missing_mods_as_w0901_and_finds_installed_ones() {
         status[1].location.as_deref(),
         Some(steamapps.join("workshop/content/12345/111").as_path())
     );
+}
+
+#[test]
+fn app_id_restricts_the_workshop_search_to_the_game() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("p");
+    let steamapps = tmp.path().join("steam/steamapps");
+    let install = steamapps.join("common/Some Game");
+    fs::create_dir_all(&install).unwrap();
+    write(&steamapps, "workshop/content/999/111/descriptor.mod", "");
+    write(
+        &root,
+        "mod.toml",
+        &format!("{MOD_TOML}\n[mods]\nother-game = {{ workshop = 111 }}\n"),
+    );
+    let p = load(&root);
+    let search = |app_id| ModSearch {
+        workshop_dirs: workshop_dirs_for_install(&install),
+        mod_dir: None,
+        app_id,
+    };
+    let (status, _) = check_mods(&p, &search(Some(12345)));
+    assert!(
+        status[0].location.is_none(),
+        "another game's item is not ours"
+    );
+    let (status, _) = check_mods(&p, &search(Some(999)));
+    assert!(status[0].location.is_some());
 }

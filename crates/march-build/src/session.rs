@@ -7,6 +7,7 @@ use crate::compiler::Compiler;
 use crate::error::BuildError;
 use crate::install::{InstallReport, install};
 use crate::mods::{ModSearch, ModStatus, check_mods, workshop_dirs_for_install};
+use crate::pack::{load_pack, pack_cache_dir};
 use crate::project::{LoadOptions, Project, find_root};
 use crate::source::{manifest_span, toml_key_span};
 use crate::variant::{Variant, VariantSpec, descriptor_manifest, resolve_variant};
@@ -46,8 +47,12 @@ pub struct Session<'r> {
     pub variant: Variant,
     pub game_install: Option<PathBuf>,
     pub mods: Vec<ModStatus>,
-    /// Warnings from loading (e.g. W0901); prepended to build diagnostics.
+    /// Warnings from loading (e.g. W0901, W0902); prepended to build
+    /// diagnostics.
     pub warnings: Vec<Diagnostic>,
+    /// One-line hints for the user (e.g. run `march pack sync`); the CLI
+    /// prints them as `note: …`.
+    pub notes: Vec<String>,
 }
 
 impl<'r> Session<'r> {
@@ -76,19 +81,27 @@ impl<'r> Session<'r> {
             .with_help(format!("available game packs: {}", known.join(", ")));
             return Err(fail(project, d));
         };
-        let pack = (registration.load)()
-            .map_err(|e| BuildError::Invalid(format!("could not load game pack `{game}`: {e}")))?;
+        let mut pack = load_pack(registration)?;
         let variant = match resolve_variant(&project.manifest, &opts.variant, opts.debug) {
             Ok(v) => v,
             Err(d) => return Err(fail(project, d)),
         };
         let game_install = opts.game_dir.clone().or_else(|| pack.detect_install());
+        let mut notes = Vec::new();
+        if let Some(install) = &game_install {
+            let cache = pack_cache_dir(opts.cache_dir.as_deref(), registration.id);
+            if let Some(loaded) = with_generated_layer(&*pack, install, &cache, &mut notes)? {
+                pack = loaded;
+            }
+            warnings.extend(check_game_version(&project, &*pack, install));
+        }
         let search = ModSearch {
             workshop_dirs: game_install
                 .as_deref()
                 .map(workshop_dirs_for_install)
                 .unwrap_or_default(),
             mod_dir: pack.default_mod_dir(Os::current()),
+            app_id: pack.steam_app_id(),
         };
         let (mods, mod_warnings) = check_mods(&project, &search);
         warnings.extend(mod_warnings);
@@ -100,6 +113,7 @@ impl<'r> Session<'r> {
             game_install,
             mods,
             warnings,
+            notes,
         })
     }
 
@@ -157,6 +171,66 @@ impl<'r> Session<'r> {
             .map(|l| l.root.clone())
             .collect()
     }
+}
+
+/// The pack reloaded with its cached generated layer for the game at
+/// `install`, if the pack has one and it was synced; otherwise a note.
+fn with_generated_layer(
+    pack: &dyn GamePack,
+    install: &Path,
+    cache: &Path,
+    notes: &mut Vec<String>,
+) -> Result<Option<Box<dyn GamePack>>, BuildError> {
+    let Some(layer) = pack.generated_layer() else {
+        return Ok(None);
+    };
+    let invalid = |e: march_gamepack::data::PackError| {
+        BuildError::Invalid(format!(
+            "could not load the generated data of game pack `{}`: {e}",
+            pack.id()
+        ))
+    };
+    match layer.cached_path(install, cache) {
+        Ok(path) if path.is_file() => layer.load_with(&path).map(Some).map_err(invalid),
+        _ => {
+            let version = pack
+                .installed_version(install)
+                .map(|v| format!(" (version {v})"))
+                .unwrap_or_default();
+            notes.push(format!(
+                "the installed game's data{version} is not cached; effects and triggers \
+                 without typed pack data are unknown until you run `march pack sync`"
+            ));
+            Ok(None)
+        }
+    }
+}
+
+/// W0902 when the installed game's version is not covered by
+/// `mod.game_version` (spec §7.2).
+fn check_game_version(
+    project: &Project,
+    pack: &dyn GamePack,
+    install: &Path,
+) -> Option<Diagnostic> {
+    let installed = pack.installed_version(install)?;
+    let wanted = &project.manifest.r#mod.game_version;
+    if crate::version::matches(wanted, &installed) {
+        return None;
+    }
+    let text = &project.sources.files()[0].text;
+    let span = toml_key_span(text, "mod", "game_version")
+        .map_or(manifest_span(), |(s, e)| Span::new(FileId(0), s, e));
+    Some(
+        Diagnostic::warning(
+            codes::GAME_VERSION_MISMATCH,
+            format!(
+                "the installed game is version {installed}, but mod.toml says game_version = \"{wanted}\""
+            ),
+            span,
+        )
+        .with_help("update `game_version` once the mod works with this game version"),
+    )
 }
 
 /// Where a game pack's `data/` and `lib/` live for an installed `march`:

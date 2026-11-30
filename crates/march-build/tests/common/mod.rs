@@ -26,6 +26,8 @@ pub struct FakePack {
     pub extra_descriptor: Vec<(PathBuf, Vec<u8>)>,
     /// `GamePack::check_rules`.
     pub checks: Option<CheckRules>,
+    /// `asset_spec()`; `None` → icons/ and flags/ are ignored.
+    pub assets: Option<march_assets::AssetSpec>,
 }
 
 impl Default for FakePack {
@@ -37,6 +39,7 @@ impl Default for FakePack {
             install: None,
             extra_descriptor: Vec::new(),
             checks: None,
+            assets: None,
         }
     }
 }
@@ -92,8 +95,11 @@ impl GamePack for FakePack {
     fn load_game(&self, _install: Option<&Path>) -> Result<GameData, PackError> {
         Ok(GameData::default())
     }
-    fn output_path(&self, _kind: &OutputKind, mod_id: &str) -> String {
-        format!("common/{mod_id}.txt")
+    fn output_path(&self, kind: &OutputKind, mod_id: &str) -> String {
+        match kind {
+            OutputKind::Localisation { language } => format!("loc/{language}/{mod_id}.yml"),
+            _ => format!("common/{mod_id}.txt"),
+        }
     }
     fn variables(&self) -> &VariableSyntax {
         &VARS
@@ -104,6 +110,71 @@ impl GamePack for FakePack {
     fn check_rules(&self) -> Option<&CheckRules> {
         self.checks.as_ref()
     }
+    fn asset_spec(&self) -> Option<march_assets::AssetSpec> {
+        self.assets.clone()
+    }
+}
+
+/// A small asset spec: icons in `tex/` with one `.gfx` per group; `big/`
+/// icons get a second sprite; flags at 4×2 and 2×1.
+pub fn asset_spec() -> march_assets::AssetSpec {
+    use march_assets::icons::{IconGroup, IconSpec, SpriteTemplate};
+    let sprite = |gfx: &str, pattern: &str| SpriteTemplate {
+        gfx_file: gfx.into(),
+        name_pattern: pattern.into(),
+        extra: Vec::new(),
+    };
+    march_assets::AssetSpec {
+        icons: IconSpec {
+            format: march_assets::dds::DdsFormat::Bgra8,
+            groups: vec![
+                IconGroup {
+                    source_dir: String::new(),
+                    texture_dir: "tex/{mod_id}".into(),
+                    sprites: vec![sprite("gfx/{mod_id}.gfx", "S_{name}")],
+                },
+                IconGroup {
+                    source_dir: "big".into(),
+                    texture_dir: "tex/big".into(),
+                    sprites: vec![
+                        sprite("gfx/{mod_id}_big.gfx", "S_{name}"),
+                        sprite("gfx/{mod_id}_big.gfx", "S_{name}_alt"),
+                    ],
+                },
+            ],
+        },
+        flags: march_assets::flags::FlagSpec {
+            sizes: vec![
+                march_assets::flags::FlagSize {
+                    dir: "flags".into(),
+                    width: 4,
+                    height: 2,
+                },
+                march_assets::flags::FlagSize {
+                    dir: "flags/small".into(),
+                    width: 2,
+                    height: 1,
+                },
+            ],
+            origin: march_assets::tga::TgaOrigin::BottomLeft,
+            aspect_tolerance: 0.02,
+        },
+    }
+}
+
+/// A `width`×`height` PNG.
+pub fn png(width: u32, height: u32) -> Vec<u8> {
+    let img = image::RgbaImage::new(width, height);
+    let mut out = Vec::new();
+    img.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+        .unwrap();
+    out
+}
+
+pub fn write_bytes(root: &Path, rel: &str, bytes: &[u8]) {
+    let p = root.join(rel);
+    fs::create_dir_all(p.parent().unwrap()).unwrap();
+    fs::write(p, bytes).unwrap();
 }
 
 /// Emits one file per `.march` source (`out/<stem>.txt` with its text) and
@@ -115,6 +186,8 @@ pub struct FakeCompiler {
     pub assign_ids: Vec<String>,
     /// Returned as `CompileResult::program` (the checked program).
     pub program: Option<Program>,
+    /// `CompileResult::loc`.
+    pub loc: Option<march_pdx::LocFile>,
 }
 
 impl Compiler for FakeCompiler {
@@ -141,6 +214,7 @@ impl Compiler for FakeCompiler {
         }
         result.files.extend(self.extra.iter().cloned());
         result.diagnostics = self.diagnostics.clone();
+        result.loc = self.loc.clone();
         if !self.assign_ids.is_empty() {
             let mut ids = project.ids.clone();
             for k in &self.assign_ids {

@@ -14,6 +14,7 @@ registry.
 | `march-ir` | `types` (`Type`, `UnitKind`, `Constness`), `ir` (typed IR, `LoweringInput`), `construct` (`ConstructSchema`, `ConstructRegistry`); later the type checker and comptime evaluator | B |
 | `march-project` | `mod.toml`, `march.lock`, `march.ids.toml`, naming, output layout, source maps | E |
 | `march-gamepack` | pack data format, `GamePack` and `LoweringHook` traits | D |
+| `march-preview` | game-agnostic tree preview model (`TreePreview`) and self-contained HTML/SVG renderer (spec §10) | preview |
 | `march-hoi4` | the HOI4 game pack (only crate allowed to name HOI4) | D |
 | `march-cli` | the `march` binary | E (LSP subcommand: H) |
 | `march-check` | lints over `march_check::Program` (what codegen gets + `@allow`s, externs, used ID keys), mod conflict checker, `error.log` translator, save-compatibility IDs (`target/<variant>/<mod_id>.ids.json`); game knowledge from `GamePack::check_rules()` (`march_gamepack::checks::CheckRules`) | G |
@@ -26,9 +27,12 @@ Dependency graph (arrow = "depends on"):
 
 ```
 march-cli ──► everything
+march-build ──► march-gamepack, march-assets, march-pdx, march-project
 march-hoi4 ──► march-gamepack ──► march-ir ──► march-pdx ──► march-diagnostics
                      │                 └────► march-diagnostics
-                     └──► march-project ──► march-diagnostics
+                     ├──► march-project ──► march-diagnostics
+                     └──► march-preview (no dependencies)
+                     └──► march-assets ──► march-pdx, march-project
 march-syntax ──► march-diagnostics
 ```
 
@@ -54,9 +58,27 @@ registered.
 mod folder
 ```
 
+**Build-tool seams** (`march-build::compiler`): the build first converts
+assets (contract 3 §1a), then calls `Compiler::compile_with_assets(project,
+variant, pack, &BuiltAssets)` — default: `compile(project, variant, pack)` —
+so the checker can resolve icon references against `BuiltAssets::icons`
+(sprite names per icon) and flags. The compiler returns
+`CompileResult { files, source_map, diagnostics, ids, loc }`; `loc` is the
+default-language `LocFile` (also written in `files`), from which the build
+writes the other languages from `loc/translations.csv` and `march loc`
+exports/reports (contract 3 §1b). Codegen's own `CodegenInput::translations`
+must not be used as well, or the two write the same paths (E0908).
+
 Every stage returns its result **and** a `Vec<Diagnostic>`; a stage runs on
 partial input when earlier stages reported errors where it can (the language
 server needs that), but nothing is written to disk if any error exists.
+
+`march preview [--out FILE]` branches off after B: the checked `IrDecl`s and
+`IrLoc`s go to `march_gamepack::previews` (each pack's `GamePack::preview`,
+contract 2 §6) and `march_preview::render_html`, written to
+`target/preview.html` by default. Until B is plugged into the CLI
+(`march-cli/src/tools.rs: checked_program`) the command reports that it
+needs the type checker.
 
 Each `Diagnostic` has a code from the registry below, a primary span, optional
 secondary labels and an optional help line. Rendering (colours, source
@@ -166,5 +188,6 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E0907 | locked git library does not match its `march.lock` checksum | 3 §3 |
 | E0908 | generated output path is absolute, escapes the mod folder or is duplicated | 3 §6 |
 | W0901 | `[mods]` dependency is not installed | 3 §2 |
+| W0902 | installed game version is not covered by `mod.toml` `game_version` | 3 §2, 2 §6 |
 
 Tracks add codes in their range by editing this table in the same change.

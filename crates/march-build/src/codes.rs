@@ -18,3 +18,5 @@ pub const CHECKSUM_MISMATCH: &str = "E0907";
 pub const INVALID_OUTPUT_PATH: &str = "E0908";
 /// A `[mods]` dependency is not installed.
 pub const MOD_NOT_INSTALLED: &str = "W0901";
+/// The installed game's version is not covered by `mod.game_version`.
+pub const GAME_VERSION_MISMATCH: &str = "W0902";

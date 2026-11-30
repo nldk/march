@@ -8,8 +8,10 @@ use crate::codes;
 use crate::project::Project;
 use crate::source::manifest_span;
 use crate::variant::Variant;
+use march_assets::icons::IconSprite;
 use march_diagnostics::Diagnostic;
 use march_gamepack::GamePack;
+use march_pdx::LocFile;
 use march_project::ids::IdRegistry;
 use march_project::paths::SourceMap;
 
@@ -40,6 +42,24 @@ pub struct CompileResult {
     /// records the build's IDs in `target/<variant>/<mod_id>.ids.json`.
     /// `None` until the compiler provides it: those checks are skipped.
     pub program: Option<march_check::Program>,
+    /// The default-language localisation (the compiler also writes it in
+    /// `files`). The build makes the other languages' files from it and
+    /// `loc/translations.csv`; `march loc` exports and reports against it.
+    /// `None`: the compiler does not provide it (no translations are built).
+    pub loc: Option<LocFile>,
+}
+
+/// What the asset stage built from `icons/` and `flags/` before compiling
+/// (spec §10). The checker resolves icon references against `icons` (sprite
+/// names per icon) and lints can report missing ones.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BuiltAssets {
+    /// One per converted icon, sorted by source path: `key` (path below its
+    /// group folder without extension, e.g. `army/tank`), `group`, generated
+    /// `name`, `texture` and the `sprites` names (e.g. `GFX_<mod>__army_tank`).
+    pub icons: Vec<IconSprite>,
+    /// Flag names (file stems: `BEL`, `BEL_fascism`), sorted by source path.
+    pub flags: Vec<String>,
 }
 
 /// Source files → generated files. `project.sources` holds own and library
@@ -47,6 +67,19 @@ pub struct CompileResult {
 /// `variant.mods` and `variant.debug` decide `@if(mod(..))` / `@if(debug)`.
 pub trait Compiler {
     fn compile(&self, project: &Project, variant: &Variant, pack: &dyn GamePack) -> CompileResult;
+
+    /// What the build calls: [`Compiler::compile`] with the assets already
+    /// built, so icon references can be checked. Default: ignores them.
+    fn compile_with_assets(
+        &self,
+        project: &Project,
+        variant: &Variant,
+        pack: &dyn GamePack,
+        assets: &BuiltAssets,
+    ) -> CompileResult {
+        let _ = assets;
+        self.compile(project, variant, pack)
+    }
 }
 
 /// Stands in until the real compiler is wired into the CLI.

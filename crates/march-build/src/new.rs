@@ -1,10 +1,12 @@
 //! `march new <name>`.
 
 use crate::error::BuildError;
+use crate::pack::load_pack;
+use crate::session::PackRegistration;
 use march_project::Manifest;
 use march_project::naming::sanitize;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// What to create. `game`, `game_version` and `main_template` come from the
 /// selected game pack's registration (the core has no game-specific text).
@@ -17,6 +19,21 @@ pub struct NewOptions {
     pub game_version: String,
     /// Contents of `src/main.march`.
     pub main_template: String,
+}
+
+/// `game_version` for a new project: the pack's choice for the game at
+/// `game_dir` (or the detected install, or none installed), else the
+/// registration's fallback.
+pub fn default_game_version(registration: &PackRegistration, game_dir: Option<&Path>) -> String {
+    let Ok(pack) = load_pack(registration) else {
+        return registration.game_version.to_owned();
+    };
+    let install = game_dir
+        .map(Path::to_owned)
+        .or_else(|| pack.detect_install());
+    let installed = install.and_then(|i| pack.installed_version(&i));
+    pack.new_game_version(installed.as_deref())
+        .unwrap_or_else(|| registration.game_version.to_owned())
 }
 
 /// A valid `mod.id` from a display name: ASCII-folded, lowercase, single `_`

@@ -191,11 +191,13 @@ pub fn sync_generated(install: &Path, cache: &Path) -> Result<PathBuf, PackError
     sync_with(install, cache, &manifest)
 }
 
-pub(crate) fn sync_with(
-    install: &Path,
-    cache: &Path,
-    manifest: &PackManifest,
-) -> Result<PathBuf, PackError> {
+/// `<cache>/<game version>/generated.toml` for the game at `install`, with
+/// the version read from `launcher-settings.json`.
+pub(crate) fn cached_path(install: &Path, cache: &Path) -> Result<PathBuf, PackError> {
+    cached(install, cache).map(|(_, path)| path)
+}
+
+fn cached(install: &Path, cache: &Path) -> Result<(String, PathBuf), PackError> {
     let version = game_version(install)?.unwrap_or_else(|| "unknown".into());
     let folder: String = version
         .chars()
@@ -207,8 +209,17 @@ pub(crate) fn sync_with(
             }
         })
         .collect();
-    let dir = cache.join(folder);
-    let out = dir.join("generated.toml");
+    let path = cache.join(folder).join("generated.toml");
+    Ok((version, path))
+}
+
+pub(crate) fn sync_with(
+    install: &Path,
+    cache: &Path,
+    manifest: &PackManifest,
+) -> Result<PathBuf, PackError> {
+    let (version, out) = cached(install, cache)?;
+    let dir = out.parent().expect("has a version folder").to_owned();
     if out.is_file() {
         return Ok(out);
     }
