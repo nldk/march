@@ -129,5 +129,14 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E1203 | construct cannot be lowered (unknown, pack has no such hook, or comptime lowering output missing) | 2 §6 |
 | E1204 | output path not relative to the mod folder (absolute, `\`, `..`, drive letter) | 3 §6 |
 | E1205 | one localisation key with two different texts | 1 §11 |
+| E0901 | invalid `mod.toml`, `march.lock`, `march.ids.toml` or library manifest | 3 §2–§4 |
+| E0902 | `mod.game` names a game pack this `march` does not have | 3 §2 |
+| E0903 | unknown `--variant`, or `--with` key not in `[mods]` | 3 §2 |
+| E0904 | library cannot be found, fetched or matched to a version | 3 §2–§3 |
+| E0905 | library requirements cannot be unified (one version per major) | 3 §3, §5 |
+| E0906 | compile stage not available in this build of `march` | 4 §2 |
+| E0907 | locked git library does not match its `march.lock` checksum | 3 §3 |
+| E0908 | generated output path is absolute, escapes the mod folder or is duplicated | 3 §6 |
+| W0901 | `[mods]` dependency is not installed | 3 §2 |
 
 Tracks add codes in their range by editing this table in the same change.

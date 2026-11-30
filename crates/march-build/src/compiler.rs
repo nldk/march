@@ -1,0 +1,66 @@
+//! The compile stage, injected into the build pipeline.
+//!
+//! Parsing (track A), checking (track B) and code generation (track C) plug
+//! in by implementing [`Compiler`]; the build tool only writes what it
+//! returns. Until they exist, [`PlaceholderCompiler`] reports E0906.
+
+use crate::codes;
+use crate::project::Project;
+use crate::source::manifest_span;
+use crate::variant::Variant;
+use march_diagnostics::Diagnostic;
+use march_gamepack::GamePack;
+use march_project::ids::IdRegistry;
+use march_project::paths::SourceMap;
+
+/// One generated file of the mod folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GeneratedFile {
+    /// Relative to the mod folder (`target/<variant>/<mod_id>/`), forward
+    /// slashes, e.g. `events/widgets_events.txt`.
+    pub path: String,
+    /// Exact bytes to write (localisation: with BOM).
+    pub bytes: Vec<u8>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct CompileResult {
+    /// Every generated file except the descriptor (the build tool asks the
+    /// game pack for that).
+    pub files: Vec<GeneratedFile>,
+    pub source_map: SourceMap,
+    /// All diagnostics of all stages. Any error means nothing is written.
+    pub diagnostics: Vec<Diagnostic>,
+    /// The ID registry after assigning IDs (`Some` when the compiler assigned
+    /// any); written to `march.ids.toml` when it differs from `project.ids`.
+    pub ids: Option<IdRegistry>,
+}
+
+/// Source files → generated files. `project.sources` holds own and library
+/// `.march` files (`Origin` says which library, for name prefixes);
+/// `variant.mods` and `variant.debug` decide `@if(mod(..))` / `@if(debug)`.
+pub trait Compiler {
+    fn compile(&self, project: &Project, variant: &Variant, pack: &dyn GamePack) -> CompileResult;
+}
+
+/// Stands in until the real compiler is wired into the CLI.
+pub struct PlaceholderCompiler;
+
+impl Compiler for PlaceholderCompiler {
+    fn compile(&self, _: &Project, _: &Variant, _: &dyn GamePack) -> CompileResult {
+        CompileResult {
+            diagnostics: vec![
+                Diagnostic::error(
+                    codes::COMPILER_UNAVAILABLE,
+                    "the MARCH compiler is not available yet in this build of `march`",
+                    manifest_span(),
+                )
+                .with_help(
+                    "parsing, type checking and code generation are still being built; \
+                     project files, dependencies and installing already work",
+                ),
+            ],
+            ..CompileResult::default()
+        }
+    }
+}
