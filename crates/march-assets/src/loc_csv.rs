@@ -250,9 +250,10 @@ pub fn read_csv(bytes: &[u8], file: FileId) -> (LocTable, Vec<Diagnostic>) {
 /// programs in some locales save with `;`).
 fn sniff_delimiter(text: &str) -> u8 {
     let header = text.lines().next().unwrap_or("");
-    [b',', b';', b'\t']
-        .into_iter()
-        .find(|&d| header.as_bytes().contains(&d))
+    b",;\t"
+        .iter()
+        .copied()
+        .find(|d| header.as_bytes().contains(d))
         .unwrap_or(b',')
 }
 
