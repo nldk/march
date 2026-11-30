@@ -18,10 +18,12 @@ pub mod codes;
 mod fs;
 mod lints;
 mod program;
+mod saves;
 mod sprites;
 
 pub use lints::{LintContext, lint};
 pub use program::{Allow, Program};
+pub use saves::{SavedIds, ids_file_name, save_compat, stale_ids};
 pub use sprites::{scan_sprites, sprites_in_files, sprites_in_gfx};
 
 use march_diagnostics::{FileId, Span};
