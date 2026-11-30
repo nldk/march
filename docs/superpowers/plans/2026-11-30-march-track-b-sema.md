@@ -31,7 +31,12 @@
 ## Key decisions (deviations recorded for the report)
 
 - Checker lives in `march-sema`, not `march-ir` (march-ir stays plain types).
-- `march-ir` additions: `GeneratedFn`, `FnKind`, `Emission`, `IrVar`, `RawFile`.
+- `march-ir` additions: `IrVar` (and `ConstructRegistry::iter`). *As built:* generated
+  functions, raw files and items use track C's `march_codegen::{FnDef, Item}`
+  directly (`CheckOutput::codegen_input`), and `CheckOutput::program` gives
+  track G's `march_check::Program`; tests parse MARCH text with the merged
+  parser instead of hand-built ASTs; comptime lowerings (`Decl`/`Lowered`)
+  are evaluated by the checker into `Item::Lowered`.
 - `march-gamepack` additions: `ScopeDef.bare_literal: bool` (objects nameable by a bare identifier, e.g. tags) and `ScopeDef.list: Option<String>` (comptime list name, e.g. `states`); `GameData.objects` keyed by scope type name. HOI4 overlay `scopes.toml` gets these keys.
 - `march-project` addition: `IdRegistry::rename(old, new) -> Option<u32>` for `@renamedFrom`.
 - Loose statements of an effect/trigger construct body go to `IrDecl.blocks["body"]`.

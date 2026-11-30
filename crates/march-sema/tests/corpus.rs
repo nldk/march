@@ -92,6 +92,35 @@ fn invalid_examples_report_their_code() {
 }
 
 #[test]
+fn never_panics_on_damaged_files() {
+    // The language server checks half-written code: drop each line of every
+    // example in turn; checking must still return.
+    for path in corpus("valid").into_iter().chain(corpus("invalid")) {
+        let text = std::fs::read_to_string(&path).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        for skip in 0..lines.len() {
+            let damaged: String = lines
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| *i != skip)
+                .map(|(_, l)| format!("{l}\n"))
+                .collect();
+            let (ast, _) = march_syntax::parse(FileId(0), &damaged);
+            let mut inp = input(&[]);
+            inp.files.push(SourceInput {
+                path: "src/main.march".into(),
+                module: "main".into(),
+                file: FileId(0),
+                source: damaged,
+                ast,
+                origin: NameOrigin::Own,
+            });
+            let _ = check(&inp);
+        }
+    }
+}
+
+#[test]
 fn valid_examples_lower_through_codegen() {
     // The checker's output must be accepted by code generation with the
     // real HOI4 hooks (no E12xx, no hook errors).
