@@ -662,6 +662,7 @@ name = "march-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "insta",
  "march-assets",
  "march-build",
  "march-codegen",
