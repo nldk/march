@@ -11,7 +11,8 @@ registry.
 | `march-diagnostics` | `FileId`, `Span`, `LineIndex`, `Diagnostic`, `Severity`, `Label` | shared (changes need review) |
 | `march-syntax` | `ast` (contract), `lexer`, `parse`, `format` | A |
 | `march-pdx` | `PdxNode`/`PdxValue`/`Fixed`, script + localisation writers; later a Paradox reader for other mods' files | C (reader: G) |
-| `march-ir` | `types` (`Type`, `UnitKind`, `Constness`), `ir` (typed IR, `LoweringInput`), `construct` (`ConstructSchema`, `ConstructRegistry`); later the type checker and comptime evaluator | B |
+| `march-ir` | `types` (`Type`, `UnitKind`, `Constness`), `ir` (typed IR, `LoweringInput`, `IrVar`), `construct` (`ConstructSchema`, `ConstructRegistry`) — plain types only | B |
+| `march-sema` | type checker and comptime evaluator: `check(&CheckInput, &dyn GamePack) -> CheckOutput` (→ `march_codegen::CodegenInput` / `march_check::Program`), `load_pack_lib` | B |
 | `march-project` | `mod.toml`, `march.lock`, `march.ids.toml`, naming, output layout, source maps | E |
 | `march-gamepack` | pack data format, `GamePack` and `LoweringHook` traits | D |
 | `march-preview` | game-agnostic tree preview model (`TreePreview`) and self-contained HTML/SVG renderer (spec §10) | preview |
@@ -139,6 +140,8 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E0703 | generated name is empty after sanitising | 3 §5 |
 | W0702 | stale entry in `march.ids.toml` | 3 §4 |
 | E0801 | construct declared twice in one namespace | 4 |
+| E0802 | game pack `lib/` folder or file cannot be read | 2 §5 |
+| E0803 | `lower with comptime fn`: function missing, wrong signature, or does not return `Lowered` | 1 §8.4 |
 | E1001 | asset image cannot be decoded as PNG | 3 §1, `march-assets` |
 | E1002 | two asset files produce the same sprite, texture or flag name | 3 §1, `march-assets` |
 | E1003 | asset file name has nothing left after sanitising (e.g. `日本.png`) | 3 §5, `march-assets` |
@@ -179,6 +182,23 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E1313 | HOI4 `@layout` hints form a cycle | 2 §7 |
 | E1314 | HOI4 `@layout(x:, y:)`: two focuses pinned to the same position | 2 §7 |
 | E0306 | `-=` (or `+=` with a negative constant) on an `add_only` property (track B) | 2 §4.3 |
+| E0202 | item is private to its module (`pub` missing) | 1 §3.1 |
+| E0203 | name defined twice in one module (among items active in this build) | 1 §3 |
+| E0307 | bad call arguments: missing, unknown or duplicate named argument, too many | 1 §6 |
+| E0308 | cannot assign: not a `var`, property or variable, or the property lacks that operator | 1 §7 |
+| E0309 | runtime arithmetic/value not possible here (condition, other scope's variable, trigger function argument) | 1 §5.3 |
+| E0310 | effect used as a condition, or trigger used as a statement | 1 §7 |
+| W0301 | game object not checked: no game data (degraded mode, once per object) | 2 §3 |
+| E0404 | compile-time evaluation failed (overflow, division by zero, index out of range, loop limit 100000) | 1 §9.3 |
+| E0405 | constant or `@if` condition depends on itself | 1 §3.2 |
+| E0406 | effect (game change) at compile time (`comptime fn`, top-level `comptime`) | 1 §6 |
+| E0505 | trigger function path without `return`, or `comptime fn` ends without its value | 1 §6 |
+| E0605 | required field or declaration name missing | 1 §8 |
+| E0606 | entry not allowed in this body (unknown field/block, statement in a `decls` body, field set twice) | 1 §8 |
+| E0607 | construct not allowed here (child of another construct, not a child of this one, second `one` child) | 1 §8.4 |
+| E0608 | invalid `@layout` (construct without `layout`, bad arguments) | 1 §4 |
+| E0609 | attribute not valid here (`@file` outside a top-level raw block) | 1 §4 |
+| E0704 | `@id`/`@renamedFrom` argument of the wrong kind (`@id("x")` on a numeric ID, …) | 3 §4–§5 |
 | E0901 | invalid `mod.toml`, `march.lock`, `march.ids.toml` or library manifest | 3 §2–§4 |
 | E0902 | `mod.game` names a game pack this `march` does not have | 3 §2 |
 | E0903 | unknown `--variant`, or `--with` key not in `[mods]` | 3 §2 |
