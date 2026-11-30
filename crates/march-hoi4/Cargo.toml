@@ -9,6 +9,14 @@ march-gamepack.workspace = true
 march-project.workspace = true
 march-pdx.workspace = true
 serde_json.workspace = true
+serde.workspace = true
+toml.workspace = true
+march-ir.workspace = true
+march-diagnostics.workspace = true
+march-codegen.workspace = true
+
+[dev-dependencies]
+march-syntax.workspace = true
 
 [lints]
 workspace = true

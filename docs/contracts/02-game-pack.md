@@ -37,6 +37,7 @@ id = "hoi4"
 name = "Hearts of Iron IV"
 game_versions = ">=1.16"              # versions the overlay was written for
 steam_folder = "Hearts of Iron IV"    # under steamapps/common
+steam_app_id = 394360                 # workshop: steamapps/workshop/content/<id>
 effects_doc = "documentation/effects_documentation.md"
 triggers_doc = "documentation/triggers_documentation.md"
 
@@ -44,7 +45,15 @@ triggers_doc = "documentation/triggers_documentation.md"
 linux = ".local/share/Paradox Interactive/Hearts of Iron IV/mod"
 windows = "Documents/Paradox Interactive/Hearts of Iron IV/mod"
 macos = "Documents/Paradox Interactive/Hearts of Iron IV/mod"
+
+[comptime_lists]                      # §5: MARCH list name -> GameData kind
+states = "State"
+countries = "Country"
 ```
+
+`pack.toml` is the single source of truth for these values: `march-hoi4`
+reads it (`PackManifest`, unknown keys are errors) for the mod folder, the
+Steam folder and app id, the documentation paths and the comptime lists.
 
 ## 3. Two data layers
 
@@ -68,6 +77,22 @@ add political power to country
 as the overlay, with `params = [{ name = "value", ty = "raw" }]`). It is
 regenerated when the installed game version changes and is **never committed
 or shipped** (Paradox's content, spec §7.3).
+
+Library API (`march-hoi4`): `sync_generated(install, cache) -> Result<PathBuf, PackError>`
+(also `Hoi4Pack::sync_generated`), `default_cache_dir()` (`$XDG_CACHE_HOME` or
+`~/.cache` on Linux, `~/Library/Caches` on macOS, `%LOCALAPPDATA%` on Windows,
+plus `march/packs/hoi4`), and `Hoi4Pack::load(root, Some(generated))` to merge
+it under the overlay. The version folder is `rawVersion` from
+`launcher-settings.json` with characters outside `[A-Za-z0-9._-]` replaced by
+`_`; an existing file for that version is reused.
+
+Parsing rules: an entry is a `## name` heading (outside code fences) whose
+section has a `* Supported Scopes:` line (other headings, e.g. the table of
+contents, are skipped). Scopes `any` or empty → `scopes = []`. Each game scope
+gets a `[[scope]]` entry named in PascalCase (`INDUSTRIAL_ORG` →
+`IndustrialOrg`); overlay scope names follow the same rule. The description is
+the section text without fences and `###` markers. The first entry with a
+name wins.
 
 **Overlay layer.** Hand-written TOML in `packs/<id>/data/overlay/` adds what
 the docs lack: parameter types and units, `accepts_variable`, properties
@@ -111,7 +136,16 @@ params = [
 - A single parameter named `value` means the effect is written
   `game_name = <value>`; otherwise `game_name = { name = value … }`.
 - `ty`: `"int"`, `"fixed"`, `"bool"`, `"ident"`, `"string"`, `"raw"`,
-  `{ scope = "State" }`, `{ enum = "Ideology" }`.
+  `{ scope = "State" }`, `{ enum = "Ideology" }`, `{ ref = "Event" }`.
+- `{ ref = "Kind" }`: a reference of that kind, written as its game-side name
+  (generated ID or `extern` name). Kinds are a construct's `defines` kind
+  (`Event`, `Focus`) or pack-defined kinds used only in data (HOI4: `Flag`,
+  `Idea`), which `extern` can declare: `extern flag x` / `extern event x`
+  name the kind with its first letter in lower case (`flag` → `Flag`,
+  `event` → `Event`).
+- `march_name` (parameter): the argument name in MARCH when it differs from
+  the game key, e.g. `{ name = "days", march_name = "delay", … }` makes
+  `fire(e, delay: 3 days)` write `days = 3`. Default: `name`.
 - `unit`: `"percent"` or `"days"` (MARCH checks units, contract 1 §5.2).
 - `accepts_variable`: whether a runtime value (`var:x`) may be passed
   (contract 1 §5.3, E0401 otherwise). Default `false`.
@@ -147,6 +181,10 @@ fixed = { type = "industrial_complex", instant_build = "yes" }   # written as-is
 | `compare` | `p < v` (`<= > >= == !=`) | `trigger < v`; operators the game does not accept are rewritten (below) |
 | `bool_property` | `p` / `!p` | `trigger = yes` / `NOT = { trigger = yes }` |
 | `equals` | `p == v` / `p != v` | `trigger = v` / `NOT = { trigger = v }` |
+
+`add_only = true` (default `false`): the game value cannot be lowered with the
+effect (building levels added with `add_building_construction`). `p -= v` is
+error E0306, and so is `p += v` with a negative constant `v`.
 
 **Comparison operators.** Each pack declares which operators its game accepts
 (`GamePack::compare_ops`). HOI4 script only uses `<`, `>` and `=` (checked
@@ -187,8 +225,34 @@ they lower with. They are registered in the `ConstructRegistry` under the
 pack id namespace. Only pack `lib/` files may contain `construct` (E0602).
 
 Compile-time game data (`states`, `countries`, … for `comptime` code) is
-provided by the pack reading the installed game's files (track D decides the
-exact list and their types; names must be listed in the pack's docs).
+provided by the pack reading the installed game's files. The predeclared list
+names map to `GameData::objects` kinds through `GamePack::comptime_lists()`
+(HOI4: `pack.toml` `[comptime_lists]`).
+
+**HOI4 game data** (`load_game`):
+
+| List | Kind | `id` | `name` | props |
+|---|---|---|---|---|
+| `countries: List<Country>` | `Country` | tag (`BEL`) from `common/country_tags/*.txt`; tags after `dynamic_tags = yes` skipped | English name (loc key = tag), else the tag | `file` (String) |
+| `states: List<State>` | `State` | state id (`6`) from `history/states/*.txt`, sorted by id | English name (loc key from `name`, e.g. `STATE_6`), else the key | `owner` (Country tag), `category` (Ident), `manpower` (Int), `march_name` (below) |
+
+In MARCH, `state.id`, `state.name` and `state.<prop>` read these; `owner` has
+type `Country` and resolves through the `Country` objects. English
+localisation is read from `localisation/english/*.yml`, then
+`localisation/english/replace/*.yml` (wins). Script errors in game files are
+ignored (the files are read tolerantly).
+
+**Predeclared state names** (contract 1 §12): a state whose English name
+gives a PascalCase identifier (`naming::sanitize`, then each `_`-separated
+part capitalised: `Île-de-France` → `IleDeFrance`) that is unique among all
+states and is not a country tag has prop `march_name`; the checker
+predeclares that name as the constant `State(<id>)`.
+
+**Construct body convention.** A construct with `body: effect` (or
+`trigger`) gets its loose statements in `IrDecl::blocks["body"]`. Children of
+a declaration are lowered by the parent's hook: code generation calls hooks
+for top-level declarations only (HOI4: `option`/`focus` have hooks that
+produce nothing).
 
 ## 6. Rust side
 
@@ -229,17 +293,93 @@ pub trait LoweringHook: Send + Sync {
 
 - Packs are compiled into the `march` binary (spec §7.2); their `data/` and
   `lib/` folders ship next to it and can be updated without recompiling.
-- `descriptor` returns files relative to `target/<variant>/` (HOI4:
-  `<mod_id>/descriptor.mod` and `<mod_id>.mod`, contract 3 §6).
+- `descriptor(manifest, mod_dir)` returns files relative to `target/<variant>/` (HOI4:
+  `<mod_id>/descriptor.mod` and `<mod_id>.mod`, contract 3 §6). `mod_dir` is
+  the folder the game loads the mod content from (for `march install`:
+  `<game mod folder>/<mod_id>`); it becomes `path="…"` in `<mod_id>.mod` only,
+  with forward slashes and `"`/`\` escaped. HOI4 writes `version`, `name`,
+  `supported_version` (`mod.game_version`) and `dependencies = { … }` with
+  every `[mods]` key of the manifest it is given (the build passes only the
+  current variant's mods). The launcher matches dependencies by mod name, so a
+  `[mods]` key should be the other mod's launcher name. No `tags`.
+- `comptime_lists()` (default: none): `(MARCH list name, GameData kind)` pairs.
 - Hooks are named by construct schemas: `lower with hook "focus"`.
 
-## 7. Phase 0 state of the HOI4 pack
+## 7. The HOI4 pack
 
-- `packs/hoi4/data/overlay/` holds a sample: scopes Country/State/Character,
-  links `capital`/`owner`, iterator `ownedStates`, enum `Ideology`, effects
-  `add_political_power`, `add_stability`, `add_war_support`,
-  `add_building_construction`, triggers `has_war`, `has_government`,
-  `stability`, `has_political_power`, and the properties used by the example
-  corpus's basic files.
-- `Hoi4Pack` loads the overlay; no hooks, empty descriptor, mod folder per OS.
-  Everything else is track D.
+**Overlay** (`packs/hoi4/data/overlay/`): scopes Country/State/Character;
+links `capital`, `owner`, `controller`; iterators `ownedStates`,
+`controlledStates`, `neighbors`, `neighborStates`; enum `Ideology`.
+Country properties: `politicalPower` (fixed), `stability`, `warSupport`
+(percent; `+= -=` and comparisons), `manpower`, `commandPower` (`+=`/`-=`),
+`atWar`, `government`, `factories`, `civilianFactories`, `militaryFactories`
+(comparisons). State properties: `civilianFactories`, `militaryFactories`,
+`dockyards`, `infrastructure` (add-only), `isCoastal`. Calls include
+`fire(Event, delay: Days)` (`country_event`), `hasFlag`/`setFlag`/`clearFlag`
+(`Flag` refs), `addIdeas`/`removeIdeas`/`hasIdea` (`Idea` refs), `isOwnedBy`,
+`tag`. Every name is checked against the 1.20 documentation by an ignored
+test (`crates/march-hoi4/tests/overlay.rs`).
+
+**Constructs** (`packs/hoi4/lib/`): `event` (for scope, `name id numeric`,
+`defines Event`; fields `title`, `desc`, `picture`, `hidden`, `news`,
+`triggeredOnly`, `fireOnlyOnce`, `meanTimeToHappen`; clause `when`; blocks
+`immediate`, `after`; child `option` many), `option` (`name text`, clause
+`when`, field `aiChance`, `body: effect`), `focusTree` (for Country,
+`name id prefixed`, `defines FocusTree`, field `default`, child `focus` many),
+`focus` (contract 1 §8.4 plus `desc`, `aiWeight`).
+
+**Hooks** (`march-hoi4`):
+
+- `event` → `events/<mod_id>_events.txt`: `add_namespace = <mod_id>` then
+  `country_event` (Country), `news_event` (Country with `news`), `state_event`
+  (State) or `unit_leader_event` (Character), else E1310. Writes `id`,
+  `title`/`desc` = `<id>.title`/`<id>.desc` when the text is non-empty,
+  `picture = GFX_…` (not for hidden events; `GFX_` added when missing),
+  `hidden`, `is_triggered_only = yes` when `triggeredOnly` and no
+  `meanTimeToHappen`, `fire_only_once`, `mean_time_to_happen = { days }`,
+  `trigger` = target check (`tag = BEL` / `state = 6`) + `when`, `immediate`,
+  options (`name = <id>.option<n>`, `trigger`, `ai_chance = { base }`, body),
+  `after`. Missing title/desc loc entries are added from the field text.
+- `focusTree` → `common/national_focus/<mod_id>_<tree>.txt` (`<tree>` = the
+  generated ID without `<mod_id>__`): `focus_tree = { id country = { factor = 0
+  modifier = { add = 10 tag = T } } default focus… }` (E1311 if the target is
+  not a tag). Each focus: `id`, `icon`, `x`, `y`, `cost` (= days / 7, three
+  decimals), `prerequisite` blocks (the `requires` expression in conjunctive
+  normal form: `&&` → blocks, `||` → focuses in one block),
+  `mutually_exclusive` (written on both focuses), `available`, `bypass`,
+  `ai_will_do = { factor }`, `completion_reward`. Loc: `<focus id>` and
+  `<focus id>_desc` from the `name`/`desc` texts.
+- **Layout** (`march_hoi4::layout`): rows by longest prerequisite path;
+  columns by a tidy layout over each focus's lowest prerequisite (leaves two
+  units apart, parents centred); then `@layout` overrides in dependency order
+  (`At` exact; `Below` one row under, `RightOf`/`LeftOf` two units beside the
+  target's final position; auto-placed descendants move along); pinned cells
+  first (clash E1314), other focuses on a taken cell move right; without pins
+  everything is shifted to x ≥ 0. Hint targets are generated IDs, or a MARCH
+  name matching a unique `…__<name>` (E1312 otherwise); hint cycles are E1313.
+- `option`, `focus` → empty output (lowered by their parent).
+
+Hooks lower blocks and clauses with `march_codegen::{lower_effects,
+lower_trigger}`.
+
+**Install detection**: the default Steam folders per OS and every library in
+`steamapps/libraryfolders.vdf`; the game folder is recognised by
+`launcher-settings.json`.
+
+## 8. Paradox script reader
+
+`march_pdx::reader` (game-agnostic, for packs and the conflict checker):
+
+- `read_script(text, file) -> (Vec<PdxNode>, Vec<Diagnostic>)`: `key = value`,
+  `key < value` (`<= >= != ==`; `?=` reads as `=`), blocks, bare list items,
+  quoted strings (`\"`, `\\` unescaped), `#` comments, BOM, CRLF. Words
+  become `Int`, `Fixed` (≤ 3 decimals) or `Ident` (dates, `yes`, tags,
+  `@name`). Script constants `@name = …` are skipped. `color = rgb { … }`
+  reads as `color = rgb` plus a bare block. Never panics, never stops early:
+  E1301 unmatched `}` (skipped), E1302 unclosed `{` (closed at end of file),
+  E1303 unterminated string (ends at the line end), E1304 operator without
+  key or value. All are errors; callers reading third-party files decide
+  whether to warn and skip (spec §8.2). Nodes carry no spans.
+- `read_loc(text, file) -> (language, entries, diagnostics)`: `l_<lang>:`
+  header, ` key:0 "text"` (version optional; `\"`, `\\`, `\n` unescaped;
+  inner unescaped quotes tolerated), E1305 for malformed lines.

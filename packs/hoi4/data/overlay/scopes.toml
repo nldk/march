@@ -27,12 +27,39 @@ game_name = "owner"
 from_scope = "State"
 to_scope = "Country"
 
+[[link]]
+march_name = "controller"
+game_name = "controller"
+from_scope = "State"
+to_scope = "Country"
+
 [[iterator]]
 march_name = "ownedStates"
 from_scope = "Country"
 to_scope = "State"
 effect_form = "every_owned_state"
 trigger_form = "any_owned_state"
+
+[[iterator]]
+march_name = "controlledStates"
+from_scope = "Country"
+to_scope = "State"
+effect_form = "every_controlled_state"
+trigger_form = "any_controlled_state"
+
+[[iterator]]
+march_name = "neighbors"
+from_scope = "Country"
+to_scope = "Country"
+effect_form = "every_neighbor_country"
+trigger_form = "any_neighbor_country"
+
+[[iterator]]
+march_name = "neighborStates"
+from_scope = "State"
+to_scope = "State"
+effect_form = "every_neighbor_state"
+trigger_form = "any_neighbor_state"
 
 [[enum]]
 name = "Ideology"

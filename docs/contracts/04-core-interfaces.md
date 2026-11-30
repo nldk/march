@@ -25,7 +25,7 @@ Dependency graph (arrow = "depends on"):
 
 ```
 march-cli ──► everything
-march-hoi4 ──► march-gamepack ──► march-ir ──► march-pdx
+march-hoi4 ──► march-gamepack ──► march-ir ──► march-pdx ──► march-diagnostics
                      │                 └────► march-diagnostics
                      └──► march-project ──► march-diagnostics
 march-syntax ──► march-diagnostics
@@ -132,6 +132,17 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E1203 | construct cannot be lowered (unknown, pack has no such hook, or comptime lowering output missing) | 2 §6 |
 | E1204 | output path not relative to the mod folder (absolute, `\`, `..`, drive letter) | 3 §6 |
 | E1205 | one localisation key with two different texts | 1 §11 |
+| E1301 | Paradox script: `}` without a matching `{` (`march_pdx::reader`) | 2 §8 |
+| E1302 | Paradox script: `{` never closed | 2 §8 |
+| E1303 | Paradox script: unterminated string | 2 §8 |
+| E1304 | Paradox script: operator without key or value | 2 §8 |
+| E1305 | localisation file: malformed line | 2 §8 |
+| E1310 | HOI4 `event`: scope type has no event kind (or `news` on a non-country event) | 2 §7 |
+| E1311 | HOI4 `focusTree`: `for` target is not a country tag | 2 §7 |
+| E1312 | HOI4 `@layout` names a focus that is not in the same tree | 2 §7 |
+| E1313 | HOI4 `@layout` hints form a cycle | 2 §7 |
+| E1314 | HOI4 `@layout(x:, y:)`: two focuses pinned to the same position | 2 §7 |
+| E0306 | `-=` (or `+=` with a negative constant) on an `add_only` property (track B) | 2 §4.3 |
 | E0901 | invalid `mod.toml`, `march.lock`, `march.ids.toml` or library manifest | 3 §2–§4 |
 | E0902 | `mod.game` names a game pack this `march` does not have | 3 §2 |
 | E0903 | unknown `--variant`, or `--with` key not in `[mods]` | 3 §2 |
