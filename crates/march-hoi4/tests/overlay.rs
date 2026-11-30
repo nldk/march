@@ -77,6 +77,52 @@ fn example_corpus_properties() {
     }
 }
 
+/// Properties readable in arithmetic name the game value holding them
+/// (contract 2 §4.3 `value`); `manpower` deliberately has none (the game's
+/// `manpower` variable may overflow).
+#[test]
+fn property_game_values() {
+    let d = data();
+    for (scope, name, value) in [
+        ("Country", "politicalPower", "political_power"),
+        ("Country", "stability", "stability"),
+        ("Country", "warSupport", "has_war_support"),
+        ("Country", "commandPower", "command_power"),
+        ("Country", "factories", "num_of_factories"),
+        ("Country", "civilianFactories", "num_of_civilian_factories"),
+        ("Country", "militaryFactories", "num_of_military_factories"),
+        ("State", "civilianFactories", "industrial_complex_level"),
+        ("State", "militaryFactories", "arms_factory_level"),
+        ("State", "dockyards", "building_level@dockyard"),
+        ("State", "infrastructure", "infrastructure_level"),
+    ] {
+        assert_eq!(
+            prop(&d, scope, name).value.as_deref(),
+            Some(value),
+            "{scope}.{name}"
+        );
+    }
+    assert_eq!(prop(&d, "Country", "manpower").value, None);
+    assert_eq!(prop(&d, "Country", "atWar").value, None);
+}
+
+/// Typed game values without a property.
+#[test]
+fn typed_game_values() {
+    let d = data();
+    for (game, march, ty) in [
+        ("num_of_naval_factories", "navalFactories", ParamType::Int),
+        ("army_experience", "armyExperience", ParamType::Fixed),
+        ("navy_experience", "navyExperience", ParamType::Fixed),
+        ("air_experience", "airExperience", ParamType::Fixed),
+    ] {
+        let v = d.value(game).unwrap_or_else(|| panic!("value {game}"));
+        assert_eq!(v.march_name, march);
+        assert_eq!(v.scopes, vec!["Country".to_string()]);
+        assert_eq!(v.ty, Some(ty));
+    }
+}
+
 #[test]
 fn example_corpus_calls() {
     let d = data();
@@ -177,6 +223,14 @@ fn overlay_is_self_consistent() {
     for i in &d.iterators {
         assert!(scope_known(&i.from_scope) && scope_known(&i.to_scope));
     }
+    for v in &d.values {
+        assert!(v.scopes.iter().all(scope_known), "{}", v.game_name);
+        assert!(
+            matches!(v.ty, None | Some(ParamType::Int | ParamType::Fixed)),
+            "{}",
+            v.game_name
+        );
+    }
 }
 
 /// Every overlay effect/trigger and iterator form exists in the game's docs
@@ -239,6 +293,31 @@ fn overlay_names_exist_in_game_docs() {
         assert!(docs.effect(&i.effect_form).is_some(), "{}", i.effect_form);
         if let Some(t) = &i.trigger_form {
             assert!(docs.trigger(t).is_some(), "{t}");
+        }
+    }
+    // Game values (`[[value]]` and `[[property]] value`): documented in
+    // `dynamic_variables_documentation.md` for the scope they are read in
+    // (the part before `@` is the documented name).
+    let mut values = PackData::default();
+    march_hoi4::parse_values(&read("dynamic_variables_documentation.md"), &mut values);
+    let check = |game: &str, scope: &str| {
+        let base = game.split('@').next().unwrap();
+        let g = values
+            .value(base)
+            .unwrap_or_else(|| panic!("game value {base}"));
+        assert!(
+            g.scopes.is_empty() || g.scopes.iter().any(|s| s == scope),
+            "{base} in {scope}"
+        );
+    };
+    for v in &d.values {
+        for s in &v.scopes {
+            check(&v.game_name, s);
+        }
+    }
+    for p in &d.properties {
+        if let Some(v) = &p.value {
+            check(v, &p.scope);
         }
     }
 }

@@ -31,6 +31,11 @@ const VARS: VariableSyntax = VariableSyntax {
     div: "div",
     check: "check",
     reference_prefix: "var:",
+    temp_set: "set_temp",
+    temp_add: "add_temp",
+    temp_sub: "sub_temp",
+    temp_mul: "mul_temp",
+    temp_div: "div_temp",
 };
 
 impl GamePack for LayerPack {

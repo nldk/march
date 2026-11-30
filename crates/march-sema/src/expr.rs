@@ -11,7 +11,7 @@ use crate::value::{
 };
 use march_diagnostics::{Diagnostic, Span};
 use march_gamepack::data::Sugar;
-use march_ir::ir::{IrArg, IrEffect, IrScopeRef, IrTrigger, VarOp};
+use march_ir::ir::{IrArg, IrScopeRef, IrTrigger, VarOp};
 use march_ir::types::{Type, UnitKind};
 use march_pdx::{PdxOp, PdxValue};
 use march_syntax::ast::{
@@ -57,7 +57,20 @@ fn is_scope(v: &TExpr) -> bool {
 }
 
 fn is_runtime_operand(k: &TKind) -> bool {
-    matches!(k, TKind::Prop { .. } | TKind::Var { .. })
+    matches!(
+        k,
+        TKind::Prop { .. } | TKind::Var { .. } | TKind::GameValue { .. }
+    )
+}
+
+/// Help for a unit mistake in arithmetic (`stability + 5`): the literal
+/// side with the other side's unit.
+fn arith_unit_help(l: &TExpr, r: &TExpr) -> Option<String> {
+    let (lit, other) = if r.value().is_some() { (r, l) } else { (l, r) };
+    if matches!(lit.value(), Some(Value::Int(1))) && other.ty == Type::Fixed(UnitKind::Percent) {
+        return Some("did you mean `100%` (all of it) or `1%`?".into());
+    }
+    unit_help(lit, &other.ty)
 }
 
 /// `5` → `5%` style help for unit mistakes on literals.
@@ -370,6 +383,11 @@ impl<'a> Checker<'a> {
         for v in self.ext_vars.iter().filter(|v| v.name == name) {
             add(&v.scope);
         }
+        for v in d.values.iter().filter(|v| v.march_name == name) {
+            for s in &v.scopes {
+                add(s);
+            }
+        }
         for c in d
             .effects
             .iter()
@@ -639,6 +657,20 @@ impl<'a> Checker<'a> {
                     scope: sv.clone(),
                     iter: i,
                 },
+                span,
+            });
+        }
+        if let Some(i) = d.values.iter().position(|v| {
+            v.march_name == name && (v.scopes.is_empty() || v.scopes.iter().any(|s| fits(s)))
+        }) {
+            let v = &d.values[i];
+            let mut scope = sv.clone();
+            if scope.ty.is_none() && v.scopes.len() == 1 {
+                scope.ty = Some(v.scopes[0].clone());
+            }
+            return Some(TExpr {
+                ty: crate::types::value_type(v),
+                kind: TKind::GameValue { scope, value: i },
                 span,
             });
         }
@@ -924,9 +956,17 @@ impl<'a> Checker<'a> {
                 }
             }
             op if is_compare(op) => {
+                let mark = cx.pre_t.len();
                 let l = self.expr(cx, lhs, None);
                 let r = self.expr(cx, rhs, Some(&l.ty));
-                self.compare(cx, op, l, r, span)
+                let v = self.compare(cx, op, l, r, span);
+                match v.kind {
+                    TKind::Cond(t) => TExpr::cond(self.with_setup(cx, mark, t), span),
+                    _ => {
+                        cx.pre_t.truncate(mark);
+                        v
+                    }
+                }
             }
             _ => {
                 let l = self.expr(cx, lhs, None);
@@ -937,11 +977,17 @@ impl<'a> Checker<'a> {
                 let ty = match arith_type(op, &l.ty, &r.ty) {
                     Ok(t) => t,
                     Err(code) => {
-                        self.error(
+                        let mut d = Diagnostic::error(
                             code,
                             format!("cannot apply `{}` to {} and {}", op_text(op), l.ty, r.ty),
                             span,
                         );
+                        if code == codes::UNIT_MISMATCH
+                            && let Some(h) = arith_unit_help(&l, &r)
+                        {
+                            d = d.with_help(h);
+                        }
+                        self.push(d);
                         return TExpr::error(span);
                     }
                 };
@@ -1204,6 +1250,20 @@ impl<'a> Checker<'a> {
             TKind::Prop { scope, prop } => {
                 let pd = self.data.properties[*prop].clone();
                 let chain = scope.chain(depth);
+                // The pack's trigger takes constants (and variables when it
+                // accepts them); anything else compares the game value.
+                let runtime_r = !matches!(r.kind, TKind::Const(_) | TKind::Opaque);
+                let trigger_ok = pd.trigger.as_ref().is_some_and(|t| {
+                    pd.kinds.contains(&Sugar::Compare)
+                        && (!runtime_r
+                            || (matches!(r.kind, TKind::Var { .. }) && self.trigger_accepts_var(t)))
+                });
+                if is_numeric(&l.ty)
+                    && !trigger_ok
+                    && let Some(g) = pd.value.clone()
+                {
+                    return self.game_compare(cx, scope, g, pdx_op(op), r, span);
+                }
                 let Some(trigger) = pd.trigger.clone() else {
                     self.error(
                         codes::NO_COMPARE_TRIGGER,
@@ -1269,9 +1329,17 @@ impl<'a> Checker<'a> {
                 };
                 Some(wrap_trigger(&chain, t, span))
             }
+            TKind::GameValue { scope, value } => {
+                let g = self.data.values[*value].game_name.clone();
+                self.game_compare(cx, scope, g, pdx_op(op), r, span)
+            }
             TKind::Var { name, scope } => {
                 let chain = scope.as_ref().map(|s| s.chain(depth)).unwrap_or_default();
-                let value = self.arg_of(cx, r, true, span)?;
+                let (mut value, _) = self.var_value(cx, r, span)?;
+                if !chain.is_empty() {
+                    // Read here, compared inside the variable's scope.
+                    value = self.scope_safe(cx, value, span);
+                }
                 Some(wrap_trigger(
                     &chain,
                     IrTrigger::CompareVar {
@@ -1311,18 +1379,17 @@ impl<'a> Checker<'a> {
         ty: Type,
         span: Span,
     ) -> TExpr {
-        if cx.mode != Mode::Effect || cx.cond {
+        if cx.mode == Mode::Comptime {
             self.error(
                 codes::RUNTIME_MATH,
-                "arithmetic on game values needs an effect context; store the result in a `var` first",
+                "game values are only known in the game; this arithmetic cannot run at compile time",
                 span,
             );
             return TExpr::error(span);
         }
-        let (Some(la), Some(ra)) = (
-            self.arg_of(cx, &l, true, l.span),
-            self.arg_of(cx, &r, true, r.span),
-        ) else {
+        let la = self.var_value(cx, &l, l.span);
+        let ra = self.var_value(cx, &r, r.span);
+        let (Some((la, fresh)), Some((ra, _))) = (la, ra) else {
             return TExpr::error(span);
         };
         let vop = match op {
@@ -1331,18 +1398,16 @@ impl<'a> Checker<'a> {
             BinaryOp::Mul => VarOp::Mul,
             _ => VarOp::Div,
         };
-        let tmp = self.temp();
-        cx.pre.push(IrEffect::SetVar {
-            name: tmp.clone(),
-            value: la,
-            span,
-        });
-        cx.pre.push(IrEffect::VarOp {
-            op: vop,
-            name: tmp.clone(),
-            value: ra,
-            span,
-        });
+        // A copy made for this expression alone is computed in place.
+        let tmp = match la {
+            IrArg::Var(name) if fresh => name,
+            la => {
+                let tmp = self.new_temp(cx);
+                self.emit_set(cx, &[], &tmp, la, span);
+                tmp
+            }
+        };
+        self.emit_op(cx, vop, &tmp, ra, span);
         TExpr {
             ty,
             kind: TKind::Var {
@@ -1454,7 +1519,13 @@ impl<'a> Checker<'a> {
     }
 
     /// A value as an effect/trigger argument.
-    pub fn arg_of(&mut self, cx: &Ctx, v: &TExpr, accepts_var: bool, span: Span) -> Option<IrArg> {
+    pub fn arg_of(
+        &mut self,
+        cx: &mut Ctx,
+        v: &TExpr,
+        accepts_var: bool,
+        span: Span,
+    ) -> Option<IrArg> {
         match &v.kind {
             TKind::Error => None,
             TKind::Opaque => Some(IrArg::Const(PdxValue::Ident("?".into()))),
@@ -1491,13 +1562,27 @@ impl<'a> Checker<'a> {
                 }
                 Some(IrArg::Var(name.clone()))
             }
-            TKind::Prop { .. } => {
-                self.error(
-                    codes::RUNTIME_MATH,
-                    "game values like this cannot be passed on yet; compare them in a condition instead",
-                    span,
-                );
-                None
+            TKind::Prop { .. } | TKind::GameValue { .. } => {
+                if let Some(Err(())) = self.game_read(v) {
+                    return None;
+                }
+                if !accepts_var {
+                    self.error(
+                        codes::NOT_CONST,
+                        "this parameter only accepts a value known at compile time, not a game value",
+                        span,
+                    );
+                    return None;
+                }
+                // A parameter reads a variable: copy the game value.
+                match self.var_value(cx, v, span)? {
+                    (arg @ IrArg::GameValue { .. }, _) => {
+                        let tmp = self.new_temp(cx);
+                        self.emit_set(cx, &[], &tmp, arg, span);
+                        Some(IrArg::Var(tmp))
+                    }
+                    (arg, _) => Some(arg),
+                }
             }
             TKind::Cond(_) | TKind::Iter { .. } => {
                 self.error(

@@ -1,0 +1,116 @@
+# Game values (contract 2 §4.7): values the game computes and script reads
+# like variables (`set_variable = { x = stability }`). The generated layer
+# lists every documented one, untyped (read as Fixed); these entries give
+# types and units. Names checked against the HOI4 1.20
+# dynamic_variables_documentation.md (crates/march-hoi4/tests/overlay.rs,
+# ignored test with an installed game).
+#
+# Values that hold a property's current value are linked from the property
+# (`[[property]] value = "…"`), which is what MARCH reads for `stability`
+# etc.; the entries below with the same MARCH name only document their types.
+
+[[value]]
+game_name = "political_power"
+march_name = "politicalPower"
+scopes = ["Country"]
+ty = "fixed"
+description = "Political power of the country."
+
+[[value]]
+game_name = "stability"
+scopes = ["Country"]
+ty = "fixed"
+unit = "percent"
+description = "Stability of the country (0 to 1, like has_stability)."
+
+[[value]]
+game_name = "has_war_support"
+march_name = "warSupport"
+scopes = ["Country"]
+ty = "fixed"
+unit = "percent"
+description = "War support of the country (0 to 1). The game documents no `war_support` variable; the trigger-generated `has_war_support` holds it."
+
+[[value]]
+game_name = "command_power"
+march_name = "commandPower"
+scopes = ["Country"]
+ty = "fixed"
+description = "Command power of the country."
+
+[[value]]
+game_name = "num_of_factories"
+march_name = "factories"
+scopes = ["Country"]
+ty = "int"
+description = "Number of factories (excluding trade and lend-lease)."
+
+[[value]]
+game_name = "num_of_civilian_factories"
+march_name = "civilianFactories"
+scopes = ["Country"]
+ty = "int"
+description = "Number of civilian factories."
+
+[[value]]
+game_name = "num_of_military_factories"
+march_name = "militaryFactories"
+scopes = ["Country"]
+ty = "int"
+description = "Number of military factories."
+
+[[value]]
+game_name = "num_of_naval_factories"
+march_name = "navalFactories"
+scopes = ["Country"]
+ty = "int"
+description = "Number of naval factories (dockyards)."
+
+[[value]]
+game_name = "army_experience"
+march_name = "armyExperience"
+scopes = ["Country"]
+ty = "fixed"
+description = "Army experience of the country."
+
+[[value]]
+game_name = "navy_experience"
+march_name = "navyExperience"
+scopes = ["Country"]
+ty = "fixed"
+description = "Navy experience of the country."
+
+[[value]]
+game_name = "air_experience"
+march_name = "airExperience"
+scopes = ["Country"]
+ty = "fixed"
+description = "Air experience of the country."
+
+[[value]]
+game_name = "industrial_complex_level"
+march_name = "civilianFactories"
+scopes = ["State"]
+ty = "int"
+description = "Civilian factory level of the state."
+
+[[value]]
+game_name = "arms_factory_level"
+march_name = "militaryFactories"
+scopes = ["State"]
+ty = "int"
+description = "Military factory level of the state."
+
+[[value]]
+game_name = "building_level@dockyard"
+march_name = "dockyards"
+scopes = ["State"]
+ty = "int"
+description = "Dockyard level of the state."
+
+[[value]]
+game_name = "infrastructure_level"
+march_name = "infrastructure"
+scopes = ["State"]
+ty = "int"
+description = "Infrastructure level of the state."

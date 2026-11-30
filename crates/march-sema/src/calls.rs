@@ -660,8 +660,12 @@ impl<'a> Checker<'a> {
                 // Look ahead quietly: a name MARCH knows (a constant, an
                 // extern, a tag) is written as its game value; anything
                 // else is a game name.
-                let (diags, warned, pre) =
-                    (self.diags.len(), self.degraded_warned.clone(), cx.pre.len());
+                let (diags, warned, pre, pre_t) = (
+                    self.diags.len(),
+                    self.degraded_warned.clone(),
+                    cx.pre.len(),
+                    cx.pre_t.len(),
+                );
                 let v = self.expr(cx, e, None);
                 let arg = match &v.kind {
                     TKind::Const(val) => crate::value::to_pdx(val, cx.depth()),
@@ -673,6 +677,7 @@ impl<'a> Checker<'a> {
                         self.diags.truncate(diags);
                         self.degraded_warned = warned;
                         cx.pre.truncate(pre);
+                        cx.pre_t.truncate(pre_t);
                         Some(IrArg::Const(PdxValue::Ident(segs[0].text.clone())))
                     }
                 }
@@ -959,8 +964,9 @@ impl<'a> Checker<'a> {
                     key.push_str(&format!("|{n}={}", value_key(val)));
                     binds.push((n, v));
                 }
-                TKind::Var { .. } if !is_trigger => {
-                    let Some(arg) = self.arg_of(cx, &v, true, v.span) else {
+                TKind::Var { .. } | TKind::Prop { .. } | TKind::GameValue { .. } if !is_trigger => {
+                    // Stored with a variable effect: game values as they are.
+                    let Some((arg, _)) = self.var_value(cx, &v, v.span) else {
                         return TExpr::error(span);
                     };
                     key.push_str(&format!("|{n}=rt"));

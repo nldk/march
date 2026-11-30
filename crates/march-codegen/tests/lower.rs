@@ -375,3 +375,102 @@ fn always_and_scripted_calls() {
         "m__grow = yes\n"
     );
 }
+
+fn gv(name: &str, scope: Option<IrScopeRef>) -> IrArg {
+    IrArg::GameValue {
+        name: name.into(),
+        scope,
+    }
+}
+
+#[test]
+fn game_values_are_written_bare_or_scope_qualified() {
+    let e = [
+        IrEffect::SetVar {
+            name: "t".into(),
+            value: gv("stability", None),
+            span: sp(0, 1),
+        },
+        IrEffect::VarOp {
+            op: VarOp::Add,
+            name: "t".into(),
+            value: gv("stability", Some(IrScopeRef::Literal("BEL".into()))),
+            span: sp(0, 1),
+        },
+        IrEffect::VarOp {
+            op: VarOp::Sub,
+            name: "t".into(),
+            value: gv("level", Some(IrScopeRef::Prev)),
+            span: sp(0, 1),
+        },
+        IrEffect::VarOp {
+            op: VarOp::Mul,
+            name: "t".into(),
+            value: gv("x", Some(IrScopeRef::Root)),
+            span: sp(0, 1),
+        },
+    ];
+    assert_eq!(
+        eff(&e),
+        "set_var = {\n\tt = stability\n}\nadd_var = {\n\tt = BEL.stability\n}\n\
+         sub_var = {\n\tt = PREV.level\n}\nmul_var = {\n\tt = ROOT.x\n}\n"
+    );
+}
+
+#[test]
+fn trigger_temporaries_use_the_temp_syntax() {
+    let t = IrTrigger::And(vec![
+        IrTrigger::SetTemp {
+            name: "t".into(),
+            value: gv("level", None),
+            span: sp(0, 1),
+        },
+        IrTrigger::TempOp {
+            op: VarOp::Mul,
+            name: "t".into(),
+            value: IrArg::Const(PdxValue::Int(10)),
+            span: sp(0, 1),
+        },
+        IrTrigger::TempOp {
+            op: VarOp::Div,
+            name: "t".into(),
+            value: IrArg::Const(PdxValue::Int(2)),
+            span: sp(0, 1),
+        },
+        IrTrigger::CompareGameValue {
+            name: "power".into(),
+            scope: None,
+            op: PdxOp::Gt,
+            value: IrArg::Var("t".into()),
+            span: sp(0, 1),
+        },
+    ]);
+    assert_eq!(
+        trig(&t),
+        "set_temp = {\n\tt = level\n}\nmul_temp = {\n\tt = 10\n}\ndiv_temp = {\n\tt = 2\n}\n\
+         check_var = {\n\tpower > v:t\n}\n"
+    );
+}
+
+#[test]
+fn game_value_comparisons_rewrite_operators() {
+    let c = |op| IrTrigger::CompareGameValue {
+        name: "stability".into(),
+        scope: Some(IrScopeRef::Literal("BEL".into())),
+        op,
+        value: gv("other", None),
+        span: sp(0, 1),
+    };
+    assert_eq!(
+        trig(&c(PdxOp::Ge)),
+        "NOT = {\n\tcheck_var = {\n\t\tBEL.stability < other\n\t}\n}\n"
+    );
+    assert_eq!(
+        trig(&IrTrigger::Not(Box::new(c(PdxOp::Gt)))),
+        "NOT = {\n\tcheck_var = {\n\t\tBEL.stability > other\n\t}\n}\n"
+    );
+    assert_eq!(
+        trig(&IrTrigger::Not(Box::new(c(PdxOp::Le)))),
+        "check_var = {\n\tBEL.stability > other\n}\n"
+    );
+}

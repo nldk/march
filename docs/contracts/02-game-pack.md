@@ -41,6 +41,7 @@ steam_app_id = 394360                 # workshop: steamapps/workshop/content/<id
 default_game_version = "1.20.*"       # `march new` without an installed game
 effects_doc = "documentation/effects_documentation.md"
 triggers_doc = "documentation/triggers_documentation.md"
+variables_doc = "documentation/dynamic_variables_documentation.md"   # optional (§4.7)
 
 [mod_dir]                             # relative to the user's home folder
 linux = ".local/share/Paradox Interactive/Hearts of Iron IV/mod"
@@ -87,7 +88,20 @@ Library API (`march-hoi4`): `sync_generated(install, cache) -> Result<PathBuf, P
 plus `march/packs/hoi4`), and `Hoi4Pack::load(root, Some(generated))` to merge
 it under the overlay. The version folder is `rawVersion` from
 `launcher-settings.json` with characters outside `[A-Za-z0-9._-]` replaced by
-`_`; an existing file for that version is reused.
+`_`; an existing file for that version is reused when its header carries the
+current layer format line (`# march generated layer format: 2 (effects,
+triggers, values)`); a file written by an older MARCH is regenerated.
+
+**Game values** (`variables_doc`, HOI4 `dynamic_variables_documentation.md`,
+optional: a game without it syncs without values): every `### name` entry
+followed by a `* description:` line, under a `## Dynamic variables for scope
+<scope>` heading, becomes a `[[value]]` (§4.7) with `scopes = [<Scope>]`
+(PascalCase as above, a `[[scope]]` entry added when new; `global` →
+`scopes = []`); a name under several scopes is one entry with all of them.
+The description is the entry text without the `* description:` marker, the
+`![MD]` marker, fences and the `* (Auto generated …)` line (`### Example`
+headings inside an entry are part of it). `ty` is left unset.
+`march_hoi4::parse_values(md, &mut data)`.
 
 **In the build tool** (game-agnostic, through `GamePack::generated_layer()`,
 §6): the pack cache folder is `<march cache>/packs/<pack id>`, where
@@ -246,6 +260,12 @@ fixed = { type = "industrial_complex", instant_build = "yes" }   # written as-is
 effect (building levels added with `add_building_construction`). `p -= v` is
 error E0306, and so is `p += v` with a negative constant `v`.
 
+`value = "…"` (optional): the game value (§4.7) holding the property's
+current value, written as it is where the game reads a variable
+(`"stability"`, `"building_level@dockyard"`). It makes the property readable
+in arithmetic and in comparisons its trigger cannot do (contract 1 §5.3); a
+numeric property without it is E0309 there.
+
 **Comparison operators.** Each pack declares which operators its game accepts
 (`GamePack::compare_ops`). HOI4 script only uses `<`, `>` and `=` (checked
 against the 1.20 game files), so code generation rewrites with
@@ -312,6 +332,23 @@ trigger_form = "any_owned_state"    # optional
 name = "Ideology"
 values = [["Democratic", "democratic"], ["Fascist", "fascism"]]   # [MARCH, game]
 ```
+
+### 4.7 `[[value]]` — key: `game_name`
+```toml
+[[value]]
+game_name = "army_experience"   # as written in script; may carry @target
+march_name = "armyExperience"   # optional, default camelCase(game_name)
+scopes = ["Country"]            # empty = any scope (global values)
+ty = "fixed"                    # optional: "int" or "fixed" (default: Fixed)
+unit = "percent"                # optional
+description = "Army experience of the country."
+```
+
+A value the game computes and script reads like a variable (read-only).
+In MARCH it is a member of its scopes, looked up after links, properties,
+`extend` variables and iterators: `armyExperience`, `BEL.armyExperience`.
+Assigning to it is E0308. The generated layer lists every documented value
+(§3); overlay entries type them.
 
 ## 5. MARCH code (`lib/`)
 
@@ -426,7 +463,13 @@ pub trait LoweringHook: Send + Sync {
 - `output_path` gives the paths of core-owned files (scripted effects,
   scripted triggers, localisation per language).
 - `variables()` gives the game's variable effect/trigger names; core code
-  generation never hard-codes them. Variable names may carry
+  generation never hard-codes them. `temp_set`/`temp_add`/`temp_sub`/
+  `temp_mul`/`temp_div` are the trigger-side temporary variable forms
+  conditions compute with (`IrTrigger::SetTemp`/`TempOp`; HOI4
+  `set_temp_variable`, `add_to_temp_variable`, `subtract_from_temp_variable`,
+  `multiply_temp_variable`, `divide_temp_variable`, triggers that are always
+  true). `IrArg::GameValue` is written `name` or `<scope keys>.name`, and
+  `IrTrigger::CompareGameValue` with the `check` trigger. Variable names may carry
   `global_variable_prefix()` (`set_variable = { global.m__give_n = … }`,
   read as `var:global.m__give_n`).
 
@@ -486,14 +529,28 @@ Country properties: `politicalPower` (fixed), `stability`, `warSupport`
 (percent; `+= -=` and comparisons), `manpower`, `commandPower` (`+=`/`-=`),
 `atWar`, `government`, `factories`, `civilianFactories`, `militaryFactories`
 (comparisons). State properties: `civilianFactories`, `militaryFactories`,
-`dockyards`, `infrastructure` (add-only), `isCoastal`. Calls include
+`dockyards`, `infrastructure` (add-only), `isCoastal`. Game values
+(`values.toml`, property `value` links): `politicalPower` →
+`political_power`, `stability` → `stability`, `warSupport` →
+`has_war_support` (1.20 documents no `war_support` variable; the
+trigger-generated one is 0–1 like the trigger), `commandPower` →
+`command_power`, `factories`/`civilianFactories`/`militaryFactories` →
+`num_of_factories`/`num_of_civilian_factories`/`num_of_military_factories`;
+state `civilianFactories` → `industrial_complex_level`, `militaryFactories`
+→ `arms_factory_level`, `dockyards` → `building_level@dockyard`,
+`infrastructure` → `infrastructure_level`; `manpower` has none (its game
+variable may overflow). Value-only members: `navalFactories`
+(`num_of_naval_factories`), `armyExperience`, `navyExperience`,
+`airExperience`. Calls include
 `fire(Event, delay: Days)` (overloads by event kind, as the event hook
 chooses it: `country_event` for Country events, `news_event` for
 `news = true`, both in Country scope; `state_event` in State scope;
 `unit_leader_event` in Character scope; `trigger_for` is not exposed), `hasFlag`/`setFlag`/`clearFlag`
 (`Flag` refs), `addIdeas`/`removeIdeas`/`hasIdea` (`Idea` refs), `isOwnedBy`,
 `tag`. Every name is checked against the 1.20 documentation by an ignored
-test (`crates/march-hoi4/tests/overlay.rs`).
+test (`crates/march-hoi4/tests/overlay.rs`), game values against
+`dynamic_variables_documentation.md` (the part before `@`, in the scope
+they are read in).
 
 **Constructs** (`packs/hoi4/lib/`): `event` (for scope, `name id numeric`,
 `defines Event`; fields `title`, `desc`, `picture`, `hidden`, `news`,

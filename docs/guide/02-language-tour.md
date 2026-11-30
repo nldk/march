@@ -319,6 +319,53 @@ effect locals() {
 }
 ```
 
+### Calculating with game values
+
+Game values such as `stability`, `politicalPower` or a state's
+`civilianFactories` can be used in calculations. MARCH copies them into
+temporary Paradox variables and does the arithmetic there:
+
+```march
+extend Country {
+    var readiness: Percent = 0%
+}
+
+effect rally() {
+    let doubled = stability * 2           // a Percent
+    warSupport += doubled
+    readiness += stability / 2
+    warSupport += (100% - stability) / 10
+    politicalPower += BEL.politicalPower / 10
+    if (politicalPower > capital.civilianFactories * 10) {
+        stability += 1%
+    }
+}
+```
+
+Units still apply: `stability * 2` is a `Percent`, `stability + 5` is an
+error (write `5%`), and so is `1 - stability` (write `100% - stability`).
+`let` keeps the value it had when it was set. Some read-only values
+have no operator of their own but can be read: `armyExperience`,
+`navyExperience`, `airExperience`, `navalFactories` — and, once
+`march pack sync` has read the installed game, every value the game
+documents as a "dynamic variable" (as a decimal number).
+
+Conditions can calculate too; MARCH writes the game's temporary
+variables right inside the condition:
+
+```march
+event Ready for Country BEL {
+    title = "Ready"
+    when (stability > warSupport && politicalPower > capital.civilianFactories * 10)
+    option "OK" {
+        warSupport += 1%
+    }
+}
+```
+
+`manpower` cannot be used this way (error E0309): the game's own
+manpower variable can overflow, so the pack does not offer it.
+
 ## Events and options
 
 ```march

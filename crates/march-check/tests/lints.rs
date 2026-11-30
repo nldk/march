@@ -238,6 +238,49 @@ fn variables_too() {
     assert!(diags[1].message.contains("variable `m__unread`"));
 }
 
+/// Game values are the game's, not variables the mod must set; trigger
+/// temporaries are set by the condition that reads them.
+#[test]
+fn game_values_and_trigger_temporaries() {
+    use march_ir::ir::IrArg;
+    let gv = |name: &str| IrArg::GameValue {
+        name: name.into(),
+        scope: None,
+    };
+    let a = with_trigger(
+        decl("other", "m__A", sp(0, 50)),
+        "available",
+        IrTrigger::And(vec![
+            IrTrigger::SetTemp {
+                name: "m__tmp_1".into(),
+                value: gv("level"),
+                span: sp(1, 2),
+            },
+            IrTrigger::TempOp {
+                op: VarOp::Mul,
+                name: "m__tmp_1".into(),
+                value: ident("2"),
+                span: sp(1, 2),
+            },
+            IrTrigger::CompareGameValue {
+                name: "stability".into(),
+                scope: None,
+                op: PdxOp::Gt,
+                value: IrArg::Var("m__tmp_1".into()),
+                span: sp(3, 4),
+            },
+            IrTrigger::CompareVar {
+                name: "m__tmp_1".into(),
+                op: PdxOp::Gt,
+                value: gv("war_support"),
+                span: sp(5, 6),
+            },
+        ]),
+    );
+    let diags = run(&program(vec![a]));
+    assert!(diags.is_empty(), "{diags:?}");
+}
+
 #[test]
 fn externals_raw_and_allowed_uses_are_not_reported() {
     let a = with_effects(

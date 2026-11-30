@@ -21,6 +21,15 @@ stop with E0906.
 - Effects and triggers as properties (`politicalPower += 50`,
   `stability < 30%`) and calls (`addIdeas(X)`), scope changes
   (`capital.`, `BEL.`, `State(6).`), iterators (`for (s in ownedStates where (…))`).
+- Game values in calculations: `let x = stability * 2`,
+  `readiness += stability / 2`, `warSupport += (100% - stability) / 10`,
+  `BEL.politicalPower / 10`, `capital.civilianFactories * 10`, with units
+  checked (`stability + 5` suggests `5%`). Conditions calculate with the
+  game's temporary variables (`set_temp_variable` … `check_variable`) and
+  compare game values directly (`stability > warSupport`). Read-only
+  values `armyExperience`, `navyExperience`, `airExperience`,
+  `navalFactories`, and every documented game value after
+  `march pack sync`. `manpower` stays unreadable (E0309).
 - `effect`, `trigger` and `comptime fn` functions with defaults and named
   arguments; inlined or emitted as scripted effects/triggers automatically
   (`@inline`, `@scriptedEffect` to force).

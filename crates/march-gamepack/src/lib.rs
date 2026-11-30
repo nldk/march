@@ -74,6 +74,14 @@ pub struct VariableSyntax {
     pub check: &'static str,
     /// Prefix to read a variable as a value, e.g. `var:`.
     pub reference_prefix: &'static str,
+    /// Temporary variables inside conditions: triggers that set / change a
+    /// temporary variable and are always true (`IrTrigger::SetTemp`,
+    /// `IrTrigger::TempOp`).
+    pub temp_set: &'static str,
+    pub temp_add: &'static str,
+    pub temp_sub: &'static str,
+    pub temp_mul: &'static str,
+    pub temp_div: &'static str,
 }
 
 /// One object from the installed game (a country tag, a state, …).
