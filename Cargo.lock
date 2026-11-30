@@ -445,7 +445,9 @@ dependencies = [
 name = "march-build"
 version = "0.1.0"
 dependencies = [
+ "image",
  "insta",
+ "march-assets",
  "march-diagnostics",
  "march-gamepack",
  "march-pdx",
