@@ -69,6 +69,14 @@ enum Cmd {
         #[arg(short = 'C', long = "project", value_name = "DIR")]
         project: Option<PathBuf>,
     },
+    /// Render the mod's trees (e.g. focus trees) to one HTML page
+    Preview {
+        #[command(flatten)]
+        build: BuildArgs,
+        /// Page to write (default: target/preview.html in the project)
+        #[arg(long, value_name = "FILE")]
+        out: Option<PathBuf>,
+    },
     /// Run the language server on stdin/stdout
     Lsp,
 }
@@ -255,6 +263,43 @@ fn cmd_fmt(check: bool, project: Option<&Path>) -> Result<(), Failed> {
     }
 }
 
+fn cmd_preview(args: &BuildArgs, out: Option<&Path>) -> Result<(), Failed> {
+    let session = Session::open(&args.options(), packs()).map_err(report_error)?;
+    let Some(program) = tools::checked_program(&session) else {
+        eprintln!("error: `march preview` needs the type checker (coming)");
+        return Err(Failed);
+    };
+    print_diagnostics(&program.diagnostics, &session.project.sources);
+    if march_build::build::has_errors(&program.diagnostics) {
+        return Err(Failed);
+    }
+    let trees = march_gamepack::previews(&*session.pack, &program.decls, &program.loc).map_err(
+        |diags| {
+            print_diagnostics(&diags, &session.project.sources);
+            Failed
+        },
+    )?;
+    if trees.is_empty() {
+        eprintln!("error: the mod has nothing to preview (no focus tree)");
+        return Err(Failed);
+    }
+    let path = match out {
+        Some(p) => p.to_owned(),
+        None => session.project.root.join("target").join("preview.html"),
+    };
+    let written = path
+        .parent()
+        .filter(|d| !d.as_os_str().is_empty())
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| std::fs::write(&path, march_preview::render_html(&trees)));
+    if let Err(e) = written {
+        eprintln!("error: cannot write {}: {e}", path.display());
+        return Err(Failed);
+    }
+    println!("Preview → {}", path.display());
+    Ok(())
+}
+
 fn cmd_lsp() -> Result<(), Failed> {
     let Some(server) = tools::language_server() else {
         return Err(not_available("lsp"));
@@ -278,6 +323,7 @@ fn main() -> ExitCode {
             no_install,
         } => cmd_watch(build, mod_dir.as_deref(), *no_install),
         Cmd::Fmt { check, project } => cmd_fmt(*check, project.as_deref()),
+        Cmd::Preview { build, out } => cmd_preview(build, out.as_deref()),
         Cmd::Lsp => cmd_lsp(),
     };
     match result {

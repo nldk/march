@@ -16,6 +16,8 @@ march-diagnostics.workspace = true
 march-gamepack.workspace = true
 march-project.workspace = true
 march-hoi4.workspace = true
+march-ir.workspace = true
+march-preview.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

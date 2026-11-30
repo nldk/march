@@ -14,6 +14,7 @@ registry.
 | `march-ir` | `types` (`Type`, `UnitKind`, `Constness`), `ir` (typed IR, `LoweringInput`), `construct` (`ConstructSchema`, `ConstructRegistry`); later the type checker and comptime evaluator | B |
 | `march-project` | `mod.toml`, `march.lock`, `march.ids.toml`, naming, output layout, source maps | E |
 | `march-gamepack` | pack data format, `GamePack` and `LoweringHook` traits | D |
+| `march-preview` | game-agnostic tree preview model (`TreePreview`) and self-contained HTML/SVG renderer (spec §10) | preview |
 | `march-hoi4` | the HOI4 game pack (only crate allowed to name HOI4) | D |
 | `march-cli` | the `march` binary | E (LSP subcommand: H) |
 
@@ -27,7 +28,8 @@ Dependency graph (arrow = "depends on"):
 march-cli ──► everything
 march-hoi4 ──► march-gamepack ──► march-ir ──► march-pdx ──► march-diagnostics
                      │                 └────► march-diagnostics
-                     └──► march-project ──► march-diagnostics
+                     ├──► march-project ──► march-diagnostics
+                     └──► march-preview (no dependencies)
 march-syntax ──► march-diagnostics
 ```
 
@@ -56,6 +58,13 @@ mod folder
 Every stage returns its result **and** a `Vec<Diagnostic>`; a stage runs on
 partial input when earlier stages reported errors where it can (the language
 server needs that), but nothing is written to disk if any error exists.
+
+`march preview [--out FILE]` branches off after B: the checked `IrDecl`s and
+`IrLoc`s go to `march_gamepack::previews` (each pack's `GamePack::preview`,
+contract 2 §6) and `march_preview::render_html`, written to
+`target/preview.html` by default. Until B is plugged into the CLI
+(`march-cli/src/tools.rs: checked_program`) the command reports that it
+needs the type checker.
 
 Each `Diagnostic` has a code from the registry below, a primary span, optional
 secondary labels and an optional help line. Rendering (colours, source
