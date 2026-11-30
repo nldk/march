@@ -160,8 +160,25 @@ impl CheckOutput {
 
 /// Type checks and evaluates a whole mod. Never panics on bad input: every
 /// problem is a diagnostic, and the output holds whatever could be checked.
+///
+/// Runs on its own thread with a large stack: compile-time code may nest
+/// calls 256 deep (contract 1 §6), which the default stacks of test threads
+/// cannot hold.
 pub fn check(input: &CheckInput, pack: &dyn GamePack) -> CheckOutput {
-    checker::Checker::new(input, pack).run()
+    const STACK: usize = 256 << 20;
+    std::thread::scope(|s| {
+        let worker = std::thread::Builder::new()
+            .name("march-check".into())
+            .stack_size(STACK)
+            .spawn_scoped(s, || checker::Checker::new(input, pack).run());
+        match worker {
+            Ok(handle) => handle
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+            // No thread available: run here with whatever stack we have.
+            Err(_) => checker::Checker::new(input, pack).run(),
+        }
+    })
 }
 
 /// Reads and parses every `*.march` file in the pack's `lib_dir` (sorted by
