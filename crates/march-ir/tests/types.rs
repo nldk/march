@@ -101,3 +101,47 @@ fn variable_comparison_and_lowering_output() {
     };
     assert_eq!(out.files[0].path, "events/m.txt");
 }
+
+#[test]
+fn registry_iterates_in_keyword_order() {
+    let mut reg = ConstructRegistry::default();
+    reg.register(schema("game", "widget")).unwrap();
+    reg.register(schema("game", "gadget")).unwrap();
+    let kws: Vec<_> = reg.iter().map(|s| s.keyword.as_str()).collect();
+    assert_eq!(kws, vec!["gadget", "widget"]);
+}
+
+#[test]
+fn generated_function_and_extend_var() {
+    use march_ir::ir::*;
+    use march_pdx::PdxValue;
+    let span = Span::new(FileId(0), 0, 1);
+    let f = GeneratedFn {
+        name: "m__boost".into(),
+        march_name: "boost".into(),
+        kind: FnKind::Effect,
+        body: IrBlock::Effect(vec![IrEffect::CallScripted {
+            name: "m__other".into(),
+            span,
+        }]),
+        emission: Emission::Auto,
+        call_count: 2,
+        size: 1,
+        span,
+    };
+    assert_eq!(f.size, 1);
+    let v = IrVar {
+        name: "m__warReadiness".into(),
+        scope: "Country".into(),
+        ty: Type::Fixed(UnitKind::Percent),
+        default: IrArg::Const(PdxValue::Int(0)),
+        span,
+    };
+    assert_eq!(v.scope, "Country");
+    let raw = RawFile {
+        path: "common/x.txt".into(),
+        text: "a = b".into(),
+        span,
+    };
+    assert_eq!(raw.path, "common/x.txt");
+}

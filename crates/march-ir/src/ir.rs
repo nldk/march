@@ -204,6 +204,72 @@ pub struct IrLoc {
     pub span: Span,
 }
 
+/// Whether a generated function holds effects or a trigger.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum FnKind {
+    Effect,
+    Trigger,
+}
+
+/// How a generated function must be emitted (contract 1 §6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Emission {
+    /// Code generation decides (small or single-use → inline, else scripted).
+    Auto,
+    /// `@inline`: always paste the body at each call site.
+    Inline,
+    /// `@scriptedEffect`: always one scripted effect/trigger.
+    Scripted,
+}
+
+/// One specialisation of an `effect`/`trigger` function (or `extend`
+/// method) produced by the checker. Each call site is an
+/// `IrEffect::CallScripted { name }` / `IrTrigger::CallScripted { name }`;
+/// code generation either replaces it by `body` (inline) or emits `body` as a
+/// scripted effect/trigger named `name`. Functions nobody calls have no
+/// specialisation and are therefore dropped.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GeneratedFn {
+    /// Final game-side name (`<mod_id>__giveFactories`, `…_2` for further
+    /// specialisations).
+    pub name: String,
+    /// Name in MARCH source, for messages and source maps.
+    pub march_name: String,
+    pub kind: FnKind,
+    /// `IrBlock::Effect` for effects, `IrBlock::Trigger` for triggers.
+    pub body: IrBlock,
+    pub emission: Emission,
+    /// Number of call sites using this specialisation.
+    pub call_count: u32,
+    /// Number of IR nodes in `body` (rough size for the inline decision).
+    pub size: u32,
+    pub span: Span,
+}
+
+/// A persistent Paradox variable declared with `extend Type { var … }`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IrVar {
+    /// Generated name, `<mod_id>__<var>`.
+    pub name: String,
+    /// Scope type it lives on.
+    pub scope: String,
+    pub ty: Type,
+    /// Value when never set (contract 1 §9.2).
+    pub default: IrArg,
+    pub span: Span,
+}
+
+/// Text of a top-level `@file("path") paradox { … }` item, interpolations
+/// already substituted. Several raw files may name the same path; they are
+/// appended in source order.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RawFile {
+    /// Relative to the mod folder, as written in `@file`.
+    pub path: String,
+    pub text: String,
+    pub span: Span,
+}
+
 /// One output file's content from a lowering. Several lowerings may target
 /// the same path; the build tool concatenates them in source order.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

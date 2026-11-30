@@ -3,10 +3,13 @@
 [[scope]]
 name = "Country"
 game_name = "COUNTRY"
+bare_literal = true    # tags: BEL
+list = "countries"     # comptime list of all tags
 
 [[scope]]
 name = "State"
 game_name = "STATE"
+list = "states"        # comptime list; written State(6)
 
 [[scope]]
 name = "Character"
