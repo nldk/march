@@ -2,12 +2,15 @@
 //! project files, their syntax trees, and the semantic layer behind
 //! [`Semantics`]. The LSP protocol lives in `server.rs`.
 
+use crate::pack::PackInfo;
 use crate::position::LineMap;
+use march_build::session::PackRegistration;
 use march_diagnostics::{Diagnostic, FileId, Span};
 use march_gamepack::GamePack;
 use march_syntax::ast;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// One parsed file handed to [`Semantics::check`].
 pub struct ParsedFile<'a> {
@@ -84,6 +87,11 @@ pub struct Analysis {
     semantics: Box<dyn Semantics>,
     /// Cached result of the last [`Semantics::check`]; `None` = stale.
     semantic_diags: Option<Vec<Diagnostic>>,
+    packs: &'static [PackRegistration],
+    /// Packs by id, loaded on first use; `None` = failed to load.
+    loaded: HashMap<&'static str, Option<Arc<PackInfo>>>,
+    /// Pack load failures not yet shown to the user.
+    pub pack_errors: Vec<String>,
 }
 
 /// The key a path is stored under: canonical when it exists (or its folder does).
@@ -101,13 +109,40 @@ pub fn normalize(path: &Path) -> PathBuf {
 }
 
 impl Analysis {
-    pub fn new(semantics: Box<dyn Semantics>) -> Analysis {
+    pub fn new(semantics: Box<dyn Semantics>, packs: &'static [PackRegistration]) -> Analysis {
         Analysis {
             files: Vec::new(),
             by_path: HashMap::new(),
             semantics,
             semantic_diags: None,
+            packs,
+            loaded: HashMap::new(),
+            pack_errors: Vec::new(),
         }
+    }
+
+    /// The pack id `file` is analysed with.
+    fn pack_id_for(&self, _file: FileId) -> Option<&'static str> {
+        self.packs.first().map(|r| r.id)
+    }
+
+    /// The game pack for `file`, loaded on first use.
+    pub fn pack_for(&mut self, file: FileId) -> Option<Arc<PackInfo>> {
+        let id = self.pack_id_for(file)?;
+        if let Some(p) = self.loaded.get(id) {
+            return p.clone();
+        }
+        let reg = self.packs.iter().find(|r| r.id == id)?;
+        let info = match (reg.load)() {
+            Ok(pack) => Some(Arc::new(PackInfo::load(pack))),
+            Err(e) => {
+                self.pack_errors
+                    .push(format!("game pack `{id}` failed to load: {e}"));
+                None
+            }
+        };
+        self.loaded.insert(id, info.clone());
+        info
     }
 
     pub fn file_of(&self, path: &Path) -> Option<FileId> {
@@ -202,5 +237,10 @@ impl Analysis {
     /// Formatted text, or `None` when the file has syntax errors.
     pub fn format(&self, id: FileId) -> Option<String> {
         march_syntax::format(&self.doc(id).text).ok()
+    }
+
+    pub fn completions(&mut self, id: FileId, offset: u32) -> Vec<lsp_types::CompletionItem> {
+        let pack = self.pack_for(id);
+        crate::completion::complete(self.doc(id), pack.as_deref(), &[], offset)
     }
 }

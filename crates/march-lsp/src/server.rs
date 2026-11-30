@@ -4,14 +4,14 @@
 use crate::analysis::{Analysis, Semantics, SyntaxOnly};
 use lsp_server::{Connection, ErrorCode, Message, Notification, Request, Response};
 use lsp_types::notification::{
-    DidChangeTextDocument, DidCloseTextDocument, DidOpenTextDocument, Notification as _,
-    PublishDiagnostics,
+    DidChangeTextDocument, DidCloseTextDocument, DidOpenTextDocument, LogMessage,
+    Notification as _, PublishDiagnostics,
 };
-use lsp_types::request::{Formatting, GotoDefinition, HoverRequest, Request as _};
+use lsp_types::request::{Completion, Formatting, GotoDefinition, HoverRequest, Request as _};
 use lsp_types::{
-    DiagnosticRelatedInformation, DiagnosticSeverity, Location, NumberOrString, OneOf,
-    PublishDiagnosticsParams, ServerCapabilities, TextDocumentSyncCapability,
-    TextDocumentSyncKind, TextEdit, Url,
+    CompletionOptions, DiagnosticRelatedInformation, DiagnosticSeverity, Location,
+    LogMessageParams, MessageType, NumberOrString, OneOf, PublishDiagnosticsParams,
+    ServerCapabilities, TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Url,
 };
 use march_build::session::PackRegistration;
 use march_build::tools::LanguageServer;
@@ -53,6 +53,10 @@ fn capabilities() -> ServerCapabilities {
     ServerCapabilities {
         text_document_sync: Some(TextDocumentSyncCapability::Kind(TextDocumentSyncKind::FULL)),
         document_formatting_provider: Some(OneOf::Left(true)),
+        completion_provider: Some(CompletionOptions {
+            trigger_characters: Some(vec!["@".into(), ".".into()]),
+            ..Default::default()
+        }),
         ..Default::default()
     }
 }
@@ -64,7 +68,7 @@ pub fn run(connection: Connection, config: Config) -> Result<(), String> {
     connection.initialize(caps).map_err(|e| e.to_string())?;
     let mut server = Server {
         conn: &connection,
-        analysis: Analysis::new((config.semantics)()),
+        analysis: Analysis::new((config.semantics)(), config.packs),
         dirty: BTreeSet::new(),
         uris: HashMap::new(),
     };
@@ -87,6 +91,7 @@ pub fn run(connection: Connection, config: Config) -> Result<(), String> {
         if connection.receiver.is_empty() {
             server.publish_diagnostics();
         }
+        server.log_pack_errors();
     }
     Ok(())
 }
@@ -126,6 +131,19 @@ impl Server<'_> {
             .get(&id)
             .cloned()
             .or_else(|| Url::from_file_path(&self.analysis.doc(id).path).ok())
+    }
+
+    fn log_pack_errors(&mut self) {
+        for message in std::mem::take(&mut self.analysis.pack_errors) {
+            let p = LogMessageParams {
+                typ: MessageType::ERROR,
+                message,
+            };
+            self.send(Message::Notification(Notification::new(
+                LogMessage::METHOD.to_owned(),
+                p,
+            )));
+        }
     }
 
     fn notification(&mut self, n: Notification) {
@@ -193,6 +211,7 @@ impl Server<'_> {
         let id = req.id.clone();
         let result = match req.method.as_str() {
             Formatting::METHOD => self.formatting(req.params),
+            Completion::METHOD => self.completion(req.params),
             HoverRequest::METHOD | GotoDefinition::METHOD => Ok(serde_json::Value::Null),
             _ => {
                 return Response::new_err(
@@ -229,6 +248,23 @@ impl Server<'_> {
             _ => Vec::new(),
         };
         Ok(serde_json::to_value(edits).expect("serialisable"))
+    }
+}
+
+impl Server<'_> {
+    /// The file and byte offset a position request points at.
+    fn locate(&self, p: &lsp_types::TextDocumentPositionParams) -> Option<(FileId, u32)> {
+        let id = self.file(&p.text_document.uri)?;
+        Some((id, self.analysis.doc(id).lines.offset(p.position)))
+    }
+
+    fn completion(&mut self, p: serde_json::Value) -> Result<serde_json::Value, Response> {
+        let p: lsp_types::CompletionParams = params(p)?;
+        let Some((id, offset)) = self.locate(&p.text_document_position) else {
+            return Ok(serde_json::Value::Null);
+        };
+        let items = self.analysis.completions(id, offset);
+        Ok(serde_json::to_value(items).expect("serialisable"))
     }
 }
 

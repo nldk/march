@@ -66,7 +66,10 @@ fn formatting_returns_whole_document_edit() {
             end: pos(3, 0)
         }
     );
-    assert_eq!(edits[0].new_text, "effect a() {\n    politicalPower += 1\n}\n");
+    assert_eq!(
+        edits[0].new_text,
+        "effect a() {\n    politicalPower += 1\n}\n"
+    );
     c.shutdown();
 }
 
@@ -78,6 +81,83 @@ fn formatting_with_syntax_error_returns_no_edits() {
     c.open(&uri, "effect a( {\n");
     let edits = c.request::<Formatting>(format_params(&uri));
     assert!(edits.unwrap_or_default().is_empty());
+    c.shutdown();
+}
+
+const EVENT_SRC: &str = "event E for Country BEL {\n    title = \"x\"\n    \n}\n";
+
+#[test]
+fn completion_has_properties_and_constructs() {
+    let tmp = tempfile::tempdir().unwrap();
+    let uri = uri(&tmp.path().join("a.march"));
+    let mut c = Client::start(HOI4);
+    c.open(&uri, EVENT_SRC);
+    let labels = completion_labels(&mut c, &uri, 2, 4);
+    for want in [
+        "politicalPower",
+        "event",
+        "addPoliticalPower",
+        "if",
+        "focusTree",
+    ] {
+        assert!(
+            labels.iter().any(|l| l == want),
+            "{want} missing: {labels:?}"
+        );
+    }
+    c.shutdown();
+}
+
+#[test]
+fn completion_inside_event_offers_schema_entries() {
+    let tmp = tempfile::tempdir().unwrap();
+    let uri = uri(&tmp.path().join("a.march"));
+    let mut c = Client::start(HOI4);
+    c.open(&uri, EVENT_SRC);
+    let labels = completion_labels(&mut c, &uri, 2, 4);
+    for want in ["desc", "option", "immediate", "when"] {
+        assert!(
+            labels.iter().any(|l| l == want),
+            "{want} missing: {labels:?}"
+        );
+    }
+    let outside = completion_labels(&mut c, &uri, 4, 0);
+    assert!(!outside.iter().any(|l| l == "desc"), "{outside:?}");
+    c.shutdown();
+}
+
+#[test]
+fn completion_after_at_lists_attributes_only() {
+    let tmp = tempfile::tempdir().unwrap();
+    let uri = uri(&tmp.path().join("a.march"));
+    let mut c = Client::start(HOI4);
+    c.open(&uri, "@la\neffect a() {}\n");
+    let labels = completion_labels(&mut c, &uri, 0, 3);
+    assert!(labels.iter().any(|l| l == "layout"), "{labels:?}");
+    assert!(labels.iter().any(|l| l == "scriptedEffect"), "{labels:?}");
+    assert!(!labels.iter().any(|l| l == "event"), "{labels:?}");
+    c.shutdown();
+}
+
+#[test]
+fn completion_in_comment_is_empty() {
+    let tmp = tempfile::tempdir().unwrap();
+    let uri = uri(&tmp.path().join("a.march"));
+    let mut c = Client::start(HOI4);
+    c.open(&uri, "// pol\n");
+    assert!(completion_labels(&mut c, &uri, 0, 6).is_empty());
+    c.shutdown();
+}
+
+#[test]
+fn completion_without_pack_still_offers_keywords() {
+    let tmp = tempfile::tempdir().unwrap();
+    let uri = uri(&tmp.path().join("a.march"));
+    let mut c = Client::start(BROKEN);
+    c.open(&uri, "\n");
+    let labels = completion_labels(&mut c, &uri, 0, 0);
+    assert!(labels.iter().any(|l| l == "effect"), "{labels:?}");
+    assert!(!labels.iter().any(|l| l == "politicalPower"), "{labels:?}");
     c.shutdown();
 }
 

@@ -712,6 +712,7 @@ dependencies = [
  "march-diagnostics",
  "march-gamepack",
  "march-hoi4",
+ "march-pdx",
  "march-project",
  "march-syntax",
  "serde",

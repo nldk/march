@@ -5,8 +5,11 @@
 //! LSP; [`analysis::Semantics`] is where the type checker plugs in.
 
 pub mod analysis;
+mod completion;
+pub mod pack;
 pub mod position;
 mod server;
+mod walk;
 
 pub use analysis::{ParsedFile, Semantics, SyntaxOnly};
 pub use server::{Config, MarchLanguageServer, run};

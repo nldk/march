@@ -145,3 +145,115 @@ pub fn doc_pos(uri: &Url, line: u32, character: u32) -> lsp_types::TextDocumentP
 pub fn repo_root() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
 }
+
+pub fn completion_labels(c: &mut Client, uri: &Url, line: u32, character: u32) -> Vec<String> {
+    let resp = c.request::<lsp_types::request::Completion>(lsp_types::CompletionParams {
+        text_document_position: doc_pos(uri, line, character),
+        work_done_progress_params: Default::default(),
+        partial_result_params: Default::default(),
+        context: None,
+    });
+    let items = match resp {
+        Some(lsp_types::CompletionResponse::Array(items)) => items,
+        Some(lsp_types::CompletionResponse::List(list)) => list.items,
+        None => Vec::new(),
+    };
+    items.into_iter().map(|i| i.label).collect()
+}
+
+// ---------------------------------------------------------------------------
+// Test game packs
+// ---------------------------------------------------------------------------
+
+use march_gamepack::data::{PackData, PackError};
+use march_gamepack::{GameData, GamePack, LoweringHook, Os, OutputKind, VariableSyntax};
+use march_hoi4::Hoi4Pack;
+use std::path::PathBuf;
+
+/// The bundled HOI4 pack (overlay data). Its `lib/` is used when it has
+/// construct files; until track D ships them, a fixture stands in.
+struct TestPack {
+    inner: Hoi4Pack,
+    lib: PathBuf,
+}
+
+fn has_march_files(dir: &Path) -> bool {
+    std::fs::read_dir(dir).is_ok_and(|rd| {
+        rd.filter_map(Result::ok)
+            .any(|e| e.path().extension().is_some_and(|x| x == "march"))
+    })
+}
+
+fn load_test_pack() -> Result<Box<dyn GamePack>, String> {
+    let inner = Hoi4Pack::bundled().map_err(|e| e.to_string())?;
+    let lib = if has_march_files(inner.lib_dir()) {
+        inner.lib_dir().to_owned()
+    } else {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/pack_lib")
+    };
+    Ok(Box::new(TestPack { inner, lib }))
+}
+
+fn load_broken_pack() -> Result<Box<dyn GamePack>, String> {
+    Err("pack folder missing".into())
+}
+
+fn no_hint(_: &[String]) -> Vec<String> {
+    Vec::new()
+}
+
+pub static HOI4: &[PackRegistration] = &[PackRegistration {
+    id: "hoi4",
+    load: load_test_pack,
+    game_version: "*",
+    main_template: "",
+    reload_hint: no_hint,
+}];
+
+pub static BROKEN: &[PackRegistration] = &[PackRegistration {
+    id: "broken",
+    load: load_broken_pack,
+    game_version: "*",
+    main_template: "",
+    reload_hint: no_hint,
+}];
+
+impl GamePack for TestPack {
+    fn id(&self) -> &str {
+        self.inner.id()
+    }
+    fn data(&self) -> &PackData {
+        self.inner.data()
+    }
+    fn lib_dir(&self) -> &Path {
+        &self.lib
+    }
+    fn hook(&self, name: &str) -> Option<&dyn LoweringHook> {
+        self.inner.hook(name)
+    }
+    fn descriptor(
+        &self,
+        manifest: &march_project::Manifest,
+        mod_dir: &Path,
+    ) -> Vec<(PathBuf, Vec<u8>)> {
+        self.inner.descriptor(manifest, mod_dir)
+    }
+    fn default_mod_dir(&self, os: Os) -> Option<PathBuf> {
+        self.inner.default_mod_dir(os)
+    }
+    fn detect_install(&self) -> Option<PathBuf> {
+        None
+    }
+    fn load_game(&self, install: Option<&Path>) -> Result<GameData, PackError> {
+        self.inner.load_game(install)
+    }
+    fn output_path(&self, kind: &OutputKind, mod_id: &str) -> String {
+        self.inner.output_path(kind, mod_id)
+    }
+    fn variables(&self) -> &VariableSyntax {
+        self.inner.variables()
+    }
+    fn compare_ops(&self) -> &[march_pdx::PdxOp] {
+        self.inner.compare_ops()
+    }
+}

@@ -18,6 +18,7 @@ march-project.workspace = true
 [dev-dependencies]
 tempfile.workspace = true
 march-hoi4.workspace = true
+march-pdx.workspace = true
 
 [lints]
 workspace = true
