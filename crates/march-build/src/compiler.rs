@@ -10,8 +10,8 @@ use crate::source::manifest_span;
 use crate::variant::Variant;
 use march_assets::icons::IconSprite;
 use march_diagnostics::Diagnostic;
-use march_pdx::LocFile;
 use march_gamepack::GamePack;
+use march_pdx::LocFile;
 use march_project::ids::IdRegistry;
 use march_project::paths::SourceMap;
 

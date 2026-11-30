@@ -4,6 +4,7 @@ mod tools;
 use clap::{Args, Parser, Subcommand};
 use march_build::BuildError;
 use march_build::build::{BuildMode, BuildReport};
+use march_build::loc::LocOutcome;
 use march_build::new::{NewOptions, default_game_version, new_project};
 use march_build::pack::sync as sync_pack;
 use march_build::project::{LoadOptions, Project, find_root};
@@ -14,6 +15,7 @@ use march_build::tools::run_fmt;
 use march_build::variant::VariantSpec;
 use march_build::watch::watch;
 use march_diagnostics::Diagnostic;
+use march_pdx::LocFile;
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -79,6 +81,43 @@ enum Cmd {
     Pack {
         #[command(subcommand)]
         command: PackCmd,
+    },
+    /// Translations: loc/translations.csv
+    Loc {
+        #[command(subcommand)]
+        command: LocCmd,
+    },
+}
+
+#[derive(Subcommand)]
+enum LocCmd {
+    /// Refresh loc/translations.csv from the mod's text (to send to translators)
+    Export {
+        #[command(flatten)]
+        build: BuildArgs,
+        /// Write the table here instead of loc/translations.csv
+        #[arg(short = 'o', long, value_name = "FILE")]
+        out: Option<PathBuf>,
+        /// Take the default-language text from this localisation file
+        /// instead of compiling the mod
+        #[arg(long, value_name = "FILE")]
+        source: Option<PathBuf>,
+    },
+    /// Merge a translated CSV into loc/translations.csv
+    Import {
+        /// The CSV returned by a translator
+        file: PathBuf,
+        #[arg(short = 'C', long = "project", value_name = "DIR")]
+        project: Option<PathBuf>,
+    },
+    /// Report missing and outdated translations per language
+    Report {
+        #[command(flatten)]
+        build: BuildArgs,
+        /// Take the default-language text from this localisation file
+        /// instead of compiling the mod
+        #[arg(long, value_name = "FILE")]
+        source: Option<PathBuf>,
     },
 }
 
@@ -325,6 +364,96 @@ fn cmd_pack_sync(game: Option<&str>, game_dir: Option<&Path>) -> Result<(), Fail
     Ok(())
 }
 
+fn load_project(dir: Option<&Path>) -> Result<Project, Failed> {
+    let root = find_root(dir.unwrap_or(Path::new("."))).map_err(report_error)?;
+    let (project, _) = Project::load(&root, &LoadOptions::default()).map_err(report_error)?;
+    Ok(project)
+}
+
+/// The project and its default-language text: from `source`, else from
+/// compiling (check mode).
+fn loc_source(args: &BuildArgs, source: Option<&Path>) -> Result<(Project, LocFile), Failed> {
+    if let Some(path) = source {
+        let project = load_project(args.project.as_deref())?;
+        let loc = march_build::loc::read_source(&project, path).map_err(report_error)?;
+        return Ok((project, loc));
+    }
+    let session = open_session(args)?;
+    let report = build(&session, BuildMode::Check)?;
+    let Some(loc) = report.loc else {
+        eprintln!(
+            "error: the compiler provided no localisation; pass --source <file> to use a localisation file"
+        );
+        return Err(Failed);
+    };
+    Ok((session.project, loc))
+}
+
+fn print_outcome(outcome: &LocOutcome) {
+    print_diagnostics(&outcome.diagnostics, &outcome.sources);
+}
+
+fn cmd_loc(command: &LocCmd) -> Result<(), Failed> {
+    match command {
+        LocCmd::Export { build, out, source } => {
+            let (project, loc) = loc_source(build, source.as_deref())?;
+            let outcome =
+                march_build::loc::export(&project, &loc, out.as_deref()).map_err(report_error)?;
+            print_outcome(&outcome);
+            println!(
+                "Wrote {} texts ({}) → {}",
+                outcome.table.rows.len(),
+                std::iter::once(outcome.table.default_language.as_str())
+                    .chain(outcome.table.languages.iter().map(String::as_str))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                shown(&project, &outcome.path)
+            );
+        }
+        LocCmd::Import { file, project } => {
+            let project = load_project(project.as_deref())?;
+            let outcome = march_build::loc::import(&project, file).map_err(report_error)?;
+            print_outcome(&outcome);
+            println!(
+                "Merged {} into {}",
+                file.display(),
+                shown(&project, &outcome.path)
+            );
+        }
+        LocCmd::Report { build, source } => {
+            let (project, loc) = loc_source(build, source.as_deref())?;
+            let outcome = march_build::loc::report(&project, &loc).map_err(report_error)?;
+            print_outcome(&outcome);
+            let report = outcome.report.expect("report");
+            for lang in &report.languages {
+                println!(
+                    "{}: {} of {} translated, {} missing, {} outdated",
+                    lang.language,
+                    lang.translated,
+                    lang.total,
+                    lang.missing.len(),
+                    lang.stale.len()
+                );
+            }
+            if !report.obsolete.is_empty() {
+                println!(
+                    "{} keys in the table are no longer used",
+                    report.obsolete.len()
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `path` relative to the project root when inside it, forward slashes.
+fn shown(project: &Project, path: &Path) -> String {
+    path.strip_prefix(&project.root)
+        .unwrap_or(path)
+        .to_string_lossy()
+        .replace('\\', "/")
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let result = match &cli.command {
@@ -347,6 +476,7 @@ fn main() -> ExitCode {
         Cmd::Pack {
             command: PackCmd::Sync { game, game_dir },
         } => cmd_pack_sync(game.as_deref(), game_dir.as_deref()),
+        Cmd::Loc { command } => cmd_loc(command),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

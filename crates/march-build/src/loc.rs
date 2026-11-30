@@ -144,8 +144,8 @@ pub fn report(project: &Project, source: &LocFile) -> Result<LocOutcome, BuildEr
     let mut sources = project.sources.clone();
     let mut diagnostics = Vec::new();
     let path = table_path(project);
-    let table = read_table(&path, TRANSLATIONS_FILE, &mut sources, &mut diagnostics)?
-        .unwrap_or_default();
+    let table =
+        read_table(&path, TRANSLATIONS_FILE, &mut sources, &mut diagnostics)?.unwrap_or_default();
     let report = loc_ops::report(&table, source, &project.manifest.localisation.languages);
     let span = sources
         .find_path(&path)
@@ -158,6 +158,35 @@ pub fn report(project: &Project, source: &LocFile) -> Result<LocOutcome, BuildEr
         table,
         report: Some(report),
     })
+}
+
+/// Reads a Paradox localisation file (`l_<language>:` + entries) as the
+/// default-language source text, e.g. when the compiler is not available.
+/// Malformed lines (E1305) or a missing header are errors.
+pub fn read_source(project: &Project, path: &Path) -> Result<LocFile, BuildError> {
+    let bytes = fs::read(path).map_err(BuildError::io(path))?;
+    let text = String::from_utf8_lossy(&bytes).into_owned();
+    let mut sources = project.sources.clone();
+    let display = path.to_string_lossy().replace('\\', "/");
+    let file = sources.add(display, path.to_owned(), text.clone(), Origin::Manifest);
+    let (language, entries, mut diags) = march_pdx::reader::read_loc(&text, file);
+    let language = match language {
+        Some(language) if !has_errors(&diags) => language,
+        language => {
+            if language.is_none() {
+                diags.push(Diagnostic::error(
+                    "E1305",
+                    "localisation file has no `l_<language>:` header",
+                    Span::new(file, 0, 0),
+                ));
+            }
+            return Err(BuildError::Diagnostics {
+                sources,
+                diagnostics: diags,
+            });
+        }
+    };
+    Ok(LocFile { language, entries })
 }
 
 /// For the build: one localisation file per language of the project's

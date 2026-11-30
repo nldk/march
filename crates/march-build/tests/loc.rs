@@ -80,7 +80,11 @@ fn build_writes_one_loc_file_per_translated_language() {
     let report = run(&p, BuildMode::Write);
     assert!(report.written, "{:?}", report.diagnostics);
     assert_eq!(report.loc, Some(source()));
-    let bytes = fs::read(tmp.path().join("target/default/widgets/loc/french/widgets.yml")).unwrap();
+    let bytes = fs::read(
+        tmp.path()
+            .join("target/default/widgets/loc/french/widgets.yml"),
+    )
+    .unwrap();
     assert_eq!(
         String::from_utf8(bytes).unwrap(),
         "\u{feff}l_french:\n widgets.1.title:0 \"Bonjour\"\n widgets.1.desc:0 \"World\"\n",
@@ -162,7 +166,10 @@ fn import_merges_into_the_table_and_report_sees_it() {
     let p = load(tmp.path());
     let after = report(&p, &source()).unwrap();
     let french = &after.report.as_ref().unwrap().languages[0];
-    assert_eq!((french.translated, french.missing.clone()), (1, vec!["widgets.1.desc".to_owned()]));
+    assert_eq!(
+        (french.translated, french.missing.clone()),
+        (1, vec!["widgets.1.desc".to_owned()])
+    );
 }
 
 #[test]
@@ -182,4 +189,37 @@ fn import_of_a_malformed_file_points_at_it_and_writes_nothing() {
     let file = sources.get(diagnostics[0].primary.span.file).unwrap();
     assert_eq!(file.path, bad);
     assert!(!tmp.path().join(TRANSLATIONS_FILE).exists());
+}
+
+#[test]
+fn source_from_a_localisation_file() {
+    use march_build::loc::read_source;
+    let tmp = tempfile::tempdir().unwrap();
+    let p = loc_project(tmp.path());
+    let good = tmp.path().join("en.yml");
+    fs::write(&good, "\u{feff}l_english:\n a:0 \"A\"\n b: \"B\"\n").unwrap();
+    let loc = read_source(&p, &good).unwrap();
+    assert_eq!(loc.language, "english");
+    assert_eq!(
+        loc.entries,
+        [("a".into(), "A".into()), ("b".into(), "B".into())]
+    );
+
+    let headless = tmp.path().join("bad.yml");
+    fs::write(&headless, " a:0 \"A\"\n").unwrap();
+    let Err(BuildError::Diagnostics {
+        diagnostics,
+        sources,
+    }) = read_source(&p, &headless)
+    else {
+        panic!("expected diagnostics")
+    };
+    assert!(
+        diagnostics.iter().all(|d| d.code == "E1305"),
+        "{diagnostics:?}"
+    );
+    assert_eq!(
+        sources.get(diagnostics[0].primary.span.file).unwrap().path,
+        headless
+    );
 }

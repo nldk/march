@@ -112,9 +112,16 @@ pub fn render(d: &Diagnostic, db: &SourceDb, color: bool) -> String {
     let bar = p.wrap(BLUE, "|");
     let mut previous_file = None;
     for (i, g) in groups.iter().enumerate() {
+        let arrow = if i == 0 { "-->" } else { ":::" };
+        if g.file.text.is_empty() {
+            // Not a text file (e.g. an asset image): its name is the location.
+            let _ = writeln!(out, "{pad}{} {}", p.wrap(BLUE, arrow), g.file.display);
+            previous_file = Some(g.file.id);
+            continue;
+        }
         if previous_file != Some(g.file.id) {
             let (line, col) = g.file.lines.line_col(g.labels[0].0.span.start);
-            let arrow = if i == 0 { "-->" } else { ":::" };
+
             let _ = writeln!(
                 out,
                 "{pad}{} {}:{line}:{col}",

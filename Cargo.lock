@@ -467,10 +467,12 @@ name = "march-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "march-assets",
  "march-build",
  "march-diagnostics",
  "march-gamepack",
  "march-hoi4",
+ "march-pdx",
  "march-project",
  "march-syntax",
  "tempfile",
