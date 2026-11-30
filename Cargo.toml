@@ -16,6 +16,9 @@ thiserror = "2"
 clap = { version = "4", features = ["derive"] }
 insta = { version = "1", features = ["json"] }
 unicode-normalization = "0.1"
+image = { version = "0.25", default-features = false, features = ["png", "tga"] }
+ddsfile = "0.6"
+csv = "1"
 march-diagnostics = { path = "crates/march-diagnostics" }
 march-syntax = { path = "crates/march-syntax" }
 march-ir = { path = "crates/march-ir" }
@@ -23,6 +26,7 @@ march-pdx = { path = "crates/march-pdx" }
 march-gamepack = { path = "crates/march-gamepack" }
 march-project = { path = "crates/march-project" }
 march-hoi4 = { path = "crates/march-hoi4" }
+march-assets = { path = "crates/march-assets" }
 
 [workspace.lints.clippy]
 # Diagnostics are returned on the error path everywhere; boxing them adds noise.
