@@ -46,7 +46,7 @@ fn lib_files_declare_constructs() {
         "field meanTimeToHappen: Days = 0 days",
         "field time: Days = 70 days",
         "clause requires: refs Focus",
-        "clause excludes: refs Focus",
+        "clause excludes: refs any Focus",
         "block reward: effect in Country",
         "defines Event",
         "defines Focus",
