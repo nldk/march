@@ -40,8 +40,11 @@ fn run_test(test: &IrDecl) -> Result<Vec<PdxNode>, Diagnostic> {
         .filter(|c| c.construct == "expect")
         .collect();
     if expects.is_empty() {
-        return Err(Diagnostic::error("E1315", "this test has no `expect`", test.span)
-            .with_help("add `expect { <condition> }`: a test that checks nothing always passes"));
+        return Err(
+            Diagnostic::error("E1315", "this test has no `expect`", test.span).with_help(
+                "add `expect { <condition> }`: a test that checks nothing always passes",
+            ),
+        );
     }
     for (i, expect) in expects.iter().enumerate() {
         let n = i + 1;

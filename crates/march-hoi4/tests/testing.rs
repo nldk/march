@@ -29,7 +29,8 @@ fn runner(tests: Vec<IrDecl>) -> IrDecl {
 #[test]
 fn runner_snapshot_one_test() {
     let mut t = test("m__Factories", Some("BEL"));
-    t.blocks.insert("setup".into(), IrBlock::Effect(vec![pp(50)]));
+    t.blocks
+        .insert("setup".into(), IrBlock::Effect(vec![pp(50)]));
     t.children.push(expect(trig("has_war", "no")));
     t.children.push(expect(stability_below(300)));
     let out = lower("testRunner", &input(runner(vec![t]), vec![])).unwrap();
@@ -92,7 +93,8 @@ fn runner_without_target_runs_inline_and_in_order() {
 fn test_without_expect_is_e1315() {
     let mut t = test("m__Empty", Some("BEL"));
     t.span = sp(7);
-    t.blocks.insert("setup".into(), IrBlock::Effect(vec![pp(1)]));
+    t.blocks
+        .insert("setup".into(), IrBlock::Effect(vec![pp(1)]));
     let err = lower("testRunner", &input(runner(vec![t]), vec![])).unwrap_err();
     assert_eq!(err.len(), 1);
     assert_eq!(err[0].code, "E1315");
