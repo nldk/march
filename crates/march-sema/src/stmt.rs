@@ -123,6 +123,7 @@ impl<'a> Checker<'a> {
                 let bound = match &v.kind {
                     TKind::Const(_) | TKind::Var { .. } => {
                         let var = format!("{}_{}", self.temp(), name.text);
+                        self.temporaries.insert(var.clone());
                         match self.arg_of(cx, &v, true, value.span) {
                             Some(arg) => {
                                 flush(cx, out);

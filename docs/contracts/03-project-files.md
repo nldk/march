@@ -180,8 +180,11 @@ next = 3
   number is never reused (also after pinning the highest key to a lower one).
 - New keys get `next` (first is 1).
 - Entries whose source disappeared stay in the file; their numbers are never
-  reused. `march check` warns (W0702) about stale entries; deleting them is the
-  user's decision.
+  reused. `march check` warns (W0702) about entries no build used: not this
+  build, nor any other build kind recorded in `target/*/` (each
+  `<mod_id>[.debug].ids.json` lists the keys its build used), so entries of
+  other variants and of `@debugOnly` code are not stale. The advice is to
+  keep the entry: deleting it lets the number be handed out again.
 - `@id(12)` pins a number; pinning a number another key holds is error E0702.
 - `@renamedFrom(Old)` (same module) or `@renamedFrom("events.old::Old")`
   (another module) moves the old key's number to the new key. For prefixed
@@ -234,7 +237,8 @@ Only the **major** version is in library prefixes (spec §8.3): updating 1.2 →
 target/<variant>/
 ├── <mod_id>.mod               launcher descriptor (path="..." points to the folder below)
 ├── <mod_id>.marchmap.json     source map
-├── <mod_id>.ids.json          IDs of this build (save compatibility, track G)
+├── <mod_id>.ids.json          IDs of this build (save compatibility, track G);
+│                              `<mod_id>.debug.ids.json` for --debug builds
 ├── <mod_id>.tests.json        tests of the last debug build (`march test`, contract 4 §5)
 └── <mod_id>/
     ├── descriptor.mod

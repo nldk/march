@@ -842,8 +842,10 @@ impl<'a> Checker<'a> {
             }
         };
         for (n, _, arg) in runtime {
+            let var = self.global_var(&format!("{name}_{n}"));
+            self.temporaries.insert(var.clone());
             cx.pre.push(IrEffect::SetVar {
-                name: self.global_var(&format!("{name}_{n}")),
+                name: var,
                 value: arg,
                 span,
             });

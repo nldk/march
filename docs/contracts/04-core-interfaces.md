@@ -177,7 +177,7 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E0701 | two sources produce the same generated name | 3 §5 |
 | E0702 | pinned ID already used by another declaration | 3 §4 |
 | E0703 | generated name is empty after sanitising | 3 §5 |
-| W0702 | stale entry in `march.ids.toml` | 3 §4 |
+| W0702 | `march.ids.toml` entry used by no build recorded in `target/*/` (any variant, debug or not) | 3 §4 |
 | E0801 | construct declared twice in one namespace | 4 |
 | E0802 | game pack `lib/` folder or file cannot be read | 2 §5 |
 | E0803 | `lower with comptime fn`: function missing, wrong signature, or does not return `Lowered` | 1 §8.4 |
@@ -205,7 +205,7 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | W1113 | another mod's `replace_path` covers a folder this mod writes to | 3 §6, `march-check` |
 | W1114 | a file of another mod could not be read and was skipped | 2 §8, `march-check` |
 | W1120 | `error.log` entry about one of this mod's files (`march log`), at its `.march` source | 3 §7, `march-check` |
-| W1130 | an ID existing saves use (event, focus, flag, variable, …) is gone since the previous build | 3 §4, `march-check` |
+| W1130 | an ID existing saves use (event, focus, flag, variable, …; not compiler temporaries) is gone since the previous build of the same variant and kind (debug or not) | 3 §4, `march-check` |
 | E1201 | recursion between functions reached code generation (guard; normally E0501) | 4 |
 | E1202 | effect function used as a condition, or trigger function as a statement | 4 |
 | E1203 | construct cannot be lowered (unknown, pack has no such hook, or comptime lowering output missing) | 2 §6 |

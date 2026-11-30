@@ -7,7 +7,7 @@ use crate::error::BuildError;
 use crate::session::Session;
 use march_check::{
     ConflictInput, LintContext, LogTarget, OtherMod, Program, SavedIds, TestIndex, TestReport,
-    check_conflicts, ids_file_name, installed_mods, lint, parse_test_log, read_descriptor,
+    build_ids_file_name, check_conflicts, installed_mods, lint, parse_test_log, read_descriptor,
     read_mod_files, save_compat, scan_sprites, sprites_in_files, stale_ids, tests_file_name,
     translate_log,
 };
@@ -25,7 +25,10 @@ fn rules(pack: &dyn GamePack) -> CheckRules {
 }
 
 /// Lints, stale `march.ids.toml` entries and save compatibility against the
-/// previous build's `<mod_id>.ids.json` in `out_dir`. Known sprites (W1106):
+/// previous build of the same kind, recorded at `record`
+/// (`target/<variant>/` + `build_ids_file_name`). An entry is stale only
+/// when neither this build nor any other build kind recorded in
+/// `target/*/` used it. Known sprites (W1106):
 /// `own_sprites` ([`own_sprites`]) and the sprite files below `env.sprite_roots`
 /// (skipped when those hold no sprite at all). Returns the
 /// diagnostics and this build's IDs (to be written next to the source map).
@@ -34,7 +37,7 @@ pub(crate) fn program_checks(
     pack: &dyn GamePack,
     ids: &IdRegistry,
     own_sprites: BTreeSet<String>,
-    out_dir: &Path,
+    record: &Path,
     mod_id: &str,
     env: &CheckEnv,
 ) -> (Vec<Diagnostic>, SavedIds) {
@@ -62,14 +65,36 @@ pub(crate) fn program_checks(
         known_sprites: known_sprites.as_ref(),
     };
     let mut diags = lint(program, &ctx);
-    diags.extend(stale_ids(ids, &program.used_id_keys));
+    let elsewhere = used_keys_elsewhere(record, mod_id);
+    diags.extend(stale_ids(ids, &program.used_id_keys, &elsewhere));
     let current = SavedIds::collect(program, &rules, pack.data());
-    let previous = fs::read_to_string(out_dir.join(ids_file_name(mod_id)))
-        .ok()
-        .and_then(|t| SavedIds::from_json(&t).ok())
-        .unwrap_or_default();
+    let previous = read_ids(record).unwrap_or_default();
     diags.extend(save_compat(&previous, &current, program));
     (diags, current)
+}
+
+fn read_ids(path: &Path) -> Option<SavedIds> {
+    SavedIds::from_json(&fs::read_to_string(path).ok()?).ok()
+}
+
+/// `march.ids.toml` keys used by the other build kinds recorded in
+/// `target/*/` (every variant, debug and not), except `own_record`.
+fn used_keys_elsewhere(own_record: &Path, mod_id: &str) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    let Some(Ok(variants)) = own_record.parent().and_then(Path::parent).map(fs::read_dir) else {
+        return out;
+    };
+    for dir in variants.flatten() {
+        for debug in [false, true] {
+            let path = dir.path().join(build_ids_file_name(mod_id, debug));
+            if path != own_record
+                && let Some(ids) = read_ids(&path)
+            {
+                out.extend(ids.used_keys);
+            }
+        }
+    }
+    out
 }
 
 /// This build's sprites: the asset stage's `IconSprite::sprites` and sprite
