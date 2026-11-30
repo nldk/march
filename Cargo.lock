@@ -226,6 +226,9 @@ version = "0.1.0"
 [[package]]
 name = "march-pdx"
 version = "0.1.0"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "march-project"
