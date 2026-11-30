@@ -243,4 +243,18 @@ impl Analysis {
         let pack = self.pack_for(id);
         crate::completion::complete(self.doc(id), pack.as_deref(), &[], offset)
     }
+
+    /// Markdown for the name at `offset` and the byte range it covers.
+    pub fn hover(&mut self, id: FileId, offset: u32) -> Option<(String, u32, u32)> {
+        let pack = self.pack_for(id);
+        let word = crate::hover::word_at(&self.doc(id).text, offset)?;
+        let parts: Vec<String> = [
+            self.semantics.hover(id, offset),
+            crate::hover::describe(&word, pack.as_deref()),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        (!parts.is_empty()).then(|| (parts.join("\n\n---\n\n"), word.start, word.end))
+    }
 }

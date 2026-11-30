@@ -6,6 +6,7 @@
 
 pub mod analysis;
 mod completion;
+mod hover;
 pub mod pack;
 pub mod position;
 mod server;

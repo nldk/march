@@ -181,3 +181,65 @@ fn requests_on_unknown_uri_return_null() {
     assert!(fmt.unwrap_or_default().is_empty());
     c.shutdown();
 }
+
+fn hover_text(c: &mut Client, uri: &lsp_types::Url, line: u32, character: u32) -> Option<String> {
+    let h = c.request::<HoverRequest>(HoverParams {
+        text_document_position_params: doc_pos(uri, line, character),
+        work_done_progress_params: Default::default(),
+    })?;
+    match h.contents {
+        lsp_types::HoverContents::Markup(m) => Some(m.value),
+        other => panic!("expected markup, got {other:?}"),
+    }
+}
+
+#[test]
+fn hover_effect_shows_description() {
+    let tmp = tempfile::tempdir().unwrap();
+    let uri = uri(&tmp.path().join("a.march"));
+    let mut c = Client::start(HOI4);
+    c.open(&uri, "effect a() {\n    addPoliticalPower(5)\n}\n");
+    let text = hover_text(&mut c, &uri, 1, 8).expect("hover");
+    assert!(text.contains("addPoliticalPower(value: Int)"), "{text}");
+    assert!(text.contains("add_political_power"), "{text}");
+    assert!(
+        text.contains("Add political power to the country."),
+        "{text}"
+    );
+    c.shutdown();
+}
+
+#[test]
+fn hover_property_shows_type_and_scope() {
+    let tmp = tempfile::tempdir().unwrap();
+    let uri = uri(&tmp.path().join("a.march"));
+    let mut c = Client::start(HOI4);
+    c.open(&uri, "effect a() {\n    stability += 5%\n}\n");
+    let text = hover_text(&mut c, &uri, 1, 4).expect("hover at start of word");
+    assert!(text.contains("Country.stability: Percent"), "{text}");
+    c.shutdown();
+}
+
+#[test]
+fn hover_construct_keyword_shows_schema() {
+    let tmp = tempfile::tempdir().unwrap();
+    let uri = uri(&tmp.path().join("a.march"));
+    let mut c = Client::start(HOI4);
+    c.open(&uri, EVENT_SRC);
+    let text = hover_text(&mut c, &uri, 0, 2).expect("hover");
+    assert!(text.contains("construct event"), "{text}");
+    assert!(text.contains("field `title: String`"), "{text}");
+    c.shutdown();
+}
+
+#[test]
+fn hover_attribute_and_nothing_on_whitespace() {
+    let tmp = tempfile::tempdir().unwrap();
+    let uri = uri(&tmp.path().join("a.march"));
+    let mut c = Client::start(HOI4);
+    c.open(&uri, "@inline\neffect a() {}\n\n");
+    let text = hover_text(&mut c, &uri, 0, 3).expect("hover");
+    assert!(text.contains("Always inline"), "{text}");
+    assert!(hover_text(&mut c, &uri, 2, 0).is_none());
+    c.shutdown();
+}

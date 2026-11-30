@@ -53,6 +53,7 @@ fn capabilities() -> ServerCapabilities {
     ServerCapabilities {
         text_document_sync: Some(TextDocumentSyncCapability::Kind(TextDocumentSyncKind::FULL)),
         document_formatting_provider: Some(OneOf::Left(true)),
+        hover_provider: Some(lsp_types::HoverProviderCapability::Simple(true)),
         completion_provider: Some(CompletionOptions {
             trigger_characters: Some(vec!["@".into(), ".".into()]),
             ..Default::default()
@@ -212,7 +213,8 @@ impl Server<'_> {
         let result = match req.method.as_str() {
             Formatting::METHOD => self.formatting(req.params),
             Completion::METHOD => self.completion(req.params),
-            HoverRequest::METHOD | GotoDefinition::METHOD => Ok(serde_json::Value::Null),
+            HoverRequest::METHOD => self.hover(req.params),
+            GotoDefinition::METHOD => Ok(serde_json::Value::Null),
             _ => {
                 return Response::new_err(
                     id,
@@ -265,6 +267,26 @@ impl Server<'_> {
         };
         let items = self.analysis.completions(id, offset);
         Ok(serde_json::to_value(items).expect("serialisable"))
+    }
+}
+
+impl Server<'_> {
+    fn hover(&mut self, p: serde_json::Value) -> Result<serde_json::Value, Response> {
+        let p: lsp_types::HoverParams = params(p)?;
+        let Some((id, offset)) = self.locate(&p.text_document_position_params) else {
+            return Ok(serde_json::Value::Null);
+        };
+        let Some((value, start, end)) = self.analysis.hover(id, offset) else {
+            return Ok(serde_json::Value::Null);
+        };
+        let hover = lsp_types::Hover {
+            contents: lsp_types::HoverContents::Markup(lsp_types::MarkupContent {
+                kind: lsp_types::MarkupKind::Markdown,
+                value,
+            }),
+            range: Some(self.analysis.doc(id).lines.range(start, end)),
+        };
+        Ok(serde_json::to_value(hover).expect("serialisable"))
     }
 }
 
