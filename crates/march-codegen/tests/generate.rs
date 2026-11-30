@@ -415,6 +415,22 @@ fn duplicate_loc_key() {
 }
 
 #[test]
+fn default_language_loc_is_returned() {
+    // The build makes other languages from it (`CompileResult::loc`).
+    let mut inp = input(vec![]);
+    inp.loc = vec![IrLoc {
+        key: "a".into(),
+        text: "Hello".into(),
+        span: sp(0, 1),
+    }];
+    let out = run(&inp);
+    let loc = out.loc.expect("default-language loc");
+    assert_eq!(loc.language, "english");
+    assert_eq!(loc.entries, vec![("a".to_string(), "Hello".to_string())]);
+    assert!(run(&input(vec![])).loc.is_none());
+}
+
+#[test]
 fn translations_fall_back() {
     let mut inp = input(vec![]);
     inp.loc = vec![

@@ -86,6 +86,7 @@ pub fn generate(
     }
 
     loc.extend(&input.loc, &mut diags);
+    let mut default_loc = None;
     if !loc.entries.is_empty() {
         let mut languages = vec![(input.default_language.clone(), None)];
         languages.extend(
@@ -114,7 +115,11 @@ pub fn generate(
                 &input.mod_id,
             );
             let acc = files.entry(path).or_default();
-            acc.loc = Some(LocFile { language, entries });
+            let file = LocFile { language, entries };
+            if translated.is_none() {
+                default_loc = Some(file.clone());
+            }
+            acc.loc = Some(file);
             acc.map = loc
                 .entries
                 .iter()
@@ -155,6 +160,7 @@ pub fn generate(
         files: out_files,
         source_map,
         functions: plan.decisions().clone(),
+        loc: default_loc,
         diagnostics: diags,
     }
 }
