@@ -42,7 +42,8 @@ impl Span {
 }
 
 /// Maps byte offsets to 1-based (line, column). Columns count chars; a leading
-/// UTF-8 BOM is not a column; `\r\n` and `\n` both end a line.
+/// UTF-8 BOM is not a column; `\r\n`, `\n` and a lone `\r` each end a line.
+/// Offsets are byte offsets into the file as read, BOM included.
 #[derive(Debug, Clone)]
 pub struct LineIndex {
     text: String,
@@ -51,9 +52,11 @@ pub struct LineIndex {
 
 impl LineIndex {
     pub fn new(text: &str) -> Self {
+        let bytes = text.as_bytes();
         let mut line_starts = vec![0];
-        for (i, b) in text.bytes().enumerate() {
-            if b == b'\n' {
+        for (i, &b) in bytes.iter().enumerate() {
+            let lone_cr = b == b'\r' && bytes.get(i + 1) != Some(&b'\n');
+            if b == b'\n' || lone_cr {
                 line_starts.push(i as u32 + 1);
             }
         }
@@ -63,10 +66,16 @@ impl LineIndex {
         }
     }
 
+    /// Offsets past the end clamp to the end; offsets inside a multi-byte
+    /// character snap back to its start (stale offsets from editors must not panic).
     pub fn line_col(&self, offset: u32) -> (u32, u32) {
-        let line = self.line_starts.partition_point(|&s| s <= offset) - 1;
+        let mut offset = (offset as usize).min(self.text.len());
+        while !self.text.is_char_boundary(offset) {
+            offset -= 1;
+        }
+        let line = self.line_starts.partition_point(|&s| s as usize <= offset) - 1;
         let start = self.line_starts[line] as usize;
-        let prefix = &self.text[start..offset as usize];
+        let prefix = &self.text[start..offset];
         let col = prefix.chars().filter(|&c| c != '\u{feff}').count() as u32 + 1;
         (line as u32 + 1, col)
     }
@@ -161,6 +170,28 @@ mod tests {
     #[test]
     fn line_col_multibyte() {
         assert_eq!(LineIndex::new("é x").line_col(3), (1, 3));
+    }
+
+    #[test]
+    fn line_col_lone_cr() {
+        assert_eq!(LineIndex::new("ab\rcd").line_col(3), (2, 1));
+        assert_eq!(
+            LineIndex::new("ab\r\ncd").line_col(4),
+            (2, 1),
+            "CRLF is one newline"
+        );
+    }
+
+    #[test]
+    fn line_col_out_of_range_is_clamped() {
+        let idx = LineIndex::new("ab\ncd");
+        assert_eq!(idx.line_col(99), (2, 3), "end of file");
+        let idx = LineIndex::new("é");
+        assert_eq!(
+            idx.line_col(1),
+            (1, 1),
+            "inside a multi-byte char snaps back"
+        );
     }
 
     #[test]

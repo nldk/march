@@ -96,3 +96,37 @@ fn bare_list_items() {
     )];
     assert_eq!(write_script(&nodes), "tags = {\n\tGER\n\tENG\n}\n");
 }
+
+#[test]
+fn loc_escapes_backslash() {
+    let file = LocFile {
+        language: "english".into(),
+        entries: vec![
+            ("a".into(), "ends with \\".into()),
+            ("b".into(), "C:\\new".into()),
+        ],
+    };
+    let text = String::from_utf8(write_loc(&file)[3..].to_vec()).unwrap();
+    assert_eq!(
+        text,
+        "l_english:\n a:0 \"ends with \\\\\"\n b:0 \"C:\\\\new\"\n"
+    );
+}
+
+#[test]
+fn compare_lowering_for_games_without_ge_le_ne() {
+    let only = [PdxOp::Lt, PdxOp::Gt, PdxOp::Eq];
+    assert_eq!(lower_compare(PdxOp::Lt, &only), (PdxOp::Lt, false));
+    assert_eq!(lower_compare(PdxOp::Ge, &only), (PdxOp::Lt, true));
+    assert_eq!(lower_compare(PdxOp::Le, &only), (PdxOp::Gt, true));
+    assert_eq!(lower_compare(PdxOp::Ne, &only), (PdxOp::Eq, true));
+    let all = [
+        PdxOp::Lt,
+        PdxOp::Gt,
+        PdxOp::Eq,
+        PdxOp::Ge,
+        PdxOp::Le,
+        PdxOp::Ne,
+    ];
+    assert_eq!(lower_compare(PdxOp::Ge, &all), (PdxOp::Ge, false));
+}

@@ -114,6 +114,21 @@ impl PdxNode {
     }
 }
 
+/// Rewrites a comparison for a game that only supports `supported` operators.
+/// Returns the operator to write and whether to wrap the trigger in `NOT = { }`:
+/// `>=` → `NOT <`, `<=` → `NOT >`, `!=` → `NOT =`.
+pub fn lower_compare(op: PdxOp, supported: &[PdxOp]) -> (PdxOp, bool) {
+    if supported.contains(&op) {
+        return (op, false);
+    }
+    match op {
+        PdxOp::Ge => (PdxOp::Lt, true),
+        PdxOp::Le => (PdxOp::Gt, true),
+        PdxOp::Ne => (PdxOp::Eq, true),
+        other => (other, false),
+    }
+}
+
 /// Quotes a string for Paradox script, escaping `"` and `\`.
 pub fn quote(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
@@ -194,7 +209,10 @@ pub struct LocFile {
 pub fn write_loc(file: &LocFile) -> Vec<u8> {
     let mut text = format!("l_{}:\n", file.language);
     for (key, value) in &file.entries {
-        let escaped = value.replace('"', "\\\"").replace('\n', "\\n");
+        let escaped = value
+            .replace('\\', "\\\\")
+            .replace('"', "\\\"")
+            .replace('\n', "\\n");
         text.push_str(&format!(" {key}:0 \"{escaped}\"\n"));
     }
     let mut bytes = vec![0xEF, 0xBB, 0xBF];
