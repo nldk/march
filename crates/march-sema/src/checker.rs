@@ -1,0 +1,198 @@
+//! The `Checker`: shared state and the phase driver.
+
+use crate::codes;
+use crate::ctx::{Ctx, Mode};
+use crate::items::{CondRef, ConstState, ExtVar, Func, ItemDef, ModId, Module, Work, WorkKind};
+use crate::schema::SchemaSet;
+use crate::{CheckInput, CheckOutput};
+use march_codegen::{FnDef, Item};
+use march_diagnostics::{Diagnostic, Severity, Span};
+use march_gamepack::GamePack;
+use march_gamepack::data::PackData;
+use march_ir::ir::{IrLoc, IrVar};
+use march_project::ids::IdRegistry;
+use march_project::naming::{NameOrigin, NameTable};
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+pub(crate) struct Checker<'a> {
+    pub input: &'a CheckInput,
+    pub pack: &'a dyn GamePack,
+    pub data: &'a PackData,
+    pub schemas: SchemaSet<'a>,
+    pub modules: Vec<Module>,
+    pub items: Vec<ItemDef<'a>>,
+    pub fns: Vec<Func<'a>>,
+    pub ext_vars: Vec<ExtVar<'a>>,
+    pub work: Vec<Work<'a>>,
+    pub pending_imports: Vec<crate::items::PendingImport<'a>>,
+    pub pending_extends: Vec<crate::items::PendingExtend<'a>>,
+    /// Extern kinds and construct `defines` kinds usable as `Ref` types.
+    pub ref_kinds: HashSet<String>,
+    pub diags: Vec<Diagnostic>,
+    pub ids: IdRegistry,
+    pub decl_names: NameTable,
+    pub fn_names: NameTable,
+    pub var_names: NameTable,
+    /// (decl span, instance key, name) → generated ID.
+    pub id_memo: HashMap<(Span, String, String), String>,
+    pub const_state: HashMap<usize, ConstState>,
+    pub cond_memo: HashMap<(usize, ModId), Option<bool>>,
+    pub degraded_warned: HashSet<(String, String)>,
+    pub temp_counter: u32,
+    pub call_edges: Vec<(usize, usize, Span)>,
+    pub comptime_depth: u32,
+    pub specs: HashMap<String, usize>,
+    pub spec_counts: HashMap<usize, u32>,
+    /// Set when a trigger function path ends without `return`.
+    pub missing_return: bool,
+    pub out_items: Vec<Item>,
+    pub out_fns: Vec<FnDef>,
+    pub out_vars: Vec<IrVar>,
+    pub out_loc: Vec<IrLoc>,
+}
+
+impl<'a> Checker<'a> {
+    pub fn new(input: &'a CheckInput, pack: &'a dyn GamePack) -> Checker<'a> {
+        Checker {
+            input,
+            pack,
+            data: pack.data(),
+            schemas: SchemaSet::default(),
+            modules: Vec::new(),
+            items: Vec::new(),
+            fns: Vec::new(),
+            ext_vars: Vec::new(),
+            work: Vec::new(),
+            pending_imports: Vec::new(),
+            pending_extends: Vec::new(),
+            ref_kinds: HashSet::new(),
+            diags: Vec::new(),
+            ids: input.ids.clone(),
+            decl_names: NameTable::default(),
+            fn_names: NameTable::default(),
+            var_names: NameTable::default(),
+            id_memo: HashMap::new(),
+            const_state: HashMap::new(),
+            cond_memo: HashMap::new(),
+            degraded_warned: HashSet::new(),
+            temp_counter: 0,
+            call_edges: Vec::new(),
+            comptime_depth: 0,
+            specs: HashMap::new(),
+            spec_counts: HashMap::new(),
+            missing_return: false,
+            out_items: Vec::new(),
+            out_fns: Vec::new(),
+            out_vars: Vec::new(),
+            out_loc: Vec::new(),
+        }
+    }
+
+    pub fn run(mut self) -> CheckOutput {
+        self.build_schemas();
+        self.collect_modules();
+        self.resolve_imports();
+        self.check_duplicates();
+        self.collect_decl_names();
+        self.collect_extend_vars();
+        self.check_functions();
+        self.process_work();
+        self.finish()
+    }
+
+    fn process_work(&mut self) {
+        let work = std::mem::take(&mut self.work);
+        for w in &work {
+            if !self.conds_active(&w.conds) {
+                continue;
+            }
+            let mut cx = Ctx::new(w.module, Mode::Comptime);
+            match &w.kind {
+                WorkKind::Decl(g) => self.top_decl(&mut cx, w.attrs, g),
+                WorkKind::Comptime(block) => {
+                    self.exec_comptime_top(&mut cx, &block.stmts);
+                }
+                WorkKind::Assert(sa) => self.static_assert(&mut cx, sa, w.span),
+                WorkKind::Raw(raw) => self.top_raw(&mut cx, w.attrs, raw, w.span),
+                WorkKind::Const(id) => {
+                    self.const_value(*id);
+                }
+            }
+        }
+        self.work = work;
+    }
+
+    fn finish(mut self) -> CheckOutput {
+        // Drop exact repeats (generic checks and specialisations report the
+        // same problem in a function body).
+        let mut seen = HashSet::new();
+        let mut diags = Vec::new();
+        for d in std::mem::take(&mut self.diags) {
+            let key = (d.code, d.primary.span, d.message.clone());
+            if seen.insert(key) {
+                diags.push(d);
+            }
+        }
+        let mut files = BTreeMap::new();
+        for f in self.input.files.iter().chain(&self.input.pack_lib) {
+            files.insert(f.file, f.path.clone());
+        }
+        CheckOutput {
+            items: self.out_items,
+            functions: self.out_fns,
+            vars: self.out_vars,
+            loc: self.out_loc,
+            files,
+            ids: self.ids,
+            diagnostics: diags,
+        }
+    }
+
+    // ---- helpers ----------------------------------------------------------
+
+    pub fn error(&mut self, code: &'static str, msg: impl Into<String>, span: Span) {
+        self.diags.push(Diagnostic::error(code, msg, span));
+    }
+
+    pub fn warn(&mut self, code: &'static str, msg: impl Into<String>, span: Span) {
+        self.diags.push(Diagnostic::warning(code, msg, span));
+    }
+
+    pub fn push(&mut self, d: Diagnostic) {
+        self.diags.push(d);
+    }
+
+    pub fn error_count(&self) -> usize {
+        self.diags
+            .iter()
+            .filter(|d| d.severity == Severity::Error)
+            .count()
+    }
+
+    pub fn mod_id(&self) -> &'a str {
+        &self.input.mod_id
+    }
+
+    pub fn origin(&self, module: ModId) -> NameOrigin {
+        self.modules[module].origin.clone()
+    }
+
+    /// A fresh temporary variable name.
+    pub fn temp(&mut self) -> String {
+        self.temp_counter += 1;
+        format!("{}__tmp_{}", self.mod_id(), self.temp_counter)
+    }
+
+    /// Reports `code` unless `span` is already covered by an error (keeps
+    /// one error per cause).
+    pub fn not_const(&mut self, what: &str, span: Span) {
+        self.error(
+            codes::NOT_CONST,
+            format!("{what} must be known at compile time, but this value is only known in the game"),
+            span,
+        );
+    }
+}
+
+/// Conditions of an item or entry, outermost first.
+pub(crate) type Conds<'a> = Vec<CondRef<'a>>;

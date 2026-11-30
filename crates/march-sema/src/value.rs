@@ -135,7 +135,7 @@ pub(crate) struct Instance {
     pub levels: Vec<Level>,
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Level {
     pub class: ItemId,
     pub bindings: Vec<(String, TExpr)>,

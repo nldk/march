@@ -1,0 +1,208 @@
+//! Type checker and compile-time evaluator (track B).
+//!
+//! [`check`] turns parsed MARCH files into the input of code generation:
+//! construct instances ([`march_ir::ir::IrDecl`]) with generated IDs,
+//! localisation keys and typed IR blocks, specialised `effect`/`trigger`
+//! functions, `extend` variables and top-level raw files, plus diagnostics.
+//! Game knowledge comes only from the [`GamePack`] (its data and the construct
+//! schemas declared in its `lib/` files) and from [`CheckInput::game`].
+//!
+//! # Pipeline
+//!
+//! 1. Construct schemas from the pack's `lib/` files (E0602 elsewhere, E0801).
+//! 2. Every module's items go into one item table; `@if`/`@debugOnly`
+//!    conditions are kept and evaluated lazily.
+//! 3. Named declarations get their generated IDs in source order (numeric
+//!    IDs through [`IdRegistry`]).
+//! 4. Every function body is checked once *generically* (parameters are
+//!    unknown values of their type); calls between functions give the call
+//!    graph for the recursion check (E0501).
+//! 5. Top-level items are processed in module order, then source order.
+//!    Expressions evaluate to compile-time values where possible; runtime
+//!    code becomes IR. Each call of an `effect`/`trigger` function is
+//!    *specialised* for its compile-time arguments and the caller's scope
+//!    type: the call site becomes `CallScripted { name }`, runtime arguments
+//!    are first stored in variables `<name>_<param>`, and the body goes to
+//!    [`CheckOutput::functions`]. Code generation decides inline vs scripted.
+//!
+//! # Conventions for code generation and lowering hooks
+//!
+//! - Loose statements of a `body: effect` / `body: trigger` construct are in
+//!   `IrDecl::blocks["body"]`.
+//! - `String` fields hold their localisation key as `PdxValue::Ident`; the
+//!   text is in the item's `loc`. `name text` constructs (`option "OK"`) have
+//!   `generated_id` = the key of their display text (`<parent>.option1`);
+//!   `name none` constructs `<parent>.<keyword><n>`.
+//! - Missing fields are filled with their schema defaults.
+//! - Single-value effects/triggers have the argument `("value", arg)`.
+//! - `@layout(below: X)` names X by its generated ID.
+
+mod attrs;
+mod calls;
+mod checker;
+mod class;
+mod codes;
+mod cond;
+mod ctx;
+mod decl;
+mod expr;
+mod ids;
+mod items;
+mod recursion;
+mod schema;
+mod stmt;
+mod types;
+mod value;
+
+use march_codegen::{CodegenInput, FnDef, Item};
+use march_diagnostics::{Diagnostic, FileId, Severity};
+use march_gamepack::{GameData, GamePack};
+use march_ir::ir::{IrLoc, IrVar};
+use march_project::ids::IdRegistry;
+use march_project::naming::NameOrigin;
+use march_syntax::ast::SourceFile;
+use std::collections::BTreeMap;
+
+/// One parsed `.march` file.
+#[derive(Debug, Clone)]
+pub struct SourceInput {
+    /// Relative to the project root (or pack folder), forward slashes.
+    pub path: String,
+    /// Module path (`events.belgium`); library files start with the
+    /// library's import name (`focus_utils.layout`).
+    pub module: String,
+    /// The file id used in the AST's spans.
+    pub file: FileId,
+    pub source: String,
+    pub ast: SourceFile,
+    /// Own code or a library (prefix of generated names, contract 3 §5).
+    pub origin: NameOrigin,
+}
+
+/// Build variant (contract 3 §2).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Variant {
+    /// `[mods]` keys included in this build: `mod("x")` is true for them.
+    pub mods: Vec<String>,
+    /// `--debug`: `@if(debug)` and `@debugOnly` content is included.
+    pub debug: bool,
+}
+
+/// Everything the checker needs.
+#[derive(Debug, Clone)]
+pub struct CheckInput {
+    /// `mod.id`.
+    pub mod_id: String,
+    /// Project and library files. Order does not matter (sorted by module).
+    pub files: Vec<SourceInput>,
+    /// The game pack's `lib/` files (see [`load_pack_lib`]).
+    pub pack_lib: Vec<SourceInput>,
+    /// Import names of the project's libraries (`focus_utils`), for W0201.
+    pub libraries: Vec<String>,
+    pub variant: Variant,
+    /// From `GamePack::load_game`; empty = degraded mode.
+    pub game: GameData,
+    /// `march.ids.toml` as loaded.
+    pub ids: IdRegistry,
+}
+
+/// What the checker produces.
+#[derive(Debug, Clone, Default)]
+pub struct CheckOutput {
+    /// Top-level items in source order: construct instances to lower with
+    /// their hook (with their localisation) and top-level raw files.
+    pub items: Vec<Item>,
+    /// Specialised `effect`/`trigger` functions and `extend` methods.
+    pub functions: Vec<FnDef>,
+    /// Persistent variables declared with `extend`.
+    pub vars: Vec<IrVar>,
+    /// Localisation not tied to an item.
+    pub loc: Vec<IrLoc>,
+    /// Source file paths by file id (project, libraries and pack lib).
+    pub files: BTreeMap<FileId, String>,
+    /// The ID registry after assigning IDs: write back to `march.ids.toml`.
+    pub ids: IdRegistry,
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+impl CheckOutput {
+    pub fn has_errors(&self) -> bool {
+        self.diagnostics
+            .iter()
+            .any(|d| d.severity == Severity::Error)
+    }
+
+    /// The input of code generation (`march_codegen::generate`).
+    pub fn codegen_input(&self, mod_id: &str) -> CodegenInput {
+        CodegenInput {
+            mod_id: mod_id.to_owned(),
+            files: self.files.clone(),
+            items: self.items.clone(),
+            functions: self.functions.clone(),
+            loc: self.loc.clone(),
+            ..CodegenInput::default()
+        }
+    }
+}
+
+/// Type checks and evaluates a whole mod. Never panics on bad input: every
+/// problem is a diagnostic, and the output holds whatever could be checked.
+pub fn check(input: &CheckInput, pack: &dyn GamePack) -> CheckOutput {
+    checker::Checker::new(input, pack).run()
+}
+
+/// Reads and parses every `*.march` file in the pack's `lib_dir` (sorted by
+/// name), giving them file ids from `first_file` on. Module path:
+/// `<pack id>.<file stem>`. Parse and read errors are returned as diagnostics.
+pub fn load_pack_lib(pack: &dyn GamePack, first_file: FileId) -> (Vec<SourceInput>, Vec<Diagnostic>) {
+    let mut out = Vec::new();
+    let mut diags = Vec::new();
+    let dir = pack.lib_dir();
+    let mut paths: Vec<_> = match std::fs::read_dir(dir) {
+        Ok(rd) => rd
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.extension().is_some_and(|e| e == "march"))
+            .collect(),
+        Err(e) => {
+            diags.push(Diagnostic::error(
+                codes::PACK_LIB,
+                format!("cannot read game pack library {}: {e}", dir.display()),
+                march_diagnostics::Span::new(first_file, 0, 0),
+            ));
+            return (out, diags);
+        }
+    };
+    paths.sort();
+    for (i, path) in paths.iter().enumerate() {
+        let file = FileId(first_file.0 + i as u32);
+        let stem = path
+            .file_stem()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let text = match std::fs::read_to_string(path) {
+            Ok(t) => t,
+            Err(e) => {
+                diags.push(Diagnostic::error(
+                    codes::PACK_LIB,
+                    format!("cannot read {}: {e}", path.display()),
+                    march_diagnostics::Span::new(file, 0, 0),
+                ));
+                continue;
+            }
+        };
+        let (ast, parse_diags) = march_syntax::parse(file, &text);
+        diags.extend(parse_diags);
+        out.push(SourceInput {
+            path: format!("lib/{stem}.march"),
+            module: format!("{}.{stem}", pack.id()),
+            file,
+            source: text,
+            ast,
+            origin: NameOrigin::Library {
+                name: pack.id().to_owned(),
+                compat: "0".into(),
+            },
+        });
+    }
+    (out, diags)
+}

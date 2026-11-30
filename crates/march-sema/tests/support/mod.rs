@@ -4,192 +4,53 @@
 #![allow(dead_code)]
 
 use march_diagnostics::{Diagnostic, FileId, Severity};
-use march_gamepack::data::{PackData, PackError};
-use march_gamepack::{
-    GameData, GameObject, GamePack, LoweringHook, Os, OutputKind, VariableSyntax,
-};
+use march_gamepack::{GameData, GameObject};
 use march_ir::ir::{IrBlock, IrDecl, IrEffect, IrTrigger};
-use march_pdx::PdxOp;
-use march_project::Manifest;
 use march_project::ids::IdRegistry;
 use march_project::naming::NameOrigin;
 use march_sema::{CheckInput, CheckOutput, SourceInput, Variant};
 use march_syntax::ast::SourceFile;
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
 
 pub const MOD: &str = "m";
 
-/// Extra pack data the HOI4 phase-0 overlay does not have.
-const EXTRA: &str = r#"
-[[effect]]
-game_name = "add_ideas"
-scopes = ["Country"]
-params = [{ name = "value", ty = "ident" }]
-
-[[effect]]
-game_name = "set_country_flag"
-scopes = ["Country"]
-params = [{ name = "value", ty = "ident" }]
-
-[[effect]]
-game_name = "create_wargoal"
-scopes = ["Country"]
-params = [
-    { name = "type", ty = "ident" },
-    { name = "target", ty = { scope = "Country" } },
-]
-
-[[trigger]]
-game_name = "has_country_flag"
-march_name = "hasFlag"
-scopes = ["Country"]
-params = [{ name = "value", ty = "ident" }]
-
-[[trigger]]
-game_name = "num_of_factories"
-scopes = ["Country"]
-params = [{ name = "value", ty = "int" }]
-
-[[trigger]]
-game_name = "is_coastal"
-scopes = ["State"]
-params = [{ name = "value", ty = "bool" }]
-
-[[property]]
-name = "factories"
-scope = "Country"
-trigger = "num_of_factories"
-kinds = ["compare"]
-
-[[property]]
-name = "isCoastal"
-scope = "State"
-trigger = "is_coastal"
-kinds = ["bool_property"]
-
-[[property]]
-name = "infrastructure"
-scope = "State"
-effect = "add_building_construction"
-kinds = ["add_assign"]
-value_param = "level"
-fixed = { type = "infrastructure", instant_build = "yes" }
-
-[[property]]
-name = "dockyards"
-scope = "State"
-effect = "add_building_construction"
-kinds = ["add_assign"]
-value_param = "level"
-fixed = { type = "dockyard", instant_build = "yes" }
-"#;
-
-/// The pack's `lib/` code, as track D might write it.
-pub const PACK_LIB: &str = r#"
-construct event for scope {
-    name id numeric
-    defines Event
-    field title: String
-    field desc: String
-    field picture: Ident = news_event_generic
-    clause when: trigger
-    child option many
+/// Extra constructs for tests that need shapes the HOI4 pack does not have.
+pub const TEST_LIB: &str = r#"
+construct widget {
+    name id prefixed
+    defines Widget
+    field size: Int = 1
+    field label: String = ""
+    clause check: trigger
+    block onUse: effect
+    child part many
+    child cap one
     body: decls
-    lower with hook "event"
+    lower with hook "widget"
 }
 
-construct option {
-    name text
+construct part {
+    name none
+    field weight: Int = 1
+    body: trigger
+    lower with hook "part"
+}
+
+construct cap {
+    name none
     body: effect
-    lower with hook "option"
+    lower with hook "cap"
 }
 
-construct focusTree for Country {
+construct statePlan for State {
     name id prefixed
-    defines FocusTree
-    child focus many
-    body: decls
-    lower with hook "focusTree"
-}
-
-construct focus {
-    name id prefixed
-    defines Focus
-    layout
-    field name: String
-    field icon: Ident = goal_unknown
-    field time: Days = 70 days
-    clause requires: refs Focus
-    clause excludes: refs Focus
-    clause available: trigger
-    clause bypass: trigger
-    block reward: effect in Country
-    lower with hook "focus"
-}
-
-pub effect fire(e: Event, delay: Days = 0 days) {
-    paradox { country_event = { id = ${e} days = ${delay} } }
+    block plan: effect
+    lower with hook "statePlan"
 }
 "#;
 
-pub struct TestPack {
-    data: PackData,
-    lib: PathBuf,
-}
-
-pub fn test_pack() -> TestPack {
-    let base = march_hoi4::Hoi4Pack::bundled().unwrap().data().clone();
-    TestPack {
-        data: base.overlay(PackData::from_toml(EXTRA).unwrap()),
-        lib: PathBuf::from("lib"),
-    }
-}
-
-const VARS: VariableSyntax = VariableSyntax {
-    set: "set_variable",
-    add: "add_to_variable",
-    sub: "subtract_from_variable",
-    mul: "multiply_variable",
-    div: "divide_variable",
-    check: "check_variable",
-    reference_prefix: "var:",
-};
-
-impl GamePack for TestPack {
-    fn id(&self) -> &str {
-        "game"
-    }
-    fn data(&self) -> &PackData {
-        &self.data
-    }
-    fn lib_dir(&self) -> &Path {
-        &self.lib
-    }
-    fn hook(&self, _name: &str) -> Option<&dyn LoweringHook> {
-        None
-    }
-    fn descriptor(&self, _: &Manifest, _: &Path) -> Vec<(PathBuf, Vec<u8>)> {
-        Vec::new()
-    }
-    fn default_mod_dir(&self, _: Os) -> Option<PathBuf> {
-        None
-    }
-    fn detect_install(&self) -> Option<PathBuf> {
-        None
-    }
-    fn load_game(&self, _: Option<&Path>) -> Result<GameData, PackError> {
-        Ok(GameData::default())
-    }
-    fn output_path(&self, _: &OutputKind, _: &str) -> String {
-        String::new()
-    }
-    fn variables(&self) -> &VariableSyntax {
-        &VARS
-    }
-    fn compare_ops(&self) -> &[PdxOp] {
-        &[PdxOp::Lt, PdxOp::Gt, PdxOp::Eq]
-    }
+pub fn pack() -> march_hoi4::Hoi4Pack {
+    march_hoi4::Hoi4Pack::bundled().unwrap()
 }
 
 /// Parses `text`; panics on syntax errors (tests here are about checking).
@@ -205,16 +66,24 @@ pub fn parse(file: FileId, text: &str) -> SourceFile {
 
 pub fn pack_source(text: &str) -> SourceInput {
     SourceInput {
-        path: "lib/constructs.march".into(),
-        module: "game".into(),
-        file: FileId(90),
+        path: "lib/test.march".into(),
+        module: "test".into(),
+        file: FileId(99),
         source: text.into(),
-        ast: parse(FileId(90), text),
+        ast: parse(FileId(99), text),
         origin: NameOrigin::Library {
-            name: "game".into(),
+            name: "test".into(),
             compat: "1".into(),
         },
     }
+}
+
+/// The real pack's `lib/` plus [`TEST_LIB`].
+pub fn pack_lib() -> Vec<SourceInput> {
+    let (mut lib, diags) = march_sema::load_pack_lib(&pack(), FileId(80));
+    assert!(diags.is_empty(), "{diags:#?}");
+    lib.push(pack_source(TEST_LIB));
+    lib
 }
 
 pub fn source_file(index: u32, module: &str, text: &str) -> SourceInput {
@@ -238,7 +107,7 @@ pub fn input(files: &[(&str, &str)]) -> CheckInput {
             .enumerate()
             .map(|(i, (m, t))| source_file(i as u32, m, t))
             .collect(),
-        pack_lib: vec![pack_source(PACK_LIB)],
+        pack_lib: pack_lib(),
         libraries: Vec::new(),
         variant: Variant::default(),
         game: GameData::default(),
@@ -276,7 +145,7 @@ pub fn game_data() -> GameData {
 }
 
 pub fn check(input: &CheckInput) -> CheckOutput {
-    march_sema::check(input, &test_pack())
+    march_sema::check(input, &pack())
 }
 
 /// Checks one module `main` (degraded mode).

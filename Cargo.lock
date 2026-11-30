@@ -553,6 +553,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "march-sema"
+version = "0.1.0"
+dependencies = [
+ "march-codegen",
+ "march-diagnostics",
+ "march-gamepack",
+ "march-hoi4",
+ "march-ir",
+ "march-pdx",
+ "march-project",
+ "march-syntax",
+]
+
+[[package]]
 name = "march-syntax"
 version = "0.1.0"
 dependencies = [
