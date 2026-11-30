@@ -4,5 +4,11 @@
 //! Game-agnostic: everything game-specific comes through `GamePack`.
 
 pub mod codes;
+pub mod error;
+pub mod new;
+pub mod project;
 pub mod render;
 pub mod source;
+pub mod variant;
+
+pub use error::BuildError;

@@ -82,8 +82,7 @@ pub fn render(d: &Diagnostic, db: &SourceDb, color: bool) -> String {
     );
 
     let mut groups: Vec<Group> = Vec::new();
-    let labels =
-        std::iter::once((&d.primary, true)).chain(d.secondary.iter().map(|l| (l, false)));
+    let labels = std::iter::once((&d.primary, true)).chain(d.secondary.iter().map(|l| (l, false)));
     for (label, primary) in labels {
         let Some(file) = db.get(label.span.file) else {
             continue;

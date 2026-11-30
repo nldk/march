@@ -85,7 +85,10 @@ pub fn toml_key_span(text: &str, table: &str, key: &str) -> Option<(u32, u32)> {
         let trimmed = line.trim_start();
         let indent = line.len() - trimmed.len();
         if trimmed.starts_with('[') {
-            let header = trimmed.trim_end().trim_start_matches('[').trim_end_matches(']');
+            let header = trimmed
+                .trim_end()
+                .trim_start_matches('[')
+                .trim_end_matches(']');
             in_table = header.trim() == table;
         } else if in_table {
             for candidate in [key.to_owned(), format!("\"{key}\"")] {
