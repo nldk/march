@@ -1,29 +1,26 @@
-//! Test support: a concise AST builder (until the parser lands), a test game
-//! pack (HOI4 overlay data plus a few extra entries) and the pack's construct
-//! declarations built as AST, exactly as the parser would produce them.
+//! Test support: a test game pack (HOI4 overlay data plus a few extra
+//! entries), the pack's `lib/` construct declarations as MARCH source, and
+//! helpers that parse MARCH text and run the checker.
 #![allow(dead_code)]
-
-pub mod b;
 
 use march_diagnostics::{Diagnostic, FileId, Severity};
 use march_gamepack::data::{PackData, PackError};
 use march_gamepack::{
     GameData, GameObject, GamePack, LoweringHook, Os, OutputKind, VariableSyntax,
 };
+use march_ir::ir::{IrBlock, IrDecl, IrEffect, IrTrigger};
 use march_pdx::PdxOp;
 use march_project::Manifest;
 use march_project::ids::IdRegistry;
 use march_project::naming::NameOrigin;
 use march_sema::{CheckInput, CheckOutput, SourceInput, Variant};
-use march_syntax::ast::*;
+use march_syntax::ast::SourceFile;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use b::*;
-
 pub const MOD: &str = "m";
 
-/// Extra pack data the HOI4 phase-0 overlay does not have yet.
+/// Extra pack data the HOI4 phase-0 overlay does not have.
 const EXTRA: &str = r#"
 [[effect]]
 game_name = "add_ideas"
@@ -34,6 +31,14 @@ params = [{ name = "value", ty = "ident" }]
 game_name = "set_country_flag"
 scopes = ["Country"]
 params = [{ name = "value", ty = "ident" }]
+
+[[effect]]
+game_name = "create_wargoal"
+scopes = ["Country"]
+params = [
+    { name = "type", ty = "ident" },
+    { name = "target", ty = { scope = "Country" } },
+]
 
 [[trigger]]
 game_name = "has_country_flag"
@@ -50,11 +55,6 @@ params = [{ name = "value", ty = "int" }]
 game_name = "is_coastal"
 scopes = ["State"]
 params = [{ name = "value", ty = "bool" }]
-
-[[trigger]]
-game_name = "tag"
-scopes = []
-params = [{ name = "value", ty = { scope = "Country" } }]
 
 [[property]]
 name = "factories"
@@ -83,6 +83,54 @@ effect = "add_building_construction"
 kinds = ["add_assign"]
 value_param = "level"
 fixed = { type = "dockyard", instant_build = "yes" }
+"#;
+
+/// The pack's `lib/` code, as track D might write it.
+pub const PACK_LIB: &str = r#"
+construct event for scope {
+    name id numeric
+    defines Event
+    field title: String
+    field desc: String
+    field picture: Ident = news_event_generic
+    clause when: trigger
+    child option many
+    body: decls
+    lower with hook "event"
+}
+
+construct option {
+    name text
+    body: effect
+    lower with hook "option"
+}
+
+construct focusTree for Country {
+    name id prefixed
+    defines FocusTree
+    child focus many
+    body: decls
+    lower with hook "focusTree"
+}
+
+construct focus {
+    name id prefixed
+    defines Focus
+    layout
+    field name: String
+    field icon: Ident = goal_unknown
+    field time: Days = 70 days
+    clause requires: refs Focus
+    clause excludes: refs Focus
+    clause available: trigger
+    clause bypass: trigger
+    block reward: effect in Country
+    lower with hook "focus"
+}
+
+pub effect fire(e: Event, delay: Days = 0 days) {
+    paradox { country_event = { id = ${e} days = ${delay} } }
+}
 "#;
 
 pub struct TestPack {
@@ -144,113 +192,53 @@ impl GamePack for TestPack {
     }
 }
 
-/// The pack's `lib/` code: `event`, `option`, `focusTree`, `focus` and `fire`.
-pub fn pack_lib_file() -> SourceFile {
-    let event = construct(
-        "event",
-        Some(ConstructFor::AnyScope),
-        vec![
-            sname(SchemaName::IdNumeric),
-            sdefines("Event"),
-            sfield("title", ty("String"), None),
-            sfield("desc", ty("String"), None),
-            sfield("picture", ty("Ident"), Some(p("news_event_generic"))),
-            sclause_trigger("when"),
-            schild("option", Some(ChildCount::Many)),
-            sbody(BodyContext::Decls),
-            shook("event"),
-        ],
-    );
-    let option = construct(
-        "option",
-        None,
-        vec![
-            sname(SchemaName::Text),
-            sbody(BodyContext::Effect),
-            shook("option"),
-        ],
-    );
-    let tree = construct(
-        "focusTree",
-        Some(ConstructFor::Type(ty("Country"))),
-        vec![
-            sname(SchemaName::IdPrefixed),
-            sdefines("FocusTree"),
-            schild("focus", Some(ChildCount::Many)),
-            sbody(BodyContext::Decls),
-            shook("focusTree"),
-        ],
-    );
-    let focus = construct(
-        "focus",
-        None,
-        vec![
-            sname(SchemaName::IdPrefixed),
-            sdefines("Focus"),
-            slayout(),
-            sfield("name", ty("String"), None),
-            sfield("icon", ty("Ident"), Some(p("goal_unknown"))),
-            sfield("time", ty("Days"), Some(dur(int(70), DurationUnit::Days))),
-            sclause_refs("requires", "Focus"),
-            sclause_refs("excludes", "Focus"),
-            sclause_trigger("available"),
-            sclause_trigger("bypass"),
-            sblock("reward", Context::Effect, Some(ty("Country"))),
-            shook("focus"),
-        ],
-    );
-    let fire = pub_item(fn_item(
-        FnKind::Effect,
-        "fire",
-        vec![
-            param("e", ty("Event"), None),
-            param("delay", ty("Days"), Some(dur(int(0), DurationUnit::Days))),
-        ],
-        None,
-        vec![stmt_raw(raw_m(
-            "country_event = { id = $ days = $ }",
-            vec![p("e"), p("delay")],
-        ))],
-    ));
-    file(vec![
-        item(ItemKind::Construct(event)),
-        item(ItemKind::Construct(option)),
-        item(ItemKind::Construct(tree)),
-        item(ItemKind::Construct(focus)),
-        fire,
-    ])
+/// Parses `text`; panics on syntax errors (tests here are about checking).
+pub fn parse(file: FileId, text: &str) -> SourceFile {
+    let (ast, diags) = march_syntax::parse(file, text);
+    let errs: Vec<_> = diags
+        .iter()
+        .filter(|d| d.severity == Severity::Error)
+        .collect();
+    assert!(errs.is_empty(), "parse errors: {errs:#?}");
+    ast
 }
 
-pub fn pack_lib() -> Vec<SourceInput> {
-    vec![SourceInput {
+pub fn pack_source(text: &str) -> SourceInput {
+    SourceInput {
         path: "lib/constructs.march".into(),
         module: "game".into(),
         file: FileId(90),
-        source: String::new(),
-        ast: pack_lib_file(),
+        source: text.into(),
+        ast: parse(FileId(90), text),
         origin: NameOrigin::Library {
             name: "game".into(),
             compat: "1".into(),
         },
-    }]
+    }
 }
 
-pub fn source(module: &str, ast: SourceFile) -> SourceInput {
+pub fn source_file(index: u32, module: &str, text: &str) -> SourceInput {
     SourceInput {
         path: format!("src/{}.march", module.replace('.', "/")),
         module: module.into(),
-        file: FileId(0),
-        source: String::new(),
-        ast,
+        file: FileId(index),
+        source: text.into(),
+        ast: parse(FileId(index), text),
         origin: NameOrigin::Own,
     }
 }
 
-pub fn input(files: Vec<SourceInput>) -> CheckInput {
+/// Input with the given `(module, text)` files, the test pack lib and empty
+/// game data (degraded mode).
+pub fn input(files: &[(&str, &str)]) -> CheckInput {
     CheckInput {
         mod_id: MOD.into(),
-        files,
-        pack_lib: pack_lib(),
+        files: files
+            .iter()
+            .enumerate()
+            .map(|(i, (m, t))| source_file(i as u32, m, t))
+            .collect(),
+        pack_lib: vec![pack_source(PACK_LIB)],
         libraries: Vec::new(),
         variant: Variant::default(),
         game: GameData::default(),
@@ -287,20 +275,26 @@ pub fn game_data() -> GameData {
     }
 }
 
-pub fn check_input(input: &CheckInput) -> CheckOutput {
-    let pack = test_pack();
-    march_sema::check(input, &pack)
+pub fn check(input: &CheckInput) -> CheckOutput {
+    march_sema::check(input, &test_pack())
 }
 
-/// Checks one module `main` with the given items.
-pub fn run(items: Vec<Item>) -> CheckOutput {
-    check_input(&input(vec![source("main", file(items))]))
+/// Checks one module `main` (degraded mode).
+pub fn run(text: &str) -> CheckOutput {
+    check(&input(&[("main", text)]))
 }
 
-pub fn run_game(items: Vec<Item>) -> CheckOutput {
-    let mut inp = input(vec![source("main", file(items))]);
+/// Checks one module `main` with [`game_data`].
+pub fn run_game(text: &str) -> CheckOutput {
+    let mut inp = input(&[("main", text)]);
     inp.game = game_data();
-    check_input(&inp)
+    check(&inp)
+}
+
+pub fn run_debug(text: &str) -> CheckOutput {
+    let mut inp = input(&[("main", text)]);
+    inp.variant.debug = true;
+    check(&inp)
 }
 
 pub fn errors(out: &CheckOutput) -> Vec<&Diagnostic> {
@@ -312,10 +306,6 @@ pub fn errors(out: &CheckOutput) -> Vec<&Diagnostic> {
 
 pub fn codes(out: &CheckOutput) -> Vec<&'static str> {
     out.diagnostics.iter().map(|d| d.code).collect()
-}
-
-pub fn error_codes(out: &CheckOutput) -> Vec<&'static str> {
-    errors(out).iter().map(|d| d.code).collect()
 }
 
 #[track_caller]
@@ -333,7 +323,16 @@ pub fn assert_code(out: &CheckOutput, code: &str) {
     );
 }
 
-pub fn decls(out: &CheckOutput) -> Vec<&march_ir::ir::IrDecl> {
+/// The diagnostic with `code`; panics if absent.
+#[track_caller]
+pub fn diag<'o>(out: &'o CheckOutput, code: &str) -> &'o Diagnostic {
+    out.diagnostics
+        .iter()
+        .find(|d| d.code == code)
+        .unwrap_or_else(|| panic!("expected {code}, got {:#?}", out.diagnostics))
+}
+
+pub fn decls(out: &CheckOutput) -> Vec<&IrDecl> {
     out.items
         .iter()
         .filter_map(|i| match i {
@@ -343,8 +342,8 @@ pub fn decls(out: &CheckOutput) -> Vec<&march_ir::ir::IrDecl> {
         .collect()
 }
 
-pub fn decl<'o>(out: &'o CheckOutput, id: &str) -> &'o march_ir::ir::IrDecl {
-    fn find<'d>(d: &'d march_ir::ir::IrDecl, id: &str) -> Option<&'d march_ir::ir::IrDecl> {
+pub fn decl<'o>(out: &'o CheckOutput, id: &str) -> &'o IrDecl {
+    fn find<'d>(d: &'d IrDecl, id: &str) -> Option<&'d IrDecl> {
         if d.generated_id == id {
             return Some(d);
         }
@@ -364,6 +363,19 @@ pub fn decl<'o>(out: &'o CheckOutput, id: &str) -> &'o march_ir::ir::IrDecl {
         })
 }
 
+/// Effects of block `name` of the declaration `id`.
+pub fn effects<'o>(out: &'o CheckOutput, id: &str, name: &str) -> &'o Vec<IrEffect> {
+    match decl(out, id).blocks.get(name) {
+        Some(IrBlock::Effect(e)) => e,
+        other => panic!("no effect block {name} in {id}: {other:?}"),
+    }
+}
+
+/// Effects of the first option of event `id`.
+pub fn option_effects<'o>(out: &'o CheckOutput, id: &str) -> &'o Vec<IrEffect> {
+    effects(out, &format!("{id}.option1"), "body")
+}
+
 pub fn function<'o>(out: &'o CheckOutput, name: &str) -> &'o march_codegen::FnDef {
     out.functions
         .iter()
@@ -374,4 +386,25 @@ pub fn function<'o>(out: &'o CheckOutput, name: &str) -> &'o march_codegen::FnDe
                 out.functions.iter().map(|f| &f.name).collect::<Vec<_>>()
             )
         })
+}
+
+pub fn fn_effects<'o>(out: &'o CheckOutput, name: &str) -> &'o Vec<IrEffect> {
+    match &function(out, name).body {
+        march_codegen::FnBody::Effect(e) => e,
+        other => panic!("{name} is not an effect: {other:?}"),
+    }
+}
+
+pub fn fn_trigger<'o>(out: &'o CheckOutput, name: &str) -> &'o IrTrigger {
+    match &function(out, name).body {
+        march_codegen::FnBody::Trigger(t) => t,
+        other => panic!("{name} is not a trigger: {other:?}"),
+    }
+}
+
+/// Wraps statements in an event option: `event E for Country BEL { … option "O" { stmts } }`.
+pub fn in_option(stmts: &str) -> String {
+    format!(
+        "event E for Country BEL {{\n    title = \"T\"\n    desc = \"D\"\n    option \"O\" {{\n{stmts}\n    }}\n}}\n"
+    )
 }
