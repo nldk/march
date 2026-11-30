@@ -159,7 +159,10 @@ fn indent(out: &mut String, depth: usize) {
 
 /// Number of lines `write_script` writes for `node` (used for source maps).
 pub fn line_count(node: &PdxNode) -> usize {
-    let comment = node.comment.as_deref().map_or(0, |c| c.matches('\n').count());
+    let comment = node
+        .comment
+        .as_deref()
+        .map_or(0, |c| c.matches('\n').count());
     comment
         + match &node.value {
             PdxValue::Raw(text) => text.lines().count(),
