@@ -10,6 +10,7 @@
 //! | [`check_conflicts`] | W1110–W1114 |
 //! | [`translate_log`] | W1120 |
 //! | [`save_compat`], [`stale_ids`] | W1130, W0702 |
+//! | [`test_runner`], [`parse_test_log`], [`TestReport`] (`march test`) | — |
 //!
 //! Diagnostics that have no source location (a removed ID, another mod's
 //! file) use [`UNLOCATED`]; renderers show their message and help only.
@@ -22,6 +23,7 @@ mod log;
 mod program;
 mod saves;
 mod sprites;
+mod testrun;
 
 pub use conflicts::{
     ConflictInput, Descriptor, OtherMod, check_conflicts, installed_mods, read_descriptor,
@@ -32,6 +34,10 @@ pub use log::{LogEntry, LogTarget, lookup, parse_log_line, translate_log};
 pub use program::{Allow, Program};
 pub use saves::{SavedIds, ids_file_name, save_compat, stale_ids};
 pub use sprites::{scan_sprites, sprites_in_files, sprites_in_gfx};
+pub use testrun::{
+    Outcome, SourcePos, SourceText, TEST_MARKER, TestEntry, TestIndex, TestOutcome, TestReport,
+    TestRun, parse_test_log, test_runner, tests_file_name,
+};
 
 use march_diagnostics::{FileId, Span};
 

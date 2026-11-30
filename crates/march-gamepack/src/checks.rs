@@ -33,6 +33,45 @@ pub struct CheckRules {
     pub ignore_files: Vec<String>,
     /// The game's error log, relative to the parent of the user mod folder.
     pub error_log: Option<String>,
+    /// `march test`: how tests are declared, run and logged. `None`: the
+    /// game has no tests.
+    pub tests: Option<TestRules>,
+}
+
+/// `march test` (spec §8.1). Debug builds call `runner_hook` once with a
+/// synthetic declaration: `generated_id` = the runner ID, field `run` = the
+/// run ID (string), `children` = every top-level `construct` declaration in
+/// source order. The hook writes code that logs the `MARCH_TEST` protocol
+/// (`march_check::TEST_MARKER`) to the game's log.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TestRules {
+    /// Construct of test declarations.
+    pub construct: String,
+    /// Child construct of one check, numbered from 1 in source order.
+    pub expect: String,
+    /// Lowering hook that writes the runner.
+    pub runner_hook: String,
+    /// The runner's generated ID; `{mod_id}` is replaced.
+    pub runner_id: String,
+    /// What the user types in game to run the tests; `{mod_id}` and
+    /// `{runner_id}` are replaced.
+    pub command: String,
+    /// The log the results go to, relative to the parent of the user mod
+    /// folder.
+    pub log: String,
+}
+
+impl TestRules {
+    pub fn runner_id(&self, mod_id: &str) -> String {
+        self.runner_id.replace("{mod_id}", mod_id)
+    }
+
+    pub fn command(&self, mod_id: &str) -> String {
+        self.command
+            .replace("{runner_id}", &self.runner_id(mod_id))
+            .replace("{mod_id}", mod_id)
+    }
 }
 
 /// A test on a declaration's field. An absent field passes no test.
@@ -189,5 +228,26 @@ mod tests {
         assert_eq!(rules.ids[0].extension, "txt");
         assert_eq!(rules.sprites.unwrap().container, "spriteTypes");
         assert!(CheckRules::from_toml("nope = 1").is_err());
+        assert!(rules.tests.is_none());
+    }
+
+    #[test]
+    fn test_rules_parse_from_toml() {
+        let rules = CheckRules::from_toml(
+            r#"
+            [tests]
+            construct = "test"
+            expect = "expect"
+            runner_hook = "testRunner"
+            runner_id = "{mod_id}_tests.1"
+            command = "event {runner_id}"
+            log = "logs/game.log"
+            "#,
+        )
+        .unwrap();
+        let tests = rules.tests.unwrap();
+        assert_eq!(tests.runner_id("m"), "m_tests.1");
+        assert_eq!(tests.command("m"), "event m_tests.1");
+        assert_eq!(tests.log, "logs/game.log");
     }
 }

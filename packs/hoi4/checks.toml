@@ -105,3 +105,15 @@ path = ["*"]
 kind = "scripted trigger"
 dir = "common/scripted_triggers"
 path = ["*"]
+
+# `march test` (spec §8.1): debug builds lower every `test` at once with the
+# "testRunner" hook into one hidden event; the console `event` command
+# ("Arguments: event id, <Target Country Tag>", 1.20 console docs) fires it.
+# The `log` effect prints to game.log (1.20 effects docs).
+[tests]
+construct = "test"
+expect = "expect"
+runner_hook = "testRunner"
+runner_id = "{mod_id}_tests.1"
+command = "event {runner_id}"
+log = "logs/game.log"

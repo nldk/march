@@ -330,6 +330,90 @@ fn log_translates_error_log_lines() {
 }
 
 #[test]
+fn test_builds_through_the_compiler() {
+    let tmp = tempfile::tempdir().unwrap();
+    assert!(march(tmp.path(), &["new", "m"]).status.success());
+    let dir = tmp.path().join("m");
+    let mods = tmp.path().join("mods");
+    let out = march(&dir, &["test", "--mod-dir", mods.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(stderr(&out).contains("error[E0906]"), "{}", stderr(&out));
+    assert!(!mods.exists());
+}
+
+#[test]
+fn test_results_report_the_latest_run() {
+    let tmp = tempfile::tempdir().unwrap();
+    assert!(march(tmp.path(), &["new", "m"]).status.success());
+    let dir = tmp.path().join("m");
+    let log = tmp.path().join("game.log");
+    let args = ["test", "--results", "--log", log.to_str().unwrap()];
+
+    let out = march(&dir, &args);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(
+        stderr(&out).contains("run `march test` first"),
+        "{}",
+        stderr(&out)
+    );
+
+    // the last debug build's index (the compiler is not wired in yet)
+    put(
+        &dir,
+        "target/default/m.tests.json",
+        r#"{ "run_id": "r1", "runner_id": "m_tests.1", "command": "event m_tests.1",
+             "tests": [
+               { "id": "m__A", "name": "Belgium gets factories",
+                 "at": { "file": "src/main.march", "line": 3, "column": 1 },
+                 "expects": [ { "file": "src/main.march", "line": 5, "column": 5 },
+                              { "file": "src/main.march", "line": 6, "column": 5 } ] }
+             ] }"#,
+    );
+    put(tmp.path(), "game.log", "[10:00:00][1936.01.01.12]: hello\n");
+    let out = march(&dir, &args);
+    assert_eq!(out.status.code(), Some(1), "nothing ran");
+    let text = stdout(&out);
+    assert!(text.contains("No test run found"), "{text}");
+    assert!(text.contains("event m_tests.1"), "{text}");
+
+    put(
+        tmp.path(),
+        "game.log",
+        "[10:00:00][1936.01.01.12]: MARCH_TEST BEGIN r1\n\
+         [10:00:00][1936.01.01.12]: MARCH_TEST m__A 1 PASS\n\
+         [10:00:00][1936.01.01.12]: MARCH_TEST m__A 2 FAIL\n\
+         [10:00:00][1936.01.01.12]: MARCH_TEST END r1\n",
+    );
+    let out = march(&dir, &args);
+    assert_eq!(out.status.code(), Some(1), "a failure");
+    let text = stdout(&out);
+    assert!(
+        text.contains("FAIL     Belgium gets factories  (src/main.march:3:1)"),
+        "{text}"
+    );
+    assert!(
+        text.contains("expect 2 failed  (src/main.march:6:5)"),
+        "{text}"
+    );
+    assert!(
+        text.contains("1 tests: 0 passed, 1 failed, 0 not run"),
+        "{text}"
+    );
+
+    put(
+        tmp.path(),
+        "game.log",
+        "[10:00:00][1936.01.01.12]: MARCH_TEST BEGIN r1\n\
+         [10:00:00][1936.01.01.12]: MARCH_TEST m__A 1 PASS\n\
+         [10:00:00][1936.01.01.12]: MARCH_TEST m__A 2 PASS\n\
+         [10:00:00][1936.01.01.12]: MARCH_TEST END r1\n",
+    );
+    let out = march(&dir, &args);
+    assert!(out.status.success(), "{}", stdout(&out));
+    assert!(stdout(&out).contains("1 passed"), "{}", stdout(&out));
+}
+
+#[test]
 fn outside_a_project_is_a_clear_error() {
     let tmp = tempfile::tempdir().unwrap();
     let out = march(tmp.path(), &["build"]);

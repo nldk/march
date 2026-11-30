@@ -228,6 +228,8 @@ Only the **major** version is in library prefixes (spec §8.3): updating 1.2 →
 target/<variant>/
 ├── <mod_id>.mod               launcher descriptor (path="..." points to the folder below)
 ├── <mod_id>.marchmap.json     source map
+├── <mod_id>.ids.json          IDs of this build (save compatibility, track G)
+├── <mod_id>.tests.json        tests of the last debug build (`march test`, contract 4 §5)
 └── <mod_id>/
     ├── descriptor.mod
     ├── common/…  events/…  interface/…  gfx/…   (game pack decides folders)

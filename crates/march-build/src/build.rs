@@ -1,6 +1,8 @@
 //! `march build` / `march check`: compile, then write
 //! `target/<variant>/<mod_id>/…`, the descriptor, the source map and
 //! `march.ids.toml` (contract 3 §6). Nothing is written if any error exists.
+//! Debug builds also get the pack's test runner and
+//! `target/<variant>/<mod_id>.tests.json` (`march test`).
 
 use crate::assets::build_assets;
 use crate::codes;
@@ -10,9 +12,10 @@ use crate::loc::translated_files;
 use crate::project::{IDS_FILE, LOCK_FILE, Project};
 use crate::source::manifest_span;
 use crate::variant::{Variant, descriptor_manifest};
-use march_diagnostics::{Diagnostic, Severity};
+use march_check::{SourceText, tests_file_name};
+use march_diagnostics::{Diagnostic, FileId, Severity};
 use march_gamepack::GamePack;
-use march_pdx::LocFile;
+use march_pdx::{LocFile, write_script};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -172,6 +175,44 @@ pub fn build_checked(
             saved.to_json().into_bytes(),
         );
     }
+    // `march test`: only debug builds contain the test runner.
+    if variant.debug
+        && let Some(program) = &result.program
+        && let Some(rules) = pack.check_rules().and_then(|r| r.tests.as_ref())
+    {
+        let sources: BTreeMap<FileId, SourceText> = project
+            .sources
+            .files()
+            .iter()
+            .map(|f| {
+                let text = SourceText {
+                    display: &f.display,
+                    text: &f.text,
+                };
+                (f.id, text)
+            })
+            .collect();
+        match march_check::test_runner(program, pack, rules, &sources) {
+            Ok(Some((output, index))) => {
+                for f in output.files {
+                    let Some(p) = safe_relative(&f.path) else {
+                        diagnostics.push(bad_path(format!(
+                            "test runner path `{}` is not a relative path inside the mod folder",
+                            f.path
+                        )));
+                        continue;
+                    };
+                    let bytes = write_script(&f.nodes).into_bytes();
+                    if files.insert(format!("{mod_id}/{p}"), bytes).is_some() {
+                        diagnostics.push(bad_path(format!("two outputs write `{p}`")));
+                    }
+                }
+                files.insert(tests_file_name(mod_id), index.to_json().into_bytes());
+            }
+            Ok(None) => {}
+            Err(diags) => diagnostics.extend(diags),
+        }
+    }
 
     let mut report = BuildReport {
         diagnostics,
@@ -196,6 +237,14 @@ pub fn build_checked(
     report.changed = sync_dir(&report.mod_dir, &inside)?;
     for (rel, bytes) in &outside {
         write_if_changed(&report.out_dir.join(rel), bytes)?;
+    }
+    // A debug build without tests leaves no index of earlier tests behind.
+    let tests_index = tests_file_name(mod_id);
+    if variant.debug && !outside.contains_key(&tests_index) {
+        let path = report.out_dir.join(tests_index);
+        if path.exists() {
+            fs::remove_file(&path).map_err(BuildError::io(&path))?;
+        }
     }
     if let Some(ids) = &result.ids
         && *ids != project.ids
