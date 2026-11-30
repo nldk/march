@@ -361,7 +361,9 @@ fn cmd_log(args: &BuildArgs, log: Option<&Path>) -> Result<(), Failed> {
 fn cmd_install(args: &BuildArgs, mod_dir: Option<&Path>, force: bool) -> Result<(), Failed> {
     let session = open_session(args)?;
     let report = build(&session, BuildMode::Write)?;
-    let installed = session.install(&report, mod_dir, &InstallOptions { force }).map_err(report_error)?;
+    let installed = session
+        .install(&report, mod_dir, &InstallOptions { force })
+        .map_err(report_error)?;
     println!("Installed into {}", installed.folder.display());
     Ok(())
 }
@@ -374,7 +376,9 @@ fn cmd_test(args: &BuildArgs, mod_dir: Option<&Path>, force: bool) -> Result<(),
     };
     let session = open_session(&args)?;
     let report = build(&session, BuildMode::Write)?;
-    let installed = session.install(&report, mod_dir, &InstallOptions { force }).map_err(report_error)?;
+    let installed = session
+        .install(&report, mod_dir, &InstallOptions { force })
+        .map_err(report_error)?;
     println!("Installed into {}", installed.folder.display());
     match session.test_index() {
         Ok(index) if !index.tests.is_empty() => {
@@ -421,7 +425,9 @@ fn watch_cycle(
     let session = open_session(args)?;
     let report = build(&session, BuildMode::Write)?;
     if install {
-        let installed = session.install(&report, mod_dir, &InstallOptions { force }).map_err(report_error)?;
+        let installed = session
+            .install(&report, mod_dir, &InstallOptions { force })
+            .map_err(report_error)?;
         println!("Installed into {}", installed.folder.display());
     } else {
         println!("Built → {}", report.mod_dir.display());

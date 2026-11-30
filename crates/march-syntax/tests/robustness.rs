@@ -49,7 +49,10 @@ fn deep_nesting_is_an_error_not_a_crash() {
             "if (true) {\n".repeat(n),
             "}\n".repeat(n)
         ),
-        format!("trigger t() -> Bool {{\n    return {}true\n}}\n", "!".repeat(n)),
+        format!(
+            "trigger t() -> Bool {{\n    return {}true\n}}\n",
+            "!".repeat(n)
+        ),
         format!("const X = {}1\n", "-".repeat(n)),
         format!("const X = {}1{}\n", "[".repeat(n), "]".repeat(n)),
         format!(

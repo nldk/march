@@ -504,7 +504,10 @@ fn tree_weight_beats_vanilla_and_is_configurable() {
     generic.fields.insert("default".into(), boolean(true));
     generic.fields.insert("weight".into(), int(30));
     let (_, text) = script(&lower("focusTree", &input(generic, vec![])).unwrap());
-    assert!(text.contains("\tcountry = {\n\t\tfactor = 30\n\t}\n"), "{text}");
+    assert!(
+        text.contains("\tcountry = {\n\t\tfactor = 30\n\t}\n"),
+        "{text}"
+    );
 
     // Both: the default weight for everyone, the tag's on top.
     let mut both = tree(vec![]);
