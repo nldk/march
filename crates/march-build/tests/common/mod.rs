@@ -20,6 +20,8 @@ pub struct FakePack {
     pub lib: PathBuf,
     pub mod_dir: Option<PathBuf>,
     pub install: Option<PathBuf>,
+    /// Extra descriptor files (to test path checks).
+    pub extra_descriptor: Vec<(PathBuf, Vec<u8>)>,
 }
 
 impl Default for FakePack {
@@ -29,6 +31,7 @@ impl Default for FakePack {
             lib: PathBuf::new(),
             mod_dir: None,
             install: None,
+            extra_descriptor: Vec::new(),
         }
     }
 }
@@ -71,6 +74,9 @@ impl GamePack for FakePack {
             ),
             (PathBuf::from(format!("{id}.mod")), outer.into_bytes()),
         ]
+        .into_iter()
+        .chain(self.extra_descriptor.iter().cloned())
+        .collect()
     }
     fn default_mod_dir(&self, _os: Os) -> Option<PathBuf> {
         self.mod_dir.clone()

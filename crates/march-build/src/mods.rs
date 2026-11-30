@@ -1,0 +1,110 @@
+//! `[mods]`: finding the other mods this one depends on, warning (W0901)
+//! when one is not installed.
+
+use crate::codes;
+use crate::project::Project;
+use crate::source::{manifest_span, toml_key_span};
+use march_diagnostics::{Diagnostic, FileId, Span};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+/// Where to look for workshop mods.
+#[derive(Debug, Clone, Default)]
+pub struct ModSearch {
+    /// Steam `…/steamapps/workshop/content` folders; a workshop mod is any
+    /// `<content>/<app id>/<workshop id>` folder.
+    pub workshop_dirs: Vec<PathBuf>,
+    /// The game's user mod folder; `ugc_<workshop id>.mod` there (written by
+    /// the launcher) points to the downloaded mod.
+    pub mod_dir: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModStatus {
+    /// Key in `[mods]`.
+    pub key: String,
+    /// The mod's folder, if found.
+    pub location: Option<PathBuf>,
+}
+
+/// `<steamapps>/workshop/content` for a game installed at
+/// `<steamapps>/common/<game>`, if that folder exists.
+pub fn workshop_dirs_for_install(install: &Path) -> Vec<PathBuf> {
+    install
+        .parent()
+        .and_then(Path::parent)
+        .map(|steamapps| steamapps.join("workshop").join("content"))
+        .filter(|d| d.is_dir())
+        .into_iter()
+        .collect()
+}
+
+/// `path="…"` from a launcher `.mod` file.
+fn descriptor_path(text: &str) -> Option<PathBuf> {
+    text.lines().find_map(|line| {
+        let rest = line.trim().strip_prefix("path")?.trim_start();
+        let value = rest.strip_prefix('=')?.trim();
+        Some(PathBuf::from(value.trim_matches('"')))
+    })
+}
+
+fn find_workshop(id: u64, search: &ModSearch) -> Option<PathBuf> {
+    for content in &search.workshop_dirs {
+        let Ok(apps) = fs::read_dir(content) else {
+            continue;
+        };
+        for app in apps.flatten() {
+            let dir = app.path().join(id.to_string());
+            if dir.is_dir() {
+                return Some(dir);
+            }
+        }
+    }
+    let descriptor = search.mod_dir.as_ref()?.join(format!("ugc_{id}.mod"));
+    let path = descriptor_path(&fs::read_to_string(descriptor).ok()?)?;
+    path.is_dir().then_some(path)
+}
+
+/// Locates every `[mods]` entry; one W0901 per entry that is not found.
+pub fn check_mods(project: &Project, search: &ModSearch) -> (Vec<ModStatus>, Vec<Diagnostic>) {
+    let text = project
+        .sources
+        .get(FileId(0))
+        .map_or("", |f| f.text.as_str());
+    let mut status = Vec::new();
+    let mut diags = Vec::new();
+    for (key, dep) in &project.manifest.mods {
+        let location = match (&dep.path, dep.workshop) {
+            (Some(path), _) => {
+                let dir = project.root.join(path);
+                dir.is_dir().then(|| fs::canonicalize(&dir).unwrap_or(dir))
+            }
+            (None, Some(id)) => find_workshop(id, search),
+            (None, None) => None,
+        };
+        if location.is_none() {
+            let span = toml_key_span(text, "mods", key)
+                .map_or(manifest_span(), |(s, e)| Span::new(FileId(0), s, e));
+            let what = match (&dep.path, dep.workshop) {
+                (Some(path), _) => format!("no folder at {}", path.display()),
+                (None, Some(id)) => format!("workshop item {id} is not downloaded"),
+                (None, None) => "no location given".to_owned(),
+            };
+            diags.push(
+                Diagnostic::warning(
+                    codes::MOD_NOT_INSTALLED,
+                    format!("mod `{key}` is not installed ({what})"),
+                    span,
+                )
+                .with_help(
+                    "subscribe to it / fix the path; until then its content cannot be checked",
+                ),
+            );
+        }
+        status.push(ModStatus {
+            key: key.clone(),
+            location,
+        });
+    }
+    (status, diags)
+}
