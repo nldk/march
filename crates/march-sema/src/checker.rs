@@ -144,6 +144,7 @@ impl<'a> Checker<'a> {
             loc: self.out_loc,
             files,
             ids: self.ids,
+            constructs: self.schemas.registry.iter().cloned().collect(),
             diagnostics: diags,
         }
     }

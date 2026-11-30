@@ -57,6 +57,7 @@ mod value;
 use march_codegen::{CodegenInput, FnDef, Item};
 use march_diagnostics::{Diagnostic, FileId, Severity};
 use march_gamepack::{GameData, GamePack};
+use march_ir::construct::{ConstructRegistry, ConstructSchema};
 use march_ir::ir::{IrLoc, IrVar};
 use march_project::ids::IdRegistry;
 use march_project::naming::NameOrigin;
@@ -122,10 +123,22 @@ pub struct CheckOutput {
     pub files: BTreeMap<FileId, String>,
     /// The ID registry after assigning IDs: write back to `march.ids.toml`.
     pub ids: IdRegistry,
+    /// Construct schemas of the game pack (see [`CheckOutput::construct_registry`]).
+    pub constructs: Vec<ConstructSchema>,
     pub diagnostics: Vec<Diagnostic>,
 }
 
 impl CheckOutput {
+    /// The registry code generation looks hooks up in.
+    pub fn construct_registry(&self) -> ConstructRegistry {
+        let mut reg = ConstructRegistry::default();
+        for s in &self.constructs {
+            // Duplicates were reported (E0801) while checking.
+            let _ = reg.register(s.clone());
+        }
+        reg
+    }
+
     pub fn has_errors(&self) -> bool {
         self.diagnostics
             .iter()
