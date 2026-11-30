@@ -106,9 +106,32 @@ impl<'a> Checker<'a> {
         match &s.kind {
             StmtKind::Let { name, ty, value } => {
                 let ty = ty.as_ref().and_then(|t| self.resolve_type(cx.module, t));
-                let v = self.expr(cx, value, ty.as_ref());
+                let mut v = self.expr(cx, value, ty.as_ref());
                 if let Some(t) = &ty {
                     self.check_assignable(&v, t, value.span);
+                }
+                // `let` holds the value of now: a game value is copied.
+                if matches!(v.kind, TKind::Prop { .. } | TKind::GameValue { .. })
+                    && crate::value::is_numeric(&v.ty)
+                    && let Some(Ok(_)) = self.game_read(&v)
+                {
+                    let name = match self.var_value(cx, &v, value.span) {
+                        Some((IrArg::Var(tmp), true)) => Some(tmp),
+                        Some((arg, _)) => {
+                            let tmp = self.new_temp(cx);
+                            self.emit_set(cx, &[], &tmp, arg, value.span);
+                            Some(tmp)
+                        }
+                        None => None,
+                    };
+                    v = match name {
+                        Some(name) => TExpr {
+                            ty: v.ty.clone(),
+                            kind: TKind::Var { name, scope: None },
+                            span: v.span,
+                        },
+                        None => TExpr::error(v.span),
+                    };
                 }
                 flush(cx, out);
                 cx.bind(&name.text, v, false);
@@ -121,10 +144,13 @@ impl<'a> Checker<'a> {
                 }
                 let var_ty = ty.unwrap_or_else(|| v.ty.clone());
                 let bound = match &v.kind {
-                    TKind::Const(_) | TKind::Var { .. } => {
+                    TKind::Const(_)
+                    | TKind::Var { .. }
+                    | TKind::Prop { .. }
+                    | TKind::GameValue { .. } => {
                         let var = format!("{}_{}", self.temp(), name.text);
                         self.temporaries.insert(var.clone());
-                        match self.arg_of(cx, &v, true, value.span) {
+                        match self.var_value(cx, &v, value.span).map(|(a, _)| a) {
                             Some(arg) => {
                                 flush(cx, out);
                                 out.push(IrEffect::SetVar {
@@ -397,6 +423,14 @@ impl<'a> Checker<'a> {
             TKind::Opaque => {
                 self.expr(cx, value, None);
             }
+            TKind::GameValue { value: i, .. } => self.error(
+                codes::BAD_ASSIGN,
+                format!(
+                    "`{}` is a game value: it can only be read",
+                    self.data.values[i].march_name
+                ),
+                target.span,
+            ),
             _ => self.error(
                 codes::BAD_ASSIGN,
                 "only properties and variables can be assigned to",
@@ -470,6 +504,11 @@ impl<'a> Checker<'a> {
         let Some(mut arg) = self.arg_of(cx, &v, accepts, value.span) else {
             return;
         };
+        let chain = scope.chain(cx.depth());
+        if !chain.is_empty() {
+            // Read here, used inside the property's scope.
+            arg = self.scope_safe(cx, arg, value.span);
+        }
         if op == AssignOp::SubAssign {
             arg = match negate_arg(&arg) {
                 Some(a) => a,
@@ -494,7 +533,6 @@ impl<'a> Checker<'a> {
             args,
             span,
         };
-        let chain = scope.chain(cx.depth());
         cx.pre.extend(wrap_effects(&chain, vec![call], span));
     }
 
@@ -563,9 +601,14 @@ impl<'a> Checker<'a> {
             );
             return;
         }
-        let Some(arg) = self.arg_of(cx, &v, true, value.span) else {
+        let Some((mut arg, _)) = self.var_value(cx, &v, value.span) else {
             return;
         };
+        let chain = scope.map(|s| s.chain(cx.depth())).unwrap_or_default();
+        if !chain.is_empty() {
+            // Read here, used inside the variable's scope.
+            arg = self.scope_safe(cx, arg, value.span);
+        }
         let name = name.to_owned();
         let eff = match op {
             AssignOp::Assign => IrEffect::SetVar {
@@ -585,7 +628,6 @@ impl<'a> Checker<'a> {
                 span,
             },
         };
-        let chain = scope.map(|s| s.chain(cx.depth())).unwrap_or_default();
         cx.pre.extend(wrap_effects(&chain, vec![eff], span));
     }
 
