@@ -5,6 +5,7 @@
 use crate::pack::PackInfo;
 use crate::position::LineMap;
 use crate::symbols::{SymKind, Symbol, flatten};
+use crate::workspace;
 use lsp_types::CompletionItemKind;
 use march_build::session::PackRegistration;
 use march_diagnostics::{Diagnostic, FileId, Span};
@@ -56,6 +57,18 @@ impl Semantics for SyntaxOnly {
     }
 }
 
+/// Where a file comes from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Origin {
+    /// Opened in the editor, outside any project.
+    Loose,
+    /// Part of the project whose `mod.toml` is in this folder (own or
+    /// library source).
+    Project(PathBuf),
+    /// Construct declarations of this game pack.
+    PackLib(&'static str),
+}
+
 pub struct Document {
     pub path: PathBuf,
     pub text: String,
@@ -64,14 +77,15 @@ pub struct Document {
     pub parse_diags: Vec<Diagnostic>,
     /// Outline, found syntactically.
     pub symbols: Vec<Symbol>,
+    pub origin: Origin,
     /// Open in the editor (its text may differ from the disk).
     pub open: bool,
-    /// Still part of the analysis (a closed file outside any project is not).
+    /// Still part of the analysis (a closed loose file is not).
     pub live: bool,
 }
 
 impl Document {
-    fn new(id: FileId, path: PathBuf, text: String) -> Document {
+    fn new(id: FileId, path: PathBuf, text: String, origin: Origin) -> Document {
         let (ast, parse_diags) = march_syntax::parse(id, &text);
         Document {
             path,
@@ -80,6 +94,7 @@ impl Document {
             text,
             ast,
             parse_diags,
+            origin,
             open: false,
             live: true,
         }
@@ -89,6 +104,8 @@ impl Document {
 pub struct Analysis {
     files: Vec<Document>,
     by_path: HashMap<PathBuf, FileId>,
+    /// Loaded projects: root folder → `mod.game`.
+    projects: HashMap<PathBuf, Option<String>>,
     semantics: Box<dyn Semantics>,
     /// Cached result of the last [`Semantics::check`]; `None` = stale.
     semantic_diags: Option<Vec<Diagnostic>>,
@@ -118,6 +135,7 @@ impl Analysis {
         Analysis {
             files: Vec::new(),
             by_path: HashMap::new(),
+            projects: HashMap::new(),
             semantics,
             semantic_diags: None,
             packs,
@@ -126,12 +144,26 @@ impl Analysis {
         }
     }
 
-    /// The pack id `file` is analysed with.
-    fn pack_id_for(&self, _file: FileId) -> Option<&'static str> {
-        self.packs.first().map(|r| r.id)
+    /// The pack `file` is analysed with: `mod.game` of its project, else
+    /// the first registered pack.
+    fn pack_id_for(&self, file: FileId) -> Option<&'static str> {
+        let first = self.packs.first().map(|r| r.id);
+        match &self.doc(file).origin {
+            Origin::PackLib(id) => Some(id),
+            Origin::Loose => first,
+            Origin::Project(root) => {
+                let game = self.projects.get(root).cloned().flatten();
+                self.packs
+                    .iter()
+                    .find(|r| Some(r.id) == game.as_deref())
+                    .map(|r| r.id)
+                    .or(first)
+            }
+        }
     }
 
-    /// The game pack for `file`, loaded on first use.
+    /// The game pack for `file`, loaded on first use (its `lib/` files then
+    /// join the analysis, for go-to-definition).
     pub fn pack_for(&mut self, file: FileId) -> Option<Arc<PackInfo>> {
         let id = self.pack_id_for(file)?;
         if let Some(p) = self.loaded.get(id) {
@@ -147,6 +179,11 @@ impl Analysis {
             }
         };
         self.loaded.insert(id, info.clone());
+        for (path, text) in info.iter().flat_map(|i| i.lib_files.iter()) {
+            if self.file_of(path).is_none() {
+                self.put(path, text.clone(), Origin::PackLib(id));
+            }
+        }
         info
     }
 
@@ -159,30 +196,60 @@ impl Analysis {
         &self.files[id.0 as usize]
     }
 
-    /// Adds or replaces the text of `path`; returns its id.
-    pub fn set_text(&mut self, path: &Path, text: String) -> FileId {
+    /// Adds or replaces the text of `path` (keeping its `open` flag); returns its id.
+    fn put(&mut self, path: &Path, text: String, origin: Origin) -> FileId {
         let path = normalize(path);
         self.semantic_diags = None;
         match self.by_path.get(&path) {
             Some(&id) => {
                 let open = self.files[id.0 as usize].open;
-                let mut doc = Document::new(id, path, text);
+                let mut doc = Document::new(id, path, text, origin);
                 doc.open = open;
                 self.files[id.0 as usize] = doc;
                 id
             }
             None => {
                 let id = FileId(self.files.len() as u32);
-                self.files.push(Document::new(id, path.clone(), text));
+                self.files
+                    .push(Document::new(id, path.clone(), text, origin));
                 self.by_path.insert(path, id);
                 id
             }
         }
     }
 
+    /// The origin `path` gets: its project (loaded on first sight) or loose.
+    fn origin_for(&mut self, path: &Path) -> Origin {
+        if let Some(&id) = self.by_path.get(path)
+            && self.doc(id).origin != Origin::Loose
+        {
+            return self.doc(id).origin.clone();
+        }
+        let Some(root) = workspace::root_of(path) else {
+            return Origin::Loose;
+        };
+        if !self.projects.contains_key(&root) {
+            let project = workspace::load(&root);
+            self.projects.insert(root.clone(), project.game);
+            for (file, text) in project.files {
+                let open = self.file_of(&file).is_some_and(|id| self.doc(id).open);
+                if open {
+                    let id = self.by_path[&normalize(&file)];
+                    self.files[id.0 as usize].origin = Origin::Project(root.clone());
+                } else {
+                    self.put(&file, text, Origin::Project(root.clone()));
+                }
+            }
+        }
+        Origin::Project(root)
+    }
+
     pub fn open(&mut self, path: &Path, text: String) -> FileId {
-        let id = self.set_text(path, text);
-        self.files[id.0 as usize].open = true;
+        let origin = self.origin_for(&normalize(path));
+        let id = self.put(path, text, origin);
+        let doc = &mut self.files[id.0 as usize];
+        doc.open = true;
+        doc.live = true;
         id
     }
 
@@ -190,13 +257,28 @@ impl Analysis {
         self.open(path, text)
     }
 
-    /// Returns the file id if it was open.
+    /// A closed project file goes back to its text on disk; a closed loose
+    /// file leaves the analysis. Returns the file's id.
     pub fn close(&mut self, path: &Path) -> Option<FileId> {
         let id = *self.by_path.get(&normalize(path))?;
         self.semantic_diags = None;
-        let doc = &mut self.files[id.0 as usize];
-        doc.open = false;
-        doc.live = false;
+        let doc = &self.files[id.0 as usize];
+        let disk = match doc.origin {
+            Origin::Loose => None,
+            _ => std::fs::read_to_string(&doc.path).ok(),
+        };
+        match disk {
+            Some(text) => {
+                let (path, origin) = (doc.path.clone(), doc.origin.clone());
+                self.files[id.0 as usize].open = false;
+                self.put(&path, text, origin);
+            }
+            None => {
+                let doc = &mut self.files[id.0 as usize];
+                doc.open = false;
+                doc.live = false;
+            }
+        }
         Some(id)
     }
 
@@ -212,6 +294,7 @@ impl Analysis {
     /// Parse diagnostics plus the semantic layer's diagnostics for `id`.
     pub fn diagnostics(&mut self, id: FileId) -> Vec<Diagnostic> {
         if self.semantic_diags.is_none() {
+            let pack = self.pack_for(id);
             let parsed: Vec<ParsedFile> = self
                 .files
                 .iter()
@@ -224,7 +307,9 @@ impl Analysis {
                     ast: &d.ast,
                 })
                 .collect();
-            let diags = self.semantics.check(&parsed, None);
+            let diags = self
+                .semantics
+                .check(&parsed, pack.as_ref().map(|p| p.pack.as_ref()));
             self.semantic_diags = Some(diags);
         }
         let doc = self.doc(id);
@@ -299,4 +384,26 @@ fn symbol_markdown(sym: &Symbol) -> String {
         _ => sym.detail.clone(),
     };
     format!("```march\n{head}\n```")
+}
+
+impl Analysis {
+    /// Definitions of the name at `offset`: the semantic layer's answer if it
+    /// has one, else every referable declaration with that name (same file
+    /// first) in the project, its libraries and the pack's `lib/`.
+    pub fn definition(&mut self, id: FileId, offset: u32) -> Vec<(FileId, Span)> {
+        self.pack_for(id);
+        if let Some(span) = self.semantics.definition(id, offset) {
+            return vec![(span.file, span)];
+        }
+        let Some(word) = crate::hover::word_at(&self.doc(id).text, offset) else {
+            return Vec::new();
+        };
+        if word.attribute {
+            return Vec::new();
+        }
+        self.symbols_named(id, &word.text)
+            .into_iter()
+            .map(|(file, sym)| (file, sym.name_span))
+            .collect()
+    }
 }

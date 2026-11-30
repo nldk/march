@@ -6,7 +6,7 @@ use march_gamepack::data::{CallDef, PackData, ParamDef, ParamType, ParamUnit, Pr
 use march_syntax::ast::{
     self, BodyContext, ClauseSchemaKind, ConstructFor, Context, ItemKind, SchemaEntryKind, TypeExpr,
 };
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 pub struct PackInfo {
     pub id: String,
@@ -36,7 +36,7 @@ pub struct ConstructInfo {
 impl PackInfo {
     pub fn load(pack: Box<dyn GamePack>) -> PackInfo {
         let mut lib_files = Vec::new();
-        collect_march_files(pack.lib_dir(), &mut lib_files);
+        crate::workspace::walk(pack.lib_dir(), &mut lib_files);
         lib_files.sort();
         let mut constructs = Vec::new();
         let lib_files: Vec<(PathBuf, String)> = lib_files
@@ -61,20 +61,6 @@ impl PackInfo {
 
     pub fn construct(&self, keyword: &str) -> Option<&ConstructInfo> {
         self.constructs.iter().find(|c| c.keyword == keyword)
-    }
-}
-
-fn collect_march_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for entry in rd.filter_map(Result::ok) {
-        let path = entry.path();
-        if path.is_dir() {
-            collect_march_files(&path, out);
-        } else if path.extension().is_some_and(|e| e == "march") {
-            out.push(path);
-        }
     }
 }
 

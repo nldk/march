@@ -12,6 +12,7 @@ pub mod position;
 mod server;
 pub mod symbols;
 mod walk;
+mod workspace;
 
 pub use analysis::{ParsedFile, Semantics, SyntaxOnly};
 pub use server::{Config, MarchLanguageServer, run};

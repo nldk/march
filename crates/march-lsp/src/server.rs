@@ -56,6 +56,7 @@ fn capabilities() -> ServerCapabilities {
         text_document_sync: Some(TextDocumentSyncCapability::Kind(TextDocumentSyncKind::FULL)),
         document_formatting_provider: Some(OneOf::Left(true)),
         document_symbol_provider: Some(OneOf::Left(true)),
+        definition_provider: Some(OneOf::Left(true)),
         hover_provider: Some(lsp_types::HoverProviderCapability::Simple(true)),
         completion_provider: Some(CompletionOptions {
             trigger_characters: Some(vec!["@".into(), ".".into()]),
@@ -218,7 +219,7 @@ impl Server<'_> {
             Completion::METHOD => self.completion(req.params),
             DocumentSymbolRequest::METHOD => self.document_symbols(req.params),
             HoverRequest::METHOD => self.hover(req.params),
-            GotoDefinition::METHOD => Ok(serde_json::Value::Null),
+            GotoDefinition::METHOD => self.definition(req.params),
             _ => {
                 return Response::new_err(
                     id,
@@ -310,6 +311,31 @@ impl Server<'_> {
             serde_json::to_value(lsp_types::DocumentSymbolResponse::Nested(symbols))
                 .expect("serialisable"),
         )
+    }
+}
+
+impl Server<'_> {
+    fn definition(&mut self, p: serde_json::Value) -> Result<serde_json::Value, Response> {
+        let p: lsp_types::GotoDefinitionParams = params(p)?;
+        let Some((id, offset)) = self.locate(&p.text_document_position_params) else {
+            return Ok(serde_json::Value::Null);
+        };
+        let locations: Vec<Location> = self
+            .analysis
+            .definition(id, offset)
+            .into_iter()
+            .filter_map(|(file, span)| {
+                Some(Location {
+                    uri: self.uri(file)?,
+                    range: self.analysis.doc(file).lines.range(span.start, span.end),
+                })
+            })
+            .collect();
+        if locations.is_empty() {
+            return Ok(serde_json::Value::Null);
+        }
+        let resp = lsp_types::GotoDefinitionResponse::Array(locations);
+        Ok(serde_json::to_value(resp).expect("serialisable"))
     }
 }
 

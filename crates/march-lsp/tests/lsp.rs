@@ -366,3 +366,107 @@ fn hover_and_completion_know_project_functions() {
     assert!(labels.iter().any(|l| l == "bigBoost"), "{labels:?}");
     c.shutdown();
 }
+
+const LIB_SRC: &str = "effect boost() {\n    politicalPower += 1\n}\n";
+const MAIN_SRC: &str = "effect main() {\n    boost()\n}\n";
+
+#[test]
+fn definition_across_files() {
+    let tmp = project(
+        "hoi4",
+        &[("lib.march", LIB_SRC), ("events/main.march", MAIN_SRC)],
+    );
+    let root = tmp.path().canonicalize().unwrap();
+    let main = uri(&root.join("src/events/main.march"));
+    let mut c = Client::start(HOI4);
+    c.open(&main, MAIN_SRC);
+    let locs = definition(&mut c, &main, 1, 6);
+    assert_eq!(locs.len(), 1, "{locs:?}");
+    assert_eq!(locs[0].uri, uri(&root.join("src/lib.march")));
+    assert_eq!(
+        locs[0].range,
+        Range {
+            start: pos(0, 7),
+            end: pos(0, 12)
+        }
+    );
+    c.shutdown();
+}
+
+#[test]
+fn open_buffer_overrides_disk_until_closed() {
+    let tmp = project("hoi4", &[("lib.march", LIB_SRC), ("main.march", MAIN_SRC)]);
+    let root = tmp.path().canonicalize().unwrap();
+    let main = uri(&root.join("src/main.march"));
+    let lib = uri(&root.join("src/lib.march"));
+    let mut c = Client::start(HOI4);
+    c.open(&main, MAIN_SRC);
+    c.open(&lib, &LIB_SRC.replace("boost", "renamed"));
+    assert!(definition(&mut c, &main, 1, 6).is_empty());
+    c.notify::<lsp_types::notification::DidCloseTextDocument>(
+        lsp_types::DidCloseTextDocumentParams {
+            text_document: text_doc(&lib),
+        },
+    );
+    assert_eq!(definition(&mut c, &main, 1, 6).len(), 1);
+    c.shutdown();
+}
+
+#[test]
+fn definition_of_focus_reference_in_same_file() {
+    let mut c = Client::start(HOI4);
+    let uri = open_example(&mut c, "focus_tree_basic.march");
+    // `focus Factories requires (Industry) {` on line 11
+    let locs = definition(&mut c, &uri, 11, 32);
+    assert_eq!(locs.len(), 1, "{locs:?}");
+    assert_eq!(locs[0].uri, uri);
+    assert_eq!(locs[0].range.start, pos(2, 10));
+    c.shutdown();
+}
+
+#[test]
+fn definition_of_construct_keyword_goes_to_pack_lib() {
+    let tmp = tempfile::tempdir().unwrap();
+    let uri = uri(&tmp.path().join("a.march"));
+    let mut c = Client::start(HOI4);
+    c.open(&uri, EVENT_SRC);
+    let locs = definition(&mut c, &uri, 0, 2);
+    assert_eq!(locs.len(), 1, "{locs:?}");
+    let path = locs[0].uri.to_file_path().unwrap();
+    assert_eq!(path.extension().unwrap(), "march");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let line = text.lines().nth(locs[0].range.start.line as usize).unwrap();
+    assert!(line.contains("construct event"), "{line}");
+    c.shutdown();
+}
+
+#[test]
+fn project_uses_pack_named_by_mod_game() {
+    let tmp = project("hoi4", &[("main.march", MAIN_SRC)]);
+    let root = tmp.path().canonicalize().unwrap();
+    let main = uri(&root.join("src/main.march"));
+    let elsewhere = tempfile::tempdir().unwrap();
+    let loose = uri(&elsewhere.path().join("loose.march"));
+    let mut c = Client::start(BROKEN_THEN_HOI4);
+    c.open(&main, MAIN_SRC);
+    let labels = completion_labels(&mut c, &main, 1, 4);
+    assert!(labels.iter().any(|l| l == "politicalPower"), "{labels:?}");
+    c.open(&loose, "\n");
+    let labels = completion_labels(&mut c, &loose, 0, 0);
+    assert!(!labels.iter().any(|l| l == "politicalPower"), "{labels:?}");
+    c.shutdown();
+}
+
+#[test]
+fn definition_works_with_invalid_manifest() {
+    let tmp = project("hoi4", &[("lib.march", LIB_SRC), ("main.march", MAIN_SRC)]);
+    std::fs::write(tmp.path().join("mod.toml"), "[mod\nbroken").unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    let main = uri(&root.join("src/main.march"));
+    let mut c = Client::start(HOI4);
+    c.open(&main, MAIN_SRC);
+    let locs = definition(&mut c, &main, 1, 6);
+    assert_eq!(locs.len(), 1, "{locs:?}");
+    assert_eq!(locs[0].uri, uri(&root.join("src/lib.march")));
+    c.shutdown();
+}

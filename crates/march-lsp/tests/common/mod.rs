@@ -257,3 +257,61 @@ impl GamePack for TestPack {
         self.inner.compare_ops()
     }
 }
+
+/// A broken pack first (the default outside projects), then HOI4.
+pub static BROKEN_THEN_HOI4: &[PackRegistration] = &[
+    PackRegistration {
+        id: "broken",
+        load: load_broken_pack,
+        game_version: "*",
+        main_template: "",
+        reload_hint: no_hint,
+    },
+    PackRegistration {
+        id: "hoi4",
+        load: load_test_pack,
+        game_version: "*",
+        main_template: "",
+        reload_hint: no_hint,
+    },
+];
+
+/// Writes a project (`mod.toml` with `game`) and its `src/` files.
+pub fn project(game: &str, files: &[(&str, &str)]) -> tempfile::TempDir {
+    let tmp = tempfile::tempdir().unwrap();
+    let manifest = format!(
+        "[mod]\nname = \"Test\"\nid = \"test\"\nversion = \"0.1.0\"\ngame = \"{game}\"\ngame_version = \"*\"\n"
+    );
+    std::fs::write(tmp.path().join("mod.toml"), manifest).unwrap();
+    for (rel, text) in files {
+        let path = tmp.path().join("src").join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    tmp
+}
+
+pub fn definition(
+    c: &mut Client,
+    uri: &Url,
+    line: u32,
+    character: u32,
+) -> Vec<lsp_types::Location> {
+    let resp = c.request::<lsp_types::request::GotoDefinition>(lsp_types::GotoDefinitionParams {
+        text_document_position_params: doc_pos(uri, line, character),
+        work_done_progress_params: Default::default(),
+        partial_result_params: Default::default(),
+    });
+    match resp {
+        None => Vec::new(),
+        Some(lsp_types::GotoDefinitionResponse::Scalar(l)) => vec![l],
+        Some(lsp_types::GotoDefinitionResponse::Array(v)) => v,
+        Some(lsp_types::GotoDefinitionResponse::Link(v)) => v
+            .into_iter()
+            .map(|l| lsp_types::Location {
+                uri: l.target_uri,
+                range: l.target_selection_range,
+            })
+            .collect(),
+    }
+}
