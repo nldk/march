@@ -1,0 +1,57 @@
+// HOI4 national focus trees (spec §6.2). Lowered by the pack's Rust hook
+// "focusTree" (crates/march-hoi4/src/focus.rs), which also lowers and lays
+// out the focuses.
+//
+//     focusTree Belgium for BEL {
+//         focus Industry { name = "Industrial Effort" reward { politicalPower += 100 } }
+//         @layout(rightOf: Industry)
+//         focus Army { name = "Army" }
+//         focus Factories requires (Industry) excludes (Army) { name = "Factories" }
+//     }
+//
+// Layout is automatic: a focus sits one row below its lowest prerequisite,
+// children are centred under their first prerequisite, branches never
+// overlap. `@layout(below: X)`, `@layout(rightOf: X)`, `@layout(leftOf: X)`
+// and `@layout(x: 3, y: 2)` (game coordinates) override single focuses;
+// focuses placed relative to a moved focus move with it.
+construct focusTree for Country {
+    name id prefixed
+    defines FocusTree
+
+    // `default = yes`: used by every country without its own tree.
+    field default: Bool = false
+
+    body: decls
+    child focus many
+
+    lower with hook "focusTree"
+}
+
+construct focus {
+    name id prefixed
+    defines Focus
+    layout
+
+    // Localisation `<focus id>` (and `<focus id>_desc`).
+    field name: String
+    field desc: String = ""
+    // GFX sprite; `GFX_` is added when missing.
+    field icon: Ident = goal_unknown
+    // Written as `cost = days / 7`.
+    field time: Days = 70 days
+    // `ai_will_do = { factor = N }`
+    field aiWeight: Int = 1
+
+    // `prerequisite = { focus = … }`: `&&` → several blocks, `||` → one block.
+    clause requires: refs Focus
+    // `mutually_exclusive = { focus = … }`, written on both focuses.
+    clause excludes: refs Focus
+    clause available: trigger
+    clause bypass: trigger
+
+    // `completion_reward = { … }`
+    block reward: effect in Country
+
+    // Lowered by its focusTree's hook (the "focus" hook itself produces nothing).
+    lower with hook "focus"
+}

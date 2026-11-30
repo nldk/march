@@ -390,6 +390,7 @@ dependencies = [
 name = "march-hoi4"
 version = "0.1.0"
 dependencies = [
+ "march-codegen",
  "march-diagnostics",
  "march-gamepack",
  "march-ir",

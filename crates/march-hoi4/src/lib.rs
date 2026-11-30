@@ -5,9 +5,11 @@
 //! MARCH code live in `packs/hoi4/`.
 
 mod docs;
+mod event;
 mod game;
 mod install;
 mod manifest;
+mod util;
 
 pub use docs::{default_cache_dir, parse_docs, scope_name, sync_generated};
 pub use install::library_paths;
@@ -111,8 +113,12 @@ impl GamePack for Hoi4Pack {
         &self.lib_dir
     }
 
-    fn hook(&self, _name: &str) -> Option<&dyn LoweringHook> {
-        None
+    fn hook(&self, name: &str) -> Option<&dyn LoweringHook> {
+        match name {
+            "event" => Some(&event::EventHook),
+            "option" | "focus" => Some(&event::ChildHook),
+            _ => None,
+        }
     }
 
     fn descriptor(&self, _manifest: &Manifest, _mod_dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
