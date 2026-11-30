@@ -1,0 +1,742 @@
+---
+source: crates/march-syntax/tests/corpus.rs
+expression: file
+---
+{
+  "items": [
+    {
+      "attrs": [],
+      "public": false,
+      "kind": {
+        "Extend": {
+          "ty": {
+            "name": [
+              {
+                "text": "Country",
+                "span": {
+                  "file": 0,
+                  "start": 70,
+                  "end": 77
+                }
+              }
+            ],
+            "args": [],
+            "span": {
+              "file": 0,
+              "start": 70,
+              "end": 77
+            }
+          },
+          "entries": [
+            {
+              "Var": {
+                "attrs": [],
+                "name": {
+                  "text": "warReadiness",
+                  "span": {
+                    "file": 0,
+                    "start": 88,
+                    "end": 100
+                  }
+                },
+                "ty": {
+                  "name": [
+                    {
+                      "text": "Percent",
+                      "span": {
+                        "file": 0,
+                        "start": 102,
+                        "end": 109
+                      }
+                    }
+                  ],
+                  "args": [],
+                  "span": {
+                    "file": 0,
+                    "start": 102,
+                    "end": 109
+                  }
+                },
+                "default": {
+                  "kind": {
+                    "Percent": 0
+                  },
+                  "span": {
+                    "file": 0,
+                    "start": 112,
+                    "end": 114
+                  }
+                },
+                "span": {
+                  "file": 0,
+                  "start": 84,
+                  "end": 114
+                }
+              }
+            },
+            {
+              "Function": {
+                "attrs": [],
+                "decl": {
+                  "kind": "Effect",
+                  "name": {
+                    "text": "mobilize",
+                    "span": {
+                      "file": 0,
+                      "start": 127,
+                      "end": 135
+                    }
+                  },
+                  "params": [
+                    {
+                      "name": {
+                        "text": "level",
+                        "span": {
+                          "file": 0,
+                          "start": 136,
+                          "end": 141
+                        }
+                      },
+                      "ty": {
+                        "name": [
+                          {
+                            "text": "Int",
+                            "span": {
+                              "file": 0,
+                              "start": 143,
+                              "end": 146
+                            }
+                          }
+                        ],
+                        "args": [],
+                        "span": {
+                          "file": 0,
+                          "start": 143,
+                          "end": 146
+                        }
+                      },
+                      "default": null
+                    }
+                  ],
+                  "ret": null,
+                  "body": {
+                    "stmts": [
+                      {
+                        "attrs": [],
+                        "kind": {
+                          "Assign": {
+                            "target": {
+                              "kind": {
+                                "Field": {
+                                  "base": {
+                                    "kind": "This",
+                                    "span": {
+                                      "file": 0,
+                                      "start": 158,
+                                      "end": 162
+                                    }
+                                  },
+                                  "field": {
+                                    "text": "warReadiness",
+                                    "span": {
+                                      "file": 0,
+                                      "start": 163,
+                                      "end": 175
+                                    }
+                                  }
+                                }
+                              },
+                              "span": {
+                                "file": 0,
+                                "start": 158,
+                                "end": 175
+                              }
+                            },
+                            "op": "AddAssign",
+                            "value": {
+                              "kind": {
+                                "Binary": {
+                                  "op": "Mul",
+                                  "lhs": {
+                                    "kind": {
+                                      "Path": [
+                                        {
+                                          "text": "level",
+                                          "span": {
+                                            "file": 0,
+                                            "start": 179,
+                                            "end": 184
+                                          }
+                                        }
+                                      ]
+                                    },
+                                    "span": {
+                                      "file": 0,
+                                      "start": 179,
+                                      "end": 184
+                                    }
+                                  },
+                                  "rhs": {
+                                    "kind": {
+                                      "Percent": 50
+                                    },
+                                    "span": {
+                                      "file": 0,
+                                      "start": 187,
+                                      "end": 189
+                                    }
+                                  }
+                                }
+                              },
+                              "span": {
+                                "file": 0,
+                                "start": 179,
+                                "end": 189
+                              }
+                            }
+                          }
+                        },
+                        "span": {
+                          "file": 0,
+                          "start": 158,
+                          "end": 189
+                        }
+                      },
+                      {
+                        "attrs": [],
+                        "kind": {
+                          "Assign": {
+                            "target": {
+                              "kind": {
+                                "Field": {
+                                  "base": {
+                                    "kind": "This",
+                                    "span": {
+                                      "file": 0,
+                                      "start": 198,
+                                      "end": 202
+                                    }
+                                  },
+                                  "field": {
+                                    "text": "stability",
+                                    "span": {
+                                      "file": 0,
+                                      "start": 203,
+                                      "end": 212
+                                    }
+                                  }
+                                }
+                              },
+                              "span": {
+                                "file": 0,
+                                "start": 198,
+                                "end": 212
+                              }
+                            },
+                            "op": "SubAssign",
+                            "value": {
+                              "kind": {
+                                "Percent": 20
+                              },
+                              "span": {
+                                "file": 0,
+                                "start": 216,
+                                "end": 218
+                              }
+                            }
+                          }
+                        },
+                        "span": {
+                          "file": 0,
+                          "start": 198,
+                          "end": 218
+                        }
+                      }
+                    ],
+                    "span": {
+                      "file": 0,
+                      "start": 148,
+                      "end": 224
+                    }
+                  }
+                },
+                "span": {
+                  "file": 0,
+                  "start": 120,
+                  "end": 224
+                }
+              }
+            },
+            {
+              "Function": {
+                "attrs": [],
+                "decl": {
+                  "kind": "Trigger",
+                  "name": {
+                    "text": "isReady",
+                    "span": {
+                      "file": 0,
+                      "start": 238,
+                      "end": 245
+                    }
+                  },
+                  "params": [],
+                  "ret": {
+                    "name": [
+                      {
+                        "text": "Bool",
+                        "span": {
+                          "file": 0,
+                          "start": 251,
+                          "end": 255
+                        }
+                      }
+                    ],
+                    "args": [],
+                    "span": {
+                      "file": 0,
+                      "start": 251,
+                      "end": 255
+                    }
+                  },
+                  "body": {
+                    "stmts": [
+                      {
+                        "attrs": [],
+                        "kind": {
+                          "Return": {
+                            "kind": {
+                              "Binary": {
+                                "op": "Ge",
+                                "lhs": {
+                                  "kind": {
+                                    "Field": {
+                                      "base": {
+                                        "kind": "This",
+                                        "span": {
+                                          "file": 0,
+                                          "start": 273,
+                                          "end": 277
+                                        }
+                                      },
+                                      "field": {
+                                        "text": "warReadiness",
+                                        "span": {
+                                          "file": 0,
+                                          "start": 278,
+                                          "end": 290
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "span": {
+                                    "file": 0,
+                                    "start": 273,
+                                    "end": 290
+                                  }
+                                },
+                                "rhs": {
+                                  "kind": {
+                                    "Percent": 500
+                                  },
+                                  "span": {
+                                    "file": 0,
+                                    "start": 294,
+                                    "end": 297
+                                  }
+                                }
+                              }
+                            },
+                            "span": {
+                              "file": 0,
+                              "start": 273,
+                              "end": 297
+                            }
+                          }
+                        },
+                        "span": {
+                          "file": 0,
+                          "start": 266,
+                          "end": 297
+                        }
+                      }
+                    ],
+                    "span": {
+                      "file": 0,
+                      "start": 256,
+                      "end": 303
+                    }
+                  }
+                },
+                "span": {
+                  "file": 0,
+                  "start": 230,
+                  "end": 303
+                }
+              }
+            }
+          ]
+        }
+      },
+      "span": {
+        "file": 0,
+        "start": 63,
+        "end": 305
+      }
+    },
+    {
+      "attrs": [],
+      "public": false,
+      "kind": {
+        "Declaration": {
+          "keyword": {
+            "text": "event",
+            "span": {
+              "file": 0,
+              "start": 307,
+              "end": 312
+            }
+          },
+          "name": {
+            "Ident": {
+              "text": "Mobilisation",
+              "span": {
+                "file": 0,
+                "start": 313,
+                "end": 325
+              }
+            }
+          },
+          "for_clause": {
+            "path": [
+              {
+                "text": "Country",
+                "span": {
+                  "file": 0,
+                  "start": 330,
+                  "end": 337
+                }
+              }
+            ],
+            "target": {
+              "kind": {
+                "Path": [
+                  {
+                    "text": "BEL",
+                    "span": {
+                      "file": 0,
+                      "start": 338,
+                      "end": 341
+                    }
+                  }
+                ]
+              },
+              "span": {
+                "file": 0,
+                "start": 338,
+                "end": 341
+              }
+            },
+            "span": {
+              "file": 0,
+              "start": 326,
+              "end": 341
+            }
+          },
+          "clauses": [],
+          "body": [
+            {
+              "attrs": [],
+              "kind": {
+                "Field": {
+                  "key": {
+                    "text": "title",
+                    "span": {
+                      "file": 0,
+                      "start": 348,
+                      "end": 353
+                    }
+                  },
+                  "value": {
+                    "kind": {
+                      "Str": {
+                        "parts": [
+                          {
+                            "Text": "Mobilisation"
+                          }
+                        ],
+                        "span": {
+                          "file": 0,
+                          "start": 356,
+                          "end": 370
+                        }
+                      }
+                    },
+                    "span": {
+                      "file": 0,
+                      "start": 356,
+                      "end": 370
+                    }
+                  }
+                }
+              },
+              "span": {
+                "file": 0,
+                "start": 348,
+                "end": 370
+              }
+            },
+            {
+              "attrs": [],
+              "kind": {
+                "Field": {
+                  "key": {
+                    "text": "desc",
+                    "span": {
+                      "file": 0,
+                      "start": 375,
+                      "end": 379
+                    }
+                  },
+                  "value": {
+                    "kind": {
+                      "Str": {
+                        "parts": [
+                          {
+                            "Text": "The army prepares."
+                          }
+                        ],
+                        "span": {
+                          "file": 0,
+                          "start": 382,
+                          "end": 402
+                        }
+                      }
+                    },
+                    "span": {
+                      "file": 0,
+                      "start": 382,
+                      "end": 402
+                    }
+                  }
+                }
+              },
+              "span": {
+                "file": 0,
+                "start": 375,
+                "end": 402
+              }
+            },
+            {
+              "attrs": [],
+              "kind": {
+                "ClauseOrCall": {
+                  "name": {
+                    "text": "when",
+                    "span": {
+                      "file": 0,
+                      "start": 407,
+                      "end": 411
+                    }
+                  },
+                  "args": [
+                    {
+                      "name": null,
+                      "value": {
+                        "kind": {
+                          "Unary": {
+                            "op": "Not",
+                            "operand": {
+                              "kind": {
+                                "Call": {
+                                  "callee": {
+                                    "kind": {
+                                      "Field": {
+                                        "base": {
+                                          "kind": "This",
+                                          "span": {
+                                            "file": 0,
+                                            "start": 414,
+                                            "end": 418
+                                          }
+                                        },
+                                        "field": {
+                                          "text": "isReady",
+                                          "span": {
+                                            "file": 0,
+                                            "start": 419,
+                                            "end": 426
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "span": {
+                                      "file": 0,
+                                      "start": 414,
+                                      "end": 426
+                                    }
+                                  },
+                                  "args": []
+                                }
+                              },
+                              "span": {
+                                "file": 0,
+                                "start": 414,
+                                "end": 428
+                              }
+                            }
+                          }
+                        },
+                        "span": {
+                          "file": 0,
+                          "start": 413,
+                          "end": 428
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "span": {
+                "file": 0,
+                "start": 407,
+                "end": 429
+              }
+            },
+            {
+              "attrs": [],
+              "kind": {
+                "Nested": {
+                  "keyword": {
+                    "text": "option",
+                    "span": {
+                      "file": 0,
+                      "start": 435,
+                      "end": 441
+                    }
+                  },
+                  "name": {
+                    "Str": {
+                      "parts": [
+                        {
+                          "Text": "Mobilise"
+                        }
+                      ],
+                      "span": {
+                        "file": 0,
+                        "start": 442,
+                        "end": 452
+                      }
+                    }
+                  },
+                  "for_clause": null,
+                  "clauses": [],
+                  "body": [
+                    {
+                      "attrs": [],
+                      "kind": {
+                        "Stmt": {
+                          "attrs": [],
+                          "kind": {
+                            "Expr": {
+                              "kind": {
+                                "Call": {
+                                  "callee": {
+                                    "kind": {
+                                      "Path": [
+                                        {
+                                          "text": "BEL",
+                                          "span": {
+                                            "file": 0,
+                                            "start": 463,
+                                            "end": 466
+                                          }
+                                        },
+                                        {
+                                          "text": "mobilize",
+                                          "span": {
+                                            "file": 0,
+                                            "start": 467,
+                                            "end": 475
+                                          }
+                                        }
+                                      ]
+                                    },
+                                    "span": {
+                                      "file": 0,
+                                      "start": 463,
+                                      "end": 475
+                                    }
+                                  },
+                                  "args": [
+                                    {
+                                      "name": null,
+                                      "value": {
+                                        "kind": {
+                                          "Int": 2
+                                        },
+                                        "span": {
+                                          "file": 0,
+                                          "start": 476,
+                                          "end": 477
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              },
+                              "span": {
+                                "file": 0,
+                                "start": 463,
+                                "end": 478
+                              }
+                            }
+                          },
+                          "span": {
+                            "file": 0,
+                            "start": 463,
+                            "end": 478
+                          }
+                        }
+                      },
+                      "span": {
+                        "file": 0,
+                        "start": 463,
+                        "end": 478
+                      }
+                    }
+                  ],
+                  "span": {
+                    "file": 0,
+                    "start": 435,
+                    "end": 484
+                  }
+                }
+              },
+              "span": {
+                "file": 0,
+                "start": 435,
+                "end": 484
+              }
+            }
+          ],
+          "span": {
+            "file": 0,
+            "start": 307,
+            "end": 486
+          }
+        }
+      },
+      "span": {
+        "file": 0,
+        "start": 307,
+        "end": 486
+      }
+    }
+  ],
+  "span": {
+    "file": 0,
+    "start": 0,
+    "end": 487
+  }
+}

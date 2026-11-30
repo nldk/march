@@ -1,0 +1,593 @@
+---
+source: crates/march-syntax/tests/corpus.rs
+expression: file
+---
+{
+  "items": [
+    {
+      "attrs": [],
+      "public": false,
+      "kind": {
+        "Extern": {
+          "kind": {
+            "text": "event",
+            "span": {
+              "file": 0,
+              "start": 69,
+              "end": 74
+            }
+          },
+          "name": {
+            "text": "KrCrisis",
+            "span": {
+              "file": 0,
+              "start": 75,
+              "end": 83
+            }
+          },
+          "game_name": {
+            "parts": [
+              {
+                "Text": "kaiserreich.123"
+              }
+            ],
+            "span": {
+              "file": 0,
+              "start": 86,
+              "end": 103
+            }
+          },
+          "ty": null
+        }
+      },
+      "span": {
+        "file": 0,
+        "start": 62,
+        "end": 103
+      }
+    },
+    {
+      "attrs": [],
+      "public": false,
+      "kind": {
+        "Extern": {
+          "kind": {
+            "text": "flag",
+            "span": {
+              "file": 0,
+              "start": 111,
+              "end": 115
+            }
+          },
+          "name": {
+            "text": "some_mod_flag",
+            "span": {
+              "file": 0,
+              "start": 116,
+              "end": 129
+            }
+          },
+          "game_name": null,
+          "ty": {
+            "name": [
+              {
+                "text": "Country",
+                "span": {
+                  "file": 0,
+                  "start": 131,
+                  "end": 138
+                }
+              }
+            ],
+            "args": [],
+            "span": {
+              "file": 0,
+              "start": 131,
+              "end": 138
+            }
+          }
+        }
+      },
+      "span": {
+        "file": 0,
+        "start": 104,
+        "end": 138
+      }
+    },
+    {
+      "attrs": [],
+      "public": false,
+      "kind": {
+        "CondGroup": {
+          "cond": {
+            "kind": {
+              "Call": {
+                "callee": {
+                  "kind": {
+                    "Path": [
+                      {
+                        "text": "mod",
+                        "span": {
+                          "file": 0,
+                          "start": 144,
+                          "end": 147
+                        }
+                      }
+                    ]
+                  },
+                  "span": {
+                    "file": 0,
+                    "start": 144,
+                    "end": 147
+                  }
+                },
+                "args": [
+                  {
+                    "name": null,
+                    "value": {
+                      "kind": {
+                        "Str": {
+                          "parts": [
+                            {
+                              "Text": "kaiserreich"
+                            }
+                          ],
+                          "span": {
+                            "file": 0,
+                            "start": 148,
+                            "end": 161
+                          }
+                        }
+                      },
+                      "span": {
+                        "file": 0,
+                        "start": 148,
+                        "end": 161
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "span": {
+              "file": 0,
+              "start": 144,
+              "end": 162
+            }
+          },
+          "contents": [
+            {
+              "attrs": [],
+              "public": false,
+              "kind": {
+                "Declaration": {
+                  "keyword": {
+                    "text": "event",
+                    "span": {
+                      "file": 0,
+                      "start": 217,
+                      "end": 222
+                    }
+                  },
+                  "name": {
+                    "Ident": {
+                      "text": "KaiserreichOnly",
+                      "span": {
+                        "file": 0,
+                        "start": 223,
+                        "end": 238
+                      }
+                    }
+                  },
+                  "for_clause": {
+                    "path": [
+                      {
+                        "text": "Country",
+                        "span": {
+                          "file": 0,
+                          "start": 243,
+                          "end": 250
+                        }
+                      }
+                    ],
+                    "target": {
+                      "kind": {
+                        "Path": [
+                          {
+                            "text": "BEL",
+                            "span": {
+                              "file": 0,
+                              "start": 251,
+                              "end": 254
+                            }
+                          }
+                        ]
+                      },
+                      "span": {
+                        "file": 0,
+                        "start": 251,
+                        "end": 254
+                      }
+                    },
+                    "span": {
+                      "file": 0,
+                      "start": 239,
+                      "end": 254
+                    }
+                  },
+                  "clauses": [],
+                  "body": [
+                    {
+                      "attrs": [],
+                      "kind": {
+                        "Field": {
+                          "key": {
+                            "text": "title",
+                            "span": {
+                              "file": 0,
+                              "start": 265,
+                              "end": 270
+                            }
+                          },
+                          "value": {
+                            "kind": {
+                              "Str": {
+                                "parts": [
+                                  {
+                                    "Text": "Kaiserreich"
+                                  }
+                                ],
+                                "span": {
+                                  "file": 0,
+                                  "start": 273,
+                                  "end": 286
+                                }
+                              }
+                            },
+                            "span": {
+                              "file": 0,
+                              "start": 273,
+                              "end": 286
+                            }
+                          }
+                        }
+                      },
+                      "span": {
+                        "file": 0,
+                        "start": 265,
+                        "end": 286
+                      }
+                    },
+                    {
+                      "attrs": [],
+                      "kind": {
+                        "Field": {
+                          "key": {
+                            "text": "desc",
+                            "span": {
+                              "file": 0,
+                              "start": 295,
+                              "end": 299
+                            }
+                          },
+                          "value": {
+                            "kind": {
+                              "Str": {
+                                "parts": [
+                                  {
+                                    "Text": "Only built when the build includes the kaiserreich mod."
+                                  }
+                                ],
+                                "span": {
+                                  "file": 0,
+                                  "start": 302,
+                                  "end": 359
+                                }
+                              }
+                            },
+                            "span": {
+                              "file": 0,
+                              "start": 302,
+                              "end": 359
+                            }
+                          }
+                        }
+                      },
+                      "span": {
+                        "file": 0,
+                        "start": 295,
+                        "end": 359
+                      }
+                    },
+                    {
+                      "attrs": [],
+                      "kind": {
+                        "ClauseOrCall": {
+                          "name": {
+                            "text": "when",
+                            "span": {
+                              "file": 0,
+                              "start": 368,
+                              "end": 372
+                            }
+                          },
+                          "args": [
+                            {
+                              "name": null,
+                              "value": {
+                                "kind": {
+                                  "Call": {
+                                    "callee": {
+                                      "kind": {
+                                        "Path": [
+                                          {
+                                            "text": "hasFlag",
+                                            "span": {
+                                              "file": 0,
+                                              "start": 374,
+                                              "end": 381
+                                            }
+                                          }
+                                        ]
+                                      },
+                                      "span": {
+                                        "file": 0,
+                                        "start": 374,
+                                        "end": 381
+                                      }
+                                    },
+                                    "args": [
+                                      {
+                                        "name": null,
+                                        "value": {
+                                          "kind": {
+                                            "Path": [
+                                              {
+                                                "text": "some_mod_flag",
+                                                "span": {
+                                                  "file": 0,
+                                                  "start": 382,
+                                                  "end": 395
+                                                }
+                                              }
+                                            ]
+                                          },
+                                          "span": {
+                                            "file": 0,
+                                            "start": 382,
+                                            "end": 395
+                                          }
+                                        }
+                                      }
+                                    ]
+                                  }
+                                },
+                                "span": {
+                                  "file": 0,
+                                  "start": 374,
+                                  "end": 396
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      "span": {
+                        "file": 0,
+                        "start": 368,
+                        "end": 397
+                      }
+                    },
+                    {
+                      "attrs": [],
+                      "kind": {
+                        "Nested": {
+                          "keyword": {
+                            "text": "option",
+                            "span": {
+                              "file": 0,
+                              "start": 406,
+                              "end": 412
+                            }
+                          },
+                          "name": {
+                            "Str": {
+                              "parts": [
+                                {
+                                  "Text": "OK"
+                                }
+                              ],
+                              "span": {
+                                "file": 0,
+                                "start": 413,
+                                "end": 417
+                              }
+                            }
+                          },
+                          "for_clause": null,
+                          "clauses": [],
+                          "body": [
+                            {
+                              "attrs": [],
+                              "kind": {
+                                "ClauseOrCall": {
+                                  "name": {
+                                    "text": "fire",
+                                    "span": {
+                                      "file": 0,
+                                      "start": 420,
+                                      "end": 424
+                                    }
+                                  },
+                                  "args": [
+                                    {
+                                      "name": null,
+                                      "value": {
+                                        "kind": {
+                                          "Path": [
+                                            {
+                                              "text": "KrCrisis",
+                                              "span": {
+                                                "file": 0,
+                                                "start": 425,
+                                                "end": 433
+                                              }
+                                            }
+                                          ]
+                                        },
+                                        "span": {
+                                          "file": 0,
+                                          "start": 425,
+                                          "end": 433
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              },
+                              "span": {
+                                "file": 0,
+                                "start": 420,
+                                "end": 434
+                              }
+                            }
+                          ],
+                          "span": {
+                            "file": 0,
+                            "start": 406,
+                            "end": 436
+                          }
+                        }
+                      },
+                      "span": {
+                        "file": 0,
+                        "start": 406,
+                        "end": 436
+                      }
+                    }
+                  ],
+                  "span": {
+                    "file": 0,
+                    "start": 217,
+                    "end": 442
+                  }
+                }
+              },
+              "span": {
+                "file": 0,
+                "start": 217,
+                "end": 442
+              }
+            }
+          ],
+          "span": {
+            "file": 0,
+            "start": 140,
+            "end": 444
+          }
+        }
+      },
+      "span": {
+        "file": 0,
+        "start": 140,
+        "end": 444
+      }
+    },
+    {
+      "attrs": [],
+      "public": false,
+      "kind": {
+        "CondGroup": {
+          "cond": {
+            "kind": {
+              "Path": [
+                {
+                  "text": "debug",
+                  "span": {
+                    "file": 0,
+                    "start": 450,
+                    "end": 455
+                  }
+                }
+              ]
+            },
+            "span": {
+              "file": 0,
+              "start": 450,
+              "end": 455
+            }
+          },
+          "contents": [
+            {
+              "attrs": [],
+              "public": false,
+              "kind": {
+                "Function": {
+                  "kind": "Effect",
+                  "name": {
+                    "text": "debugDump",
+                    "span": {
+                      "file": 0,
+                      "start": 470,
+                      "end": 479
+                    }
+                  },
+                  "params": [],
+                  "ret": null,
+                  "body": {
+                    "stmts": [
+                      {
+                        "attrs": [],
+                        "kind": {
+                          "Raw": {
+                            "text": " log = \"[Root.GetName]: debug\" ",
+                            "interpolations": [],
+                            "span": {
+                              "file": 0,
+                              "start": 492,
+                              "end": 533
+                            }
+                          }
+                        },
+                        "span": {
+                          "file": 0,
+                          "start": 492,
+                          "end": 533
+                        }
+                      }
+                    ],
+                    "span": {
+                      "file": 0,
+                      "start": 482,
+                      "end": 539
+                    }
+                  }
+                }
+              },
+              "span": {
+                "file": 0,
+                "start": 463,
+                "end": 539
+              }
+            }
+          ],
+          "span": {
+            "file": 0,
+            "start": 446,
+            "end": 541
+          }
+        }
+      },
+      "span": {
+        "file": 0,
+        "start": 446,
+        "end": 541
+      }
+    }
+  ],
+  "span": {
+    "file": 0,
+    "start": 0,
+    "end": 542
+  }
+}

@@ -1,0 +1,1463 @@
+---
+source: crates/march-syntax/tests/corpus.rs
+expression: file
+---
+{
+  "items": [
+    {
+      "attrs": [],
+      "public": false,
+      "kind": {
+        "Function": {
+          "kind": "Effect",
+          "name": {
+            "text": "giveFactories",
+            "span": {
+              "file": 0,
+              "start": 43,
+              "end": 56
+            }
+          },
+          "params": [
+            {
+              "name": {
+                "text": "state",
+                "span": {
+                  "file": 0,
+                  "start": 57,
+                  "end": 62
+                }
+              },
+              "ty": {
+                "name": [
+                  {
+                    "text": "State",
+                    "span": {
+                      "file": 0,
+                      "start": 64,
+                      "end": 69
+                    }
+                  }
+                ],
+                "args": [],
+                "span": {
+                  "file": 0,
+                  "start": 64,
+                  "end": 69
+                }
+              },
+              "default": null
+            },
+            {
+              "name": {
+                "text": "amount",
+                "span": {
+                  "file": 0,
+                  "start": 71,
+                  "end": 77
+                }
+              },
+              "ty": {
+                "name": [
+                  {
+                    "text": "Int",
+                    "span": {
+                      "file": 0,
+                      "start": 79,
+                      "end": 82
+                    }
+                  }
+                ],
+                "args": [],
+                "span": {
+                  "file": 0,
+                  "start": 79,
+                  "end": 82
+                }
+              },
+              "default": {
+                "kind": {
+                  "Int": 1
+                },
+                "span": {
+                  "file": 0,
+                  "start": 85,
+                  "end": 86
+                }
+              }
+            }
+          ],
+          "ret": null,
+          "body": {
+            "stmts": [
+              {
+                "attrs": [],
+                "kind": {
+                  "Assign": {
+                    "target": {
+                      "kind": {
+                        "Path": [
+                          {
+                            "text": "state",
+                            "span": {
+                              "file": 0,
+                              "start": 94,
+                              "end": 99
+                            }
+                          },
+                          {
+                            "text": "civilianFactories",
+                            "span": {
+                              "file": 0,
+                              "start": 100,
+                              "end": 117
+                            }
+                          }
+                        ]
+                      },
+                      "span": {
+                        "file": 0,
+                        "start": 94,
+                        "end": 117
+                      }
+                    },
+                    "op": "AddAssign",
+                    "value": {
+                      "kind": {
+                        "Path": [
+                          {
+                            "text": "amount",
+                            "span": {
+                              "file": 0,
+                              "start": 121,
+                              "end": 127
+                            }
+                          }
+                        ]
+                      },
+                      "span": {
+                        "file": 0,
+                        "start": 121,
+                        "end": 127
+                      }
+                    }
+                  }
+                },
+                "span": {
+                  "file": 0,
+                  "start": 94,
+                  "end": 127
+                }
+              }
+            ],
+            "span": {
+              "file": 0,
+              "start": 88,
+              "end": 129
+            }
+          }
+        }
+      },
+      "span": {
+        "file": 0,
+        "start": 36,
+        "end": 129
+      }
+    },
+    {
+      "attrs": [],
+      "public": false,
+      "kind": {
+        "Function": {
+          "kind": "Trigger",
+          "name": {
+            "text": "isStrong",
+            "span": {
+              "file": 0,
+              "start": 139,
+              "end": 147
+            }
+          },
+          "params": [
+            {
+              "name": {
+                "text": "country",
+                "span": {
+                  "file": 0,
+                  "start": 148,
+                  "end": 155
+                }
+              },
+              "ty": {
+                "name": [
+                  {
+                    "text": "Country",
+                    "span": {
+                      "file": 0,
+                      "start": 157,
+                      "end": 164
+                    }
+                  }
+                ],
+                "args": [],
+                "span": {
+                  "file": 0,
+                  "start": 157,
+                  "end": 164
+                }
+              },
+              "default": null
+            }
+          ],
+          "ret": {
+            "name": [
+              {
+                "text": "Bool",
+                "span": {
+                  "file": 0,
+                  "start": 169,
+                  "end": 173
+                }
+              }
+            ],
+            "args": [],
+            "span": {
+              "file": 0,
+              "start": 169,
+              "end": 173
+            }
+          },
+          "body": {
+            "stmts": [
+              {
+                "attrs": [],
+                "kind": {
+                  "Let": {
+                    "name": {
+                      "text": "industrial",
+                      "span": {
+                        "file": 0,
+                        "start": 184,
+                        "end": 194
+                      }
+                    },
+                    "ty": null,
+                    "value": {
+                      "kind": {
+                        "Binary": {
+                          "op": "Gt",
+                          "lhs": {
+                            "kind": {
+                              "Path": [
+                                {
+                                  "text": "country",
+                                  "span": {
+                                    "file": 0,
+                                    "start": 197,
+                                    "end": 204
+                                  }
+                                },
+                                {
+                                  "text": "factories",
+                                  "span": {
+                                    "file": 0,
+                                    "start": 205,
+                                    "end": 214
+                                  }
+                                }
+                              ]
+                            },
+                            "span": {
+                              "file": 0,
+                              "start": 197,
+                              "end": 214
+                            }
+                          },
+                          "rhs": {
+                            "kind": {
+                              "Int": 50
+                            },
+                            "span": {
+                              "file": 0,
+                              "start": 217,
+                              "end": 219
+                            }
+                          }
+                        }
+                      },
+                      "span": {
+                        "file": 0,
+                        "start": 197,
+                        "end": 219
+                      }
+                    }
+                  }
+                },
+                "span": {
+                  "file": 0,
+                  "start": 180,
+                  "end": 219
+                }
+              },
+              {
+                "attrs": [],
+                "kind": {
+                  "Return": {
+                    "kind": {
+                      "Binary": {
+                        "op": "And",
+                        "lhs": {
+                          "kind": {
+                            "Path": [
+                              {
+                                "text": "industrial",
+                                "span": {
+                                  "file": 0,
+                                  "start": 231,
+                                  "end": 241
+                                }
+                              }
+                            ]
+                          },
+                          "span": {
+                            "file": 0,
+                            "start": 231,
+                            "end": 241
+                          }
+                        },
+                        "rhs": {
+                          "kind": {
+                            "Binary": {
+                              "op": "Gt",
+                              "lhs": {
+                                "kind": {
+                                  "Path": [
+                                    {
+                                      "text": "country",
+                                      "span": {
+                                        "file": 0,
+                                        "start": 245,
+                                        "end": 252
+                                      }
+                                    },
+                                    {
+                                      "text": "stability",
+                                      "span": {
+                                        "file": 0,
+                                        "start": 253,
+                                        "end": 262
+                                      }
+                                    }
+                                  ]
+                                },
+                                "span": {
+                                  "file": 0,
+                                  "start": 245,
+                                  "end": 262
+                                }
+                              },
+                              "rhs": {
+                                "kind": {
+                                  "Percent": 600
+                                },
+                                "span": {
+                                  "file": 0,
+                                  "start": 265,
+                                  "end": 268
+                                }
+                              }
+                            }
+                          },
+                          "span": {
+                            "file": 0,
+                            "start": 245,
+                            "end": 268
+                          }
+                        }
+                      }
+                    },
+                    "span": {
+                      "file": 0,
+                      "start": 231,
+                      "end": 268
+                    }
+                  }
+                },
+                "span": {
+                  "file": 0,
+                  "start": 224,
+                  "end": 268
+                }
+              }
+            ],
+            "span": {
+              "file": 0,
+              "start": 174,
+              "end": 270
+            }
+          }
+        }
+      },
+      "span": {
+        "file": 0,
+        "start": 131,
+        "end": 270
+      }
+    },
+    {
+      "attrs": [],
+      "public": false,
+      "kind": {
+        "Function": {
+          "kind": "Comptime",
+          "name": {
+            "text": "cost",
+            "span": {
+              "file": 0,
+              "start": 284,
+              "end": 288
+            }
+          },
+          "params": [
+            {
+              "name": {
+                "text": "tier",
+                "span": {
+                  "file": 0,
+                  "start": 289,
+                  "end": 293
+                }
+              },
+              "ty": {
+                "name": [
+                  {
+                    "text": "Int",
+                    "span": {
+                      "file": 0,
+                      "start": 295,
+                      "end": 298
+                    }
+                  }
+                ],
+                "args": [],
+                "span": {
+                  "file": 0,
+                  "start": 295,
+                  "end": 298
+                }
+              },
+              "default": null
+            }
+          ],
+          "ret": {
+            "name": [
+              {
+                "text": "Days",
+                "span": {
+                  "file": 0,
+                  "start": 303,
+                  "end": 307
+                }
+              }
+            ],
+            "args": [],
+            "span": {
+              "file": 0,
+              "start": 303,
+              "end": 307
+            }
+          },
+          "body": {
+            "stmts": [
+              {
+                "attrs": [],
+                "kind": {
+                  "Return": {
+                    "kind": {
+                      "Binary": {
+                        "op": "Mul",
+                        "lhs": {
+                          "kind": {
+                            "Path": [
+                              {
+                                "text": "tier",
+                                "span": {
+                                  "file": 0,
+                                  "start": 321,
+                                  "end": 325
+                                }
+                              }
+                            ]
+                          },
+                          "span": {
+                            "file": 0,
+                            "start": 321,
+                            "end": 325
+                          }
+                        },
+                        "rhs": {
+                          "kind": {
+                            "Duration": {
+                              "amount": {
+                                "kind": {
+                                  "Int": 35
+                                },
+                                "span": {
+                                  "file": 0,
+                                  "start": 328,
+                                  "end": 330
+                                }
+                              },
+                              "unit": "Days"
+                            }
+                          },
+                          "span": {
+                            "file": 0,
+                            "start": 328,
+                            "end": 335
+                          }
+                        }
+                      }
+                    },
+                    "span": {
+                      "file": 0,
+                      "start": 321,
+                      "end": 335
+                    }
+                  }
+                },
+                "span": {
+                  "file": 0,
+                  "start": 314,
+                  "end": 335
+                }
+              }
+            ],
+            "span": {
+              "file": 0,
+              "start": 308,
+              "end": 337
+            }
+          }
+        }
+      },
+      "span": {
+        "file": 0,
+        "start": 272,
+        "end": 337
+      }
+    },
+    {
+      "attrs": [
+        {
+          "name": {
+            "text": "inline",
+            "span": {
+              "file": 0,
+              "start": 340,
+              "end": 346
+            }
+          },
+          "args": [],
+          "span": {
+            "file": 0,
+            "start": 339,
+            "end": 346
+          }
+        }
+      ],
+      "public": false,
+      "kind": {
+        "Function": {
+          "kind": "Effect",
+          "name": {
+            "text": "smallBoost",
+            "span": {
+              "file": 0,
+              "start": 354,
+              "end": 364
+            }
+          },
+          "params": [],
+          "ret": null,
+          "body": {
+            "stmts": [
+              {
+                "attrs": [],
+                "kind": {
+                  "Assign": {
+                    "target": {
+                      "kind": {
+                        "Path": [
+                          {
+                            "text": "politicalPower",
+                            "span": {
+                              "file": 0,
+                              "start": 373,
+                              "end": 387
+                            }
+                          }
+                        ]
+                      },
+                      "span": {
+                        "file": 0,
+                        "start": 373,
+                        "end": 387
+                      }
+                    },
+                    "op": "AddAssign",
+                    "value": {
+                      "kind": {
+                        "Int": 5
+                      },
+                      "span": {
+                        "file": 0,
+                        "start": 391,
+                        "end": 392
+                      }
+                    }
+                  }
+                },
+                "span": {
+                  "file": 0,
+                  "start": 373,
+                  "end": 392
+                }
+              }
+            ],
+            "span": {
+              "file": 0,
+              "start": 367,
+              "end": 394
+            }
+          }
+        }
+      },
+      "span": {
+        "file": 0,
+        "start": 339,
+        "end": 394
+      }
+    },
+    {
+      "attrs": [
+        {
+          "name": {
+            "text": "scriptedEffect",
+            "span": {
+              "file": 0,
+              "start": 397,
+              "end": 411
+            }
+          },
+          "args": [],
+          "span": {
+            "file": 0,
+            "start": 396,
+            "end": 411
+          }
+        }
+      ],
+      "public": false,
+      "kind": {
+        "Function": {
+          "kind": "Effect",
+          "name": {
+            "text": "bigBoost",
+            "span": {
+              "file": 0,
+              "start": 419,
+              "end": 427
+            }
+          },
+          "params": [],
+          "ret": null,
+          "body": {
+            "stmts": [
+              {
+                "attrs": [],
+                "kind": {
+                  "Assign": {
+                    "target": {
+                      "kind": {
+                        "Path": [
+                          {
+                            "text": "politicalPower",
+                            "span": {
+                              "file": 0,
+                              "start": 436,
+                              "end": 450
+                            }
+                          }
+                        ]
+                      },
+                      "span": {
+                        "file": 0,
+                        "start": 436,
+                        "end": 450
+                      }
+                    },
+                    "op": "AddAssign",
+                    "value": {
+                      "kind": {
+                        "Int": 100
+                      },
+                      "span": {
+                        "file": 0,
+                        "start": 454,
+                        "end": 457
+                      }
+                    }
+                  }
+                },
+                "span": {
+                  "file": 0,
+                  "start": 436,
+                  "end": 457
+                }
+              },
+              {
+                "attrs": [],
+                "kind": {
+                  "Assign": {
+                    "target": {
+                      "kind": {
+                        "Path": [
+                          {
+                            "text": "stability",
+                            "span": {
+                              "file": 0,
+                              "start": 462,
+                              "end": 471
+                            }
+                          }
+                        ]
+                      },
+                      "span": {
+                        "file": 0,
+                        "start": 462,
+                        "end": 471
+                      }
+                    },
+                    "op": "AddAssign",
+                    "value": {
+                      "kind": {
+                        "Percent": 50
+                      },
+                      "span": {
+                        "file": 0,
+                        "start": 475,
+                        "end": 477
+                      }
+                    }
+                  }
+                },
+                "span": {
+                  "file": 0,
+                  "start": 462,
+                  "end": 477
+                }
+              },
+              {
+                "attrs": [],
+                "kind": {
+                  "Assign": {
+                    "target": {
+                      "kind": {
+                        "Path": [
+                          {
+                            "text": "warSupport",
+                            "span": {
+                              "file": 0,
+                              "start": 482,
+                              "end": 492
+                            }
+                          }
+                        ]
+                      },
+                      "span": {
+                        "file": 0,
+                        "start": 482,
+                        "end": 492
+                      }
+                    },
+                    "op": "AddAssign",
+                    "value": {
+                      "kind": {
+                        "Percent": 50
+                      },
+                      "span": {
+                        "file": 0,
+                        "start": 496,
+                        "end": 498
+                      }
+                    }
+                  }
+                },
+                "span": {
+                  "file": 0,
+                  "start": 482,
+                  "end": 498
+                }
+              }
+            ],
+            "span": {
+              "file": 0,
+              "start": 430,
+              "end": 500
+            }
+          }
+        }
+      },
+      "span": {
+        "file": 0,
+        "start": 396,
+        "end": 500
+      }
+    },
+    {
+      "attrs": [],
+      "public": false,
+      "kind": {
+        "Declaration": {
+          "keyword": {
+            "text": "event",
+            "span": {
+              "file": 0,
+              "start": 502,
+              "end": 507
+            }
+          },
+          "name": {
+            "Ident": {
+              "text": "StrongBelgium",
+              "span": {
+                "file": 0,
+                "start": 508,
+                "end": 521
+              }
+            }
+          },
+          "for_clause": {
+            "path": [
+              {
+                "text": "Country",
+                "span": {
+                  "file": 0,
+                  "start": 526,
+                  "end": 533
+                }
+              }
+            ],
+            "target": {
+              "kind": {
+                "Path": [
+                  {
+                    "text": "BEL",
+                    "span": {
+                      "file": 0,
+                      "start": 534,
+                      "end": 537
+                    }
+                  }
+                ]
+              },
+              "span": {
+                "file": 0,
+                "start": 534,
+                "end": 537
+              }
+            },
+            "span": {
+              "file": 0,
+              "start": 522,
+              "end": 537
+            }
+          },
+          "clauses": [],
+          "body": [
+            {
+              "attrs": [],
+              "kind": {
+                "Field": {
+                  "key": {
+                    "text": "title",
+                    "span": {
+                      "file": 0,
+                      "start": 544,
+                      "end": 549
+                    }
+                  },
+                  "value": {
+                    "kind": {
+                      "Str": {
+                        "parts": [
+                          {
+                            "Text": "Strength"
+                          }
+                        ],
+                        "span": {
+                          "file": 0,
+                          "start": 552,
+                          "end": 562
+                        }
+                      }
+                    },
+                    "span": {
+                      "file": 0,
+                      "start": 552,
+                      "end": 562
+                    }
+                  }
+                }
+              },
+              "span": {
+                "file": 0,
+                "start": 544,
+                "end": 562
+              }
+            },
+            {
+              "attrs": [],
+              "kind": {
+                "Field": {
+                  "key": {
+                    "text": "desc",
+                    "span": {
+                      "file": 0,
+                      "start": 567,
+                      "end": 571
+                    }
+                  },
+                  "value": {
+                    "kind": {
+                      "Str": {
+                        "parts": [
+                          {
+                            "Text": "Belgium is strong."
+                          }
+                        ],
+                        "span": {
+                          "file": 0,
+                          "start": 574,
+                          "end": 594
+                        }
+                      }
+                    },
+                    "span": {
+                      "file": 0,
+                      "start": 574,
+                      "end": 594
+                    }
+                  }
+                }
+              },
+              "span": {
+                "file": 0,
+                "start": 567,
+                "end": 594
+              }
+            },
+            {
+              "attrs": [],
+              "kind": {
+                "ClauseOrCall": {
+                  "name": {
+                    "text": "when",
+                    "span": {
+                      "file": 0,
+                      "start": 599,
+                      "end": 603
+                    }
+                  },
+                  "args": [
+                    {
+                      "name": null,
+                      "value": {
+                        "kind": {
+                          "Call": {
+                            "callee": {
+                              "kind": {
+                                "Path": [
+                                  {
+                                    "text": "isStrong",
+                                    "span": {
+                                      "file": 0,
+                                      "start": 605,
+                                      "end": 613
+                                    }
+                                  }
+                                ]
+                              },
+                              "span": {
+                                "file": 0,
+                                "start": 605,
+                                "end": 613
+                              }
+                            },
+                            "args": [
+                              {
+                                "name": null,
+                                "value": {
+                                  "kind": "This",
+                                  "span": {
+                                    "file": 0,
+                                    "start": 614,
+                                    "end": 618
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "span": {
+                          "file": 0,
+                          "start": 605,
+                          "end": 619
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "span": {
+                "file": 0,
+                "start": 599,
+                "end": 620
+              }
+            },
+            {
+              "attrs": [],
+              "kind": {
+                "Nested": {
+                  "keyword": {
+                    "text": "option",
+                    "span": {
+                      "file": 0,
+                      "start": 626,
+                      "end": 632
+                    }
+                  },
+                  "name": {
+                    "Str": {
+                      "parts": [
+                        {
+                          "Text": "Build"
+                        }
+                      ],
+                      "span": {
+                        "file": 0,
+                        "start": 633,
+                        "end": 640
+                      }
+                    }
+                  },
+                  "for_clause": null,
+                  "clauses": [],
+                  "body": [
+                    {
+                      "attrs": [],
+                      "kind": {
+                        "ClauseOrCall": {
+                          "name": {
+                            "text": "giveFactories",
+                            "span": {
+                              "file": 0,
+                              "start": 651,
+                              "end": 664
+                            }
+                          },
+                          "args": [
+                            {
+                              "name": null,
+                              "value": {
+                                "kind": {
+                                  "Path": [
+                                    {
+                                      "text": "capital",
+                                      "span": {
+                                        "file": 0,
+                                        "start": 665,
+                                        "end": 672
+                                      }
+                                    }
+                                  ]
+                                },
+                                "span": {
+                                  "file": 0,
+                                  "start": 665,
+                                  "end": 672
+                                }
+                              }
+                            },
+                            {
+                              "name": {
+                                "text": "amount",
+                                "span": {
+                                  "file": 0,
+                                  "start": 674,
+                                  "end": 680
+                                }
+                              },
+                              "value": {
+                                "kind": {
+                                  "Int": 2
+                                },
+                                "span": {
+                                  "file": 0,
+                                  "start": 682,
+                                  "end": 683
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      "span": {
+                        "file": 0,
+                        "start": 651,
+                        "end": 684
+                      }
+                    },
+                    {
+                      "attrs": [],
+                      "kind": {
+                        "ClauseOrCall": {
+                          "name": {
+                            "text": "smallBoost",
+                            "span": {
+                              "file": 0,
+                              "start": 693,
+                              "end": 703
+                            }
+                          },
+                          "args": []
+                        }
+                      },
+                      "span": {
+                        "file": 0,
+                        "start": 693,
+                        "end": 705
+                      }
+                    },
+                    {
+                      "attrs": [],
+                      "kind": {
+                        "ClauseOrCall": {
+                          "name": {
+                            "text": "bigBoost",
+                            "span": {
+                              "file": 0,
+                              "start": 714,
+                              "end": 722
+                            }
+                          },
+                          "args": []
+                        }
+                      },
+                      "span": {
+                        "file": 0,
+                        "start": 714,
+                        "end": 724
+                      }
+                    }
+                  ],
+                  "span": {
+                    "file": 0,
+                    "start": 626,
+                    "end": 730
+                  }
+                }
+              },
+              "span": {
+                "file": 0,
+                "start": 626,
+                "end": 730
+              }
+            }
+          ],
+          "span": {
+            "file": 0,
+            "start": 502,
+            "end": 732
+          }
+        }
+      },
+      "span": {
+        "file": 0,
+        "start": 502,
+        "end": 732
+      }
+    },
+    {
+      "attrs": [],
+      "public": false,
+      "kind": {
+        "Declaration": {
+          "keyword": {
+            "text": "focusTree",
+            "span": {
+              "file": 0,
+              "start": 734,
+              "end": 743
+            }
+          },
+          "name": {
+            "Ident": {
+              "text": "CostDemo",
+              "span": {
+                "file": 0,
+                "start": 744,
+                "end": 752
+              }
+            }
+          },
+          "for_clause": {
+            "path": [
+              {
+                "text": "BEL",
+                "span": {
+                  "file": 0,
+                  "start": 757,
+                  "end": 760
+                }
+              }
+            ],
+            "target": null,
+            "span": {
+              "file": 0,
+              "start": 753,
+              "end": 760
+            }
+          },
+          "clauses": [],
+          "body": [
+            {
+              "attrs": [],
+              "kind": {
+                "Nested": {
+                  "keyword": {
+                    "text": "focus",
+                    "span": {
+                      "file": 0,
+                      "start": 767,
+                      "end": 772
+                    }
+                  },
+                  "name": {
+                    "Ident": {
+                      "text": "Tiered",
+                      "span": {
+                        "file": 0,
+                        "start": 773,
+                        "end": 779
+                      }
+                    }
+                  },
+                  "for_clause": null,
+                  "clauses": [],
+                  "body": [
+                    {
+                      "attrs": [],
+                      "kind": {
+                        "Field": {
+                          "key": {
+                            "text": "name",
+                            "span": {
+                              "file": 0,
+                              "start": 790,
+                              "end": 794
+                            }
+                          },
+                          "value": {
+                            "kind": {
+                              "Str": {
+                                "parts": [
+                                  {
+                                    "Text": "Tiered"
+                                  }
+                                ],
+                                "span": {
+                                  "file": 0,
+                                  "start": 797,
+                                  "end": 805
+                                }
+                              }
+                            },
+                            "span": {
+                              "file": 0,
+                              "start": 797,
+                              "end": 805
+                            }
+                          }
+                        }
+                      },
+                      "span": {
+                        "file": 0,
+                        "start": 790,
+                        "end": 805
+                      }
+                    },
+                    {
+                      "attrs": [],
+                      "kind": {
+                        "Field": {
+                          "key": {
+                            "text": "time",
+                            "span": {
+                              "file": 0,
+                              "start": 814,
+                              "end": 818
+                            }
+                          },
+                          "value": {
+                            "kind": {
+                              "Call": {
+                                "callee": {
+                                  "kind": {
+                                    "Path": [
+                                      {
+                                        "text": "cost",
+                                        "span": {
+                                          "file": 0,
+                                          "start": 821,
+                                          "end": 825
+                                        }
+                                      }
+                                    ]
+                                  },
+                                  "span": {
+                                    "file": 0,
+                                    "start": 821,
+                                    "end": 825
+                                  }
+                                },
+                                "args": [
+                                  {
+                                    "name": null,
+                                    "value": {
+                                      "kind": {
+                                        "Int": 3
+                                      },
+                                      "span": {
+                                        "file": 0,
+                                        "start": 826,
+                                        "end": 827
+                                      }
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            "span": {
+                              "file": 0,
+                              "start": 821,
+                              "end": 828
+                            }
+                          }
+                        }
+                      },
+                      "span": {
+                        "file": 0,
+                        "start": 814,
+                        "end": 828
+                      }
+                    },
+                    {
+                      "attrs": [],
+                      "kind": {
+                        "Block": {
+                          "name": {
+                            "text": "reward",
+                            "span": {
+                              "file": 0,
+                              "start": 837,
+                              "end": 843
+                            }
+                          },
+                          "stmts": [
+                            {
+                              "attrs": [],
+                              "kind": {
+                                "Expr": {
+                                  "kind": {
+                                    "Call": {
+                                      "callee": {
+                                        "kind": {
+                                          "Path": [
+                                            {
+                                              "text": "bigBoost",
+                                              "span": {
+                                                "file": 0,
+                                                "start": 846,
+                                                "end": 854
+                                              }
+                                            }
+                                          ]
+                                        },
+                                        "span": {
+                                          "file": 0,
+                                          "start": 846,
+                                          "end": 854
+                                        }
+                                      },
+                                      "args": []
+                                    }
+                                  },
+                                  "span": {
+                                    "file": 0,
+                                    "start": 846,
+                                    "end": 856
+                                  }
+                                }
+                              },
+                              "span": {
+                                "file": 0,
+                                "start": 846,
+                                "end": 856
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      "span": {
+                        "file": 0,
+                        "start": 837,
+                        "end": 858
+                      }
+                    }
+                  ],
+                  "span": {
+                    "file": 0,
+                    "start": 767,
+                    "end": 864
+                  }
+                }
+              },
+              "span": {
+                "file": 0,
+                "start": 767,
+                "end": 864
+              }
+            }
+          ],
+          "span": {
+            "file": 0,
+            "start": 734,
+            "end": 866
+          }
+        }
+      },
+      "span": {
+        "file": 0,
+        "start": 734,
+        "end": 866
+      }
+    }
+  ],
+  "span": {
+    "file": 0,
+    "start": 0,
+    "end": 867
+  }
+}
