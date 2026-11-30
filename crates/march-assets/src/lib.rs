@@ -3,6 +3,7 @@
 pub mod dds;
 pub mod flags;
 pub mod icons;
+pub mod loc;
 pub mod loc_csv;
 pub mod tga;
 
