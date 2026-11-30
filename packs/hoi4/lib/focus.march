@@ -20,6 +20,10 @@ construct focusTree for Country {
 
     // `default = yes`: used by every country without its own tree.
     field default: Bool = false
+    // Selection weight (`country = { … }`); the game picks the tree with the
+    // highest. 0: automatic — 20 for the `for` tag (vanilla country trees
+    // use 10), 2 for a default tree (vanilla generic.txt uses 1).
+    field weight: Int = 0
 
     body: decls
     child focus many

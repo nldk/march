@@ -147,3 +147,35 @@ fn import_of_a_bad_file_is_an_error_pointing_at_it() {
         "{err}"
     );
 }
+
+#[test]
+fn focus_texts_are_exported_once_under_the_keys_the_game_reads() {
+    let (_tmp, dir) = setup();
+    fs::write(
+        dir.join("src/main.march"),
+        "focusTree Tree for BEL {\n    focus A {\n        name = \"Industry\"\n        desc = \"Build.\"\n    }\n}\n",
+    )
+    .unwrap();
+    let out = march(&dir, &["loc", "export"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let table_path = dir.join("loc/translations.csv");
+    let (mut table, _) = read_csv(&fs::read(&table_path).unwrap(), FileId(0));
+    let keys: Vec<&str> = table.rows.iter().map(|r| r.key.as_str()).collect();
+    assert_eq!(keys, ["m__A", "m__A_desc"]);
+    table.rows[0].translations.insert(
+        "french".into(),
+        Translation {
+            text: "Industrie".into(),
+            source_hash: None,
+        },
+    );
+    fs::write(&table_path, write_csv(&table)).unwrap();
+    let out = march(&dir, &["build"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let loc = dir.join("target/default/m/localisation");
+    let french = fs::read_to_string(loc.join("french/m_l_french.yml")).unwrap();
+    assert!(french.contains("m__A:0 \"Industrie\""), "{french}");
+    assert!(!french.contains("m__A.name"), "{french}");
+    let out = march(&dir, &["loc", "report"]);
+    assert!(stdout(&out).contains("1 of 2"), "{}", stdout(&out));
+}

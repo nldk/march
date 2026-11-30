@@ -30,6 +30,8 @@ pub struct FakePack {
     pub assets: Option<march_assets::AssetSpec>,
     /// Lowering hooks by name.
     pub hooks: Vec<(&'static str, Box<dyn LoweringHook>)>,
+    /// `descriptor_preserved_keys()`.
+    pub preserved_keys: Vec<&'static str>,
 }
 
 impl Default for FakePack {
@@ -43,6 +45,7 @@ impl Default for FakePack {
             checks: None,
             assets: None,
             hooks: Vec::new(),
+            preserved_keys: Vec::new(),
         }
     }
 }
@@ -66,6 +69,9 @@ impl GamePack for FakePack {
     }
     fn lib_dir(&self) -> &Path {
         &self.lib
+    }
+    fn descriptor_preserved_keys(&self) -> &[&str] {
+        &self.preserved_keys
     }
     fn hook(&self, name: &str) -> Option<&dyn LoweringHook> {
         self.hooks

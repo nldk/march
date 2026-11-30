@@ -238,6 +238,12 @@ impl GamePack for Hoi4Pack {
         self.manifest.steam_app_id
     }
 
+    /// The launcher writes the workshop item ID into both descriptors when
+    /// the mod is uploaded.
+    fn descriptor_preserved_keys(&self) -> &[&str] {
+        &["remote_file_id"]
+    }
+
     /// `set_variable = { global.x = 1 }`, read as `var:global.x` (used this
     /// way throughout the 1.20 game files).
     fn global_variable_prefix(&self) -> Option<&str> {

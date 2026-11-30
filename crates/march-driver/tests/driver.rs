@@ -60,6 +60,51 @@ fn module_path_from_relative_path() {
     assert_eq!(module_path("events/belgium.march"), "events.belgium");
 }
 
+/// Code just inside the parser's nesting limit (`march_syntax::MAX_NESTING`)
+/// gets through every stage on a test thread's small stack; deeper code is
+/// E0109.
+#[test]
+fn nesting_at_the_limit_compiles_and_beyond_is_e0109() {
+    let deep = |n: usize| {
+        format!(
+            "effect f() {{\n{}politicalPower += {}1{}\n{}}}\n{}",
+            "if (true) {\n".repeat(n / 2),
+            "(".repeat(n / 2),
+            ")".repeat(n / 2),
+            "}\n".repeat(n / 2),
+            "event E for Country BEL {\n    title = \"T\"\n    option \"o\" { f() }\n}\n"
+        )
+    };
+    let pack = Hoi4Pack::bundled().unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let (project, variant) = load(tmp.path(), &[("src/main.march", &deep(96))], &pack);
+    let result = driver().compile(&project, &variant, &pack);
+    assert!(
+        errors(&result.diagnostics).is_empty(),
+        "{:?}",
+        result.diagnostics
+    );
+    let parens = format!(
+        "const X = {}1{}\nconst Y = {}true\n{EVENT}",
+        "(".repeat(98),
+        ")".repeat(98),
+        "!".repeat(98)
+    );
+    let tmp = tempfile::tempdir().unwrap();
+    let (project, variant) = load(tmp.path(), &[("src/main.march", &parens)], &pack);
+    let result = driver().compile(&project, &variant, &pack);
+    assert!(
+        errors(&result.diagnostics).is_empty(),
+        "{:?}",
+        result.diagnostics
+    );
+    let tmp = tempfile::tempdir().unwrap();
+    let (project, variant) = load(tmp.path(), &[("src/main.march", &deep(400))], &pack);
+    let result = driver().compile(&project, &variant, &pack);
+    let errs = errors(&result.diagnostics);
+    assert!(errs[0].starts_with("E0109"), "{errs:?}");
+}
+
 #[test]
 fn builds_event_files_and_loc() {
     let tmp = tempfile::tempdir().unwrap();

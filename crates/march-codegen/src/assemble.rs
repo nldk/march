@@ -8,7 +8,7 @@ use march_gamepack::{GamePack, OutputKind};
 use march_ir::construct::{ConstructRegistry, Lowering};
 use march_ir::ir::{IrDecl, IrLoc, OutputFile};
 use march_ir::{LoweringInput, LoweringOutput};
-use march_pdx::{LocFile, PdxNode, line_count, write_loc, write_script};
+use march_pdx::{LocFile, PdxNode, PdxValue, line_count, write_loc, write_script};
 use march_project::paths::{SourceMap, SourceMapEntry};
 use std::collections::{BTreeMap, HashMap};
 
@@ -41,13 +41,16 @@ pub fn generate(
                 decl,
                 loc: decl_loc,
             } => {
-                let Some(output) = lower_decl(decl, decl_loc, input, constructs, pack, &plan)
-                    .map_err(|d| diags.extend(d))
-                    .ok()
+                let Some((output, replaces_loc)) =
+                    lower_decl(decl, decl_loc, input, constructs, pack, &plan, &mut diags)
+                        .map_err(|d| diags.extend(d))
+                        .ok()
                 else {
                     continue;
                 };
-                loc.extend(decl_loc, &mut diags);
+                if !replaces_loc {
+                    loc.extend(decl_loc, &mut diags);
+                }
                 add_output(&mut files, output, decl.span, &mut loc, &mut diags);
             }
             Item::Lowered {
@@ -165,7 +168,9 @@ pub fn generate(
     }
 }
 
-/// Calls the hook the declaration's construct schema names.
+/// Calls the hook the declaration's construct schema names (its warnings go
+/// to `warnings`). Returns the output and whether it replaces the checker's
+/// localisation (`LoweringHook::replaces_loc`).
 fn lower_decl(
     decl: &IrDecl,
     loc: &[IrLoc],
@@ -173,7 +178,8 @@ fn lower_decl(
     constructs: &ConstructRegistry,
     pack: &dyn GamePack,
     plan: &FnPlan,
-) -> Result<LoweringOutput, Vec<Diagnostic>> {
+    warnings: &mut Vec<Diagnostic>,
+) -> Result<(LoweringOutput, bool), Vec<Diagnostic>> {
     let fail = |msg: String| vec![Diagnostic::error("E1203", msg, decl.span)];
     let Some(schema) = constructs.resolve(&[pack.id()], &decl.construct) else {
         return Err(fail(format!("unknown construct `{}`", decl.construct)));
@@ -194,11 +200,14 @@ fn lower_decl(
             decl.construct
         )));
     };
-    hook.lower(&LoweringInput {
+    let hook_input = LoweringInput {
         decl: plan.inline_decl(decl),
         loc: loc.to_vec(),
         mod_id: input.mod_id.clone(),
-    })
+    };
+    let output = hook.lower(&hook_input)?;
+    warnings.extend(hook.lint(&hook_input));
+    Ok((output, hook.replaces_loc()))
 }
 
 fn add_output(
@@ -214,6 +223,16 @@ fn add_output(
         }
         let acc = files.entry(path).or_default();
         for node in nodes {
+            // A file-level setting every lowering repeats (an event
+            // namespace declaration) is written once per file.
+            let scalar = !node.key.is_empty()
+                && !matches!(node.value, PdxValue::Block(_) | PdxValue::Raw(_));
+            if scalar {
+                if acc.scalars.contains(&node) {
+                    continue;
+                }
+                acc.scalars.push(node.clone());
+            }
             acc.push_plain(node, Some(span));
         }
     }
@@ -247,6 +266,8 @@ struct FileAcc {
     next_line: usize,
     /// Set for localisation files (written with `write_loc` instead).
     loc: Option<LocFile>,
+    /// Top-level `key = value` nodes of lowerings written so far.
+    scalars: Vec<PdxNode>,
 }
 
 impl FileAcc {

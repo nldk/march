@@ -26,7 +26,9 @@
 //!    `@file("…") paradox { }` block. Only top-level declarations are lowered
 //!    here: a hook is responsible for its declaration's `children`.
 //! 3. **Assembly**: nodes for the same output path are concatenated in item
-//!    order; scripted effects/triggers are appended to
+//!    order (a top-level `key = value` node a lowering repeats exactly — e.g.
+//!    an event namespace before every event — is written only the first time);
+//!    scripted effects/triggers are appended to
 //!    `GamePack::output_path(ScriptedEffects/ScriptedTriggers)`; localisation is
 //!    written per language to `GamePack::output_path(Localisation { .. })`.
 //!    Files are returned sorted by path.

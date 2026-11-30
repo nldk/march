@@ -54,6 +54,8 @@ pub(crate) struct Checker<'a> {
     pub allows: Vec<march_check::Allow>,
     pub externals: std::collections::BTreeSet<String>,
     pub used_id_keys: std::collections::BTreeSet<String>,
+    /// Variables the compiler made up (temporaries, runtime arguments).
+    pub temporaries: std::collections::BTreeSet<String>,
 }
 
 impl<'a> Checker<'a> {
@@ -94,6 +96,7 @@ impl<'a> Checker<'a> {
             allows: Vec::new(),
             externals: Default::default(),
             used_id_keys: Default::default(),
+            temporaries: Default::default(),
         }
     }
 
@@ -158,6 +161,7 @@ impl<'a> Checker<'a> {
             allows: self.allows,
             externals: self.externals,
             used_id_keys: self.used_id_keys,
+            temporaries: self.temporaries,
             diagnostics: diags,
         }
     }
@@ -187,7 +191,9 @@ impl<'a> Checker<'a> {
     /// A fresh temporary variable name.
     pub fn temp(&mut self) -> String {
         self.temp_counter += 1;
-        self.global_var(&format!("{}__tmp_{}", self.mod_id(), self.temp_counter))
+        let name = self.global_var(&format!("{}__tmp_{}", self.mod_id(), self.temp_counter));
+        self.temporaries.insert(name.clone());
+        name
     }
 
     /// `name` as a global variable when the pack has them

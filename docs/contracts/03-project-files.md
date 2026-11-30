@@ -180,8 +180,11 @@ next = 3
   number is never reused (also after pinning the highest key to a lower one).
 - New keys get `next` (first is 1).
 - Entries whose source disappeared stay in the file; their numbers are never
-  reused. `march check` warns (W0702) about stale entries; deleting them is the
-  user's decision.
+  reused. `march check` warns (W0702) about entries no build used: not this
+  build, nor any other build kind recorded in `target/*/` (each
+  `<mod_id>[.debug].ids.json` lists the keys its build used), so entries of
+  other variants and of `@debugOnly` code are not stale. The advice is to
+  keep the entry: deleting it lets the number be handed out again.
 - `@id(12)` pins a number; pinning a number another key holds is error E0702.
 - `@renamedFrom(Old)` (same module) or `@renamedFrom("events.old::Old")`
   (another module) moves the old key's number to the new key. For prefixed
@@ -234,7 +237,8 @@ Only the **major** version is in library prefixes (spec §8.3): updating 1.2 →
 target/<variant>/
 ├── <mod_id>.mod               launcher descriptor (path="..." points to the folder below)
 ├── <mod_id>.marchmap.json     source map
-├── <mod_id>.ids.json          IDs of this build (save compatibility, track G)
+├── <mod_id>.ids.json          IDs of this build (save compatibility, track G);
+│                              `<mod_id>.debug.ids.json` for --debug builds
 ├── <mod_id>.tests.json        tests of the last debug build (`march test`, contract 4 §5)
 └── <mod_id>/
     ├── descriptor.mod
@@ -244,8 +248,14 @@ target/<variant>/
 
 - `path="..."` in descriptors always uses forward slashes, also on Windows
   (`paths::descriptor_path_value`). Paths with spaces are fine (quoted).
-- `march install` copies (or links, track E decides) `target/<variant>/<mod_id>/`
-  into the game's mod folder and writes the `.mod` file next to it.
+- `march install` copies `target/<variant>/<mod_id>/` into the game's mod
+  folder, adds the marker `<mod_id>/.march-install` and writes the `.mod`
+  file next to it. An existing `<mod_id>/` or `<mod_id>.mod` is replaced
+  only when the marker is there, or with `--force` (`install`, `test`,
+  `watch`); otherwise install fails and changes nothing. Single-line
+  descriptor entries named by `GamePack::descriptor_preserved_keys` (HOI4:
+  `remote_file_id`) are carried over from the replaced descriptors when the
+  new ones lack them.
 
 ## 7. Source map
 

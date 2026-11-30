@@ -241,14 +241,19 @@ next = 3
   ```
 - `@id(12)` pins a number by hand; a number another event already has is
   E0702.
-- Entries whose event is gone are reported as W0702 by `march check`;
-  delete them only if no released version of your mod used them.
+- Entries no build uses are reported as W0702 (entries of other variants
+  or of `@debugOnly` code count as used once you have built those). Keep
+  them: their numbers stay reserved, so no new event takes over a number an
+  old save still refers to.
 
 ### Save-compatibility warnings
 
 Every build records the ids that saves depend on (events, focus trees,
-focuses, flags, variables) in `target/<variant>/<mod id>.ids.json`. The next
-build compares: when an id disappears or is renamed, you get W1130:
+focuses, flags, variables — not the compiler's own temporary variables) in
+`target/<variant>/<mod id>.ids.json` (`<mod id>.debug.ids.json` for
+`--debug` builds, so debug-only events never count as lost). The next build
+of the same variant and kind compares: when an id disappears or is renamed,
+you get W1130:
 
 ```text
 warning[W1130]: focus `belgium_rework__Industry` was renamed to `belgium_rework__Industrialisation`; existing saves lose it

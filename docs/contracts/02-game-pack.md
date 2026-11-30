@@ -306,6 +306,9 @@ pub trait GamePack: Send + Sync {
     fn new_game_version(&self, installed: Option<&str>) -> Option<String> { None }
     fn steam_app_id(&self) -> Option<u64> { None }
     fn asset_spec(&self) -> Option<march_assets::AssetSpec> { None }
+    /// Descriptor `key=value` entries the launcher adds and `march install`
+    /// keeps (HOI4: `remote_file_id`; contract 3 §6).
+    fn descriptor_preserved_keys(&self) -> &[&str] { &[] }
     /// Prefix of global variables (HOI4: `global.`): temporaries and
     /// runtime function arguments are stored there, since the callee may
     /// read them in another scope. `None`: kept on the caller's scope.
@@ -323,14 +326,29 @@ pub trait GeneratedLayer: Send + Sync {
 
 pub trait LoweringHook: Send + Sync {
     fn lower(&self, input: &LoweringInput) -> Result<LoweringOutput, Vec<Diagnostic>>;
+    /// The hook writes all of its declaration's localisation itself.
+    fn replaces_loc(&self) -> bool { false }
+    /// Warnings about the declaration (same input as `lower`).
+    fn lint(&self, input: &LoweringInput) -> Vec<Diagnostic> { vec![] }
 }
 ```
 
 - `LoweringOutput { files: Vec<OutputFile { path, nodes }>, loc: Vec<IrLoc> }`:
   a lowering decides which output file(s) its nodes go to (paths relative to
   the mod folder); the build tool concatenates nodes for the same path in
-  source order. Loc keys in `LoweringInput::loc` are built by the checker
-  (contract 1 §11); lowerings may add entries.
+  source order, writing a top-level `key = value` node (not a block) that
+  repeats one already in that file only once (HOI4 `add_namespace`, which
+  every event lowering emits). Loc keys in `LoweringInput::loc` are built by the checker
+  (contract 1 §11); lowerings may add entries. **Re-keyed localisation:** a
+  hook whose `replaces_loc()` is `true` owns its declaration's
+  localisation: code generation writes only `LoweringOutput::loc` for that
+  declaration (children included) and drops `LoweringInput::loc`, so keys
+  the game never reads (`<id>.name` when the game wants `<id>`) reach
+  neither the localisation files nor `translations.csv`. Such a hook must
+  output every entry it wants written. Otherwise the output's entries are
+  added after the input's.
+- `lint` warnings are added to the build's diagnostics after a successful
+  `lower` (e.g. HOI4 W1316).
 - `load_game(None)` returns empty `GameData` (degraded mode). `GameData` holds
   the game version and objects by kind (`Country` → tags, `State` → states with
   props such as `owner`), used to resolve `BEL`/`State(6)` and for comptime
@@ -408,7 +426,8 @@ test (`crates/march-hoi4/tests/overlay.rs`).
 `triggeredOnly`, `fireOnlyOnce`, `meanTimeToHappen`; clause `when`; blocks
 `immediate`, `after`; child `option` many), `option` (`name text`, clause
 `when`, field `aiChance`, `body: effect`), `focusTree` (for Country,
-`name id prefixed`, `defines FocusTree`, field `default`, child `focus` many),
+`name id prefixed`, `defines FocusTree`, fields `default`, `weight`, child
+`focus` many),
 `focus` (contract 1 §8.4 plus `desc`, `aiWeight`), `test` (for Country,
 `name id prefixed`, block `setup: effect`, child `expect` many) and `expect`
 (`name none`, `body: trigger`) for `march test`:
@@ -440,9 +459,16 @@ body entry, which the checker reinterprets as the `name none` child
   options (`name = <id>.option<n>`, `trigger`, `ai_chance = { base }`, body),
   `after`. Missing title/desc loc entries are added from the field text.
 - `focusTree` → `common/national_focus/<mod_id>_<tree>.txt` (`<tree>` = the
-  generated ID without `<mod_id>__`): `focus_tree = { id country = { factor = 0
-  modifier = { add = 10 tag = T } } default focus… }` (E1311 if the target is
-  not a tag). Each focus: `id`, `icon`, `x`, `y`, `cost` (= days / 7, three
+  generated ID without `<mod_id>__`): `focus_tree = { id country = { … }
+  default focus… }` (E1311 if the target is not a tag). The game gives each
+  country the tree whose `country` block scores highest; vanilla 1.20 country
+  trees score `factor = 0 modifier = { add = 10 tag = T }` and `generic.txt`
+  `factor = 1` with `default = yes`. MARCH writes `factor = 0 modifier = {
+  add = 20 tag = T }` for `for T`, `factor = 2` for `default = true` (beats
+  the generic tree, not a country's own tree), both for a tree with both;
+  `weight = N` (N > 0) replaces the 20, or the 2 of a tree without target.
+  W1316 (hook `lint`): a tree with neither target nor `default` is used by
+  no country. Loc is re-keyed (`replaces_loc`, §6). Each focus: `id`, `icon`, `x`, `y`, `cost` (= days / 7, three
   decimals), `prerequisite` blocks (the `requires` expression in conjunctive
   normal form: `&&` → blocks, `||` → focuses in one block),
   `mutually_exclusive` (written on both focuses), `available`, `bypass`,
@@ -450,10 +476,14 @@ body entry, which the checker reinterprets as the `name none` child
   `<focus id>_desc` from the `name`/`desc` texts.
 - **Layout** (`march_hoi4::layout`): rows by longest prerequisite path;
   columns by a tidy layout over each focus's lowest prerequisite (leaves two
-  units apart, parents centred); then `@layout` overrides in dependency order
-  (`At` exact; `Below` one row under, `RightOf`/`LeftOf` two units beside the
-  target's final position; auto-placed descendants move along); pinned cells
-  first (clash E1314), other focuses on a taken cell move right; without pins
+  units apart, parents centred); then focuses are placed one by one, each
+  after its anchor (hint target, else lowest prerequisite) — pins first,
+  then other hinted focuses, then the rest: `At` exact, `Below` one row
+  under, `RightOf`/`LeftOf` two units beside the anchor's *final* position,
+  auto-placed focuses at their tidy offset from their parent's final
+  position (so whole subtrees move). Boxes are two units wide: a focus
+  closer than two units to a placed one on its row slides away (left for
+  `LeftOf`, else right); pins that close are E1314. Without pins
   everything is shifted to x ≥ 0. Hint targets are generated IDs, or a MARCH
   name matching a unique `…__<name>` (E1312 otherwise); hint cycles are E1313.
 - `option`, `focus` → empty output (lowered by their parent).

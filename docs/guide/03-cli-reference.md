@@ -94,7 +94,7 @@ files, and prints `No errors.` when there are none.
 ## `march install`
 
 ```text
-march install [-C DIR] [--variant V | --with MOD…] [--debug] [--game-dir DIR] [--mod-dir DIR]
+march install [-C DIR] [--variant V | --with MOD…] [--debug] [--game-dir DIR] [--mod-dir DIR] [--force]
 ```
 
 Builds, then copies `target/<variant>/<mod_id>/` into the game's mod
@@ -103,14 +103,23 @@ copy). The new copy is assembled next to the old one and swapped in, so a
 failed install leaves the previous one intact. Only `<mod_id>/` and
 `<mod_id>.mod` are ever touched.
 
+Every install leaves a marker file, `<mod_id>/.march-install`. If
+`<mod_id>/` or `<mod_id>.mod` already exists *without* that marker — a mod
+you made by hand, or one from the launcher with the same ID — `march
+install` refuses and changes nothing; rename your mod (`id` in
+`mod.toml`), move the other one away, or pass `--force` to replace it.
+Entries the launcher added to the old `.mod` (the workshop
+`remote_file_id`) are kept.
+
 | Flag | Meaning |
 |---|---|
 | `--mod-dir <DIR>` | Mod folder to install into. Default: the game's user mod folder (`~/.local/share/Paradox Interactive/Hearts of Iron IV/mod` on Linux, `Documents/Paradox Interactive/Hearts of Iron IV/mod` on Windows and macOS). |
+| `--force` | Replace a `<mod_id>/` folder or `<mod_id>.mod` that MARCH did not install. Its files are deleted. |
 
 ## `march watch`
 
 ```text
-march watch [-C DIR] [--variant V | --with MOD…] [--debug] [--game-dir DIR] [--mod-dir DIR] [--no-install]
+march watch [-C DIR] [--variant V | --with MOD…] [--debug] [--game-dir DIR] [--mod-dir DIR] [--no-install] [--force]
 ```
 
 Builds and installs once, then rebuilds and reinstalls whenever a file below
@@ -124,6 +133,7 @@ and watching continues. Stop with Ctrl-C.
 |---|---|
 | `--mod-dir <DIR>` | Mod folder to install into (as for `march install`). |
 | `--no-install` | Only rebuild into `target/`, do not install. |
+| `--force` | As for `march install`. |
 
 ## `march fmt`
 
@@ -248,7 +258,7 @@ longer uses) pointing into the table.
 ## `march test`
 
 ```text
-march test [-C DIR] [--variant V | --with MOD…] [--game-dir DIR] [--mod-dir DIR]
+march test [-C DIR] [--variant V | --with MOD…] [--game-dir DIR] [--mod-dir DIR] [--force]
 march test --results [-C DIR] [--log FILE]
 ```
 
@@ -279,6 +289,7 @@ build is kept in `target/<variant>/<mod_id>.tests.json`.
 | Flag | Meaning |
 |---|---|
 | `--mod-dir <DIR>` | Mod folder to install into (as for `march install`). |
+| `--force` | As for `march install`. |
 | `--results` | Instead of building: report the latest test run from the game's log. |
 | `--log <FILE>` | With `--results`: the log to read. Default: the game's `logs/game.log` next to its user mod folder. |
 
