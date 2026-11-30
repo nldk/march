@@ -192,17 +192,22 @@ impl ConstructInfo {
     }
 }
 
-/// `Int`, `Percent`, `Country`, `Ideology`…
-pub fn param_type_text(p: &ParamDef) -> String {
-    let base = match &p.ty {
+/// `Int`, `Country`, `Ideology`, `Event`…
+fn param_type_name(ty: &ParamType) -> String {
+    match ty {
         ParamType::Int => "Int".to_owned(),
         ParamType::Fixed => "Fixed".to_owned(),
         ParamType::Bool => "Bool".to_owned(),
         ParamType::Ident => "Ident".to_owned(),
         ParamType::String => "String".to_owned(),
-        ParamType::Scope(s) | ParamType::Enum(s) => s.clone(),
+        ParamType::Scope(s) | ParamType::Enum(s) | ParamType::Ref(s) => s.clone(),
         ParamType::Raw => "Raw".to_owned(),
-    };
+    }
+}
+
+/// `Int`, `Percent`, `Country`, `Ideology`…
+pub fn param_type_text(p: &ParamDef) -> String {
+    let base = param_type_name(&p.ty);
     match p.unit {
         Some(ParamUnit::Percent) => "Percent".to_owned(),
         Some(ParamUnit::Days) => "Days".to_owned(),
@@ -217,7 +222,7 @@ pub fn call_signature(c: &CallDef) -> String {
         .iter()
         .map(|p| {
             let opt = if p.optional { "?" } else { "" };
-            format!("{}{opt}: {}", p.name, param_type_text(p))
+            format!("{}{opt}: {}", p.march_name(), param_type_text(p))
         })
         .collect();
     format!("{}({})", c.march_name, params.join(", "))
@@ -245,13 +250,7 @@ pub fn property_type(p: &PropertyDef) -> String {
     match (p.unit, &p.ty) {
         (Some(ParamUnit::Percent), _) => "Percent".to_owned(),
         (Some(ParamUnit::Days), _) => "Days".to_owned(),
-        (None, Some(ty)) => param_type_text(&ParamDef {
-            name: String::new(),
-            ty: ty.clone(),
-            accepts_variable: false,
-            unit: None,
-            optional: false,
-        }),
+        (None, Some(ty)) => param_type_name(ty),
         (None, None) => "Int".to_owned(),
     }
 }

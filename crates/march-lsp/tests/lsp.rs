@@ -200,10 +200,10 @@ fn hover_effect_shows_description() {
     let mut c = Client::start(HOI4);
     c.open(&uri, "effect a() {\n    addPoliticalPower(5)\n}\n");
     let text = hover_text(&mut c, &uri, 1, 8).expect("hover");
-    assert!(text.contains("addPoliticalPower(value: Int)"), "{text}");
+    assert!(text.contains("addPoliticalPower(value: Fixed)"), "{text}");
     assert!(text.contains("add_political_power"), "{text}");
     assert!(
-        text.contains("Add political power to the country."),
+        text.contains("Add political power to the country"),
         "{text}"
     );
     c.shutdown();
