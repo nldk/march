@@ -5,6 +5,7 @@
 //! MARCH code live in `packs/hoi4/`.
 
 mod docs;
+mod game;
 mod install;
 mod manifest;
 
@@ -136,19 +137,7 @@ impl GamePack for Hoi4Pack {
         let Some(dir) = install else {
             return Ok(GameData::default());
         };
-        let path = dir.join("launcher-settings.json");
-        let text = std::fs::read_to_string(&path).map_err(|source| PackError::Io {
-            path: path.clone(),
-            source,
-        })?;
-        let json: serde_json::Value = serde_json::from_str(&text).map_err(|e| PackError::Io {
-            path,
-            source: std::io::Error::new(std::io::ErrorKind::InvalidData, e),
-        })?;
-        Ok(GameData {
-            version: json["rawVersion"].as_str().map(str::to_owned),
-            objects: Default::default(),
-        })
+        game::load(dir)
     }
 
     fn output_path(&self, kind: &OutputKind, mod_id: &str) -> String {
