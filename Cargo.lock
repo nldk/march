@@ -244,6 +244,11 @@ version = "0.1.0"
 [[package]]
 name = "march-ir"
 version = "0.1.0"
+dependencies = [
+ "march-diagnostics",
+ "march-pdx",
+ "serde",
+]
 
 [[package]]
 name = "march-pdx"

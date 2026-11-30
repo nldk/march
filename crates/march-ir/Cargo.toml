@@ -6,5 +6,9 @@ license.workspace = true
 
 [dependencies]
 
+serde.workspace = true
+march-diagnostics.workspace = true
+march-pdx.workspace = true
+
 [lints]
 workspace = true
