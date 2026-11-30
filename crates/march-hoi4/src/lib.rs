@@ -199,6 +199,10 @@ impl GamePack for Hoi4Pack {
             .collect()
     }
 
+    fn check_rules(&self) -> Option<&CheckRules> {
+        Some(&self.checks)
+    }
+
     fn preview(
         &self,
         decl: &IrDecl,
@@ -233,10 +237,6 @@ impl GamePack for Hoi4Pack {
 
     fn asset_spec(&self) -> Option<march_assets::AssetSpec> {
         Some(assets::spec())
-    }
-
-    fn check_rules(&self) -> Option<&CheckRules> {
-        Some(&self.checks)
     }
 }
 

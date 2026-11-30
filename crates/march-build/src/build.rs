@@ -163,8 +163,9 @@ pub fn build_checked(
             .filter_map(|(k, v)| Some((k.strip_prefix(&prefix)?, v.as_slice())))
             .collect();
         let ids = result.ids.as_ref().unwrap_or(&project.ids);
+        let own_sprites = crate::checks::own_sprites(pack, &generated, &asset_build.assets);
         let (diags, saved) =
-            crate::checks::program_checks(program, pack, ids, &generated, &out_dir, mod_id, env);
+            crate::checks::program_checks(program, pack, ids, own_sprites, &out_dir, mod_id, env);
         diagnostics.extend(diags);
         files.insert(
             march_check::ids_file_name(mod_id),

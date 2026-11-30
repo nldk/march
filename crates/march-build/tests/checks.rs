@@ -281,3 +281,62 @@ fn error_log_path_comes_from_the_rules() {
     );
     assert_eq!(error_log_path(&FakePack::default()), None, "no rules");
 }
+
+#[test]
+fn missing_icon_lint_knows_the_built_icon_sprites() {
+    use march_build::build::{CheckEnv, build_checked};
+    use march_ir::ir::Typed;
+    use march_ir::types::{Constness, Type};
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("proj");
+    let game = tmp.path().join("game");
+    fs::create_dir_all(&game).unwrap();
+    write(&root, "mod.toml", MOD_TOML);
+    write(&root, "src/main.march", "x");
+    write_bytes(&root, "icons/a.png", &png(2, 2));
+    let p = load(&root);
+    let v = resolve_variant(&p.manifest, &VariantSpec::Default, false).unwrap();
+    let pack = FakePack {
+        assets: Some(asset_spec()),
+        checks: Some(
+            CheckRules::from_toml(
+                "sprites = { dirs = [\"interface\"], extension = \"gfx\", container = \"spriteTypes\" }\n\
+                 [[icons]]\nconstruct = \"focus\"\nfield = \"icon\"\n",
+            )
+            .unwrap(),
+        ),
+        ..FakePack::default()
+    };
+    let plain = build(&p, &v, &pack, &FakeCompiler::default(), BuildMode::Check).unwrap();
+    let sprite = plain.assets.icons[0].sprites[0].clone();
+
+    let focus = |id: &str, icon: &str, start: u32| {
+        let mut d = event(id, start, vec![]);
+        d.construct = "focus".into();
+        d.fields.insert(
+            "icon".into(),
+            Typed {
+                node: IrArg::Const(PdxValue::Ident(icon.into())),
+                ty: Type::Ident,
+                constness: Constness::Const,
+                span: d.span,
+            },
+        );
+        d
+    };
+    let c = compiler(program(vec![
+        focus("widgets__A", &sprite, 0),
+        focus("widgets__B", "S_missing", 5),
+    ]));
+    let env = CheckEnv {
+        sprite_roots: vec![game],
+    };
+    let report = build_checked(&p, &v, &pack, &c, BuildMode::Check, &env).unwrap();
+    assert_eq!(
+        codes(&report.diagnostics),
+        ["W1106"],
+        "{:?}",
+        report.diagnostics
+    );
+    assert!(report.diagnostics[0].message.contains("S_missing"));
+}
