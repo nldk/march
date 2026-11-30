@@ -1,0 +1,37 @@
+// Every attribute from spec §5.8.
+@id(12)
+event PinnedEvent for Country BEL {
+    title = "Pinned"
+    desc = "This event keeps ID 12."
+    option "OK" { politicalPower += 1 }
+}
+
+@renamedFrom(OldName)
+@deprecated("use NewHelper")
+effect oldHelper() {
+    politicalPower += 1
+}
+
+effect NewHelper() {
+    politicalPower += 1
+}
+
+@allow(unusedFlag)
+@debugOnly
+event DebugOnly for Country BEL {
+    title = "Debug"
+    desc = "Only in debug builds."
+    option "OK" { politicalPower += 1000 }
+}
+
+focusTree Attrs for BEL {
+    @id("belgium_rework__special_focus")
+    @layout(x: 0, y: 0)
+    focus Special {
+        name = "Special"
+        reward {
+            @if(debug) { politicalPower += 1000 }
+            oldHelper()
+        }
+    }
+}

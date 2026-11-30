@@ -1,0 +1,5 @@
+// expect: E0602 only game packs may declare constructs
+construct decision for Country {
+    name id prefixed
+    field name: String
+}

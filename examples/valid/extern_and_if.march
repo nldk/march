@@ -1,0 +1,18 @@
+// extern declarations and build variants (spec §5.7, §15).
+extern event KrCrisis = "kaiserreich.123"
+extern flag some_mod_flag: Country
+
+@if(mod("kaiserreich")) {
+    event KaiserreichOnly for Country BEL {
+        title = "Kaiserreich"
+        desc = "Only built with --with kaiserreich."
+        when (hasFlag(some_mod_flag))
+        option "OK" { fire(KrCrisis) }
+    }
+}
+
+@if(debug) {
+    effect debugDump() {
+        paradox { log = "[Root.GetName]: debug" }
+    }
+}

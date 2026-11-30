@@ -1,0 +1,455 @@
+# Contract 1 — MARCH Language Reference
+
+Status: **draft for review** (Phase 0). Normative for tracks A (parser), B (type
+checker), C (code generation), D (game packs) and H (language server).
+
+Spec: `docs/superpowers/specs/2026-11-30-march-design.md` (§5, §6, §15).
+Examples: `examples/valid/`, `examples/invalid/`.
+
+Deviations from the spec are listed in §12.
+
+---
+
+## 1. Source files
+
+- Encoding UTF-8. An optional leading BOM (`EF BB BF`) is ignored.
+- `\r\n` and `\n` are both a single newline. A lone `\r` is a newline too.
+- Extension `.march`. Every `.march` file under a project's `src/` folder is
+  compiled; no file is special.
+- A file is a **module**. Its module path is its path below `src/`, without the
+  extension, with `/` replaced by `.`: `src/events/belgium.march` → `events.belgium`.
+
+## 2. Lexical structure
+
+### 2.1 Whitespace and comments
+- Spaces and tabs separate tokens and are otherwise ignored.
+- `// …` to end of line: comment.
+- `/* … */`: block comment, **nests** (`/* a /* b */ c */` is one comment).
+- `/// …` to end of line: **doc comment** token. Reserved: lexed and attached
+  to the next item, but has no meaning in v1 (spec: doc comments postponed).
+
+### 2.2 Identifiers
+`[A-Za-z_][A-Za-z0-9_]*`. Identifiers are case-sensitive. Non-ASCII letters are
+not allowed in identifiers (they are allowed in strings).
+
+### 2.3 Keywords (exhaustive)
+```
+import pub let var const effect trigger comptime fn class extend construct
+extern static assert if else for in where while return true false paradox this
+```
+Everything else — including `event`, `focusTree`, `focus`, `option`,
+`requires`, `excludes`, `when`, `reward` — is an ordinary identifier. Their
+meaning comes from **construct schemas** supplied by the game pack (§8).
+
+Predeclared names (not keywords, can be shadowed with a warning):
+`root`, `prev`, `from` (Paradox's `ROOT`, `PREV`, `FROM` scopes), and the type
+names in §5.1.
+
+### 2.4 Literals
+| Literal | Examples | Value |
+|---|---|---|
+| Integer | `0`, `42`, `1_000` | `Int` |
+| Decimal | `1.5`, `0.05` | `Fixed` (3 decimals max; more is error E0104) |
+| Percent | `5%`, `12.5%` | `Percent` = the number / 100 (`5%` is `0.05`) |
+| Bool | `true`, `false` | `Bool` |
+| String | `"Liège"` | `String` (§2.5) |
+| Duration | `70 days`, `2 weeks`, `1 month`, `1 year` | `Days` (§2.6) |
+
+Negative numbers are the unary `-` operator applied to a literal.
+
+### 2.5 Strings
+- Delimited by `"`. Escapes: `\"`, `\\`, `\n`, `\t`, `\$`. Any other `\x` is
+  error E0105.
+- May span lines? **No.** A newline inside a string is error E0101.
+- **Interpolation**: `${expr}` inside a string inserts the value of `expr`.
+  `$` not followed by `{` is a literal `$`. Write `\$` to get a literal `${`.
+
+### 2.6 Durations
+`<int-expr> <unit>` where unit is `day`, `days`, `week`, `weeks`, `month`,
+`months`, `year`, `years`. Conversion: week = 7 days, month = 30 days,
+year = 365 days. The unit word is only a unit when it directly follows an
+expression on the same line; elsewhere `days` is an ordinary identifier.
+
+### 2.7 Raw Paradox blocks
+`paradox { … }` is lexed as **one token** containing the text between the braces:
+
+- Braces are counted to find the matching `}`.
+- Braces inside `"…"` strings do not count (Paradox strings have no escapes
+  except `\"`).
+- `#` starts a Paradox comment up to end of line; braces inside it do not count.
+- `${expr}` inside the raw text is interpolated (compile-time values only, E0401
+  otherwise). `\${` gives a literal `${`.
+- Reaching end of file before the matching `}` is error E0101 (unterminated).
+
+Allowed positions: as a statement (effect context), as a condition operand
+(trigger context, e.g. `if (paradox { has_dlc = "La Resistance" }) { … }`), and
+as a top-level item (copied into its own output file; see §10).
+
+### 2.8 Statement separation
+A statement ends at a **newline** or a `;`. A newline does **not** end a
+statement when:
+
+1. it is inside `( … )` or `[ … ]`, or
+2. the last token before it is a binary operator, `=`, an assignment operator,
+   `,`, `.`, `(`, `[`, `->`, or `:`, or
+3. the first token after it is `.`, `&&`, `||`, `)`, `]`, or `else`.
+
+Two statements on one line without `;` are error E0103
+(`politicalPower += 1 stability += 1%`).
+
+## 3. Items (top level)
+
+```
+file        = { item } ;
+item        = { attribute } [ "pub" ] item_body ;
+item_body   = import | const_decl | function | class | extend | construct
+            | extern | comptime_block | static_assert | generic_decl
+            | raw_block | cond_group ;
+```
+
+### 3.1 Imports and visibility
+```
+import      = "import" path [ "." "{" ident { "," ident } "}" ] ;
+path        = ident { "." ident } ;
+```
+- `import events.belgium` — a module of this project.
+- `import focus_utils.layout` — the first segment may be a library name from
+  `mod.toml` (`focus-utils` → `focus_utils`). Project modules win over library
+  names; a clash is warning W0201.
+- `import focus_utils.layout.{IndustryBranch, place}` — import specific names.
+- Items are private to their module unless marked `pub`. Generated game content
+  (events, focuses…) is always emitted, `pub` only controls name visibility.
+
+### 3.2 Constants
+```
+const_decl  = "const" ident [ ":" type ] "=" expr ;
+```
+Compile-time constant; initialiser must be compile-time (E0401).
+
+### 3.3 Conditional groups (build variants)
+```
+cond_group  = "@if" "(" expr ")" "{" { item | body_entry | stmt } "}" ;
+```
+`@if(mod("kaiserreich")) { … }` and `@if(debug) { … }`. The condition is
+evaluated at compile time. `mod("x")` is true when building a variant that
+includes mod `x` (`march build --with x`, spec §15); `debug` is true for
+`march build --debug`. Allowed wherever items, body entries or statements are
+allowed; contents must fit that position.
+
+## 4. Attributes
+```
+attribute   = "@" ident [ "(" [ attr_arg { "," attr_arg } ] ")" ] ;
+attr_arg    = expr | ident ":" expr ;
+```
+Written on the line(s) before an item, body entry or statement. `@if` followed
+by `{` is a conditional group (§3.3), otherwise a normal attribute.
+
+| Attribute | Applies to | Meaning |
+|---|---|---|
+| `@id("x")` / `@id(12)` | anything that gets a generated ID | Pin the generated ID (string for names, int for numeric IDs) |
+| `@layout(below: X)`, `@layout(rightOf: X)`, `@layout(leftOf: X)`, `@layout(x: 3, y: 2)` | constructs whose schema enables layout | Placement override |
+| `@renamedFrom(Old)` | anything with a generated ID | Keep the old generated ID (save compatibility) |
+| `@deprecated("msg")` | functions, classes, constructs instances | Warning W0501 at each use |
+| `@allow(lintName, …)` | any | Silence the named warnings inside |
+| `@debugOnly` | any item/entry/statement | Only included in `--debug` builds |
+| `@inline` | `effect`/`trigger` functions | Always inline |
+| `@scriptedEffect` | `effect`/`trigger` functions | Always emit one scripted effect/trigger |
+| `@if(expr)` | any | Include only if `expr` (compile-time) is true |
+| `@file("path")` | top-level raw blocks only | Output file the raw text goes to (§10) |
+
+Unknown attributes are error E0106.
+
+## 5. Types
+
+### 5.1 Type names
+| Type | Meaning |
+|---|---|
+| `Bool` | true/false |
+| `Int` | whole number |
+| `Fixed` | Paradox fixed-point decimal (3 decimals) |
+| `Percent` | a `Fixed` that is a fraction (`5%` = 0.05) |
+| `Days` | an `Int` number of days |
+| `String` | player-visible text (becomes localisation) |
+| `Ident` | an identifier value (compile-time only; used to build names) |
+| `List<T>` | compile-time list |
+| scope types | from the game pack, e.g. `Country`, `State`, `Character` |
+| reference kinds | from construct schemas (`defines`), e.g. `Focus`, `Event` |
+| enums | from the game pack, e.g. `Ideology`, `Building` |
+| class names | compile-time class instances |
+
+### 5.2 Assignability and units
+- `Int` → `Fixed` is allowed. `Fixed` → `Int` is not.
+- Units must match exactly: `Int`/`Fixed` → `Percent` is **error E0303**,
+  so `stability += 5` (where `stability` is `Percent`) is rejected with help
+  "did you mean `5%`?". `Int` → `Days` is also E0303 (write `70 days`).
+- `Percent * Int` → `Percent`; `Days * Int` → `Days`; `Percent + Percent` →
+  `Percent`; `Percent + Fixed` → E0303.
+
+### 5.3 Compile-time vs runtime (constness)
+Every expression is either **const** (known while compiling) or **runtime**
+(only known in the game). Literals, constants, comptime function results,
+class parameters, `Ident`/`List` values, and game data read at compile time are
+const. Scope properties (`stability`, `this.warReadiness`), `extend` variables
+and anything derived from them are runtime.
+
+- A runtime value where only const is allowed is **error E0401**: e.g. in an ID,
+  a string interpolation used as an ID, `static assert`, `@if`, a comptime block,
+  or an effect parameter the game pack marks `accepts_variable = false`.
+- Runtime arithmetic is lowered to temporary variables (spec §5.4).
+
+## 6. Functions
+
+```
+function    = fn_kind ident "(" [ param { "," param } ] ")" [ "->" type ] block ;
+fn_kind     = "effect" | "trigger" | "comptime" "fn" ;
+param       = ident ":" type [ "=" expr ] ;
+block       = "{" { stmt } "}" ;
+```
+
+- `effect` — runs in the game, effect context, no return value (E0502 if it
+  returns a value).
+- `trigger` — checks something; return type must be `Bool`; body may only
+  contain `let`, `if/else` with `return`, and `return` (E0503 otherwise).
+- `comptime fn` — runs only during compilation; any return type; may not
+  contain runtime effects.
+- **Recursion** (direct or indirect) between `effect`/`trigger` functions is
+  **error E0501**. `comptime fn` may recurse (depth limit 256, E0504).
+- Calls: `name(arg, arg, key: value)`. Named arguments after positional ones.
+  Defaults from the parameter list.
+- Emission rules (spec §5.4): small or single-use → inlined; large and
+  multi-use → one scripted effect/trigger; unused → dropped; const result →
+  result only. `@inline` / `@scriptedEffect` force it. "Small" threshold is
+  the code generator's choice.
+
+## 7. Statements (effect context)
+
+```
+stmt        = { attribute } stmt_body ;
+stmt_body   = "let" ident [ ":" type ] "=" expr
+            | "var" ident [ ":" type ] "=" expr
+            | target assign_op expr
+            | expr                                  (call / method call)
+            | "if" "(" expr ")" block { "else" "if" "(" expr ")" block } [ "else" block ]
+            | "for" "(" ident "in" expr [ "where" "(" expr ")" ] ")" block
+            | "while" "(" expr ")" block            (comptime only, E0403 otherwise)
+            | "return" [ expr ]
+            | raw_block
+            | generic_decl                          (only where a schema allows it)
+            | cond_group ;
+assign_op   = "=" | "+=" | "-=" | "*=" | "/=" ;
+target      = expr ;                                (must be a property, variable or field)
+```
+
+- `let` binds an immutable value; `var` a mutable local (runtime → a temporary
+  Paradox variable).
+- `politicalPower += 50` — assignment to a **property** of the current scope.
+  Which properties exist and which operators they support comes from the game
+  pack's `sugar` data (contract 2). Other effects are method calls:
+  `addIdeas(MyIdea)` or `BEL.addIdeas(MyIdea)`.
+- `X.stmt` changes scope: `capital.civilianFactories += 1` runs in the capital
+  state. `BEL { … }` is **not** syntax; use `BEL.method()` or a `for`.
+- `for (s in ownedStates where (s.isCoastal)) { … }` — iterates; `ownedStates`
+  is an iterator from the game pack, lowered to `every_owned_state` with a
+  `limit`. In a comptime context `for` iterates a `List` instead.
+
+## 8. Generic declarations and constructs
+
+### 8.1 Generic declaration syntax
+```
+generic_decl = keyword [ decl_name ] [ for_clause ] { clause } "{" { body_entry } "}"
+             | keyword [ decl_name ] [ for_clause ] { clause } ;     (no body)
+keyword      = ident ;                       (must name a construct, else E0601)
+decl_name    = ident | string ;
+for_clause   = "for" path [ expr ] ;
+clause       = ident "(" expr ")" ;
+body_entry   = { attribute } entry_body ;
+entry_body   = ident "=" expr                (field)
+             | ident "(" [ args ] ")"        (clause-or-call, see 8.3)
+             | ident "{" { stmt } "}"        (named block)
+             | generic_decl                  (nested declaration)
+             | comptime_block                (compile-time generation inside a body)
+             | stmt ;                        (loose statement, if the schema has a body context)
+```
+
+Examples:
+```
+event BelgiumPeace for Country BEL { … }
+focusTree Belgium for BEL { … }
+focus Factories requires (Industry) excludes (Neutrality) { … }
+option "Good" { politicalPower += 50 }
+```
+
+### 8.2 `for` clause
+`for Type` or `for Type target` or `for target`. If the single path names a scope
+type it is the type, otherwise it is the target. The construct schema says what
+is required (E0603 if wrong).
+
+### 8.3 Clause-or-call
+Inside a declaration body, an entry of the form `name(args)`:
+- is a **clause** if the construct schema declares a clause `name`;
+- otherwise a **call** (effect, class instantiation) if the body allows loose
+  statements;
+- otherwise error E0604.
+
+Clauses may appear in the header (before `{`) or as body entries; both forms
+mean the same.
+
+### 8.4 Construct schemas (game packs only)
+Constructs are declared in a game pack's `lib/*.march` files. A `construct`
+item in user or library code is **error E0602** (spec §15: libraries cannot
+declare constructs in v1).
+
+```
+construct_decl  = "construct" ident [ "for" ( "scope" | type ) ] "{" { schema_entry } "}" ;
+schema_entry    = "name" ( "id" ( "numeric" | "prefixed" ) | "text" | "none" )
+                | "defines" ident                       (reference kind, e.g. Focus)
+                | "field" ident ":" type [ "=" expr ]   (no default → required)
+                | "clause" ident ":" ( "trigger" | "refs" type )
+                | "block" ident ":" ( "effect" | "trigger" ) [ "in" type ]
+                | "body" ":" ( "effect" | "trigger" | "decls" | "none" )
+                | "child" ident [ "many" | "one" ]
+                | "layout"                              (enables @layout)
+                | "lower" "with" ( "comptime" "fn" path | "hook" string ) ;
+```
+
+- `name id numeric` — gets a numeric ID `<mod_id>.<n>` (events).
+- `name id prefixed` — gets a prefixed name `<mod_id>__<Name>` (focuses).
+- `name text` — the name is display text (option `"Good"`).
+- `for scope` — the declaration's `for` clause chooses the scope type
+  (`event … for Country`); `for Country` — the target must be a Country.
+- `refs Focus` — the clause takes a boolean combination of references:
+  `requires (A && (B || C))`.
+- Inside blocks, `this` is the construct's scope (or the `in` type).
+- Construct keywords are resolved through a **resolver keyed by
+  (namespace, keyword)**. In v1 the only namespace is the game pack's id. This
+  keeps spec §15's future namespaced library constructs possible.
+
+Example (from the HOI4 pack, written in track D):
+```
+construct focus {
+    name id prefixed
+    defines Focus
+    layout
+    field name: String
+    field icon: Ident = goal_unknown
+    field time: Days = 70 days
+    clause requires: refs Focus
+    clause excludes: refs Focus
+    clause available: trigger
+    clause bypass: trigger
+    block reward: effect in Country
+    lower with hook "focus"
+}
+```
+
+## 9. Classes, `extend`, compile-time code
+
+### 9.1 Classes (compile-time only)
+```
+class       = "class" ident "(" [ param { "," param } ] ")" [ ":" ident "(" [ args ] ")" ] "{" { class_entry } "}" ;
+class_entry = function | const_decl | body_entry ;
+```
+- Instantiating a class (`IndustryBranch(Brabant, Industry)`) in a place where
+  its body entries are allowed pastes those entries there, with parameters
+  substituted. Parameters are always const.
+- Generated IDs of declarations inside an instance:
+  `<mod_id>__<Outer>_<Class>_<Arg…>_<Name>`, where `Arg…` are the const
+  arguments that are names (idents, tags, states, string literals), sanitised
+  (contract 3). `@id` overrides.
+- Single inheritance: `class NavalBranch(s: State, f: Focus) : IndustryBranch(s, f) { … }`
+  adds entries after the base class's entries; functions with the same name
+  replace the base's.
+- Methods (`comptime fn`, `effect`, `trigger` inside a class) are called as
+  `instance.method()` from comptime code.
+
+### 9.2 `extend`
+```
+extend      = "extend" type "{" { "var" ident ":" type [ "=" expr ] | function } "}" ;
+```
+- `var` declares a persistent Paradox variable stored on every scope of that
+  type (name: `<mod_id>__<var>`). Default value is applied when first read
+  (lowering: `check_variable`/`set_variable` idiom, track C decides).
+- Functions inside `extend` are methods; `this` is the extended scope.
+  `BEL.mobilize(2)`.
+
+### 9.3 Compile-time code
+```
+comptime_block = "comptime" "{" { stmt } "}" ;
+static_assert  = "static" "assert" "(" expr [ "," string ] ")" ;
+extern         = "extern" ident ident [ "=" string ] [ ":" type ] ;
+```
+- `comptime { … }` runs during compilation, at top level or as a declaration
+  body entry. Declarations written inside it (via `generic_decl` statements)
+  are emitted at that position. Game data is available as
+  predeclared lists: `states`, `countries`, `ideologies`, … (exact names from
+  the game pack).
+- `static assert(cond, "message")` — the build fails with E0402 and the message
+  if `cond` is false; `cond` must be const.
+- `extern event KrCrisis = "kaiserreich.123"`, `extern flag some_flag: Country`
+  — declares something defined outside the mod. The first ident is the
+  reference kind (`event`, `flag`, `idea`, any `defines` kind or pack-defined
+  kind), the second the name used in MARCH code, the optional string the
+  game-side name (default: same as the MARCH name). `: Type` gives the scope
+  type a flag/variable lives on. Externs are never prefixed.
+
+## 10. Expressions
+
+Precedence (low → high):
+
+| Level | Operators | Assoc |
+|---|---|---|
+| 1 | `\|\|` | left |
+| 2 | `&&` | left |
+| 3 | `== != < <= > >=` | none (`a < b < c` is E0102) |
+| 4 | `+ -` | left |
+| 5 | `* /` | left |
+| 6 | unary `! -` | prefix |
+| 7 | duration unit (`70 days`) | postfix |
+| 8 | `.field`, `call(...)`, `[index]` | postfix |
+
+Primary: literal, string, path, `this`, `( expr )`, `[ list ]`, `raw_block`.
+
+- In **trigger context** (conditions, `trigger` bodies, `refs`/`trigger`
+  clauses), `&&`/`||`/`!` lower to Paradox `AND`/`OR`/`NOT`; comparisons on
+  properties lower to the game pack's compare sugar (`stability < 30%` →
+  `stability < 0.3`); `government == Democratic` → `has_government = democratic`.
+- Equality on enums/tags lowers to the matching trigger from the pack's sugar
+  data; no matching trigger → E0305.
+- A top-level `raw_block` item must carry `@file("relative/path.txt")`, the
+  output file (relative to the mod root) its text is appended to; without it
+  E0107. `@file` is valid only on top-level raw blocks.
+
+## 11. Localisation
+
+- Every `String` that reaches the game becomes a localisation entry; the
+  compiler generates the key from the owning declaration's generated ID plus a
+  suffix decided by the construct lowering (`.t`, `.d`, `.a`, `_desc` …).
+- The source text is the default language (`english`). Other languages are
+  handled by the CSV export/import (spec §10), not in source.
+- Interpolation in player-visible strings must be const in v1 (E0401).
+
+## 12. Deviations from the spec / additions
+
+- Added `@file(...)` for top-level raw blocks (spec did not say where they go).
+- `extern` takes a MARCH-side name plus optional game-side string
+  (`extern event KrCrisis = "kaiserreich.123"`) because `kaiserreich.123` is not
+  a valid MARCH path (spec example wrote it bare).
+- `for` iterates with an optional `where (…)` filter, as in spec §5.7.
+- `static assert` failure code is E0402 (spec gave no code).
+- States are referenced as `State(6)`; the game pack may additionally predeclare
+  PascalCase names from the game's English state names when unique
+  (`Brabant`). Spec examples used `Brabant`; both work if the pack provides it.
+
+## 13. Diagnostic codes used here
+
+See contract 4 for the full registry. Codes introduced in this document:
+E0101 unterminated string/raw block, E0102 unexpected token, E0103 missing
+statement separator, E0104 too many decimals, E0105 bad escape, E0106 unknown
+attribute, E0107 top-level raw block without `@file`, E0201 unknown name,
+W0201 import shadowing, E0301 effect/trigger not valid in this scope, E0302
+type mismatch, E0303 unit mismatch, E0305 no trigger for this comparison,
+E0401 runtime value where const required, E0402 static assert failed, E0403
+comptime-only statement at runtime, E0501 recursion, E0502 effect returns a value,
+E0503 statement not allowed in trigger function, E0504 comptime recursion limit,
+W0501 deprecated, E0601 unknown construct, E0602 construct declared outside a
+game pack, E0603 wrong `for` clause, E0604 unknown clause.

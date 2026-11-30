@@ -1,0 +1,10 @@
+// The smallest useful event: fires for Belgium, one option.
+event BelgiumPeace for Country BEL {
+    title = "A Peaceful Day"
+    desc  = "Nothing is happening in Brussels."
+    picture = news_event_generic
+
+    option "Good" {
+        politicalPower += 50
+    }
+}

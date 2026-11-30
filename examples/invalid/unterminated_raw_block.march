@@ -1,0 +1,4 @@
+// expect: E0101 the brace inside the string does not close the raw block
+effect broken() {
+    paradox {
+        set_country_flag = "oops}"

@@ -1,0 +1,8 @@
+// expect: E0303 stability is Percent, 5 is Int (did you mean 5%?)
+event UnitMismatch for Country BEL {
+    title = "Units"
+    desc = "Oops."
+    option "OK" {
+        stability += 5
+    }
+}

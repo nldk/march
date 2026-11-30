@@ -1,0 +1,9 @@
+// expect: E0501 effects a and b call each other
+effect a() {
+    politicalPower += 1
+    b()
+}
+
+effect b() {
+    a()
+}

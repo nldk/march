@@ -1,0 +1,25 @@
+// Layout is automatic; @layout overrides individual focuses.
+focusTree BelgiumLayout for BEL {
+    focus Root {
+        name = "Root"
+        reward { politicalPower += 10 }
+    }
+
+    @layout(below: Root)
+    focus Left requires (Root) {
+        name = "Left"
+        reward { politicalPower += 10 }
+    }
+
+    @layout(rightOf: Left)
+    focus Right requires (Root) {
+        name = "Right"
+        reward { politicalPower += 10 }
+    }
+
+    @layout(x: 4, y: 0)
+    focus Standalone {
+        name = "Off to the side"
+        reward { politicalPower += 10 }
+    }
+}

@@ -1,0 +1,8 @@
+// expect: E0301 politicalPower is a Country effect, capital is a State
+event WrongScope for Country BEL {
+    title = "Wrong"
+    desc = "Wrong scope."
+    option "OK" {
+        capital.politicalPower += 50
+    }
+}

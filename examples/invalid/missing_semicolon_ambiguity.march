@@ -1,0 +1,4 @@
+// expect: E0103 two statements on one line need a ;
+effect twoOnOneLine() {
+    politicalPower += 1 stability += 1%
+}

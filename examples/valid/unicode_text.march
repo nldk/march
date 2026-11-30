@@ -1,0 +1,6 @@
+// Non-ASCII player text and escapes survive into localisation.
+event Liege for Country BEL {
+    title = "Liège"
+    desc  = "Er zei: \"Ça va?\" — 日本 \\ fin"
+    option "D'accord" { politicalPower += 1 }
+}

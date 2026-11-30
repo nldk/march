@@ -1,0 +1,21 @@
+// Conditions use ( ), blocks use { }, && || ! instead of AND/OR/NOT.
+event CrisisInBrussels for Country BEL {
+    title = "Crisis in Brussels"
+    desc  = "The government is under pressure."
+    when (!atWar && (government == Democratic || stability < 30%))
+
+    option "Call new elections" {
+        if (stability < 20%) {
+            stability += 10%
+        } else if (stability < 40%) {
+            stability += 5%
+        } else {
+            politicalPower += 25
+        }
+    }
+
+    option "Ignore it" {
+        warSupport -= 2%
+        fire(CrisisInBrussels, delay: 30 days)
+    }
+}

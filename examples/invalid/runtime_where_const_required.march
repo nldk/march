@@ -1,0 +1,9 @@
+// expect: E0401 stability is only known in the game, an ID needs a compile-time value
+focusTree Bad for BEL {
+    comptime {
+        focus "Focus_${BEL.stability}" {
+            name = "Bad"
+            reward { politicalPower += 1 }
+        }
+    }
+}
