@@ -158,6 +158,12 @@ pub(crate) fn tree_focuses(tree: &IrDecl) -> Result<TreeFocuses<'_>, Vec<Diagnos
 }
 
 impl LoweringHook for FocusTreeHook {
+    /// Only `<focus id>` / `<focus id>_desc` reach the files: the game never
+    /// reads the checker's `<focus id>.name` keys.
+    fn replaces_loc(&self) -> bool {
+        true
+    }
+
     fn lower(&self, input: &LoweringInput) -> Result<LoweringOutput, Vec<Diagnostic>> {
         let tree = &input.decl;
         let mut country = vec![kv("factor", PdxValue::Int(0))];

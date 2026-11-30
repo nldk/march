@@ -38,6 +38,20 @@ impl Os {
 /// Rust code a construct schema names with `lower with hook "name"`.
 pub trait LoweringHook: Send + Sync {
     fn lower(&self, input: &LoweringInput) -> Result<LoweringOutput, Vec<Diagnostic>>;
+
+    /// `true`: the hook writes all localisation of its declaration itself,
+    /// so `LoweringOutput::loc` *replaces* `LoweringInput::loc` (the
+    /// checker's `<id>.<field>` keys are not written). `false` (default):
+    /// the output's entries are added to the input's.
+    fn replaces_loc(&self) -> bool {
+        false
+    }
+
+    /// Warnings about a declaration this hook lowers, called by code
+    /// generation with the same input as [`LoweringHook::lower`].
+    fn lint(&self, _input: &LoweringInput) -> Vec<Diagnostic> {
+        Vec::new()
+    }
 }
 
 /// Files the core writes that are not owned by a construct.

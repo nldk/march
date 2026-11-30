@@ -323,6 +323,10 @@ pub trait GeneratedLayer: Send + Sync {
 
 pub trait LoweringHook: Send + Sync {
     fn lower(&self, input: &LoweringInput) -> Result<LoweringOutput, Vec<Diagnostic>>;
+    /// The hook writes all of its declaration's localisation itself.
+    fn replaces_loc(&self) -> bool { false }
+    /// Warnings about the declaration (same input as `lower`).
+    fn lint(&self, input: &LoweringInput) -> Vec<Diagnostic> { vec![] }
 }
 ```
 
@@ -330,7 +334,16 @@ pub trait LoweringHook: Send + Sync {
   a lowering decides which output file(s) its nodes go to (paths relative to
   the mod folder); the build tool concatenates nodes for the same path in
   source order. Loc keys in `LoweringInput::loc` are built by the checker
-  (contract 1 §11); lowerings may add entries.
+  (contract 1 §11); lowerings may add entries. **Re-keyed localisation:** a
+  hook whose `replaces_loc()` is `true` owns its declaration's
+  localisation: code generation writes only `LoweringOutput::loc` for that
+  declaration (children included) and drops `LoweringInput::loc`, so keys
+  the game never reads (`<id>.name` when the game wants `<id>`) reach
+  neither the localisation files nor `translations.csv`. Such a hook must
+  output every entry it wants written. Otherwise the output's entries are
+  added after the input's.
+- `lint` warnings are added to the build's diagnostics after a successful
+  `lower` (e.g. HOI4 W1316).
 - `load_game(None)` returns empty `GameData` (degraded mode). `GameData` holds
   the game version and objects by kind (`Country` → tags, `State` → states with
   props such as `owner`), used to resolve `BEL`/`State(6)` and for comptime
