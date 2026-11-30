@@ -10,6 +10,7 @@ use crate::source::manifest_span;
 use crate::variant::Variant;
 use march_assets::icons::IconSprite;
 use march_diagnostics::Diagnostic;
+use march_pdx::LocFile;
 use march_gamepack::GamePack;
 use march_project::ids::IdRegistry;
 use march_project::paths::SourceMap;
@@ -35,6 +36,11 @@ pub struct CompileResult {
     /// The ID registry after assigning IDs (`Some` when the compiler assigned
     /// any); written to `march.ids.toml` when it differs from `project.ids`.
     pub ids: Option<IdRegistry>,
+    /// The default-language localisation (the compiler also writes it in
+    /// `files`). The build makes the other languages' files from it and
+    /// `loc/translations.csv`; `march loc` exports and reports against it.
+    /// `None`: the compiler does not provide it (no translations are built).
+    pub loc: Option<LocFile>,
 }
 
 /// What the asset stage built from `icons/` and `flags/` before compiling

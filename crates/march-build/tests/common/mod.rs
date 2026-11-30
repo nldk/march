@@ -176,6 +176,8 @@ pub struct FakeCompiler {
     pub extra: Vec<GeneratedFile>,
     pub diagnostics: Vec<Diagnostic>,
     pub assign_ids: Vec<String>,
+    /// `CompileResult::loc`.
+    pub loc: Option<march_pdx::LocFile>,
 }
 
 impl Compiler for FakeCompiler {
@@ -202,6 +204,7 @@ impl Compiler for FakeCompiler {
         }
         result.files.extend(self.extra.iter().cloned());
         result.diagnostics = self.diagnostics.clone();
+        result.loc = self.loc.clone();
         if !self.assign_ids.is_empty() {
             let mut ids = project.ids.clone();
             for k in &self.assign_ids {
