@@ -1,0 +1,120 @@
+//! How `icons/` and `flags/` become HOI4 files (contract 2 §7, track F).
+
+use march_assets::AssetSpec;
+use march_assets::dds::DdsFormat;
+use march_assets::flags::{FlagSize, FlagSpec};
+use march_assets::icons::{IconGroup, IconSpec, SpriteTemplate};
+use march_assets::tga::TgaOrigin;
+use march_pdx::{Fixed, PdxNode, PdxValue};
+
+fn node(key: &str, value: PdxValue) -> PdxNode {
+    PdxNode::new(key, value)
+}
+
+fn s(text: &str) -> PdxValue {
+    PdxValue::Str(text.to_owned())
+}
+
+fn xy(x: i64, y: i64) -> PdxValue {
+    PdxValue::Block(vec![
+        node("x", PdxValue::Int(x)),
+        node("y", PdxValue::Int(y)),
+    ])
+}
+
+/// One of the two shine animations of the game's focus icon sprites.
+fn shine_animation(rotation: i64) -> PdxNode {
+    node(
+        "animation",
+        PdxValue::Block(vec![
+            node("animationmaskfile", s("{texture}")),
+            node(
+                "animationtexturefile",
+                s("gfx/interface/goals/shine_overlay.dds"),
+            ),
+            node("animationrotation", PdxValue::Int(rotation)),
+            node("animationlooping", PdxValue::Ident("no".into())),
+            node("animationtime", PdxValue::Fixed(Fixed(750))),
+            node("animationdelay", PdxValue::Int(0)),
+            node("animationblendmode", s("add")),
+            node("animationtype", s("scrolling")),
+            node("animationrotationoffset", xy(0, 0)),
+            node("animationtexturescale", xy(1, 1)),
+        ]),
+    )
+}
+
+fn sprite(gfx_file: &str, name_pattern: &str, extra: Vec<PdxNode>) -> SpriteTemplate {
+    SpriteTemplate {
+        gfx_file: gfx_file.to_owned(),
+        name_pattern: name_pattern.to_owned(),
+        extra,
+    }
+}
+
+fn group(source_dir: &str, texture_dir: &str, sprites: Vec<SpriteTemplate>) -> IconGroup {
+    IconGroup {
+        source_dir: source_dir.to_owned(),
+        texture_dir: texture_dir.to_owned(),
+        sprites,
+    }
+}
+
+fn flag_size(dir: &str, width: u32, height: u32) -> FlagSize {
+    FlagSize {
+        dir: dir.to_owned(),
+        width,
+        height,
+    }
+}
+
+pub(crate) fn spec() -> AssetSpec {
+    let shine = vec![
+        node("effectFile", s("gfx/FX/buttonstate.lua")),
+        shine_animation(-90),
+        shine_animation(90),
+        node("legacy_lazy_load", PdxValue::Ident("no".into())),
+    ];
+    AssetSpec {
+        icons: IconSpec {
+            format: DdsFormat::Bgra8,
+            groups: vec![
+                group(
+                    "",
+                    "gfx/interface/{mod_id}",
+                    vec![sprite("interface/{mod_id}_icons.gfx", "GFX_{name}", vec![])],
+                ),
+                group(
+                    "focus",
+                    "gfx/interface/goals/{mod_id}",
+                    vec![
+                        sprite("interface/{mod_id}_goals.gfx", "GFX_{name}", vec![]),
+                        sprite(
+                            "interface/{mod_id}_goals_shine.gfx",
+                            "GFX_{name}_shine",
+                            shine,
+                        ),
+                    ],
+                ),
+                group(
+                    "ideas",
+                    "gfx/interface/ideas/{mod_id}",
+                    vec![sprite(
+                        "interface/{mod_id}_ideas.gfx",
+                        "GFX_idea_{name}",
+                        vec![],
+                    )],
+                ),
+            ],
+        },
+        flags: FlagSpec {
+            sizes: vec![
+                flag_size("gfx/flags", 82, 52),
+                flag_size("gfx/flags/medium", 41, 26),
+                flag_size("gfx/flags/small", 10, 7),
+            ],
+            origin: TgaOrigin::BottomLeft,
+            aspect_tolerance: 0.02,
+        },
+    }
+}

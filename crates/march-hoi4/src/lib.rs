@@ -4,6 +4,7 @@
 //! provides; this crate is the Rust part of the HOI4 pack whose data and
 //! MARCH code live in `packs/hoi4/`.
 
+mod assets;
 mod descriptor;
 mod docs;
 mod event;
@@ -19,7 +20,9 @@ pub use install::library_paths;
 pub use manifest::{ModDirs, PackManifest};
 
 use march_gamepack::data::{PackData, PackError};
-use march_gamepack::{GameData, GamePack, LoweringHook, Os, OutputKind, VariableSyntax};
+use march_gamepack::{
+    GameData, GamePack, GeneratedLayer, LoweringHook, Os, OutputKind, VariableSyntax,
+};
 use march_pdx::PdxOp;
 use march_project::Manifest;
 use std::path::{Path, PathBuf};
@@ -176,5 +179,47 @@ impl GamePack for Hoi4Pack {
             .iter()
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect()
+    }
+
+    fn generated_layer(&self) -> Option<&dyn GeneratedLayer> {
+        Some(self)
+    }
+
+    fn installed_version(&self, install: &Path) -> Option<String> {
+        docs::game_version(install).ok().flatten()
+    }
+
+    /// `1.20.0.0` → `1.20.*`; no install → `default_game_version`.
+    fn new_game_version(&self, installed: Option<&str>) -> Option<String> {
+        match installed {
+            Some(version) => {
+                let version = version.trim().trim_start_matches('v');
+                let parts: Vec<&str> = version.split('.').take(2).collect();
+                Some(format!("{}.*", parts.join(".")))
+            }
+            None => self.manifest.default_game_version.clone(),
+        }
+    }
+
+    fn steam_app_id(&self) -> Option<u64> {
+        self.manifest.steam_app_id
+    }
+
+    fn asset_spec(&self) -> Option<march_assets::AssetSpec> {
+        Some(assets::spec())
+    }
+}
+
+impl GeneratedLayer for Hoi4Pack {
+    fn cached_path(&self, install: &Path, cache: &Path) -> Result<PathBuf, PackError> {
+        docs::cached_path(install, cache)
+    }
+
+    fn sync(&self, install: &Path, cache: &Path) -> Result<PathBuf, PackError> {
+        self.sync_generated(install, cache)
+    }
+
+    fn load_with(&self, generated: &Path) -> Result<Box<dyn GamePack>, PackError> {
+        Hoi4Pack::load(&self.root, Some(generated)).map(|p| Box::new(p) as Box<dyn GamePack>)
     }
 }

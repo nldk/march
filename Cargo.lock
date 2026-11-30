@@ -497,6 +497,7 @@ dependencies = [
 name = "march-gamepack"
 version = "0.1.0"
 dependencies = [
+ "march-assets",
  "march-diagnostics",
  "march-ir",
  "march-pdx",
@@ -510,6 +511,8 @@ dependencies = [
 name = "march-hoi4"
 version = "0.1.0"
 dependencies = [
+ "image",
+ "march-assets",
  "march-codegen",
  "march-diagnostics",
  "march-gamepack",
