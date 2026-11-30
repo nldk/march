@@ -470,3 +470,61 @@ fn definition_works_with_invalid_manifest() {
     assert_eq!(locs[0].uri, uri(&root.join("src/lib.march")));
     c.shutdown();
 }
+
+/// (line, start, length, type name) of every semantic token.
+fn semantic_tokens(c: &mut Client, uri: &lsp_types::Url) -> Vec<(u32, u32, u32, String)> {
+    let legend = match c.init.capabilities.semantic_tokens_provider.clone() {
+        Some(lsp_types::SemanticTokensServerCapabilities::SemanticTokensOptions(o)) => o.legend,
+        other => panic!("no semantic tokens capability: {other:?}"),
+    };
+    let resp = c.request::<lsp_types::request::SemanticTokensFullRequest>(
+        lsp_types::SemanticTokensParams {
+            text_document: text_doc(uri),
+            work_done_progress_params: Default::default(),
+            partial_result_params: Default::default(),
+        },
+    );
+    let data = match resp {
+        Some(lsp_types::SemanticTokensResult::Tokens(t)) => t.data,
+        other => panic!("expected tokens, got {other:?}"),
+    };
+    let (mut line, mut start) = (0, 0);
+    data.iter()
+        .map(|t| {
+            if t.delta_line > 0 {
+                start = 0;
+            }
+            line += t.delta_line;
+            start += t.delta_start;
+            let ty = legend.token_types[t.token_type as usize]
+                .as_str()
+                .to_owned();
+            (line, start, t.length, ty)
+        })
+        .collect()
+}
+
+#[test]
+fn semantic_tokens_classify_identifiers() {
+    let tmp = tempfile::tempdir().unwrap();
+    let uri = uri(&tmp.path().join("a.march"));
+    let mut c = Client::start(HOI4);
+    c.open(
+        &uri,
+        "@inline\neffect boost() {}\nevent E for Country BEL {\n    option \"é\" { politicalPower += 1; boost() }\n}\n",
+    );
+    let tokens = semantic_tokens(&mut c, &uri);
+    for want in [
+        (0, 1, 6, "decorator"),
+        (1, 7, 5, "function"),
+        (2, 0, 5, "keyword"),
+        (2, 12, 7, "type"),
+        (3, 4, 6, "keyword"),
+        (3, 17, 14, "property"),
+        (3, 38, 5, "function"),
+    ] {
+        let want = (want.0, want.1, want.2, want.3.to_owned());
+        assert!(tokens.contains(&want), "{want:?} missing from {tokens:?}");
+    }
+    c.shutdown();
+}

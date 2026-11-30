@@ -9,6 +9,7 @@ use lsp_types::notification::{
 };
 use lsp_types::request::{
     Completion, DocumentSymbolRequest, Formatting, GotoDefinition, HoverRequest, Request as _,
+    SemanticTokensFullRequest,
 };
 use lsp_types::{
     CompletionOptions, DiagnosticRelatedInformation, DiagnosticSeverity, Location,
@@ -57,6 +58,15 @@ fn capabilities() -> ServerCapabilities {
         document_formatting_provider: Some(OneOf::Left(true)),
         document_symbol_provider: Some(OneOf::Left(true)),
         definition_provider: Some(OneOf::Left(true)),
+        semantic_tokens_provider: Some(
+            lsp_types::SemanticTokensOptions {
+                legend: crate::semantic::legend(),
+                full: Some(lsp_types::SemanticTokensFullOptions::Bool(true)),
+                range: None,
+                work_done_progress_options: Default::default(),
+            }
+            .into(),
+        ),
         hover_provider: Some(lsp_types::HoverProviderCapability::Simple(true)),
         completion_provider: Some(CompletionOptions {
             trigger_characters: Some(vec!["@".into(), ".".into()]),
@@ -220,6 +230,7 @@ impl Server<'_> {
             DocumentSymbolRequest::METHOD => self.document_symbols(req.params),
             HoverRequest::METHOD => self.hover(req.params),
             GotoDefinition::METHOD => self.definition(req.params),
+            SemanticTokensFullRequest::METHOD => self.semantic_tokens(req.params),
             _ => {
                 return Response::new_err(
                     id,
@@ -336,6 +347,23 @@ impl Server<'_> {
         }
         let resp = lsp_types::GotoDefinitionResponse::Array(locations);
         Ok(serde_json::to_value(resp).expect("serialisable"))
+    }
+}
+
+impl Server<'_> {
+    fn semantic_tokens(&mut self, p: serde_json::Value) -> Result<serde_json::Value, Response> {
+        let p: lsp_types::SemanticTokensParams = params(p)?;
+        let Some(id) = self.file(&p.text_document.uri) else {
+            return Ok(serde_json::Value::Null);
+        };
+        let tokens = lsp_types::SemanticTokens {
+            result_id: None,
+            data: self.analysis.semantic_tokens(id),
+        };
+        Ok(
+            serde_json::to_value(lsp_types::SemanticTokensResult::Tokens(tokens))
+                .expect("serialisable"),
+        )
     }
 }
 

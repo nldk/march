@@ -407,3 +407,18 @@ impl Analysis {
             .collect()
     }
 }
+
+impl Analysis {
+    pub fn semantic_tokens(&mut self, id: FileId) -> Vec<lsp_types::SemanticToken> {
+        let pack = self.pack_for(id);
+        let mut project = HashMap::new();
+        for (_, doc) in self.files() {
+            for sym in flatten(&doc.symbols) {
+                if sym.referable && matches!(sym.kind, SymKind::Function | SymKind::Class) {
+                    project.insert(sym.name.clone(), sym.kind);
+                }
+            }
+        }
+        crate::semantic::tokens(self.doc(id), pack.as_deref(), &project)
+    }
+}

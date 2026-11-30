@@ -9,6 +9,7 @@ mod completion;
 mod hover;
 pub mod pack;
 pub mod position;
+mod semantic;
 mod server;
 pub mod symbols;
 mod walk;
