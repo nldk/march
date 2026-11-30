@@ -12,9 +12,11 @@ use crate::value::{
 };
 use march_codegen::{FnBody, FnDef};
 use march_diagnostics::Span;
-use march_gamepack::data::{CallDef, camel_case};
+use march_gamepack::data::{CallDef, ParamType, camel_case};
+use march_ir::ir::IrArg;
 use march_ir::ir::{IrEffect, IrTrigger};
 use march_ir::types::{Type, UnitKind};
+use march_pdx::{PdxNode, PdxValue};
 use march_syntax::ast::{Arg, Expr, ExprKind, FnKind, Ident};
 use std::rc::Rc;
 
@@ -556,27 +558,15 @@ impl<'a> Checker<'a> {
                 required: !p.optional,
             })
             .collect();
-        let bound = self.bind_args(&specs, args, &format!("`{n}`"), span)?;
-        let mut ir_args = Vec::new();
-        let mut failed = false;
-        for (p, e) in def.params.iter().zip(bound) {
-            let Some(e) = e else { continue };
-            let pty = param_def_type(p);
-            let v = self.expr(cx, e, pty.as_ref());
-            if let Some(t) = &pty
-                && !self.check_assignable(&v, t, e.span)
-            {
-                failed = true;
-                continue;
-            }
-            match self.arg_of(cx, &v, p.accepts_variable, e.span) {
-                Some(a) => ir_args.push((p.name.clone(), a)),
-                None => failed = true,
-            }
-        }
-        if failed {
+        let untyped = !def.params.is_empty() && def.params.iter().all(|p| p.ty == ParamType::Raw);
+        let ir_args = if untyped {
+            self.raw_args(cx, n, args, span)
+        } else {
+            self.typed_args(cx, n, def, &specs, args, span)
+        };
+        let Some(ir_args) = ir_args else {
             return Some(TExpr::error(span));
-        }
+        };
         let chain = sv.chain(cx.depth());
         if is_trigger {
             let t = IrTrigger::Call {
@@ -594,6 +584,120 @@ impl<'a> Checker<'a> {
             cx.pre.extend(wrap_effects(&chain, vec![e], span));
             Some(TExpr::unit(span))
         }
+    }
+
+    /// Arguments of a call without typed parameters (the generated layer,
+    /// contract 2 §3): nothing → `x = yes`; one positional value →
+    /// `x = value`; named arguments → `x = { name = value … }`; a
+    /// `paradox { … }` block → `x = { … }`. Identifiers that name nothing
+    /// are game names, written as they are.
+    fn raw_args(
+        &mut self,
+        cx: &mut Ctx,
+        n: &str,
+        args: &[Arg],
+        span: Span,
+    ) -> Option<Vec<(String, IrArg)>> {
+        let positional = args.iter().filter(|a| a.name.is_none()).count();
+        if positional > 1 || (positional == 1 && args.len() > 1) {
+            self.push(
+                march_diagnostics::Diagnostic::error(
+                    codes::BAD_ARGS,
+                    format!("`{n}` takes either one value or named arguments, not both"),
+                    span,
+                )
+                .with_help(format!(
+                    "write `{n}(value)`, `{n}(key: value, …)` or `{n}(paradox {{ … }})`"
+                )),
+            );
+            return None;
+        }
+        let mut out = Vec::new();
+        let mut ok = true;
+        for a in args {
+            let key = a.name.as_ref().map_or("value", |k| k.text.as_str());
+            if out.iter().any(|(k, _): &(String, IrArg)| k == key) {
+                self.error(
+                    codes::BAD_ARGS,
+                    format!("argument `{key}` given twice"),
+                    a.value.span,
+                );
+                ok = false;
+                continue;
+            }
+            match self.raw_arg(cx, &a.value) {
+                Some(v) => out.push((key.to_owned(), v)),
+                None => ok = false,
+            }
+        }
+        ok.then_some(out)
+    }
+
+    fn raw_arg(&mut self, cx: &mut Ctx, e: &Expr) -> Option<IrArg> {
+        match &e.kind {
+            ExprKind::Raw(r) => {
+                let text = self.raw_text(cx, r);
+                Some(IrArg::Const(PdxValue::Block(vec![PdxNode::raw(
+                    text.trim(),
+                )])))
+            }
+            ExprKind::Path(segs) if segs.len() == 1 => {
+                // Look ahead quietly: a name MARCH knows (a constant, an
+                // extern, a tag) is written as its game value; anything
+                // else is a game name.
+                let (diags, warned, pre) =
+                    (self.diags.len(), self.degraded_warned.clone(), cx.pre.len());
+                let v = self.expr(cx, e, None);
+                let arg = match &v.kind {
+                    TKind::Const(val) => crate::value::to_pdx(val, cx.depth()),
+                    _ => None,
+                };
+                match arg {
+                    Some(p) => Some(IrArg::Const(p)),
+                    None => {
+                        self.diags.truncate(diags);
+                        self.degraded_warned = warned;
+                        cx.pre.truncate(pre);
+                        Some(IrArg::Const(PdxValue::Ident(segs[0].text.clone())))
+                    }
+                }
+            }
+            _ => {
+                let v = self.expr(cx, e, None);
+                self.arg_of(cx, &v, true, e.span)
+            }
+        }
+    }
+
+    /// Arguments bound to typed parameters.
+    fn typed_args(
+        &mut self,
+        cx: &mut Ctx,
+        n: &str,
+        def: &CallDef,
+        specs: &[ParamSpec],
+        args: &[Arg],
+        span: Span,
+    ) -> Option<Vec<(String, IrArg)>> {
+        let bound = self.bind_args(specs, args, &format!("`{n}`"), span)?;
+        let mut ir_args = Vec::new();
+        let mut failed = false;
+        for (p, e) in def.params.iter().zip(bound) {
+            let Some(e) = e else { continue };
+            let pty = param_def_type(p);
+            let v = self.expr(cx, e, pty.as_ref());
+            if let Some(t) = &pty
+                && !self.check_assignable(&v, t, e.span)
+            {
+                failed = true;
+                continue;
+            }
+            match self.arg_of(cx, &v, p.accepts_variable, e.span) {
+                Some(a) => ir_args.push((p.name.clone(), a)),
+                None => failed = true,
+            }
+        }
+        (!failed).then_some(ir_args)
     }
 
     // ---- user functions ---------------------------------------------------

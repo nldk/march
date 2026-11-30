@@ -13,17 +13,74 @@ fn march(cwd: &Path, args: &[&str]) -> Output {
         .args(args)
         .env("NO_COLOR", "1")
         .env("MARCH_CACHE_DIR", cwd.join(".cache"))
-        .env("MARCH_GAME_DIR", cwd.join(".no-game"))
+        .env("MARCH_GAME_DIR", cwd.join("game"))
         .output()
         .expect("run march")
 }
 
+/// Generated-layer fixture (hand-written, not game files): untyped calls.
+const EFFECTS_DOC: &str = "# Effects
+
+## add_timed_idea
+
+* Supported Scopes: COUNTRY
+* Supported Targets: none
+
+```
+Adds an idea for some days.
+```
+
+## do_thing
+
+* Supported Scopes: COUNTRY
+* Supported Targets: none
+";
+
+const TRIGGERS_DOC: &str = "# Triggers
+
+## has_thing
+
+* Supported Scopes: COUNTRY
+* Supported Targets: none
+";
+
 /// Builds `src` as `src/main.march`; returns (success, stderr, events file).
 fn build(src: &str) -> (bool, String, String) {
+    build_in(src, false)
+}
+
+/// With `install`: a fake game install whose documentation is synced
+/// first (`march pack sync`), so the generated layer is loaded.
+fn build_in(src: &str, install: bool) -> (bool, String, String) {
     let tmp = tempfile::tempdir().unwrap();
     fs::create_dir_all(tmp.path().join("src")).unwrap();
     fs::write(tmp.path().join("mod.toml"), MOD_TOML).unwrap();
     fs::write(tmp.path().join("src/main.march"), src).unwrap();
+    if install {
+        let game = tmp.path().join("game");
+        fs::create_dir_all(game.join("documentation")).unwrap();
+        fs::write(
+            game.join("launcher-settings.json"),
+            r#"{ "rawVersion": "1.20.0" }"#,
+        )
+        .unwrap();
+        fs::write(
+            game.join("documentation/effects_documentation.md"),
+            EFFECTS_DOC,
+        )
+        .unwrap();
+        fs::write(
+            game.join("documentation/triggers_documentation.md"),
+            TRIGGERS_DOC,
+        )
+        .unwrap();
+        let out = march(tmp.path(), &["pack", "sync"]);
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
     let out = march(tmp.path(), &["build"]);
     let err = String::from_utf8_lossy(&out.stderr).into_owned();
     let events = fs::read_to_string(tmp.path().join("target/default/m/events/m_events.txt"))
@@ -168,4 +225,50 @@ fn firing_a_state_event_on_a_country_is_e0301() {
         "E0301",
     );
     assert!(err.contains("state_event"), "{err}");
+}
+
+const RAW_CALLS: &str = r#"extern idea Neutral
+event E for Country {
+    title = "E"
+    option "ok" {
+        addTimedIdea(idea: GER_character_token_air_chief, days: 30)
+        addTimedIdea(idea: Neutral, days: 2 * 5)
+        addTimedIdea(paradox { idea = x days = 30 })
+        doThing(true)
+        doThing()
+        if (hasThing(yes)) { politicalPower += 1 }
+    }
+}
+"#;
+
+#[test]
+fn untyped_game_calls_take_named_positional_and_raw_arguments() {
+    let (ok, err, events) = build_in(RAW_CALLS, true);
+    assert!(ok, "{err}");
+    let s = flat(&events);
+    has(
+        &s,
+        "add_timed_idea = { idea = GER_character_token_air_chief days = 30 }",
+    );
+    has(&s, "add_timed_idea = { idea = Neutral days = 10 }");
+    has(&s, "add_timed_idea = { idea = x days = 30 }");
+    has(&s, "do_thing = yes");
+    has(
+        &s,
+        "if = { limit = { has_thing = yes } add_political_power = 1 }",
+    );
+}
+
+#[test]
+fn bad_untyped_call_has_one_consistent_error() {
+    let src = RAW_CALLS.replace(
+        "doThing(true)",
+        "doThing(true, idea: x)\n        addTimedIdeaa(idea: x)",
+    );
+    let (ok, err, _) = build_in(&src, true);
+    assert!(!ok, "{err}");
+    assert!(err.contains("error[E0307]"), "{err}");
+    assert!(err.contains("unknown function `addTimedIdeaa`"), "{err}");
+    assert!(!err.contains("has no parameter"), "{err}");
+    assert_eq!(err.matches("error[").count(), 2, "{err}");
 }

@@ -120,8 +120,18 @@ generated entry with the same key; everything else is kept.
 
 | Situation | What MARCH knows |
 |---|---|
-| Game installed | everything: overlay entries fully typed, other effects/triggers callable with untyped (`raw`) arguments |
+| Game installed | everything: overlay entries fully typed, other effects/triggers callable with untyped (`raw`) arguments (below) |
 | No game installed (CI, library authors) | overlay entries only; unknown effects are E0201 unless inside `paradox { }` (spec §7.3 degraded mode) |
+
+**Untyped calls.** A call whose parameters are all `raw` (every generated
+entry) does not bind arguments to parameters: no argument → `x = yes`;
+one positional argument → `x = <value>`; named arguments → `x = { name =
+value … }` (in source order); a `paradox { … }` argument → `x = { … }`
+(its text, interpolated). A single identifier that names nothing in MARCH
+(no local, item, tag, enum value or scope member) is written as it is,
+with no E0201; any other expression is checked and written like a typed
+argument (runtime variables allowed). A positional argument together with
+other arguments is E0307.
 
 ## 4. Data file format
 

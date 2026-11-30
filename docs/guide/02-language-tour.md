@@ -212,9 +212,26 @@ effect build() {
 ```
 
 After `march pack sync`, every effect and trigger in your game's
-documentation can be called this way (arguments the pack has no types for
-are passed through as written). The HOI4 pack's hand-written data adds
-types, units and scope checks for the most common ones.
+documentation can be called this way. The documentation does not say what
+arguments they take, so MARCH passes them through: nothing gives
+`x = yes`, one value gives `x = value`, named arguments give a block, and
+a `paradox { }` block is written as the block. A name MARCH does not know
+is written as it is (a game name):
+
+```march
+effect untyped() {
+    addTimedIdea(idea: GER_character_token_air_chief, days: 30)
+    // add_timed_idea = { idea = GER_character_token_air_chief days = 30 }
+    addTimedIdea(paradox { idea = my_idea days = 30 })
+    // add_timed_idea = { idea = my_idea days = 30 }
+}
+```
+
+One value and named arguments together are error E0307. Without the
+game's data (no install, or no `march pack sync`), such calls are unknown
+(E0201) — use a `paradox { }` statement there. The HOI4 pack's
+hand-written data adds types, units and scope checks for the most common
+effects and triggers.
 
 ### Scopes
 
