@@ -421,7 +421,8 @@ test (`crates/march-hoi4/tests/overlay.rs`).
 `triggeredOnly`, `fireOnlyOnce`, `meanTimeToHappen`; clause `when`; blocks
 `immediate`, `after`; child `option` many), `option` (`name text`, clause
 `when`, field `aiChance`, `body: effect`), `focusTree` (for Country,
-`name id prefixed`, `defines FocusTree`, field `default`, child `focus` many),
+`name id prefixed`, `defines FocusTree`, fields `default`, `weight`, child
+`focus` many),
 `focus` (contract 1 §8.4 plus `desc`, `aiWeight`), `test` (for Country,
 `name id prefixed`, block `setup: effect`, child `expect` many) and `expect`
 (`name none`, `body: trigger`) for `march test`:
@@ -453,9 +454,16 @@ body entry, which the checker reinterprets as the `name none` child
   options (`name = <id>.option<n>`, `trigger`, `ai_chance = { base }`, body),
   `after`. Missing title/desc loc entries are added from the field text.
 - `focusTree` → `common/national_focus/<mod_id>_<tree>.txt` (`<tree>` = the
-  generated ID without `<mod_id>__`): `focus_tree = { id country = { factor = 0
-  modifier = { add = 10 tag = T } } default focus… }` (E1311 if the target is
-  not a tag). Each focus: `id`, `icon`, `x`, `y`, `cost` (= days / 7, three
+  generated ID without `<mod_id>__`): `focus_tree = { id country = { … }
+  default focus… }` (E1311 if the target is not a tag). The game gives each
+  country the tree whose `country` block scores highest; vanilla 1.20 country
+  trees score `factor = 0 modifier = { add = 10 tag = T }` and `generic.txt`
+  `factor = 1` with `default = yes`. MARCH writes `factor = 0 modifier = {
+  add = 20 tag = T }` for `for T`, `factor = 2` for `default = true` (beats
+  the generic tree, not a country's own tree), both for a tree with both;
+  `weight = N` (N > 0) replaces the 20, or the 2 of a tree without target.
+  W1316 (hook `lint`): a tree with neither target nor `default` is used by
+  no country. Loc is re-keyed (`replaces_loc`, §6). Each focus: `id`, `icon`, `x`, `y`, `cost` (= days / 7, three
   decimals), `prerequisite` blocks (the `requires` expression in conjunctive
   normal form: `&&` → blocks, `||` → focuses in one block),
   `mutually_exclusive` (written on both focuses), `available`, `bypass`,

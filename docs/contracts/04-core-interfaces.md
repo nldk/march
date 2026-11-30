@@ -222,6 +222,7 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E1313 | HOI4 `@layout` hints form a cycle | 2 §7 |
 | E1314 | HOI4 `@layout(x:, y:)`: two focuses pinned to the same position | 2 §7 |
 | E1315 | HOI4 `test` without any `expect` | 2 §7 |
+| W1316 | HOI4 `focusTree` with neither a `for` target nor `default = true` (no country gets it) | 2 §7 |
 | E0306 | `-=` (or `+=` with a negative constant) on an `add_only` property (track B) | 2 §4.3 |
 | E0202 | item is private to its module (`pub` missing) | 1 §3.1 |
 | E0203 | name defined twice in one module (among items active in this build) | 1 §3 |

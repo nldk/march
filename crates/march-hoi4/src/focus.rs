@@ -157,7 +157,65 @@ pub(crate) fn tree_focuses(tree: &IrDecl) -> Result<TreeFocuses<'_>, Vec<Diagnos
     })
 }
 
+/// Vanilla 1.20 country trees score `add = 10` for their tag and
+/// `generic.txt` scores `factor = 1` (`default = yes`); the game picks the
+/// highest. A tagged MARCH tree scores 20, a default tree 2 (beats the
+/// generic tree, not a country's own); `weight` (> 0) replaces either.
+const TAG_WEIGHT: i64 = 20;
+const DEFAULT_WEIGHT: i64 = 2;
+
+/// The `country = { … }` block that selects the tree.
+fn country_weight(tree: &IrDecl) -> Result<Vec<PdxNode>, Vec<Diagnostic>> {
+    let weight = Some(field_int(tree, "weight", 0)).filter(|w| *w > 0);
+    let default = field_bool(tree, "default", false);
+    let tag = match &tree.for_target {
+        None => None,
+        Some(IrScopeRef::Literal(tag)) => Some(tag),
+        Some(_) => {
+            return Err(vec![
+                Diagnostic::error("E1311", "a focus tree must be for a country tag", tree.span)
+                    .with_help("write `focusTree Name for BEL { … }`"),
+            ]);
+        }
+    };
+    let factor = match (default, tag) {
+        (false, _) => 0,
+        (true, Some(_)) => DEFAULT_WEIGHT,
+        (true, None) => weight.unwrap_or(DEFAULT_WEIGHT),
+    };
+    let mut country = vec![kv("factor", PdxValue::Int(factor))];
+    if let Some(tag) = tag {
+        country.push(block(
+            "modifier",
+            vec![
+                kv("add", PdxValue::Int(weight.unwrap_or(TAG_WEIGHT))),
+                kv("tag", ident(tag.clone())),
+            ],
+        ));
+    }
+    Ok(country)
+}
+
 impl LoweringHook for FocusTreeHook {
+    /// W1316: no country ever gets a tree without `for` target or `default`.
+    fn lint(&self, input: &LoweringInput) -> Vec<Diagnostic> {
+        let tree = &input.decl;
+        if tree.for_target.is_some() || field_bool(tree, "default", false) {
+            return Vec::new();
+        }
+        vec![
+            Diagnostic::warning(
+                "W1316",
+                "this focus tree is for no country: it has no `for` target and is not `default`",
+                tree.span,
+            )
+            .with_help(
+                "write `focusTree Name for BEL { … }`, or `default = true` for every country \
+                 without a tree of its own",
+            ),
+        ]
+    }
+
     /// Only `<focus id>` / `<focus id>_desc` reach the files: the game never
     /// reads the checker's `<focus id>.name` keys.
     fn replaces_loc(&self) -> bool {
@@ -166,20 +224,7 @@ impl LoweringHook for FocusTreeHook {
 
     fn lower(&self, input: &LoweringInput) -> Result<LoweringOutput, Vec<Diagnostic>> {
         let tree = &input.decl;
-        let mut country = vec![kv("factor", PdxValue::Int(0))];
-        match &tree.for_target {
-            None => {}
-            Some(IrScopeRef::Literal(tag)) => country.push(block(
-                "modifier",
-                vec![kv("add", PdxValue::Int(10)), kv("tag", ident(tag.clone()))],
-            )),
-            Some(_) => {
-                return Err(vec![
-                    Diagnostic::error("E1311", "a focus tree must be for a country tag", tree.span)
-                        .with_help("write `focusTree Name for BEL { … }`"),
-                ]);
-            }
-        }
+        let country = country_weight(tree)?;
 
         let TreeFocuses {
             focuses,

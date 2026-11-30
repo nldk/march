@@ -245,7 +245,7 @@ fn focus_tree_lowering() {
          \tcountry = {\n\
          \t\tfactor = 0\n\
          \t\tmodifier = {\n\
-         \t\t\tadd = 10\n\
+         \t\t\tadd = 20\n\
          \t\t\ttag = BEL\n\
          \t\t}\n\
          \t}\n\
@@ -397,5 +397,50 @@ fn tree_target_must_be_a_tag() {
     generic.for_target = None;
     generic.fields.insert("default".into(), boolean(true));
     let (_, text) = script(&lower("focusTree", &input(generic, vec![])).unwrap());
-    assert!(text.contains("\tcountry = {\n\t\tfactor = 0\n\t}\n\tdefault = yes\n"));
+    assert!(
+        text.contains("\tcountry = {\n\t\tfactor = 2\n\t}\n\tdefault = yes\n"),
+        "beats vanilla generic.txt (factor = 1), loses to country trees (add = 10): {text}"
+    );
+}
+
+/// Vanilla 1.20: country trees `factor = 0 modifier = { add = 10 tag = T }`,
+/// generic.txt `factor = 1 default = yes`. MARCH trees must win clearly.
+#[test]
+fn tree_weight_beats_vanilla_and_is_configurable() {
+    let mut t = tree(vec![]);
+    t.fields.insert("weight".into(), int(50));
+    let (_, text) = script(&lower("focusTree", &input(t, vec![])).unwrap());
+    assert!(
+        text.contains("\tcountry = {\n\t\tfactor = 0\n\t\tmodifier = {\n\t\t\tadd = 50\n\t\t\ttag = BEL\n\t\t}\n\t}\n"),
+        "{text}"
+    );
+
+    let mut generic = tree(vec![]);
+    generic.for_target = None;
+    generic.fields.insert("default".into(), boolean(true));
+    generic.fields.insert("weight".into(), int(30));
+    let (_, text) = script(&lower("focusTree", &input(generic, vec![])).unwrap());
+    assert!(text.contains("\tcountry = {\n\t\tfactor = 30\n\t}\n"), "{text}");
+
+    // Both: the default weight for everyone, the tag's on top.
+    let mut both = tree(vec![]);
+    both.fields.insert("default".into(), boolean(true));
+    let (_, text) = script(&lower("focusTree", &input(both, vec![])).unwrap());
+    assert!(
+        text.contains("\tcountry = {\n\t\tfactor = 2\n\t\tmodifier = {\n\t\t\tadd = 20\n\t\t\ttag = BEL\n\t\t}\n\t}\n"),
+        "{text}"
+    );
+}
+
+#[test]
+fn tree_without_target_or_default_warns_w1316() {
+    use march_gamepack::GamePack;
+    let pack = march_hoi4::Hoi4Pack::bundled().unwrap();
+    let hook = pack.hook("focusTree").unwrap();
+    let mut orphan = tree(vec![]);
+    orphan.for_target = None;
+    let warnings = hook.lint(&input(orphan, vec![]));
+    assert_eq!(warnings.len(), 1);
+    assert_eq!(warnings[0].code, "W1316");
+    assert!(hook.lint(&input(tree(vec![]), vec![])).is_empty());
 }
