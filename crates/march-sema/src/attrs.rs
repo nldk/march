@@ -68,7 +68,34 @@ pub(crate) fn deprecated_message(attrs: &[Attribute]) -> Option<String> {
     find_attr(attrs, "deprecated").map(|a| string_arg(a).unwrap_or_default())
 }
 
+/// Lint names of `@allow(a, b)` (identifiers or strings).
+pub(crate) fn allow_lints(a: &Attribute) -> Vec<String> {
+    a.args
+        .iter()
+        .filter_map(|arg| match &arg.value.kind {
+            ExprKind::Path(p) => Some(
+                p.iter()
+                    .map(|i| i.text.as_str())
+                    .collect::<Vec<_>>()
+                    .join("."),
+            ),
+            ExprKind::Str(s) => plain_text(s),
+            _ => None,
+        })
+        .collect()
+}
+
 impl Checker<'_> {
+    /// Records `@allow(…)` for the checks, covering `span`.
+    pub fn record_allow(&mut self, attrs: &[Attribute], span: march_diagnostics::Span) {
+        if let Some(a) = find_attr(attrs, "allow") {
+            self.allows.push(march_check::Allow {
+                span,
+                lints: allow_lints(a),
+            });
+        }
+    }
+
     /// Whether `@if` / `@debugOnly` on an entry or statement include it.
     /// Conditions see the current locals (class parameters, loop variables).
     pub fn attrs_active(&mut self, cx: &mut crate::ctx::Ctx, attrs: &[Attribute]) -> bool {

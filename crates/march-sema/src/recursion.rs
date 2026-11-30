@@ -35,6 +35,8 @@ impl<'a> Checker<'a> {
             if !self.conds_active(&conds) {
                 continue;
             }
+            let (attrs, decl) = (self.fns[fid].attrs, self.fns[fid].decl);
+            self.record_allow(attrs, decl.name.span.join(decl.body.span));
             self.check_function(fid);
         }
         self.check_recursion();

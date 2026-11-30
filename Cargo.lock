@@ -788,6 +788,7 @@ dependencies = [
 name = "march-sema"
 version = "0.1.0"
 dependencies = [
+ "march-check",
  "march-codegen",
  "march-diagnostics",
  "march-gamepack",

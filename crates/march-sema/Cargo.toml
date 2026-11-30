@@ -12,6 +12,7 @@ march-pdx.workspace = true
 march-gamepack.workspace = true
 march-project.workspace = true
 march-codegen.workspace = true
+march-check.workspace = true
 
 [dev-dependencies]
 march-hoi4.workspace = true

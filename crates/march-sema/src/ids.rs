@@ -126,6 +126,7 @@ impl<'a> Checker<'a> {
                         }
                     }
                 }
+                self.used_id_keys.insert(key.clone());
                 let n = self.ids.assign(&key);
                 format!("{mod_id}.{n}")
             }

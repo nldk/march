@@ -55,6 +55,7 @@ impl<'a> Checker<'a> {
         if !self.attrs_active(cx, attrs) {
             return;
         }
+        self.record_allow(attrs, g.span);
         let kw = g.keyword.text.as_str();
         let Some(info) = self.resolve_construct(kw) else {
             self.error(

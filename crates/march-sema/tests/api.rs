@@ -32,3 +32,20 @@ fn pack_lib_schemas_parse() {
     let out = run("");
     assert!(!out.has_errors(), "{:#?}", out.diagnostics);
 }
+
+#[test]
+fn program_for_checks_has_allows_externals_and_used_id_keys() {
+    let src = "extern event KrCrisis = \"kaiserreich.123\"\n@allow(unusedFlag, neverFired)\nevent A for Country BEL {}\n";
+    let mut inp = input(&[("main", src)]);
+    inp.ids = march_project::ids::IdRegistry::load("[ids]\n\"main::Old\" = 9\n").unwrap();
+    let out = check(&inp);
+    assert_clean(&out);
+    let p = out.program(MOD);
+    assert_eq!(p.code.items.len(), 1);
+    assert_eq!(p.allows.len(), 1);
+    assert_eq!(p.allows[0].lints, vec!["unusedFlag", "neverFired"]);
+    assert!(p.externals.contains("kaiserreich.123"));
+    assert_eq!(p.used_id_keys.iter().collect::<Vec<_>>(), vec!["main::A"]);
+    // Stale ids are march-check's job (W0702), not the checker's.
+    assert!(!codes(&out).contains(&"W0702"));
+}

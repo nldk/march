@@ -72,6 +72,7 @@ pub(crate) enum Owner {
 pub(crate) struct Func<'a> {
     pub name: String,
     pub decl: &'a FunctionDecl,
+    pub attrs: &'a [Attribute],
     pub module: ModId,
     pub owner: Owner,
     pub conds: Conds<'a>,
@@ -355,6 +356,7 @@ impl<'a> Checker<'a> {
         self.fns.push(Func {
             name: f.name.text.clone(),
             decl: f,
+            attrs,
             module: m,
             owner,
             conds,
@@ -716,6 +718,24 @@ impl<'a> Checker<'a> {
                     span,
                 );
                 TExpr::error(span)
+            }
+        }
+    }
+
+    /// Game-side names of active externs (for the checks).
+    pub fn collect_externals(&mut self) {
+        for i in 0..self.items.len() {
+            let Def::Extern(x) = self.items[i].def else {
+                continue;
+            };
+            let conds = self.items[i].conds.clone();
+            if self.conds_active(&conds) {
+                let game = x
+                    .game_name
+                    .as_ref()
+                    .and_then(crate::attrs::plain_text)
+                    .unwrap_or_else(|| x.name.text.clone());
+                self.externals.insert(game);
             }
         }
     }

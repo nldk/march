@@ -49,6 +49,9 @@ pub(crate) struct Checker<'a> {
     pub out_fns: Vec<FnDef>,
     pub out_vars: Vec<IrVar>,
     pub out_loc: Vec<IrLoc>,
+    pub allows: Vec<march_check::Allow>,
+    pub externals: std::collections::BTreeSet<String>,
+    pub used_id_keys: std::collections::BTreeSet<String>,
 }
 
 impl<'a> Checker<'a> {
@@ -85,6 +88,9 @@ impl<'a> Checker<'a> {
             out_fns: Vec::new(),
             out_vars: Vec::new(),
             out_loc: Vec::new(),
+            allows: Vec::new(),
+            externals: Default::default(),
+            used_id_keys: Default::default(),
         }
     }
 
@@ -97,6 +103,7 @@ impl<'a> Checker<'a> {
         self.collect_extend_vars();
         self.check_functions();
         self.process_work();
+        self.collect_externals();
         self.finish()
     }
 
@@ -145,6 +152,9 @@ impl<'a> Checker<'a> {
             files,
             ids: self.ids,
             constructs: self.schemas.registry.iter().cloned().collect(),
+            allows: self.allows,
+            externals: self.externals,
+            used_id_keys: self.used_id_keys,
             diagnostics: diags,
         }
     }

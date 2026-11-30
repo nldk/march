@@ -63,7 +63,9 @@ use march_ir::ir::{IrLoc, IrVar};
 use march_project::ids::IdRegistry;
 use march_project::naming::NameOrigin;
 use march_syntax::ast::SourceFile;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+
+pub use march_check::{Allow, Program};
 
 /// One parsed `.march` file.
 #[derive(Debug, Clone)]
@@ -126,6 +128,12 @@ pub struct CheckOutput {
     pub ids: IdRegistry,
     /// Construct schemas of the game pack (see [`CheckOutput::construct_registry`]).
     pub constructs: Vec<ConstructSchema>,
+    /// Every `@allow(…)` on an active item, declaration or function.
+    pub allows: Vec<Allow>,
+    /// Game-side names of active `extern` declarations.
+    pub externals: BTreeSet<String>,
+    /// `march.ids.toml` keys this build assigned or looked up.
+    pub used_id_keys: BTreeSet<String>,
     pub diagnostics: Vec<Diagnostic>,
 }
 
@@ -144,6 +152,17 @@ impl CheckOutput {
         self.diagnostics
             .iter()
             .any(|d| d.severity == Severity::Error)
+    }
+
+    /// What the checks (`march_check`) need: the code generation input plus
+    /// allows, externals and used ID keys.
+    pub fn program(&self, mod_id: &str) -> Program {
+        Program {
+            code: self.codegen_input(mod_id),
+            allows: self.allows.clone(),
+            externals: self.externals.clone(),
+            used_id_keys: self.used_id_keys.clone(),
+        }
     }
 
     /// The input of code generation (`march_codegen::generate`).
