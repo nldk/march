@@ -9,7 +9,7 @@ fn names() {
     );
     let lib = NameOrigin::Library {
         name: "focus_utils".into(),
-        major: 1,
+        compat: "1".into(),
     };
     assert_eq!(
         generated_name("belgium_rework", &lib, &["do_thing"]),
@@ -26,7 +26,7 @@ fn names() {
     // library names with hyphens are sanitised
     let lib = NameOrigin::Library {
         name: "focus-utils".into(),
-        major: 2,
+        compat: "2".into(),
     };
     assert_eq!(generated_name("m", &lib, &["x"]), "m__focus_utils_v2__x");
 }
@@ -71,7 +71,7 @@ fn part_edges_do_not_create_separators() {
     assert_eq!(generated_name("m", &NameOrigin::Own, &["x_"]), "m__x");
     let lib = NameOrigin::Library {
         name: "lib_".into(),
-        major: 1,
+        compat: "1".into(),
     };
     assert_eq!(generated_name("m", &lib, &["y"]), "m__lib_v1__y");
 }
@@ -94,4 +94,19 @@ fn empty_segment_is_an_error() {
         try_generated_name("m", &NameOrigin::Own, &["Ok"]).unwrap(),
         "m__Ok"
     );
+}
+
+#[test]
+fn zero_x_libraries_include_minor() {
+    let v03 = NameOrigin::library("focus-utils", &semver::Version::new(0, 3, 1));
+    assert_eq!(generated_name("m", &v03, &["x"]), "m__focus_utils_v0_3__x");
+    let v14 = NameOrigin::library("focus-utils", &semver::Version::new(1, 4, 0));
+    assert_eq!(generated_name("m", &v14, &["x"]), "m__focus_utils_v1__x");
+}
+
+#[test]
+fn empty_name_is_e0703() {
+    use march_diagnostics::{FileId, Span};
+    let err = try_generated_name("m", &NameOrigin::Own, &["日本"]).unwrap_err();
+    assert_eq!(err.to_diagnostic(Span::new(FileId(0), 0, 1)).code, "E0703");
 }

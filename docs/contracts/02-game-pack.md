@@ -144,9 +144,15 @@ fixed = { type = "industrial_complex", instant_build = "yes" }   # written as-is
 |---|---|---|
 | `add_assign` | `p += v` / `p -= v` | `effect = v` / `effect = -v` |
 | `assign` | `p = v` | `effect = v` |
-| `compare` | `p < v` (`<= > >= == !=`) | `trigger < v` |
+| `compare` | `p < v` (`<= > >= == !=`) | `trigger < v`; operators the game does not accept are rewritten (below) |
 | `bool_property` | `p` / `!p` | `trigger = yes` / `NOT = { trigger = yes }` |
 | `equals` | `p == v` / `p != v` | `trigger = v` / `NOT = { trigger = v }` |
+
+**Comparison operators.** Each pack declares which operators its game accepts
+(`GamePack::compare_ops`). HOI4 script only uses `<`, `>` and `=` (checked
+against the 1.20 game files), so code generation rewrites with
+`march_pdx::lower_compare`: `>=` → `NOT = { x < v }`, `<=` → `NOT = { x > v }`,
+`!=` → `NOT = { x = v }`. The same applies to variable comparisons.
 
 ### 4.4 `[[link]]` — key: (`from_scope`, `march_name`)
 ```toml
@@ -194,12 +200,32 @@ pub trait GamePack: Send + Sync {
     fn hook(&self, name: &str) -> Option<&dyn LoweringHook>;
     fn descriptor(&self, manifest: &Manifest, mod_dir: &Path) -> Vec<(PathBuf, Vec<u8>)>;
     fn default_mod_dir(&self, os: Os) -> Option<PathBuf>;
+    fn detect_install(&self) -> Option<PathBuf>;
+    fn load_game(&self, install: Option<&Path>) -> Result<GameData, PackError>;
+    fn output_path(&self, kind: &OutputKind, mod_id: &str) -> String;
+    fn variables(&self) -> &VariableSyntax;
+    fn compare_ops(&self) -> &[PdxOp];
 }
 
 pub trait LoweringHook: Send + Sync {
-    fn lower(&self, input: &LoweringInput) -> Result<Vec<PdxNode>, Vec<Diagnostic>>;
+    fn lower(&self, input: &LoweringInput) -> Result<LoweringOutput, Vec<Diagnostic>>;
 }
 ```
+
+- `LoweringOutput { files: Vec<OutputFile { path, nodes }>, loc: Vec<IrLoc> }`:
+  a lowering decides which output file(s) its nodes go to (paths relative to
+  the mod folder); the build tool concatenates nodes for the same path in
+  source order. Loc keys in `LoweringInput::loc` are built by the checker
+  (contract 1 §11); lowerings may add entries.
+- `load_game(None)` returns empty `GameData` (degraded mode). `GameData` holds
+  the game version and objects by kind (`Country` → tags, `State` → states with
+  props such as `owner`), used to resolve `BEL`/`State(6)` and for comptime
+  lists. HOI4 reads the version from `launcher-settings.json`; tags and states
+  are track D.
+- `output_path` gives the paths of core-owned files (scripted effects,
+  scripted triggers, localisation per language).
+- `variables()` gives the game's variable effect/trigger names; core code
+  generation never hard-codes them.
 
 - Packs are compiled into the `march` binary (spec §7.2); their `data/` and
   `lib/` folders ship next to it and can be updated without recompiling.

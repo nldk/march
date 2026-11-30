@@ -68,7 +68,9 @@ snippets) is track E/H's job; `LineIndex` maps offsets to line/column.
   (`IrClause::Trigger` or `IrClause::Refs(RefExpr)`), blocks (effect/trigger),
   children, layout hint.
 - `ir::LoweringInput { decl, loc, mod_id }` — handed to a game pack's
-  `LoweringHook`, which returns `Vec<PdxNode>` or diagnostics.
+  `LoweringHook`, which returns `LoweringOutput { files, loc }` or diagnostics.
+- `ir::IrTrigger::CompareVar` — comparing a Paradox variable; written with the
+  pack's `VariableSyntax`.
 - `construct::ConstructRegistry::resolve(namespace_path, keyword)` — searches
   namespaces in order. In v1 the path is just `[pack_id]`.
 
@@ -108,6 +110,7 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints.
 | E0604 | unknown clause (and body takes no calls) | 1 §8.3 |
 | E0701 | two sources produce the same generated name | 3 §5 |
 | E0702 | pinned ID already used by another declaration | 3 §4 |
+| E0703 | generated name is empty after sanitising | 3 §5 |
 | W0702 | stale entry in `march.ids.toml` | 3 §4 |
 | E0801 | construct declared twice in one namespace | 4 |
 

@@ -8,7 +8,27 @@ use unicode_normalization::UnicodeNormalization;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NameOrigin {
     Own,
-    Library { name: String, major: u64 },
+    /// `compat` is the version part of the prefix: `1` for 1.x, `0_3` for 0.3.x.
+    Library {
+        name: String,
+        compat: String,
+    },
+}
+
+impl NameOrigin {
+    /// Library origin with Cargo compatibility rules: below 1.0 the minor
+    /// version is part of the prefix (0.2 and 0.3 are incompatible).
+    pub fn library(name: &str, version: &semver::Version) -> NameOrigin {
+        let compat = if version.major == 0 {
+            format!("0_{}", version.minor)
+        } else {
+            version.major.to_string()
+        };
+        NameOrigin::Library {
+            name: name.to_owned(),
+            compat,
+        }
+    }
 }
 
 /// ASCII-folds Latin letters (`è` → `e`), replaces every other character
@@ -80,6 +100,12 @@ pub enum NameError {
     Empty(String),
 }
 
+impl NameError {
+    pub fn to_diagnostic(&self, span: Span) -> Diagnostic {
+        Diagnostic::error("E0703", self.to_string(), span)
+    }
+}
+
 /// Like [`generated_name`], but errors when the name part would be empty.
 /// Use this for anything derived from user input.
 pub fn try_generated_name(
@@ -99,8 +125,8 @@ pub fn generated_name(mod_id: &str, origin: &NameOrigin, parts: &[&str]) -> Stri
     let body = segment(parts);
     match origin {
         NameOrigin::Own => format!("{mod_id}__{body}"),
-        NameOrigin::Library { name, major } => {
-            format!("{mod_id}__{}_v{major}__{body}", segment(&[name]))
+        NameOrigin::Library { name, compat } => {
+            format!("{mod_id}__{}_v{compat}__{body}", segment(&[name]))
         }
     }
 }

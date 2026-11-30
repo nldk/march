@@ -14,6 +14,8 @@ Deviations from the spec are listed in §12.
 
 - Encoding UTF-8. An optional leading BOM (`EF BB BF`) is ignored.
 - `\r\n` and `\n` are both a single newline. A lone `\r` is a newline too.
+- **Spans are byte offsets into the file as read, BOM included** (the lexer
+  skips the BOM but does not shift offsets). `LineIndex` uses the same basis.
 - Extension `.march`. Every `.march` file under a project's `src/` folder is
   compiled; no file is special.
 - A file is a **module**. Its module path is its path below `src/`, without the
@@ -50,7 +52,7 @@ names in §5.1.
 |---|---|---|
 | Integer | `0`, `42`, `1_000` | `Int` |
 | Decimal | `1.5`, `0.05` | `Fixed` (3 decimals max; more is error E0104) |
-| Percent | `5%`, `12.5%` | `Percent` = the number / 100 (`5%` is `0.05`) |
+| Percent | `5%`, `12.5%` | `Percent` = the number / 100 (`5%` is `0.05`); more than 3 decimals after dividing (`0.25%`) is E0104 |
 | Bool | `true`, `false` | `Bool` |
 | String | `"Liège"` | `String` (§2.5) |
 | Duration | `70 days`, `2 weeks`, `1 month`, `1 year` | `Days` (§2.6) |
@@ -74,9 +76,10 @@ expression on the same line; elsewhere `days` is an ordinary identifier.
 `paradox { … }` is lexed as **one token** containing the text between the braces:
 
 - Braces are counted to find the matching `}`.
-- Braces inside `"…"` strings do not count (Paradox strings have no escapes
-  except `\"`).
-- `#` starts a Paradox comment up to end of line; braces inside it do not count.
+- Braces inside `"…"` strings do not count. Inside a string, `\"` does not end
+  the string and `#` is not a comment.
+- `#` outside a string starts a Paradox comment up to end of line; braces and
+  `"` inside it do not count (`# don't "quote` opens no string).
 - `${expr}` inside the raw text is interpolated (compile-time values only, E0401
   otherwise). `\${` gives a literal `${`.
 - Reaching end of file before the matching `}` is error E0101 (unterminated).
@@ -93,6 +96,11 @@ statement when:
 2. the last token before it is a binary operator, `=`, an assignment operator,
    `,`, `.`, `(`, `[`, `->`, or `:`, or
 3. the first token after it is `.`, `&&`, `||`, `)`, `]`, or `else`.
+
+A `}` also ends the statement before it, so one-line blocks work:
+`option "OK" { politicalPower += 1 }`. An attribute (`@name(...)`) followed by
+a newline attaches to the next statement/entry/item; the newline after an
+attribute never ends anything.
 
 Two statements on one line without `;` are error E0103
 (`politicalPower += 1 stability += 1%`).
@@ -130,10 +138,12 @@ Compile-time constant; initialiser must be compile-time (E0401).
 ```
 cond_group  = "@if" "(" expr ")" "{" { item | body_entry | stmt } "}" ;
 ```
-`@if(mod("kaiserreich")) { … }` and `@if(debug) { … }`. The condition is
-evaluated at compile time. `mod("x")` is true when building a variant that
-includes mod `x` (`march build --with x`, spec §15); `debug` is true for
-`march build --debug`. Allowed wherever items, body entries or statements are
+`@if(mod("some-mod")) { … }` and `@if(debug) { … }`. The condition is
+evaluated at compile time. **`mod("x")` takes a key of `[mods]` in `mod.toml`**
+and is true when the build includes that mod: `march build --with x` (ad-hoc,
+`x` is a `[mods]` key) or `march build --variant v` (a named variant from
+`[variants]`, whose `with` list is used). `debug` is true for
+`march build --debug`. See contract 3 §2. Allowed wherever items, body entries or statements are
 allowed; contents must fit that position.
 
 ## 4. Attributes
@@ -182,7 +192,7 @@ Unknown attributes are error E0106.
 - Units must match exactly: `Int`/`Fixed` → `Percent` is **error E0303**,
   so `stability += 5` (where `stability` is `Percent`) is rejected with help
   "did you mean `5%`?". `Int` → `Days` is also E0303 (write `70 days`).
-- `Percent * Int` → `Percent`; `Days * Int` → `Days`; `Percent + Percent` →
+- `Percent * Int` and `Int * Percent` → `Percent`; `Days * Int` and `Int * Days` → `Days`; `Percent + Percent` →
   `Percent`; `Percent + Fixed` → E0303.
 
 ### 5.3 Compile-time vs runtime (constness)
@@ -244,7 +254,7 @@ target      = expr ;                                (must be a property, variabl
   Paradox variable).
 - `politicalPower += 50` — assignment to a **property** of the current scope.
   Which properties exist and which operators they support comes from the game
-  pack's `sugar` data (contract 2). Other effects are method calls:
+  pack's `[[property]]` data (contract 2 §4.3). Other effects are method calls:
   `addIdeas(MyIdea)` or `BEL.addIdeas(MyIdea)`.
 - `X.stmt` changes scope: `capital.civilianFactories += 1` runs in the capital
   state. `BEL { … }` is **not** syntax; use `BEL.method()` or a `for`.
@@ -282,13 +292,31 @@ option "Good" { politicalPower += 50 }
 ### 8.2 `for` clause
 `for Type` or `for Type target` or `for target`. If the single path names a scope
 type it is the type, otherwise it is the target. The construct schema says what
-is required (E0603 if wrong).
+is required (E0603 if wrong). The target is a **path** (`BEL`) or a call of a
+type name (`State(6)`), never a general expression. After the `for` path(s),
+`ident (` starts a header clause, so `for Country when (!atWar) {` reads
+`when (!atWar)` as a clause; `State(6)` is a call because `State` directly
+follows `for`/the type.
+
+### 8.2a Parser decisions for ambiguous body entries
+The parser never consults schemas. It always produces:
+
+| Source | AST | Reinterpreted by the checker when |
+|---|---|---|
+| `ident = expr` | `BodyEntryKind::Field` | body context is effect and `ident` is not a schema field → assignment statement |
+| `ident { … }` | `BodyEntryKind::Block` | the schema has a child construct `ident` with `name none` → nested declaration |
+| `ident ident …` / `ident "str" …` | `Nested` (keyword + name) | — |
+| `ident (args)` | `ClauseOrCall` | see §8.3 |
+| `kw (args) {` in a header (`focus requires (X) {`) | no name; `requires` is a clause | — (a declaration name is never directly followed by `(`) |
+| other statements (`a.b += 1`, `if`, `for`, `let`) | `Stmt` | — |
 
 ### 8.3 Clause-or-call
 Inside a declaration body, an entry of the form `name(args)`:
 - is a **clause** if the construct schema declares a clause `name`;
-- otherwise a **call** (effect, class instantiation) if the body allows loose
-  statements;
+- otherwise a **class instantiation** if `name` is a class whose entries fit
+  this body (allowed in every body kind, including `decls` bodies like a
+  `focusTree`);
+- otherwise a **call** (effect) if the body allows loose statements;
 - otherwise error E0604.
 
 Clauses may appear in the header (before `{`) or as body entries; both forms
@@ -320,6 +348,12 @@ schema_entry    = "name" ( "id" ( "numeric" | "prefixed" ) | "text" | "none" )
 - `refs Focus` — the clause takes a boolean combination of references:
   `requires (A && (B || C))`.
 - Inside blocks, `this` is the construct's scope (or the `in` type).
+- **Lowering.** `lower with hook "name"` calls the pack's Rust
+  `LoweringHook`; `lower with comptime fn path` calls a pack function with the
+  signature `comptime fn path(decl: Decl) -> Lowered`, where `Decl` mirrors
+  `march_ir::IrDecl` and `Lowered` mirrors `march_ir::LoweringOutput` (output
+  files with relative paths + extra localisation). Both are builtin comptime
+  types available only in pack `lib/` code.
 - Construct keywords are resolved through a **resolver keyed by
   (namespace, keyword)**. In v1 the only namespace is the game pack's id. This
   keeps spec §15's future namespaced library constructs possible.
@@ -342,6 +376,10 @@ construct focus {
 }
 ```
 
+Layout needs the whole tree, so the `focusTree` construct's hook (which receives
+the tree with its `focus` children) does layout; `focus` itself only declares
+`layout` to enable `@layout`.
+
 ## 9. Classes, `extend`, compile-time code
 
 ### 9.1 Classes (compile-time only)
@@ -352,10 +390,8 @@ class_entry = function | const_decl | body_entry ;
 - Instantiating a class (`IndustryBranch(Brabant, Industry)`) in a place where
   its body entries are allowed pastes those entries there, with parameters
   substituted. Parameters are always const.
-- Generated IDs of declarations inside an instance:
-  `<mod_id>__<Outer>_<Class>_<Arg…>_<Name>`, where `Arg…` are the const
-  arguments that are names (idents, tags, states, string literals), sanitised
-  (contract 3). `@id` overrides.
+- Generated IDs of declarations inside an instance follow contract 3 §5
+  exactly: `<mod_id>__<Class>_<Arg…>_<Name>`. `@id` overrides.
 - Single inheritance: `class NavalBranch(s: State, f: Focus) : IndustryBranch(s, f) { … }`
   adds entries after the base class's entries; functions with the same name
   replace the base's.
@@ -411,19 +447,27 @@ Primary: literal, string, path, `this`, `( expr )`, `[ list ]`, `raw_block`.
 
 - In **trigger context** (conditions, `trigger` bodies, `refs`/`trigger`
   clauses), `&&`/`||`/`!` lower to Paradox `AND`/`OR`/`NOT`; comparisons on
-  properties lower to the game pack's compare sugar (`stability < 30%` →
-  `stability < 0.3`); `government == Democratic` → `has_government = democratic`.
-- Equality on enums/tags lowers to the matching trigger from the pack's sugar
-  data; no matching trigger → E0305.
+  properties lower to the game pack's `[[property]]` data (`stability < 30%` →
+  `stability < 0.3`; operators the game lacks are rewritten, contract 2 §4.3); `government == Democratic` → `has_government = democratic`.
+- Equality on enums/tags lowers to the matching trigger from the pack's
+  `[[property]]` data; no matching trigger → E0305.
 - A top-level `raw_block` item must carry `@file("relative/path.txt")`, the
   output file (relative to the mod root) its text is appended to; without it
   E0107. `@file` is valid only on top-level raw blocks.
 
 ## 11. Localisation
 
-- Every `String` that reaches the game becomes a localisation entry; the
-  compiler generates the key from the owning declaration's generated ID plus a
-  suffix decided by the construct lowering (`.t`, `.d`, `.a`, `_desc` …).
+- Every `String` that reaches the game becomes a localisation entry. **The
+  type checker builds the keys** (they are in `LoweringInput::loc`):
+  - a `String` field → `<generated_id>.<field>` (`belgium_rework.2.title`);
+  - the display name of a `name text` construct (`option "Good"`) →
+    `<parent_generated_id>.<keyword><n>`, `n` = 1-based position among that
+    parent's children of this keyword (`belgium_rework.2.option1`).
+  Lowerings use these keys and may add more entries in `LoweringOutput::loc`.
+- Interpolated values render as: strings as-is, numbers in Paradox form
+  (`5%` → `0.05`), references (`Focus`, events, `extend` vars) as their
+  generated ID / game name, scopes as their game id (`BEL`, `6`). Same rule in
+  `paradox { }` raw blocks.
 - The source text is the default language (`english`). Other languages are
   handled by the CSV export/import (spec §10), not in source.
 - Interpolation in player-visible strings must be const in v1 (E0401).

@@ -2,10 +2,10 @@
 extern event KrCrisis = "kaiserreich.123"
 extern flag some_mod_flag: Country
 
-@if(mod("kaiserreich")) {
+@if(mod("kaiserreich")) {   // "kaiserreich" is a [mods] key in mod.toml
     event KaiserreichOnly for Country BEL {
         title = "Kaiserreich"
-        desc = "Only built with --with kaiserreich."
+        desc = "Only built when the build includes the kaiserreich mod."
         when (hasFlag(some_mod_flag))
         option "OK" { fire(KrCrisis) }
     }

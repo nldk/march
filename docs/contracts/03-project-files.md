@@ -56,10 +56,12 @@ Rules (enforced by `Manifest::parse`, unknown keys are errors):
 **Deviation from spec §8.2:** the spec example wrote `hoi4 = "1.16.*"`. The key is
 `game_version` so the core never names a game.
 
-Build variants: `march build` builds variant `default` (no extra mods);
-`march build --with kaiserreich` or `march build --variant kaiserreich` builds
-with the variant's mods. In MARCH code, `mod("some-mod")` is true only in
-variants that list it.
+Build variants: `march build` builds variant `default` (no extra mods).
+`march build --variant kaiserreich` builds the named `[variants]` entry (its
+`with` list of `[mods]` keys). `march build --with some-mod` is an ad-hoc
+variant named after that `[mods]` key. In MARCH code, `mod("some-mod")` takes a
+`[mods]` key and is true when the build includes that mod. Output goes to
+`target/<variant name>/`.
 
 ## 3. `march.lock`
 
@@ -81,13 +83,20 @@ source order, adding an event in the middle would renumber the rest and break
 save games. So numbers are recorded:
 
 ```toml
+next = 3
+
 [ids]
-"src/events/belgium.march::BelgiumPeace" = 1
-"src/events/belgium.march::CrisisInBrussels" = 2
+"events.belgium::BelgiumPeace" = 1
+"events.belgium::CrisisInBrussels" = 2
 ```
 
-- Key: `<source path>::<qualified name>` (class instances: the instance path).
-- New keys get `max + 1` (first is 1).
+- Key: `<module path>::<name>` (`events.belgium::BelgiumPeace`; class
+  instances: `<module>::<Class>_<Args…>_<Name>`). Moving a declaration to
+  another module changes its key; `@renamedFrom(events.old::BelgiumPeace)`
+  keeps the number.
+- `next = N` records the next number to hand out. It never decreases, so a
+  number is never reused (also after pinning the highest key to a lower one).
+- New keys get `next` (first is 1).
 - Entries whose source disappeared stay in the file; their numbers are never
   reused. `march check` warns (W0702) about stale entries; deleting them is the
   user's decision.
@@ -100,12 +109,21 @@ save games. So numbers are recorded:
 
 | What | Format | Example |
 |---|---|---|
-| Own declaration | `<mod_id>__<Name>` | `belgium_rework__Industry` |
-| Nested / class instance | `<mod_id>__<Outer>_<Class>_<Args…>_<Name>` | `belgium_rework__Belgium_IndustryBranch_Brabant_Infra` |
-| Library declaration | `<mod_id>__<lib>_v<MAJOR>__<Name>` | `belgium_rework__focus_utils_v1__do_thing` |
+| Own declaration (also when nested, e.g. a focus in a focusTree) | `<mod_id>__<Name>` | `belgium_rework__Industry` |
+| Declaration created by a class instance | `<mod_id>__<Class>_<Args…>_<Name>` | `belgium_rework__IndustryBranch_6_Infra` |
+| Library declaration | `<mod_id>__<lib>_v<MAJOR>__<Name>` (`_v0_<MINOR>` below 1.0) | `belgium_rework__focus_utils_v1__do_thing` |
 | `extend` variable | `<mod_id>__<var>` (library: as above) | `belgium_rework__warReadiness` |
 | `@id("x")` | exactly `x` | |
 | `extern` | exactly the game-side name | |
+
+Plain nesting does **not** add the parent's name: names of `name id prefixed`
+constructs must be unique per mod (E0701 otherwise). For class instances,
+`Args…` are the instance's const arguments **in order**, each rendered as:
+country tag → the tag (`BEL`); state → its numeric id (`6`); string literal →
+the string; enum value → its MARCH name; number → its digits; reference to a
+declaration (a `Focus`) → **skipped** (it does not identify the instance);
+anything else → skipped. A subclass instance uses the subclass's name.
+Example: `IndustryBranch(State(6), Industry)` → `…__IndustryBranch_6_Infra`.
 
 Sanitising each part (`naming::sanitize`): Latin letters are ASCII-folded
 (`Liège` → `Liege`), every other character outside `[A-Za-z0-9_]` becomes `_`,
@@ -113,7 +131,14 @@ runs of `_` collapse to one, and the joined segment is trimmed of leading and
 trailing `_`.
 
 Two sources producing the same final name is **error E0701** (both locations
-shown). Example: focuses named `Liège` and `Liege`.
+shown). Example: focuses named `Liège` and `Liege`. A name with nothing left
+after sanitising (only non-Latin text, e.g. `"日本"`) is **error E0703**; pin
+one with `@id`. Letters that Unicode decomposition does not reduce are folded
+with a table (`Ł`→`L`, `ß`→`ss`, `Ø`→`O`, `Æ`→`AE`, `Œ`→`OE`, `Đ`/`Ð`→`D`,
+`Þ`→`Th`).
+
+**0.x libraries:** below 1.0 the prefix includes the minor version
+(`focus_utils_v0_3`), matching Cargo, where 0.2 and 0.3 are incompatible.
 
 Only the **major** version is in library prefixes (spec §8.3): updating 1.2 →
 1.4 keeps names (saves keep working); 1.x and 2.x coexist with separate names.
@@ -152,5 +177,5 @@ both with forward slashes; `out_line` 1-based; `src_*` byte offsets. Used by the
 
 ## 8. Diagnostic codes used here
 
-E0701 generated-name collision, E0702 pinned ID already used, W0702 stale ID
-entry.
+E0701 generated-name collision, E0702 pinned ID already used, E0703 empty
+generated name, W0702 stale ID entry.
