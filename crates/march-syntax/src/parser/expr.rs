@@ -39,7 +39,7 @@ const COMPARE: u8 = 3;
 
 impl Parser<'_> {
     pub(super) fn expr(&mut self) -> PResult<Expr> {
-        self.binary(1)
+        self.nested(|p| p.binary(1))
     }
 
     fn binary(&mut self, min: u8) -> PResult<Expr> {
@@ -84,7 +84,7 @@ impl Parser<'_> {
             _ => return self.duration(),
         };
         let start = self.bump().span.start;
-        let operand = self.unary()?;
+        let operand = self.nested(|p| p.unary())?;
         Ok(Expr {
             span: self.span_from(start),
             kind: ExprKind::Unary {

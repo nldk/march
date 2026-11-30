@@ -15,6 +15,12 @@ use crate::lexer::{self, StrSeg, Token, TokenKind};
 
 type PResult<T> = Result<T, ()>;
 
+/// Deepest nesting of expressions, statements, declaration bodies and items
+/// the parser accepts (E0109). Real code stays far below; the limit keeps
+/// every recursive stage (parser, checker, formatter, `Drop`) within small
+/// thread stacks, so pathological input cannot abort the language server.
+pub const MAX_NESTING: u32 = 100;
+
 /// `@if(cond) {` seen: the condition and the offset of the `@`.
 type GroupStart = (crate::ast::Expr, u32);
 
@@ -106,6 +112,10 @@ pub(crate) struct Parser<'a> {
     parens: HashMap<(u32, u32), (u32, u32)>,
     docs: Vec<(Span, String)>,
     doc_idx: usize,
+    /// Current nesting depth ([`MAX_NESTING`]).
+    depth: u32,
+    /// E0109 was reported: the rest of the file is skipped silently.
+    too_deep: bool,
 }
 
 impl<'a> Parser<'a> {
@@ -120,6 +130,8 @@ impl<'a> Parser<'a> {
             parens: HashMap::new(),
             docs: Vec::new(),
             doc_idx: 0,
+            depth: 0,
+            too_deep: false,
         }
     }
 
@@ -193,8 +205,36 @@ impl<'a> Parser<'a> {
     // --- errors ------------------------------------------------------------
 
     fn error_here(&mut self, msg: impl Into<String>) {
+        if self.too_deep {
+            return;
+        }
         let span = self.tok().span;
         self.diags.push(Diagnostic::error("E0102", msg, span));
+    }
+
+    /// Runs `f` one nesting level deeper. Past [`MAX_NESTING`]: E0109 once,
+    /// then the parser jumps to the end of the file and everything unwinds.
+    fn nested<T>(&mut self, f: impl FnOnce(&mut Self) -> PResult<T>) -> PResult<T> {
+        if self.depth >= MAX_NESTING {
+            if !self.too_deep {
+                self.too_deep = true;
+                let span = self.tok().span;
+                self.diags.push(
+                    Diagnostic::error(
+                        "E0109",
+                        format!("code is nested too deeply (more than {MAX_NESTING} levels)"),
+                        span,
+                    )
+                    .with_help("split it up with functions or variables"),
+                );
+            }
+            self.pos = self.toks.len() - 1;
+            return Err(());
+        }
+        self.depth += 1;
+        let out = f(self);
+        self.depth -= 1;
+        out
     }
 
     fn expected(&mut self, what: &str) {
@@ -354,6 +394,9 @@ impl<'a> Parser<'a> {
     /// kept, so unfinished code (as typed in an editor) still has a tree.
     fn close_brace(&mut self) -> PResult<()> {
         if self.at(&TokenKind::Eof) {
+            if self.too_deep {
+                return Err(());
+            }
             self.expected("`}`");
             return Ok(());
         }

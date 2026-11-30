@@ -116,6 +116,10 @@ impl Parser<'_> {
     }
 
     pub(super) fn body_entry(&mut self) -> PResult<BodyEntry> {
+        self.nested(|p| p.body_entry_inner())
+    }
+
+    fn body_entry_inner(&mut self) -> PResult<BodyEntry> {
         let start = self.start();
         let (attrs, group) = self.attributes()?;
         if let Some((cond, gstart)) = group {

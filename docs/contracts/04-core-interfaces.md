@@ -19,7 +19,7 @@ registry.
 | `march-hoi4` | the HOI4 game pack (only crate allowed to name HOI4) | D |
 | `march-cli` | the `march` binary | E (LSP subcommand: H) |
 | `march-driver` | the compile stage: parse → `march_sema::check` → `march_codegen::generate` as a `march_build::compiler::Compiler` (`Driver`), `check_project` for `march preview`, `lsp::SemaSemantics` for the language server | integration |
-| `march-check` | lints over `march_check::Program` (what codegen gets + `@allow`s, externs, used ID keys), mod conflict checker, `error.log` translator, save-compatibility IDs (`target/<variant>/<mod_id>.ids.json`), `march test` runner/index/results (§5); game knowledge from `GamePack::check_rules()` (`march_gamepack::checks::CheckRules`) | G, I |
+| `march-check` | lints over `march_check::Program` (what codegen gets + `@allow`s, externs, used ID keys, compiler temporaries), mod conflict checker, `error.log` translator, save-compatibility IDs (`target/<variant>/<mod_id>.ids.json`), `march test` runner/index/results (§5); game knowledge from `GamePack::check_rules()` (`march_gamepack::checks::CheckRules`) | G, I |
 
 New crates expected in tracks: `march-codegen` (C), `march-build` (E),
 `march-assets` (F), `march-check` (G), `march-lsp` (H). They depend on the
@@ -156,6 +156,7 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E0106 | unknown attribute | 1 §4 |
 | E0107 | top-level raw block without `@file` | 1 §10 |
 | E0108 | number literal too large (does not fit in 64 bits) | 1 §2.4 |
+| E0109 | code nested too deeply (more than 100 levels of expressions, statements, bodies or items); the rest of the file is not parsed | 1 |
 | E0201 | unknown name | 1 |
 | W0201 | project module shadows a library name | 1 §3.1 |
 | E0301 | effect/trigger/property not valid in this scope | 1 §7 |
