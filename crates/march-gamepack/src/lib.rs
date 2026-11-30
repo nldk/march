@@ -119,6 +119,40 @@ pub trait GamePack: Send + Sync {
         let _ = (decl, loc);
         None
     }
+
+    // Optional capabilities (contract 2 §6). Every one has a default, so a
+    // pack implements only what its game has.
+
+    /// The data layer generated from the installed game (contract 2 §3), if
+    /// this pack has one. Default: none.
+    fn generated_layer(&self) -> Option<&dyn GeneratedLayer> {
+        None
+    }
+
+    /// Version of the game installed at `install`, if it can be read.
+    /// Compared with `mod.game_version` (W0902). Default: unknown.
+    fn installed_version(&self, _install: &Path) -> Option<String> {
+        None
+    }
+
+    /// `game_version` that `march new` writes: derived from `installed` (an
+    /// [`GamePack::installed_version`]) when given, else the pack's
+    /// default. `None` → the build tool's fallback.
+    fn new_game_version(&self, _installed: Option<&str>) -> Option<String> {
+        None
+    }
+
+    /// Steam app id: workshop mods are looked up only in
+    /// `steamapps/workshop/content/<id>`. `None` → any app's folder.
+    fn steam_app_id(&self) -> Option<u64> {
+        None
+    }
+
+    /// How `icons/` and `flags/` are turned into game files. `None` → the
+    /// build ignores those folders.
+    fn asset_spec(&self) -> Option<march_assets::AssetSpec> {
+        None
+    }
 }
 
 /// Every preview `pack` draws for `decls`, in source order. Children of a
@@ -151,4 +185,18 @@ pub fn previews(
     } else {
         Err(errors)
     }
+}
+
+/// A pack's generated data layer (contract 2 §3): data parsed from the
+/// installed game, cached per game version under the user cache. Never
+/// committed or shipped.
+pub trait GeneratedLayer: Send + Sync {
+    /// Where [`GeneratedLayer::sync`] writes the data for the game at
+    /// `install` below `cache` (the pack's cache folder). Does not write.
+    fn cached_path(&self, install: &Path, cache: &Path) -> Result<PathBuf, PackError>;
+    /// Generates the cached file unless it exists for this game version;
+    /// returns its path (`march pack sync`).
+    fn sync(&self, install: &Path, cache: &Path) -> Result<PathBuf, PackError>;
+    /// This pack again, with the cached file merged under its overlay data.
+    fn load_with(&self, generated: &Path) -> Result<Box<dyn GamePack>, PackError>;
 }

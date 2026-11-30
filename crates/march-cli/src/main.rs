@@ -4,7 +4,9 @@ mod tools;
 use clap::{Args, Parser, Subcommand};
 use march_build::BuildError;
 use march_build::build::{BuildMode, BuildReport};
-use march_build::new::{NewOptions, new_project};
+use march_build::loc::LocOutcome;
+use march_build::new::{NewOptions, default_game_version, new_project};
+use march_build::pack::sync as sync_pack;
 use march_build::project::{LoadOptions, Project, find_root};
 use march_build::render::render_all;
 use march_build::session::{Options, PackRegistration, Session};
@@ -13,6 +15,7 @@ use march_build::tools::run_fmt;
 use march_build::variant::VariantSpec;
 use march_build::watch::watch;
 use march_diagnostics::Diagnostic;
+use march_pdx::LocFile;
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -38,6 +41,9 @@ enum Cmd {
         /// Game pack (default: the first one compiled in)
         #[arg(long)]
         game: Option<String>,
+        /// Game install folder, for the default game_version (default: detected)
+        #[arg(long, value_name = "DIR", env = "MARCH_GAME_DIR")]
+        game_dir: Option<PathBuf>,
     },
     /// Compile the mod into target/<variant>/
     Build(BuildArgs),
@@ -79,6 +85,61 @@ enum Cmd {
     },
     /// Run the language server on stdin/stdout
     Lsp,
+    /// Game pack data
+    Pack {
+        #[command(subcommand)]
+        command: PackCmd,
+    },
+    /// Translations: loc/translations.csv
+    Loc {
+        #[command(subcommand)]
+        command: LocCmd,
+    },
+}
+
+#[derive(Subcommand)]
+enum LocCmd {
+    /// Refresh loc/translations.csv from the mod's text (to send to translators)
+    Export {
+        #[command(flatten)]
+        build: BuildArgs,
+        /// Write the table here instead of loc/translations.csv
+        #[arg(short = 'o', long, value_name = "FILE")]
+        out: Option<PathBuf>,
+        /// Take the default-language text from this localisation file
+        /// instead of compiling the mod
+        #[arg(long, value_name = "FILE")]
+        source: Option<PathBuf>,
+    },
+    /// Merge a translated CSV into loc/translations.csv
+    Import {
+        /// The CSV returned by a translator
+        file: PathBuf,
+        #[arg(short = 'C', long = "project", value_name = "DIR")]
+        project: Option<PathBuf>,
+    },
+    /// Report missing and outdated translations per language
+    Report {
+        #[command(flatten)]
+        build: BuildArgs,
+        /// Take the default-language text from this localisation file
+        /// instead of compiling the mod
+        #[arg(long, value_name = "FILE")]
+        source: Option<PathBuf>,
+    },
+}
+
+#[derive(Subcommand)]
+enum PackCmd {
+    /// Generate the pack's data from the installed game into the user cache
+    Sync {
+        /// Game pack (default: the project's game, else the first one compiled in)
+        #[arg(long)]
+        game: Option<String>,
+        /// Game install folder (default: detected)
+        #[arg(long, value_name = "DIR", env = "MARCH_GAME_DIR")]
+        game_dir: Option<PathBuf>,
+    },
 }
 
 #[derive(Args, Clone)]
@@ -96,7 +157,7 @@ struct BuildArgs {
     #[arg(long)]
     debug: bool,
     /// Game install folder (default: detected)
-    #[arg(long, value_name = "DIR")]
+    #[arg(long, value_name = "DIR", env = "MARCH_GAME_DIR")]
     game_dir: Option<PathBuf>,
 }
 
@@ -150,6 +211,32 @@ fn packs() -> &'static [PackRegistration] {
     packs::packs()
 }
 
+/// The registration for `game`, or the first one; prints an error if unknown.
+fn registration(game: Option<&str>) -> Result<&'static PackRegistration, Failed> {
+    let found = match game {
+        Some(g) => packs().iter().find(|p| p.id == g),
+        None => packs().first(),
+    };
+    found.ok_or_else(|| {
+        let known: Vec<&str> = packs().iter().map(|p| p.id).collect();
+        eprintln!(
+            "error: no game pack `{}`; available: {}",
+            game.unwrap_or_default(),
+            known.join(", ")
+        );
+        Failed
+    })
+}
+
+/// Opens the session for a build command and prints its notes.
+fn open_session(args: &BuildArgs) -> Result<Session<'static>, Failed> {
+    let session = Session::open(&args.options(), packs()).map_err(report_error)?;
+    for note in &session.notes {
+        eprintln!("note: {note}");
+    }
+    Ok(session)
+}
+
 /// Builds (and prints diagnostics); `Err` when there were errors.
 fn build(session: &Session, mode: BuildMode) -> Result<BuildReport, Failed> {
     let compiler = tools::compiler();
@@ -162,25 +249,18 @@ fn build(session: &Session, mode: BuildMode) -> Result<BuildReport, Failed> {
     }
 }
 
-fn cmd_new(path: &Path, id: Option<String>, game: Option<String>) -> Result<(), Failed> {
-    let registration = match &game {
-        Some(g) => packs().iter().find(|p| p.id == g),
-        None => packs().first(),
-    };
-    let Some(registration) = registration else {
-        let known: Vec<&str> = packs().iter().map(|p| p.id).collect();
-        eprintln!(
-            "error: no game pack `{}`; available: {}",
-            game.unwrap_or_default(),
-            known.join(", ")
-        );
-        return Err(Failed);
-    };
+fn cmd_new(
+    path: &Path,
+    id: Option<String>,
+    game: Option<&str>,
+    game_dir: Option<&Path>,
+) -> Result<(), Failed> {
+    let registration = registration(game)?;
     new_project(&NewOptions {
         path: path.to_owned(),
         id,
         game: registration.id.to_owned(),
-        game_version: registration.game_version.to_owned(),
+        game_version: default_game_version(registration, game_dir),
         main_template: registration.main_template.to_owned(),
     })
     .map_err(report_error)?;
@@ -189,7 +269,7 @@ fn cmd_new(path: &Path, id: Option<String>, game: Option<String>) -> Result<(), 
 }
 
 fn cmd_build(args: &BuildArgs, mode: BuildMode) -> Result<(), Failed> {
-    let session = Session::open(&args.options(), packs()).map_err(report_error)?;
+    let session = open_session(args)?;
     let report = build(&session, mode)?;
     match mode {
         BuildMode::Write => println!(
@@ -203,7 +283,7 @@ fn cmd_build(args: &BuildArgs, mode: BuildMode) -> Result<(), Failed> {
 }
 
 fn cmd_install(args: &BuildArgs, mod_dir: Option<&Path>) -> Result<(), Failed> {
-    let session = Session::open(&args.options(), packs()).map_err(report_error)?;
+    let session = open_session(args)?;
     let report = build(&session, BuildMode::Write)?;
     let installed = session.install(&report, mod_dir).map_err(report_error)?;
     println!("Installed into {}", installed.folder.display());
@@ -213,7 +293,7 @@ fn cmd_install(args: &BuildArgs, mod_dir: Option<&Path>) -> Result<(), Failed> {
 /// One watch cycle: reload the project (mod.toml may have changed), build,
 /// install, print how to reload in game.
 fn watch_cycle(args: &BuildArgs, mod_dir: Option<&Path>, install: bool) -> Result<(), Failed> {
-    let session = Session::open(&args.options(), packs()).map_err(report_error)?;
+    let session = open_session(args)?;
     let report = build(&session, BuildMode::Write)?;
     if install {
         let installed = session.install(&report, mod_dir).map_err(report_error)?;
@@ -310,10 +390,124 @@ fn cmd_lsp() -> Result<(), Failed> {
     })
 }
 
+fn cmd_pack_sync(game: Option<&str>, game_dir: Option<&Path>) -> Result<(), Failed> {
+    // Default: the game of the project we are in, if any.
+    let project_game = find_root(Path::new("."))
+        .ok()
+        .and_then(|root| std::fs::read_to_string(root.join("mod.toml")).ok())
+        .and_then(|text| march_project::Manifest::parse(&text).ok())
+        .map(|m| m.r#mod.game);
+    let registration = registration(game.or(project_game.as_deref()))?;
+    let report = sync_pack(registration, game_dir, None).map_err(report_error)?;
+    let version = report.version.map(|v| format!(" {v}")).unwrap_or_default();
+    println!(
+        "Synced `{}` data for the game{version} at {} → {}",
+        registration.id,
+        report.install.display(),
+        report.path.display()
+    );
+    Ok(())
+}
+
+fn load_project(dir: Option<&Path>) -> Result<Project, Failed> {
+    let root = find_root(dir.unwrap_or(Path::new("."))).map_err(report_error)?;
+    let (project, _) = Project::load(&root, &LoadOptions::default()).map_err(report_error)?;
+    Ok(project)
+}
+
+/// The project and its default-language text: from `source`, else from
+/// compiling (check mode).
+fn loc_source(args: &BuildArgs, source: Option<&Path>) -> Result<(Project, LocFile), Failed> {
+    if let Some(path) = source {
+        let project = load_project(args.project.as_deref())?;
+        let loc = march_build::loc::read_source(&project, path).map_err(report_error)?;
+        return Ok((project, loc));
+    }
+    let session = open_session(args)?;
+    let report = build(&session, BuildMode::Check)?;
+    let Some(loc) = report.loc else {
+        eprintln!(
+            "error: the compiler provided no localisation; pass --source <file> to use a localisation file"
+        );
+        return Err(Failed);
+    };
+    Ok((session.project, loc))
+}
+
+fn print_outcome(outcome: &LocOutcome) {
+    print_diagnostics(&outcome.diagnostics, &outcome.sources);
+}
+
+fn cmd_loc(command: &LocCmd) -> Result<(), Failed> {
+    match command {
+        LocCmd::Export { build, out, source } => {
+            let (project, loc) = loc_source(build, source.as_deref())?;
+            let outcome =
+                march_build::loc::export(&project, &loc, out.as_deref()).map_err(report_error)?;
+            print_outcome(&outcome);
+            println!(
+                "Wrote {} texts ({}) → {}",
+                outcome.table.rows.len(),
+                std::iter::once(outcome.table.default_language.as_str())
+                    .chain(outcome.table.languages.iter().map(String::as_str))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                shown(&project, &outcome.path)
+            );
+        }
+        LocCmd::Import { file, project } => {
+            let project = load_project(project.as_deref())?;
+            let outcome = march_build::loc::import(&project, file).map_err(report_error)?;
+            print_outcome(&outcome);
+            println!(
+                "Merged {} into {}",
+                file.display(),
+                shown(&project, &outcome.path)
+            );
+        }
+        LocCmd::Report { build, source } => {
+            let (project, loc) = loc_source(build, source.as_deref())?;
+            let outcome = march_build::loc::report(&project, &loc).map_err(report_error)?;
+            print_outcome(&outcome);
+            let report = outcome.report.expect("report");
+            for lang in &report.languages {
+                println!(
+                    "{}: {} of {} translated, {} missing, {} outdated",
+                    lang.language,
+                    lang.translated,
+                    lang.total,
+                    lang.missing.len(),
+                    lang.stale.len()
+                );
+            }
+            if !report.obsolete.is_empty() {
+                println!(
+                    "{} keys in the table are no longer used",
+                    report.obsolete.len()
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `path` relative to the project root when inside it, forward slashes.
+fn shown(project: &Project, path: &Path) -> String {
+    path.strip_prefix(&project.root)
+        .unwrap_or(path)
+        .to_string_lossy()
+        .replace('\\', "/")
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let result = match &cli.command {
-        Cmd::New { path, id, game } => cmd_new(path, id.clone(), game.clone()),
+        Cmd::New {
+            path,
+            id,
+            game,
+            game_dir,
+        } => cmd_new(path, id.clone(), game.as_deref(), game_dir.as_deref()),
         Cmd::Build(args) => cmd_build(args, BuildMode::Write),
         Cmd::Check(args) => cmd_build(args, BuildMode::Check),
         Cmd::Install { build, mod_dir } => cmd_install(build, mod_dir.as_deref()),
@@ -325,6 +519,10 @@ fn main() -> ExitCode {
         Cmd::Fmt { check, project } => cmd_fmt(*check, project.as_deref()),
         Cmd::Preview { build, out } => cmd_preview(build, out.as_deref()),
         Cmd::Lsp => cmd_lsp(),
+        Cmd::Pack {
+            command: PackCmd::Sync { game, game_dir },
+        } => cmd_pack_sync(game.as_deref(), game_dir.as_deref()),
+        Cmd::Loc { command } => cmd_loc(command),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

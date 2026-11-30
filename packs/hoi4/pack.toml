@@ -8,6 +8,9 @@ game_versions = ">=1.16"
 steam_folder = "Hearts of Iron IV"
 # Steam app id (workshop content lives in steamapps/workshop/content/<id>)
 steam_app_id = 394360
+# mod.toml `game_version` written by `march new` when no game is installed
+# (with a game installed: `<major>.<minor>.*` of the installed version)
+default_game_version = "1.20.*"
 # Generated layer sources, relative to the game folder (contract 2 §3)
 effects_doc = "documentation/effects_documentation.md"
 triggers_doc = "documentation/triggers_documentation.md"

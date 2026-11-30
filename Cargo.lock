@@ -622,7 +622,9 @@ dependencies = [
 name = "march-build"
 version = "0.1.0"
 dependencies = [
+ "image",
  "insta",
+ "march-assets",
  "march-diagnostics",
  "march-gamepack",
  "march-pdx",
@@ -642,12 +644,14 @@ name = "march-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "march-assets",
  "march-build",
  "march-diagnostics",
  "march-gamepack",
  "march-hoi4",
  "march-ir",
  "march-lsp",
+ "march-pdx",
  "march-preview",
  "march-project",
  "march-syntax",
@@ -677,6 +681,7 @@ dependencies = [
 name = "march-gamepack"
 version = "0.1.0"
 dependencies = [
+ "march-assets",
  "march-diagnostics",
  "march-ir",
  "march-pdx",
@@ -691,6 +696,8 @@ dependencies = [
 name = "march-hoi4"
 version = "0.1.0"
 dependencies = [
+ "image",
+ "march-assets",
  "march-codegen",
  "march-diagnostics",
  "march-gamepack",

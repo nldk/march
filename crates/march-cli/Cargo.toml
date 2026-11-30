@@ -19,9 +19,11 @@ march-hoi4.workspace = true
 march-ir.workspace = true
 march-preview.workspace = true
 march-lsp.workspace = true
+march-pdx.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+march-assets.workspace = true
 
 [lints]
 workspace = true

@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Origin {
-    /// `mod.toml` or another project file.
+    /// `mod.toml` or another project file (asset images, translation CSVs).
     Manifest,
     /// A `.march` file of the project itself.
     Own,
@@ -58,6 +58,11 @@ impl SourceDb {
 
     pub fn get(&self, id: FileId) -> Option<&SourceFile> {
         self.files.get(id.0 as usize)
+    }
+
+    /// The file at `path` on disk, if registered.
+    pub fn find_path(&self, path: &std::path::Path) -> Option<FileId> {
+        self.files.iter().find(|f| f.path == path).map(|f| f.id)
     }
 
     pub fn files(&self) -> &[SourceFile] {

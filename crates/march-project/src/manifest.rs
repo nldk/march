@@ -14,6 +14,24 @@ pub struct Manifest {
     pub libraries: BTreeMap<String, LibDep>,
     #[serde(default)]
     pub variants: BTreeMap<String, Variant>,
+    #[serde(default, skip_serializing_if = "Localisation::is_empty")]
+    pub localisation: Localisation,
+}
+
+/// `[localisation]`: translation settings (spec §10).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Localisation {
+    /// Languages to translate into besides the default one (e.g.
+    /// `["french", "german"]`): columns of `loc/translations.csv`.
+    #[serde(default)]
+    pub languages: Vec<String>,
+}
+
+impl Localisation {
+    pub fn is_empty(&self) -> bool {
+        self.languages.is_empty()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

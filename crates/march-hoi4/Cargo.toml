@@ -15,9 +15,11 @@ march-ir.workspace = true
 march-diagnostics.workspace = true
 march-codegen.workspace = true
 march-preview.workspace = true
+march-assets.workspace = true
 
 [dev-dependencies]
 march-syntax.workspace = true
+image.workspace = true
 
 [lints]
 workspace = true

@@ -49,6 +49,23 @@ fn manifest_defaults() {
     assert_eq!(m.mods["a"].load, LoadOrder::After);
     assert!(m.libraries.is_empty());
     assert!(m.variants.is_empty());
+    assert!(m.localisation.languages.is_empty());
+}
+
+#[test]
+fn manifest_localisation_languages() {
+    let m = Manifest::parse(
+        "[mod]\nname = \"X\"\nid = \"x\"\nversion = \"1.0.0\"\ngame = \"g\"\ngame_version = \"1.*\"\n\n[localisation]\nlanguages = [\"french\", \"german\"]\n",
+    )
+    .unwrap();
+    assert_eq!(m.localisation.languages, ["french", "german"]);
+    assert!(
+        Manifest::parse(
+            "[mod]\nname = \"X\"\nid = \"x\"\nversion = \"1.0.0\"\ngame = \"g\"\ngame_version = \"1.*\"\n\n[localisation]\nlanguage = \"french\"\n",
+        )
+        .is_err(),
+        "unknown keys are errors"
+    );
 }
 
 #[test]

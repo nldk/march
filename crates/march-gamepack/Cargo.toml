@@ -13,6 +13,7 @@ march-pdx.workspace = true
 march-ir.workspace = true
 march-project.workspace = true
 march-preview.workspace = true
+march-assets.workspace = true
 
 [lints]
 workspace = true
