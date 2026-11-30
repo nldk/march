@@ -168,7 +168,8 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E0501 | recursion between effect/trigger functions | 1 §6 |
 | E0502 | effect function returns a value | 1 §6 |
 | E0503 | statement not allowed in a trigger function | 1 §6 |
-| E0504 | comptime recursion limit (256) exceeded | 1 §6 |
+| E0504 | comptime recursion limit (256) exceeded: `comptime fn` calls or nested class instances | 1 §6, §9.1 |
+| E0506 | class instance pasted inside itself with the same arguments (instantiation cycle) | 1 §9.1 |
 | W0501 | use of something marked `@deprecated` | 1 §4 |
 | E0601 | unknown construct keyword | 1 §8 |
 | E0602 | `construct` declared outside a game pack | 1 §8.4 |
@@ -231,7 +232,7 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E0310 | effect used as a condition, or trigger used as a statement | 1 §7 |
 | E0311 | `extend var` default is not zero/`false` (the game starts variables at 0; no initialiser in v1) | 1 §9.2 |
 | W0301 | game object not checked: no game data (degraded mode, once per object) | 2 §3 |
-| E0404 | compile-time evaluation failed (overflow, division by zero, index out of range, loop limit 100000) | 1 §9.3 |
+| E0404 | compile-time evaluation failed (overflow, division by zero, index out of range, loop limit 100000, work limit 2000000 steps, string over 1 MiB, list over 1000000 values) | 1 §6, §9.3 |
 | E0405 | constant or `@if` condition depends on itself | 1 §3.2 |
 | E0406 | effect (game change) at compile time (`comptime fn`, top-level `comptime`) | 1 §6 |
 | E0505 | trigger function path without `return`, or `comptime fn` ends without its value | 1 §6 |

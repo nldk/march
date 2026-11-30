@@ -224,6 +224,12 @@ block       = "{" { stmt } "}" ;
   contain runtime effects.
 - **Recursion** (direct or indirect) between `effect`/`trigger` functions is
   **error E0501**. `comptime fn` may recurse (depth limit 256, E0504).
+- **Compile-time work limits** (E0404): one check evaluates at most
+  2,000,000 expressions at compile time (reported once, then compile-time
+  evaluation stops), a compile-time string is at most 1 MiB and a list at
+  most 1,000,000 values, a `while` loop runs at most 100,000 times. They
+  keep builds and the language server responsive when compile-time code
+  grows exponentially.
 - Calls: `name(arg, arg, key: value)`. Named arguments after positional ones.
   Defaults from the parameter list.
 - Emission rules (spec §5.4): small or single-use → inlined; large and
@@ -411,6 +417,12 @@ class_entry = function | const_decl | body_entry ;
 - Single inheritance: `class NavalBranch(s: State, f: Focus) : IndustryBranch(s, f) { … }`
   adds entries after the base class's entries; functions with the same name
   replace the base's.
+- A class body may instantiate classes, itself included, but an instance
+  that is pasted again inside itself with the same arguments
+  (`class C(n: Int) { C(n) }`, or `A(n)` → `B(n)` → `A(n)`) is **error
+  E0506** (the message shows the chain); recursion with changing arguments
+  must end behind a condition (`@if(n > 1) { Chain(n - 1) }`) and may nest
+  at most 256 instances (E0504).
 - Methods (`comptime fn`, `effect`, `trigger` inside a class) are called as
   `instance.method()` from comptime code.
 

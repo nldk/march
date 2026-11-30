@@ -9,6 +9,9 @@ use crate::ids::Register;
 use crate::items::{Def, ItemId};
 use crate::stmt::Sink;
 use crate::value::{Instance, Level, TExpr, render_id_part, value_key};
+
+/// Nesting limit of pasted class instances (contract 1 §9.1).
+const MAX_PASTE_DEPTH: usize = 256;
 use march_diagnostics::Span;
 use march_ir::ir::IrEffect;
 use march_syntax::ast::{
@@ -166,6 +169,52 @@ impl<'a> Checker<'a> {
         let Some(inst) = self.instantiate(cx, class, args, span) else {
             return;
         };
+        // An instance pasting itself (directly or through other classes)
+        // with the same arguments never ends.
+        if let Some(start) = self
+            .pasting
+            .iter()
+            .position(|(c, k)| *c == inst.class && *k == inst.key)
+        {
+            let mut names: Vec<String> = self.pasting[start..]
+                .iter()
+                .map(|(c, _)| self.items[*c].name.clone())
+                .collect();
+            names.push(inst.name.clone());
+            self.push(
+                march_diagnostics::Diagnostic::error(
+                    codes::CLASS_CYCLE,
+                    format!(
+                        "class `{}` instantiates itself with the same arguments: {}",
+                        inst.name,
+                        names.join(" → ")
+                    ),
+                    span,
+                )
+                .with_help("instantiate it with other arguments, behind a condition that ends the recursion (`@if(n > 1) { … }`)"),
+            );
+            return;
+        }
+        if self.pasting.len() >= MAX_PASTE_DEPTH {
+            self.error(
+                codes::COMPTIME_DEPTH,
+                format!("class instances nest deeper than {MAX_PASTE_DEPTH} (endless recursion?)"),
+                span,
+            );
+            return;
+        }
+        self.pasting.push((inst.class, inst.key.clone()));
+        self.paste_instance(cx, &inst, span, sink);
+        self.pasting.pop();
+    }
+
+    fn paste_instance(
+        &mut self,
+        cx: &mut Ctx,
+        inst: &Instance,
+        span: Span,
+        sink: &mut Sink<'_, 'a>,
+    ) {
         let saved_module = cx.module;
         let saved_id_module = cx.id_module;
         let saved_inst = cx.instance.len();

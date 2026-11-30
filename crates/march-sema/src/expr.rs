@@ -18,6 +18,10 @@ use march_syntax::ast::{
     BinaryOp, DurationUnit, Expr, ExprKind, Ident, RawBlock, StrLit, StrPart, UnaryOp,
 };
 
+/// Compile-time evaluation steps (expressions evaluated at compile time)
+/// one check may take; keeps the language server responsive (contract 1 §6).
+pub(crate) const MAX_STEPS: u64 = 2_000_000;
+
 pub(crate) fn pdx_op(op: BinaryOp) -> PdxOp {
     match op {
         BinaryOp::Eq => PdxOp::Eq,
@@ -86,6 +90,9 @@ pub(crate) fn assignable(from: &Type, to: &Type) -> bool {
 impl<'a> Checker<'a> {
     pub fn expr(&mut self, cx: &mut Ctx, e: &Expr, expect: Option<&Type>) -> TExpr {
         let span = e.span;
+        if cx.mode == Mode::Comptime && !self.comptime_step(span) {
+            return TExpr::error(span);
+        }
         match &e.kind {
             ExprKind::Int(i) => TExpr::constant(Value::Int(*i), Type::Int(UnitKind::None), span),
             ExprKind::Decimal(t) => {
@@ -127,6 +134,30 @@ impl<'a> Checker<'a> {
                 }
             }
         }
+    }
+
+    /// Counts one compile-time evaluation step; `false` (after reporting
+    /// E0404 once) when the whole check has used [`MAX_STEPS`].
+    fn comptime_step(&mut self, span: Span) -> bool {
+        if self.out_of_budget {
+            return false;
+        }
+        self.steps += 1;
+        if self.steps > MAX_STEPS {
+            self.out_of_budget = true;
+            self.push(
+                Diagnostic::error(
+                    codes::EVAL,
+                    format!("compile-time work limit reached ({MAX_STEPS} evaluation steps)"),
+                    span,
+                )
+                .with_help(
+                    "compile-time code here grows too fast (endless or exponential recursion?)",
+                ),
+            );
+            return false;
+        }
+        true
     }
 
     fn this_scope(&mut self, cx: &Ctx, span: Span) -> Option<ScopeVal> {
@@ -753,6 +784,17 @@ impl<'a> Checker<'a> {
                     None => failed = true,
                 },
             }
+        }
+        if out.len() > crate::types::MAX_STRING && !failed {
+            self.error(
+                codes::EVAL,
+                format!(
+                    "string too long (more than {} KiB) at compile time",
+                    crate::types::MAX_STRING / 1024
+                ),
+                s.span,
+            );
+            failed = true;
         }
         if failed {
             TExpr::error(s.span)

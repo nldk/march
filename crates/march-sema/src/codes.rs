@@ -28,6 +28,7 @@ pub const RECURSION: &str = "E0501";
 pub const EFFECT_RETURNS: &str = "E0502";
 pub const TRIGGER_STMT: &str = "E0503";
 pub const COMPTIME_DEPTH: &str = "E0504";
+pub const CLASS_CYCLE: &str = "E0506";
 pub const MISSING_RETURN: &str = "E0505";
 pub const DEPRECATED: &str = "W0501";
 
