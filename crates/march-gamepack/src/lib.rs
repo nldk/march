@@ -1,8 +1,10 @@
 //! Game pack interface: data format and the traits a game pack implements.
 //! Contract 2: `docs/contracts/02-game-pack.md`.
 
+pub mod checks;
 pub mod data;
 
+use checks::CheckRules;
 use data::PackData;
 use data::PackError;
 use march_diagnostics::Diagnostic;
@@ -106,6 +108,11 @@ pub trait GamePack: Send + Sync {
     /// GameData::objects)`, e.g. `("states", "State")`. Default: none.
     fn comptime_lists(&self) -> Vec<(String, String)> {
         Vec::new()
+    }
+    /// What `march check` needs to know about this game (lints, conflict
+    /// checker, error log). Default: nothing; game-specific checks are skipped.
+    fn check_rules(&self) -> Option<&CheckRules> {
+        None
     }
     /// A preview of a declaration this pack can draw (e.g. a tree laid out
     /// exactly as in the generated files), given the checker's localisation

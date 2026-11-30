@@ -4,7 +4,9 @@
 use march_build::compiler::{CompileResult, Compiler, GeneratedFile};
 use march_build::project::{LoadOptions, Project};
 use march_build::variant::Variant;
+use march_check::Program;
 use march_diagnostics::Diagnostic;
+use march_gamepack::checks::CheckRules;
 use march_gamepack::data::{PackData, PackError};
 use march_gamepack::{GameData, GamePack, LoweringHook, Os, OutputKind, VariableSyntax};
 use march_pdx::PdxOp;
@@ -24,6 +26,8 @@ pub struct FakePack {
     pub extra_descriptor: Vec<(PathBuf, Vec<u8>)>,
     /// `asset_spec()`; `None` → icons/ and flags/ are ignored.
     pub assets: Option<march_assets::AssetSpec>,
+    /// `GamePack::check_rules`.
+    pub checks: Option<CheckRules>,
 }
 
 impl Default for FakePack {
@@ -35,6 +39,7 @@ impl Default for FakePack {
             install: None,
             extra_descriptor: Vec::new(),
             assets: None,
+            checks: None,
         }
     }
 }
@@ -101,6 +106,9 @@ impl GamePack for FakePack {
     }
     fn compare_ops(&self) -> &[PdxOp] {
         &[]
+    }
+    fn check_rules(&self) -> Option<&CheckRules> {
+        self.checks.as_ref()
     }
     fn asset_spec(&self) -> Option<march_assets::AssetSpec> {
         self.assets.clone()
@@ -178,6 +186,8 @@ pub struct FakeCompiler {
     pub assign_ids: Vec<String>,
     /// `CompileResult::loc`.
     pub loc: Option<march_pdx::LocFile>,
+    /// Returned as `CompileResult::program` (the checked program).
+    pub program: Option<Program>,
 }
 
 impl Compiler for FakeCompiler {
@@ -212,6 +222,7 @@ impl Compiler for FakeCompiler {
             }
             result.ids = Some(ids);
         }
+        result.program = self.program.clone();
         let _ = SourceMap::default();
         result
     }

@@ -14,6 +14,7 @@ pub mod variant;
 pub use error::BuildError;
 pub mod assets;
 pub mod build;
+pub mod checks;
 pub mod compiler;
 pub mod deps;
 pub mod install;

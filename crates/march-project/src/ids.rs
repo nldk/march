@@ -80,4 +80,9 @@ impl IdRegistry {
     pub fn get(&self, key: &str) -> Option<u32> {
         self.ids.get(key).copied()
     }
+
+    /// Every `(key, id)`, sorted by key (stale entries included).
+    pub fn entries(&self) -> impl Iterator<Item = (&str, u32)> {
+        self.ids.iter().map(|(k, v)| (k.as_str(), *v))
+    }
 }
