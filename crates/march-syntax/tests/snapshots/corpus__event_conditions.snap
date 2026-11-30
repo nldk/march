@@ -1,0 +1,818 @@
+---
+source: crates/march-syntax/tests/corpus.rs
+expression: file
+---
+{
+  "items": [
+    {
+      "attrs": [],
+      "public": false,
+      "kind": {
+        "Declaration": {
+          "keyword": {
+            "text": "event",
+            "span": {
+              "file": 0,
+              "start": 70,
+              "end": 75
+            }
+          },
+          "name": {
+            "Ident": {
+              "text": "CrisisInBrussels",
+              "span": {
+                "file": 0,
+                "start": 76,
+                "end": 92
+              }
+            }
+          },
+          "for_clause": {
+            "path": [
+              {
+                "text": "Country",
+                "span": {
+                  "file": 0,
+                  "start": 97,
+                  "end": 104
+                }
+              }
+            ],
+            "target": {
+              "kind": {
+                "Path": [
+                  {
+                    "text": "BEL",
+                    "span": {
+                      "file": 0,
+                      "start": 105,
+                      "end": 108
+                    }
+                  }
+                ]
+              },
+              "span": {
+                "file": 0,
+                "start": 105,
+                "end": 108
+              }
+            },
+            "span": {
+              "file": 0,
+              "start": 93,
+              "end": 108
+            }
+          },
+          "clauses": [],
+          "body": [
+            {
+              "attrs": [],
+              "kind": {
+                "Field": {
+                  "key": {
+                    "text": "title",
+                    "span": {
+                      "file": 0,
+                      "start": 115,
+                      "end": 120
+                    }
+                  },
+                  "value": {
+                    "kind": {
+                      "Str": {
+                        "parts": [
+                          {
+                            "Text": "Crisis in Brussels"
+                          }
+                        ],
+                        "span": {
+                          "file": 0,
+                          "start": 123,
+                          "end": 143
+                        }
+                      }
+                    },
+                    "span": {
+                      "file": 0,
+                      "start": 123,
+                      "end": 143
+                    }
+                  }
+                }
+              },
+              "span": {
+                "file": 0,
+                "start": 115,
+                "end": 143
+              }
+            },
+            {
+              "attrs": [],
+              "kind": {
+                "Field": {
+                  "key": {
+                    "text": "desc",
+                    "span": {
+                      "file": 0,
+                      "start": 148,
+                      "end": 152
+                    }
+                  },
+                  "value": {
+                    "kind": {
+                      "Str": {
+                        "parts": [
+                          {
+                            "Text": "The government is under pressure."
+                          }
+                        ],
+                        "span": {
+                          "file": 0,
+                          "start": 156,
+                          "end": 191
+                        }
+                      }
+                    },
+                    "span": {
+                      "file": 0,
+                      "start": 156,
+                      "end": 191
+                    }
+                  }
+                }
+              },
+              "span": {
+                "file": 0,
+                "start": 148,
+                "end": 191
+              }
+            },
+            {
+              "attrs": [],
+              "kind": {
+                "ClauseOrCall": {
+                  "name": {
+                    "text": "when",
+                    "span": {
+                      "file": 0,
+                      "start": 196,
+                      "end": 200
+                    }
+                  },
+                  "args": [
+                    {
+                      "name": null,
+                      "value": {
+                        "kind": {
+                          "Binary": {
+                            "op": "And",
+                            "lhs": {
+                              "kind": {
+                                "Unary": {
+                                  "op": "Not",
+                                  "operand": {
+                                    "kind": {
+                                      "Path": [
+                                        {
+                                          "text": "atWar",
+                                          "span": {
+                                            "file": 0,
+                                            "start": 203,
+                                            "end": 208
+                                          }
+                                        }
+                                      ]
+                                    },
+                                    "span": {
+                                      "file": 0,
+                                      "start": 203,
+                                      "end": 208
+                                    }
+                                  }
+                                }
+                              },
+                              "span": {
+                                "file": 0,
+                                "start": 202,
+                                "end": 208
+                              }
+                            },
+                            "rhs": {
+                              "kind": {
+                                "Binary": {
+                                  "op": "Or",
+                                  "lhs": {
+                                    "kind": {
+                                      "Binary": {
+                                        "op": "Eq",
+                                        "lhs": {
+                                          "kind": {
+                                            "Path": [
+                                              {
+                                                "text": "government",
+                                                "span": {
+                                                  "file": 0,
+                                                  "start": 213,
+                                                  "end": 223
+                                                }
+                                              }
+                                            ]
+                                          },
+                                          "span": {
+                                            "file": 0,
+                                            "start": 213,
+                                            "end": 223
+                                          }
+                                        },
+                                        "rhs": {
+                                          "kind": {
+                                            "Path": [
+                                              {
+                                                "text": "Democratic",
+                                                "span": {
+                                                  "file": 0,
+                                                  "start": 227,
+                                                  "end": 237
+                                                }
+                                              }
+                                            ]
+                                          },
+                                          "span": {
+                                            "file": 0,
+                                            "start": 227,
+                                            "end": 237
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "span": {
+                                      "file": 0,
+                                      "start": 213,
+                                      "end": 237
+                                    }
+                                  },
+                                  "rhs": {
+                                    "kind": {
+                                      "Binary": {
+                                        "op": "Lt",
+                                        "lhs": {
+                                          "kind": {
+                                            "Path": [
+                                              {
+                                                "text": "stability",
+                                                "span": {
+                                                  "file": 0,
+                                                  "start": 241,
+                                                  "end": 250
+                                                }
+                                              }
+                                            ]
+                                          },
+                                          "span": {
+                                            "file": 0,
+                                            "start": 241,
+                                            "end": 250
+                                          }
+                                        },
+                                        "rhs": {
+                                          "kind": {
+                                            "Percent": 300
+                                          },
+                                          "span": {
+                                            "file": 0,
+                                            "start": 253,
+                                            "end": 256
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "span": {
+                                      "file": 0,
+                                      "start": 241,
+                                      "end": 256
+                                    }
+                                  }
+                                }
+                              },
+                              "span": {
+                                "file": 0,
+                                "start": 212,
+                                "end": 257
+                              }
+                            }
+                          }
+                        },
+                        "span": {
+                          "file": 0,
+                          "start": 202,
+                          "end": 257
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "span": {
+                "file": 0,
+                "start": 196,
+                "end": 258
+              }
+            },
+            {
+              "attrs": [],
+              "kind": {
+                "Nested": {
+                  "keyword": {
+                    "text": "option",
+                    "span": {
+                      "file": 0,
+                      "start": 264,
+                      "end": 270
+                    }
+                  },
+                  "name": {
+                    "Str": {
+                      "parts": [
+                        {
+                          "Text": "Call new elections"
+                        }
+                      ],
+                      "span": {
+                        "file": 0,
+                        "start": 271,
+                        "end": 291
+                      }
+                    }
+                  },
+                  "for_clause": null,
+                  "clauses": [],
+                  "body": [
+                    {
+                      "attrs": [],
+                      "kind": {
+                        "Stmt": {
+                          "attrs": [],
+                          "kind": {
+                            "If": {
+                              "branches": [
+                                [
+                                  {
+                                    "kind": {
+                                      "Binary": {
+                                        "op": "Lt",
+                                        "lhs": {
+                                          "kind": {
+                                            "Path": [
+                                              {
+                                                "text": "stability",
+                                                "span": {
+                                                  "file": 0,
+                                                  "start": 306,
+                                                  "end": 315
+                                                }
+                                              }
+                                            ]
+                                          },
+                                          "span": {
+                                            "file": 0,
+                                            "start": 306,
+                                            "end": 315
+                                          }
+                                        },
+                                        "rhs": {
+                                          "kind": {
+                                            "Percent": 200
+                                          },
+                                          "span": {
+                                            "file": 0,
+                                            "start": 318,
+                                            "end": 321
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "span": {
+                                      "file": 0,
+                                      "start": 306,
+                                      "end": 321
+                                    }
+                                  },
+                                  {
+                                    "stmts": [
+                                      {
+                                        "attrs": [],
+                                        "kind": {
+                                          "Assign": {
+                                            "target": {
+                                              "kind": {
+                                                "Path": [
+                                                  {
+                                                    "text": "stability",
+                                                    "span": {
+                                                      "file": 0,
+                                                      "start": 337,
+                                                      "end": 346
+                                                    }
+                                                  }
+                                                ]
+                                              },
+                                              "span": {
+                                                "file": 0,
+                                                "start": 337,
+                                                "end": 346
+                                              }
+                                            },
+                                            "op": "AddAssign",
+                                            "value": {
+                                              "kind": {
+                                                "Percent": 100
+                                              },
+                                              "span": {
+                                                "file": 0,
+                                                "start": 350,
+                                                "end": 353
+                                              }
+                                            }
+                                          }
+                                        },
+                                        "span": {
+                                          "file": 0,
+                                          "start": 337,
+                                          "end": 353
+                                        }
+                                      }
+                                    ],
+                                    "span": {
+                                      "file": 0,
+                                      "start": 323,
+                                      "end": 363
+                                    }
+                                  }
+                                ],
+                                [
+                                  {
+                                    "kind": {
+                                      "Binary": {
+                                        "op": "Lt",
+                                        "lhs": {
+                                          "kind": {
+                                            "Path": [
+                                              {
+                                                "text": "stability",
+                                                "span": {
+                                                  "file": 0,
+                                                  "start": 373,
+                                                  "end": 382
+                                                }
+                                              }
+                                            ]
+                                          },
+                                          "span": {
+                                            "file": 0,
+                                            "start": 373,
+                                            "end": 382
+                                          }
+                                        },
+                                        "rhs": {
+                                          "kind": {
+                                            "Percent": 400
+                                          },
+                                          "span": {
+                                            "file": 0,
+                                            "start": 385,
+                                            "end": 388
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "span": {
+                                      "file": 0,
+                                      "start": 373,
+                                      "end": 388
+                                    }
+                                  },
+                                  {
+                                    "stmts": [
+                                      {
+                                        "attrs": [],
+                                        "kind": {
+                                          "Assign": {
+                                            "target": {
+                                              "kind": {
+                                                "Path": [
+                                                  {
+                                                    "text": "stability",
+                                                    "span": {
+                                                      "file": 0,
+                                                      "start": 404,
+                                                      "end": 413
+                                                    }
+                                                  }
+                                                ]
+                                              },
+                                              "span": {
+                                                "file": 0,
+                                                "start": 404,
+                                                "end": 413
+                                              }
+                                            },
+                                            "op": "AddAssign",
+                                            "value": {
+                                              "kind": {
+                                                "Percent": 50
+                                              },
+                                              "span": {
+                                                "file": 0,
+                                                "start": 417,
+                                                "end": 419
+                                              }
+                                            }
+                                          }
+                                        },
+                                        "span": {
+                                          "file": 0,
+                                          "start": 404,
+                                          "end": 419
+                                        }
+                                      }
+                                    ],
+                                    "span": {
+                                      "file": 0,
+                                      "start": 390,
+                                      "end": 429
+                                    }
+                                  }
+                                ]
+                              ],
+                              "els": {
+                                "stmts": [
+                                  {
+                                    "attrs": [],
+                                    "kind": {
+                                      "Assign": {
+                                        "target": {
+                                          "kind": {
+                                            "Path": [
+                                              {
+                                                "text": "politicalPower",
+                                                "span": {
+                                                  "file": 0,
+                                                  "start": 449,
+                                                  "end": 463
+                                                }
+                                              }
+                                            ]
+                                          },
+                                          "span": {
+                                            "file": 0,
+                                            "start": 449,
+                                            "end": 463
+                                          }
+                                        },
+                                        "op": "AddAssign",
+                                        "value": {
+                                          "kind": {
+                                            "Int": 25
+                                          },
+                                          "span": {
+                                            "file": 0,
+                                            "start": 467,
+                                            "end": 469
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "span": {
+                                      "file": 0,
+                                      "start": 449,
+                                      "end": 469
+                                    }
+                                  }
+                                ],
+                                "span": {
+                                  "file": 0,
+                                  "start": 435,
+                                  "end": 479
+                                }
+                              }
+                            }
+                          },
+                          "span": {
+                            "file": 0,
+                            "start": 302,
+                            "end": 479
+                          }
+                        }
+                      },
+                      "span": {
+                        "file": 0,
+                        "start": 302,
+                        "end": 479
+                      }
+                    }
+                  ],
+                  "span": {
+                    "file": 0,
+                    "start": 264,
+                    "end": 485
+                  }
+                }
+              },
+              "span": {
+                "file": 0,
+                "start": 264,
+                "end": 485
+              }
+            },
+            {
+              "attrs": [],
+              "kind": {
+                "Nested": {
+                  "keyword": {
+                    "text": "option",
+                    "span": {
+                      "file": 0,
+                      "start": 491,
+                      "end": 497
+                    }
+                  },
+                  "name": {
+                    "Str": {
+                      "parts": [
+                        {
+                          "Text": "Ignore it"
+                        }
+                      ],
+                      "span": {
+                        "file": 0,
+                        "start": 498,
+                        "end": 509
+                      }
+                    }
+                  },
+                  "for_clause": null,
+                  "clauses": [],
+                  "body": [
+                    {
+                      "attrs": [],
+                      "kind": {
+                        "Stmt": {
+                          "attrs": [],
+                          "kind": {
+                            "Assign": {
+                              "target": {
+                                "kind": {
+                                  "Path": [
+                                    {
+                                      "text": "warSupport",
+                                      "span": {
+                                        "file": 0,
+                                        "start": 520,
+                                        "end": 530
+                                      }
+                                    }
+                                  ]
+                                },
+                                "span": {
+                                  "file": 0,
+                                  "start": 520,
+                                  "end": 530
+                                }
+                              },
+                              "op": "SubAssign",
+                              "value": {
+                                "kind": {
+                                  "Percent": 20
+                                },
+                                "span": {
+                                  "file": 0,
+                                  "start": 534,
+                                  "end": 536
+                                }
+                              }
+                            }
+                          },
+                          "span": {
+                            "file": 0,
+                            "start": 520,
+                            "end": 536
+                          }
+                        }
+                      },
+                      "span": {
+                        "file": 0,
+                        "start": 520,
+                        "end": 536
+                      }
+                    },
+                    {
+                      "attrs": [],
+                      "kind": {
+                        "ClauseOrCall": {
+                          "name": {
+                            "text": "fire",
+                            "span": {
+                              "file": 0,
+                              "start": 545,
+                              "end": 549
+                            }
+                          },
+                          "args": [
+                            {
+                              "name": null,
+                              "value": {
+                                "kind": {
+                                  "Path": [
+                                    {
+                                      "text": "CrisisInBrussels",
+                                      "span": {
+                                        "file": 0,
+                                        "start": 550,
+                                        "end": 566
+                                      }
+                                    }
+                                  ]
+                                },
+                                "span": {
+                                  "file": 0,
+                                  "start": 550,
+                                  "end": 566
+                                }
+                              }
+                            },
+                            {
+                              "name": {
+                                "text": "delay",
+                                "span": {
+                                  "file": 0,
+                                  "start": 568,
+                                  "end": 573
+                                }
+                              },
+                              "value": {
+                                "kind": {
+                                  "Duration": {
+                                    "amount": {
+                                      "kind": {
+                                        "Int": 30
+                                      },
+                                      "span": {
+                                        "file": 0,
+                                        "start": 575,
+                                        "end": 577
+                                      }
+                                    },
+                                    "unit": "Days"
+                                  }
+                                },
+                                "span": {
+                                  "file": 0,
+                                  "start": 575,
+                                  "end": 582
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      "span": {
+                        "file": 0,
+                        "start": 545,
+                        "end": 583
+                      }
+                    }
+                  ],
+                  "span": {
+                    "file": 0,
+                    "start": 491,
+                    "end": 589
+                  }
+                }
+              },
+              "span": {
+                "file": 0,
+                "start": 491,
+                "end": 589
+              }
+            }
+          ],
+          "span": {
+            "file": 0,
+            "start": 70,
+            "end": 591
+          }
+        }
+      },
+      "span": {
+        "file": 0,
+        "start": 70,
+        "end": 591
+      }
+    }
+  ],
+  "span": {
+    "file": 0,
+    "start": 0,
+    "end": 592
+  }
+}

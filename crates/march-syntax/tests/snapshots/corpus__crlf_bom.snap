@@ -1,0 +1,265 @@
+---
+source: crates/march-syntax/tests/corpus.rs
+expression: file
+---
+{
+  "items": [
+    {
+      "attrs": [],
+      "public": false,
+      "kind": {
+        "Declaration": {
+          "keyword": {
+            "text": "event",
+            "span": {
+              "file": 0,
+              "start": 85,
+              "end": 90
+            }
+          },
+          "name": {
+            "Ident": {
+              "text": "CrlfBom",
+              "span": {
+                "file": 0,
+                "start": 91,
+                "end": 98
+              }
+            }
+          },
+          "for_clause": {
+            "path": [
+              {
+                "text": "Country",
+                "span": {
+                  "file": 0,
+                  "start": 103,
+                  "end": 110
+                }
+              }
+            ],
+            "target": {
+              "kind": {
+                "Path": [
+                  {
+                    "text": "BEL",
+                    "span": {
+                      "file": 0,
+                      "start": 111,
+                      "end": 114
+                    }
+                  }
+                ]
+              },
+              "span": {
+                "file": 0,
+                "start": 111,
+                "end": 114
+              }
+            },
+            "span": {
+              "file": 0,
+              "start": 99,
+              "end": 114
+            }
+          },
+          "clauses": [],
+          "body": [
+            {
+              "attrs": [],
+              "kind": {
+                "Field": {
+                  "key": {
+                    "text": "title",
+                    "span": {
+                      "file": 0,
+                      "start": 122,
+                      "end": 127
+                    }
+                  },
+                  "value": {
+                    "kind": {
+                      "Str": {
+                        "parts": [
+                          {
+                            "Text": "CRLF"
+                          }
+                        ],
+                        "span": {
+                          "file": 0,
+                          "start": 130,
+                          "end": 136
+                        }
+                      }
+                    },
+                    "span": {
+                      "file": 0,
+                      "start": 130,
+                      "end": 136
+                    }
+                  }
+                }
+              },
+              "span": {
+                "file": 0,
+                "start": 122,
+                "end": 136
+              }
+            },
+            {
+              "attrs": [],
+              "kind": {
+                "Field": {
+                  "key": {
+                    "text": "desc",
+                    "span": {
+                      "file": 0,
+                      "start": 142,
+                      "end": 146
+                    }
+                  },
+                  "value": {
+                    "kind": {
+                      "Str": {
+                        "parts": [
+                          {
+                            "Text": "Windows line endings."
+                          }
+                        ],
+                        "span": {
+                          "file": 0,
+                          "start": 149,
+                          "end": 172
+                        }
+                      }
+                    },
+                    "span": {
+                      "file": 0,
+                      "start": 149,
+                      "end": 172
+                    }
+                  }
+                }
+              },
+              "span": {
+                "file": 0,
+                "start": 142,
+                "end": 172
+              }
+            },
+            {
+              "attrs": [],
+              "kind": {
+                "Nested": {
+                  "keyword": {
+                    "text": "option",
+                    "span": {
+                      "file": 0,
+                      "start": 178,
+                      "end": 184
+                    }
+                  },
+                  "name": {
+                    "Str": {
+                      "parts": [
+                        {
+                          "Text": "OK"
+                        }
+                      ],
+                      "span": {
+                        "file": 0,
+                        "start": 185,
+                        "end": 189
+                      }
+                    }
+                  },
+                  "for_clause": null,
+                  "clauses": [],
+                  "body": [
+                    {
+                      "attrs": [],
+                      "kind": {
+                        "Stmt": {
+                          "attrs": [],
+                          "kind": {
+                            "Assign": {
+                              "target": {
+                                "kind": {
+                                  "Path": [
+                                    {
+                                      "text": "politicalPower",
+                                      "span": {
+                                        "file": 0,
+                                        "start": 192,
+                                        "end": 206
+                                      }
+                                    }
+                                  ]
+                                },
+                                "span": {
+                                  "file": 0,
+                                  "start": 192,
+                                  "end": 206
+                                }
+                              },
+                              "op": "AddAssign",
+                              "value": {
+                                "kind": {
+                                  "Int": 1
+                                },
+                                "span": {
+                                  "file": 0,
+                                  "start": 210,
+                                  "end": 211
+                                }
+                              }
+                            }
+                          },
+                          "span": {
+                            "file": 0,
+                            "start": 192,
+                            "end": 211
+                          }
+                        }
+                      },
+                      "span": {
+                        "file": 0,
+                        "start": 192,
+                        "end": 211
+                      }
+                    }
+                  ],
+                  "span": {
+                    "file": 0,
+                    "start": 178,
+                    "end": 213
+                  }
+                }
+              },
+              "span": {
+                "file": 0,
+                "start": 178,
+                "end": 213
+              }
+            }
+          ],
+          "span": {
+            "file": 0,
+            "start": 85,
+            "end": 216
+          }
+        }
+      },
+      "span": {
+        "file": 0,
+        "start": 85,
+        "end": 216
+      }
+    }
+  ],
+  "span": {
+    "file": 0,
+    "start": 0,
+    "end": 218
+  }
+}

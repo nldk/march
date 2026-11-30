@@ -1,0 +1,1364 @@
+---
+source: crates/march-syntax/tests/corpus.rs
+expression: file
+---
+{
+  "items": [
+    {
+      "attrs": [],
+      "public": false,
+      "kind": {
+        "Class": {
+          "name": {
+            "text": "IndustryBranch",
+            "span": {
+              "file": 0,
+              "start": 77,
+              "end": 91
+            }
+          },
+          "params": [
+            {
+              "name": {
+                "text": "state",
+                "span": {
+                  "file": 0,
+                  "start": 92,
+                  "end": 97
+                }
+              },
+              "ty": {
+                "name": [
+                  {
+                    "text": "State",
+                    "span": {
+                      "file": 0,
+                      "start": 99,
+                      "end": 104
+                    }
+                  }
+                ],
+                "args": [],
+                "span": {
+                  "file": 0,
+                  "start": 99,
+                  "end": 104
+                }
+              },
+              "default": null
+            },
+            {
+              "name": {
+                "text": "start",
+                "span": {
+                  "file": 0,
+                  "start": 106,
+                  "end": 111
+                }
+              },
+              "ty": {
+                "name": [
+                  {
+                    "text": "Focus",
+                    "span": {
+                      "file": 0,
+                      "start": 113,
+                      "end": 118
+                    }
+                  }
+                ],
+                "args": [],
+                "span": {
+                  "file": 0,
+                  "start": 113,
+                  "end": 118
+                }
+              },
+              "default": null
+            }
+          ],
+          "base": null,
+          "entries": [
+            {
+              "Body": {
+                "attrs": [],
+                "kind": {
+                  "Nested": {
+                    "keyword": {
+                      "text": "focus",
+                      "span": {
+                        "file": 0,
+                        "start": 126,
+                        "end": 131
+                      }
+                    },
+                    "name": {
+                      "Ident": {
+                        "text": "Infra",
+                        "span": {
+                          "file": 0,
+                          "start": 132,
+                          "end": 137
+                        }
+                      }
+                    },
+                    "for_clause": null,
+                    "clauses": [
+                      {
+                        "name": {
+                          "text": "requires",
+                          "span": {
+                            "file": 0,
+                            "start": 138,
+                            "end": 146
+                          }
+                        },
+                        "value": {
+                          "kind": {
+                            "Path": [
+                              {
+                                "text": "start",
+                                "span": {
+                                  "file": 0,
+                                  "start": 148,
+                                  "end": 153
+                                }
+                              }
+                            ]
+                          },
+                          "span": {
+                            "file": 0,
+                            "start": 148,
+                            "end": 153
+                          }
+                        },
+                        "span": {
+                          "file": 0,
+                          "start": 138,
+                          "end": 154
+                        }
+                      }
+                    ],
+                    "body": [
+                      {
+                        "attrs": [],
+                        "kind": {
+                          "Field": {
+                            "key": {
+                              "text": "name",
+                              "span": {
+                                "file": 0,
+                                "start": 165,
+                                "end": 169
+                              }
+                            },
+                            "value": {
+                              "kind": {
+                                "Str": {
+                                  "parts": [
+                                    {
+                                      "Text": "Infrastructure in "
+                                    },
+                                    {
+                                      "Interp": {
+                                        "kind": {
+                                          "Path": [
+                                            {
+                                              "text": "state",
+                                              "span": {
+                                                "file": 0,
+                                                "start": 193,
+                                                "end": 198
+                                              }
+                                            },
+                                            {
+                                              "text": "name",
+                                              "span": {
+                                                "file": 0,
+                                                "start": 199,
+                                                "end": 203
+                                              }
+                                            }
+                                          ]
+                                        },
+                                        "span": {
+                                          "file": 0,
+                                          "start": 193,
+                                          "end": 203
+                                        }
+                                      }
+                                    }
+                                  ],
+                                  "span": {
+                                    "file": 0,
+                                    "start": 172,
+                                    "end": 205
+                                  }
+                                }
+                              },
+                              "span": {
+                                "file": 0,
+                                "start": 172,
+                                "end": 205
+                              }
+                            }
+                          }
+                        },
+                        "span": {
+                          "file": 0,
+                          "start": 165,
+                          "end": 205
+                        }
+                      },
+                      {
+                        "attrs": [],
+                        "kind": {
+                          "Field": {
+                            "key": {
+                              "text": "time",
+                              "span": {
+                                "file": 0,
+                                "start": 214,
+                                "end": 218
+                              }
+                            },
+                            "value": {
+                              "kind": {
+                                "Duration": {
+                                  "amount": {
+                                    "kind": {
+                                      "Int": 35
+                                    },
+                                    "span": {
+                                      "file": 0,
+                                      "start": 221,
+                                      "end": 223
+                                    }
+                                  },
+                                  "unit": "Days"
+                                }
+                              },
+                              "span": {
+                                "file": 0,
+                                "start": 221,
+                                "end": 228
+                              }
+                            }
+                          }
+                        },
+                        "span": {
+                          "file": 0,
+                          "start": 214,
+                          "end": 228
+                        }
+                      },
+                      {
+                        "attrs": [],
+                        "kind": {
+                          "Block": {
+                            "name": {
+                              "text": "reward",
+                              "span": {
+                                "file": 0,
+                                "start": 237,
+                                "end": 243
+                              }
+                            },
+                            "stmts": [
+                              {
+                                "attrs": [],
+                                "kind": {
+                                  "Assign": {
+                                    "target": {
+                                      "kind": {
+                                        "Path": [
+                                          {
+                                            "text": "state",
+                                            "span": {
+                                              "file": 0,
+                                              "start": 246,
+                                              "end": 251
+                                            }
+                                          },
+                                          {
+                                            "text": "infrastructure",
+                                            "span": {
+                                              "file": 0,
+                                              "start": 252,
+                                              "end": 266
+                                            }
+                                          }
+                                        ]
+                                      },
+                                      "span": {
+                                        "file": 0,
+                                        "start": 246,
+                                        "end": 266
+                                      }
+                                    },
+                                    "op": "AddAssign",
+                                    "value": {
+                                      "kind": {
+                                        "Int": 1
+                                      },
+                                      "span": {
+                                        "file": 0,
+                                        "start": 270,
+                                        "end": 271
+                                      }
+                                    }
+                                  }
+                                },
+                                "span": {
+                                  "file": 0,
+                                  "start": 246,
+                                  "end": 271
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "span": {
+                          "file": 0,
+                          "start": 237,
+                          "end": 273
+                        }
+                      }
+                    ],
+                    "span": {
+                      "file": 0,
+                      "start": 126,
+                      "end": 279
+                    }
+                  }
+                },
+                "span": {
+                  "file": 0,
+                  "start": 126,
+                  "end": 279
+                }
+              }
+            },
+            {
+              "Body": {
+                "attrs": [],
+                "kind": {
+                  "Nested": {
+                    "keyword": {
+                      "text": "focus",
+                      "span": {
+                        "file": 0,
+                        "start": 284,
+                        "end": 289
+                      }
+                    },
+                    "name": {
+                      "Ident": {
+                        "text": "Factories",
+                        "span": {
+                          "file": 0,
+                          "start": 290,
+                          "end": 299
+                        }
+                      }
+                    },
+                    "for_clause": null,
+                    "clauses": [
+                      {
+                        "name": {
+                          "text": "requires",
+                          "span": {
+                            "file": 0,
+                            "start": 300,
+                            "end": 308
+                          }
+                        },
+                        "value": {
+                          "kind": {
+                            "Path": [
+                              {
+                                "text": "Infra",
+                                "span": {
+                                  "file": 0,
+                                  "start": 310,
+                                  "end": 315
+                                }
+                              }
+                            ]
+                          },
+                          "span": {
+                            "file": 0,
+                            "start": 310,
+                            "end": 315
+                          }
+                        },
+                        "span": {
+                          "file": 0,
+                          "start": 300,
+                          "end": 316
+                        }
+                      }
+                    ],
+                    "body": [
+                      {
+                        "attrs": [],
+                        "kind": {
+                          "Field": {
+                            "key": {
+                              "text": "name",
+                              "span": {
+                                "file": 0,
+                                "start": 327,
+                                "end": 331
+                              }
+                            },
+                            "value": {
+                              "kind": {
+                                "Str": {
+                                  "parts": [
+                                    {
+                                      "Text": "Factories in "
+                                    },
+                                    {
+                                      "Interp": {
+                                        "kind": {
+                                          "Path": [
+                                            {
+                                              "text": "state",
+                                              "span": {
+                                                "file": 0,
+                                                "start": 350,
+                                                "end": 355
+                                              }
+                                            },
+                                            {
+                                              "text": "name",
+                                              "span": {
+                                                "file": 0,
+                                                "start": 356,
+                                                "end": 360
+                                              }
+                                            }
+                                          ]
+                                        },
+                                        "span": {
+                                          "file": 0,
+                                          "start": 350,
+                                          "end": 360
+                                        }
+                                      }
+                                    }
+                                  ],
+                                  "span": {
+                                    "file": 0,
+                                    "start": 334,
+                                    "end": 362
+                                  }
+                                }
+                              },
+                              "span": {
+                                "file": 0,
+                                "start": 334,
+                                "end": 362
+                              }
+                            }
+                          }
+                        },
+                        "span": {
+                          "file": 0,
+                          "start": 327,
+                          "end": 362
+                        }
+                      },
+                      {
+                        "attrs": [],
+                        "kind": {
+                          "Field": {
+                            "key": {
+                              "text": "time",
+                              "span": {
+                                "file": 0,
+                                "start": 371,
+                                "end": 375
+                              }
+                            },
+                            "value": {
+                              "kind": {
+                                "Duration": {
+                                  "amount": {
+                                    "kind": {
+                                      "Int": 70
+                                    },
+                                    "span": {
+                                      "file": 0,
+                                      "start": 378,
+                                      "end": 380
+                                    }
+                                  },
+                                  "unit": "Days"
+                                }
+                              },
+                              "span": {
+                                "file": 0,
+                                "start": 378,
+                                "end": 385
+                              }
+                            }
+                          }
+                        },
+                        "span": {
+                          "file": 0,
+                          "start": 371,
+                          "end": 385
+                        }
+                      },
+                      {
+                        "attrs": [],
+                        "kind": {
+                          "Block": {
+                            "name": {
+                              "text": "reward",
+                              "span": {
+                                "file": 0,
+                                "start": 394,
+                                "end": 400
+                              }
+                            },
+                            "stmts": [
+                              {
+                                "attrs": [],
+                                "kind": {
+                                  "Assign": {
+                                    "target": {
+                                      "kind": {
+                                        "Path": [
+                                          {
+                                            "text": "state",
+                                            "span": {
+                                              "file": 0,
+                                              "start": 403,
+                                              "end": 408
+                                            }
+                                          },
+                                          {
+                                            "text": "civilianFactories",
+                                            "span": {
+                                              "file": 0,
+                                              "start": 409,
+                                              "end": 426
+                                            }
+                                          }
+                                        ]
+                                      },
+                                      "span": {
+                                        "file": 0,
+                                        "start": 403,
+                                        "end": 426
+                                      }
+                                    },
+                                    "op": "AddAssign",
+                                    "value": {
+                                      "kind": {
+                                        "Int": 2
+                                      },
+                                      "span": {
+                                        "file": 0,
+                                        "start": 430,
+                                        "end": 431
+                                      }
+                                    }
+                                  }
+                                },
+                                "span": {
+                                  "file": 0,
+                                  "start": 403,
+                                  "end": 431
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "span": {
+                          "file": 0,
+                          "start": 394,
+                          "end": 433
+                        }
+                      }
+                    ],
+                    "span": {
+                      "file": 0,
+                      "start": 284,
+                      "end": 439
+                    }
+                  }
+                },
+                "span": {
+                  "file": 0,
+                  "start": 284,
+                  "end": 439
+                }
+              }
+            }
+          ]
+        }
+      },
+      "span": {
+        "file": 0,
+        "start": 71,
+        "end": 441
+      }
+    },
+    {
+      "attrs": [],
+      "public": false,
+      "kind": {
+        "Class": {
+          "name": {
+            "text": "CoastalBranch",
+            "span": {
+              "file": 0,
+              "start": 449,
+              "end": 462
+            }
+          },
+          "params": [
+            {
+              "name": {
+                "text": "state",
+                "span": {
+                  "file": 0,
+                  "start": 463,
+                  "end": 468
+                }
+              },
+              "ty": {
+                "name": [
+                  {
+                    "text": "State",
+                    "span": {
+                      "file": 0,
+                      "start": 470,
+                      "end": 475
+                    }
+                  }
+                ],
+                "args": [],
+                "span": {
+                  "file": 0,
+                  "start": 470,
+                  "end": 475
+                }
+              },
+              "default": null
+            },
+            {
+              "name": {
+                "text": "start",
+                "span": {
+                  "file": 0,
+                  "start": 477,
+                  "end": 482
+                }
+              },
+              "ty": {
+                "name": [
+                  {
+                    "text": "Focus",
+                    "span": {
+                      "file": 0,
+                      "start": 484,
+                      "end": 489
+                    }
+                  }
+                ],
+                "args": [],
+                "span": {
+                  "file": 0,
+                  "start": 484,
+                  "end": 489
+                }
+              },
+              "default": null
+            }
+          ],
+          "base": {
+            "name": {
+              "text": "IndustryBranch",
+              "span": {
+                "file": 0,
+                "start": 493,
+                "end": 507
+              }
+            },
+            "args": [
+              {
+                "name": null,
+                "value": {
+                  "kind": {
+                    "Path": [
+                      {
+                        "text": "state",
+                        "span": {
+                          "file": 0,
+                          "start": 508,
+                          "end": 513
+                        }
+                      }
+                    ]
+                  },
+                  "span": {
+                    "file": 0,
+                    "start": 508,
+                    "end": 513
+                  }
+                }
+              },
+              {
+                "name": null,
+                "value": {
+                  "kind": {
+                    "Path": [
+                      {
+                        "text": "start",
+                        "span": {
+                          "file": 0,
+                          "start": 515,
+                          "end": 520
+                        }
+                      }
+                    ]
+                  },
+                  "span": {
+                    "file": 0,
+                    "start": 515,
+                    "end": 520
+                  }
+                }
+              }
+            ],
+            "span": {
+              "file": 0,
+              "start": 493,
+              "end": 521
+            }
+          },
+          "entries": [
+            {
+              "Body": {
+                "attrs": [],
+                "kind": {
+                  "Nested": {
+                    "keyword": {
+                      "text": "focus",
+                      "span": {
+                        "file": 0,
+                        "start": 528,
+                        "end": 533
+                      }
+                    },
+                    "name": {
+                      "Ident": {
+                        "text": "Dockyard",
+                        "span": {
+                          "file": 0,
+                          "start": 534,
+                          "end": 542
+                        }
+                      }
+                    },
+                    "for_clause": null,
+                    "clauses": [
+                      {
+                        "name": {
+                          "text": "requires",
+                          "span": {
+                            "file": 0,
+                            "start": 543,
+                            "end": 551
+                          }
+                        },
+                        "value": {
+                          "kind": {
+                            "Path": [
+                              {
+                                "text": "Factories",
+                                "span": {
+                                  "file": 0,
+                                  "start": 553,
+                                  "end": 562
+                                }
+                              }
+                            ]
+                          },
+                          "span": {
+                            "file": 0,
+                            "start": 553,
+                            "end": 562
+                          }
+                        },
+                        "span": {
+                          "file": 0,
+                          "start": 543,
+                          "end": 563
+                        }
+                      }
+                    ],
+                    "body": [
+                      {
+                        "attrs": [],
+                        "kind": {
+                          "Field": {
+                            "key": {
+                              "text": "name",
+                              "span": {
+                                "file": 0,
+                                "start": 574,
+                                "end": 578
+                              }
+                            },
+                            "value": {
+                              "kind": {
+                                "Str": {
+                                  "parts": [
+                                    {
+                                      "Text": "Dockyard in "
+                                    },
+                                    {
+                                      "Interp": {
+                                        "kind": {
+                                          "Path": [
+                                            {
+                                              "text": "state",
+                                              "span": {
+                                                "file": 0,
+                                                "start": 596,
+                                                "end": 601
+                                              }
+                                            },
+                                            {
+                                              "text": "name",
+                                              "span": {
+                                                "file": 0,
+                                                "start": 602,
+                                                "end": 606
+                                              }
+                                            }
+                                          ]
+                                        },
+                                        "span": {
+                                          "file": 0,
+                                          "start": 596,
+                                          "end": 606
+                                        }
+                                      }
+                                    }
+                                  ],
+                                  "span": {
+                                    "file": 0,
+                                    "start": 581,
+                                    "end": 608
+                                  }
+                                }
+                              },
+                              "span": {
+                                "file": 0,
+                                "start": 581,
+                                "end": 608
+                              }
+                            }
+                          }
+                        },
+                        "span": {
+                          "file": 0,
+                          "start": 574,
+                          "end": 608
+                        }
+                      },
+                      {
+                        "attrs": [],
+                        "kind": {
+                          "Block": {
+                            "name": {
+                              "text": "reward",
+                              "span": {
+                                "file": 0,
+                                "start": 617,
+                                "end": 623
+                              }
+                            },
+                            "stmts": [
+                              {
+                                "attrs": [],
+                                "kind": {
+                                  "Assign": {
+                                    "target": {
+                                      "kind": {
+                                        "Path": [
+                                          {
+                                            "text": "state",
+                                            "span": {
+                                              "file": 0,
+                                              "start": 626,
+                                              "end": 631
+                                            }
+                                          },
+                                          {
+                                            "text": "dockyards",
+                                            "span": {
+                                              "file": 0,
+                                              "start": 632,
+                                              "end": 641
+                                            }
+                                          }
+                                        ]
+                                      },
+                                      "span": {
+                                        "file": 0,
+                                        "start": 626,
+                                        "end": 641
+                                      }
+                                    },
+                                    "op": "AddAssign",
+                                    "value": {
+                                      "kind": {
+                                        "Int": 1
+                                      },
+                                      "span": {
+                                        "file": 0,
+                                        "start": 645,
+                                        "end": 646
+                                      }
+                                    }
+                                  }
+                                },
+                                "span": {
+                                  "file": 0,
+                                  "start": 626,
+                                  "end": 646
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "span": {
+                          "file": 0,
+                          "start": 617,
+                          "end": 648
+                        }
+                      }
+                    ],
+                    "span": {
+                      "file": 0,
+                      "start": 528,
+                      "end": 654
+                    }
+                  }
+                },
+                "span": {
+                  "file": 0,
+                  "start": 528,
+                  "end": 654
+                }
+              }
+            }
+          ]
+        }
+      },
+      "span": {
+        "file": 0,
+        "start": 443,
+        "end": 656
+      }
+    },
+    {
+      "attrs": [],
+      "public": false,
+      "kind": {
+        "Declaration": {
+          "keyword": {
+            "text": "focusTree",
+            "span": {
+              "file": 0,
+              "start": 658,
+              "end": 667
+            }
+          },
+          "name": {
+            "Ident": {
+              "text": "BelgiumIndustry",
+              "span": {
+                "file": 0,
+                "start": 668,
+                "end": 683
+              }
+            }
+          },
+          "for_clause": {
+            "path": [
+              {
+                "text": "BEL",
+                "span": {
+                  "file": 0,
+                  "start": 688,
+                  "end": 691
+                }
+              }
+            ],
+            "target": null,
+            "span": {
+              "file": 0,
+              "start": 684,
+              "end": 691
+            }
+          },
+          "clauses": [],
+          "body": [
+            {
+              "attrs": [],
+              "kind": {
+                "Nested": {
+                  "keyword": {
+                    "text": "focus",
+                    "span": {
+                      "file": 0,
+                      "start": 698,
+                      "end": 703
+                    }
+                  },
+                  "name": {
+                    "Ident": {
+                      "text": "Industry",
+                      "span": {
+                        "file": 0,
+                        "start": 704,
+                        "end": 712
+                      }
+                    }
+                  },
+                  "for_clause": null,
+                  "clauses": [],
+                  "body": [
+                    {
+                      "attrs": [],
+                      "kind": {
+                        "Field": {
+                          "key": {
+                            "text": "name",
+                            "span": {
+                              "file": 0,
+                              "start": 723,
+                              "end": 727
+                            }
+                          },
+                          "value": {
+                            "kind": {
+                              "Str": {
+                                "parts": [
+                                  {
+                                    "Text": "Industrial Effort"
+                                  }
+                                ],
+                                "span": {
+                                  "file": 0,
+                                  "start": 730,
+                                  "end": 749
+                                }
+                              }
+                            },
+                            "span": {
+                              "file": 0,
+                              "start": 730,
+                              "end": 749
+                            }
+                          }
+                        }
+                      },
+                      "span": {
+                        "file": 0,
+                        "start": 723,
+                        "end": 749
+                      }
+                    },
+                    {
+                      "attrs": [],
+                      "kind": {
+                        "Block": {
+                          "name": {
+                            "text": "reward",
+                            "span": {
+                              "file": 0,
+                              "start": 758,
+                              "end": 764
+                            }
+                          },
+                          "stmts": [
+                            {
+                              "attrs": [],
+                              "kind": {
+                                "Assign": {
+                                  "target": {
+                                    "kind": {
+                                      "Path": [
+                                        {
+                                          "text": "politicalPower",
+                                          "span": {
+                                            "file": 0,
+                                            "start": 767,
+                                            "end": 781
+                                          }
+                                        }
+                                      ]
+                                    },
+                                    "span": {
+                                      "file": 0,
+                                      "start": 767,
+                                      "end": 781
+                                    }
+                                  },
+                                  "op": "AddAssign",
+                                  "value": {
+                                    "kind": {
+                                      "Int": 50
+                                    },
+                                    "span": {
+                                      "file": 0,
+                                      "start": 785,
+                                      "end": 787
+                                    }
+                                  }
+                                }
+                              },
+                              "span": {
+                                "file": 0,
+                                "start": 767,
+                                "end": 787
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      "span": {
+                        "file": 0,
+                        "start": 758,
+                        "end": 789
+                      }
+                    }
+                  ],
+                  "span": {
+                    "file": 0,
+                    "start": 698,
+                    "end": 795
+                  }
+                }
+              },
+              "span": {
+                "file": 0,
+                "start": 698,
+                "end": 795
+              }
+            },
+            {
+              "attrs": [],
+              "kind": {
+                "ClauseOrCall": {
+                  "name": {
+                    "text": "IndustryBranch",
+                    "span": {
+                      "file": 0,
+                      "start": 800,
+                      "end": 814
+                    }
+                  },
+                  "args": [
+                    {
+                      "name": null,
+                      "value": {
+                        "kind": {
+                          "Call": {
+                            "callee": {
+                              "kind": {
+                                "Path": [
+                                  {
+                                    "text": "State",
+                                    "span": {
+                                      "file": 0,
+                                      "start": 815,
+                                      "end": 820
+                                    }
+                                  }
+                                ]
+                              },
+                              "span": {
+                                "file": 0,
+                                "start": 815,
+                                "end": 820
+                              }
+                            },
+                            "args": [
+                              {
+                                "name": null,
+                                "value": {
+                                  "kind": {
+                                    "Int": 6
+                                  },
+                                  "span": {
+                                    "file": 0,
+                                    "start": 821,
+                                    "end": 822
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "span": {
+                          "file": 0,
+                          "start": 815,
+                          "end": 823
+                        }
+                      }
+                    },
+                    {
+                      "name": null,
+                      "value": {
+                        "kind": {
+                          "Path": [
+                            {
+                              "text": "Industry",
+                              "span": {
+                                "file": 0,
+                                "start": 825,
+                                "end": 833
+                              }
+                            }
+                          ]
+                        },
+                        "span": {
+                          "file": 0,
+                          "start": 825,
+                          "end": 833
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "span": {
+                "file": 0,
+                "start": 800,
+                "end": 834
+              }
+            },
+            {
+              "attrs": [],
+              "kind": {
+                "ClauseOrCall": {
+                  "name": {
+                    "text": "CoastalBranch",
+                    "span": {
+                      "file": 0,
+                      "start": 854,
+                      "end": 867
+                    }
+                  },
+                  "args": [
+                    {
+                      "name": null,
+                      "value": {
+                        "kind": {
+                          "Call": {
+                            "callee": {
+                              "kind": {
+                                "Path": [
+                                  {
+                                    "text": "State",
+                                    "span": {
+                                      "file": 0,
+                                      "start": 868,
+                                      "end": 873
+                                    }
+                                  }
+                                ]
+                              },
+                              "span": {
+                                "file": 0,
+                                "start": 868,
+                                "end": 873
+                              }
+                            },
+                            "args": [
+                              {
+                                "name": null,
+                                "value": {
+                                  "kind": {
+                                    "Int": 7
+                                  },
+                                  "span": {
+                                    "file": 0,
+                                    "start": 874,
+                                    "end": 875
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "span": {
+                          "file": 0,
+                          "start": 868,
+                          "end": 876
+                        }
+                      }
+                    },
+                    {
+                      "name": null,
+                      "value": {
+                        "kind": {
+                          "Path": [
+                            {
+                              "text": "Industry",
+                              "span": {
+                                "file": 0,
+                                "start": 878,
+                                "end": 886
+                              }
+                            }
+                          ]
+                        },
+                        "span": {
+                          "file": 0,
+                          "start": 878,
+                          "end": 886
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "span": {
+                "file": 0,
+                "start": 854,
+                "end": 887
+              }
+            }
+          ],
+          "span": {
+            "file": 0,
+            "start": 658,
+            "end": 906
+          }
+        }
+      },
+      "span": {
+        "file": 0,
+        "start": 658,
+        "end": 906
+      }
+    }
+  ],
+  "span": {
+    "file": 0,
+    "start": 0,
+    "end": 907
+  }
+}
