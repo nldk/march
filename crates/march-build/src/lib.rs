@@ -17,5 +17,6 @@ pub mod compiler;
 pub mod deps;
 pub mod install;
 pub mod mods;
+pub mod session;
 pub mod tools;
 pub mod watch;

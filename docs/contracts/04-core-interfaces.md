@@ -113,5 +113,14 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints.
 | E0703 | generated name is empty after sanitising | 3 §5 |
 | W0702 | stale entry in `march.ids.toml` | 3 §4 |
 | E0801 | construct declared twice in one namespace | 4 |
+| E0901 | invalid `mod.toml`, `march.lock`, `march.ids.toml` or library manifest | 3 §2–§4 |
+| E0902 | `mod.game` names a game pack this `march` does not have | 3 §2 |
+| E0903 | unknown `--variant`, or `--with` key not in `[mods]` | 3 §2 |
+| E0904 | library cannot be found, fetched or matched to a version | 3 §2–§3 |
+| E0905 | library requirements cannot be unified (one version per major) | 3 §3, §5 |
+| E0906 | compile stage not available in this build of `march` | 4 §2 |
+| E0907 | locked git library does not match its `march.lock` checksum | 3 §3 |
+| E0908 | generated output path is absolute, escapes the mod folder or is duplicated | 3 §6 |
+| W0901 | `[mods]` dependency is not installed | 3 §2 |
 
 Tracks add codes in their range by editing this table in the same change.
