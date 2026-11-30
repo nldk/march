@@ -4,7 +4,9 @@
 use march_build::compiler::{CompileResult, Compiler, GeneratedFile};
 use march_build::project::{LoadOptions, Project};
 use march_build::variant::Variant;
+use march_check::Program;
 use march_diagnostics::Diagnostic;
+use march_gamepack::checks::CheckRules;
 use march_gamepack::data::{PackData, PackError};
 use march_gamepack::{GameData, GamePack, LoweringHook, Os, OutputKind, VariableSyntax};
 use march_pdx::PdxOp;
@@ -22,6 +24,8 @@ pub struct FakePack {
     pub install: Option<PathBuf>,
     /// Extra descriptor files (to test path checks).
     pub extra_descriptor: Vec<(PathBuf, Vec<u8>)>,
+    /// `GamePack::check_rules`.
+    pub checks: Option<CheckRules>,
 }
 
 impl Default for FakePack {
@@ -32,6 +36,7 @@ impl Default for FakePack {
             mod_dir: None,
             install: None,
             extra_descriptor: Vec::new(),
+            checks: None,
         }
     }
 }
@@ -96,6 +101,9 @@ impl GamePack for FakePack {
     fn compare_ops(&self) -> &[PdxOp] {
         &[]
     }
+    fn check_rules(&self) -> Option<&CheckRules> {
+        self.checks.as_ref()
+    }
 }
 
 /// Emits one file per `.march` source (`out/<stem>.txt` with its text) and
@@ -105,6 +113,8 @@ pub struct FakeCompiler {
     pub extra: Vec<GeneratedFile>,
     pub diagnostics: Vec<Diagnostic>,
     pub assign_ids: Vec<String>,
+    /// Returned as `CompileResult::program` (the checked program).
+    pub program: Option<Program>,
 }
 
 impl Compiler for FakeCompiler {
@@ -138,6 +148,7 @@ impl Compiler for FakeCompiler {
             }
             result.ids = Some(ids);
         }
+        result.program = self.program.clone();
         let _ = SourceMap::default();
         result
     }

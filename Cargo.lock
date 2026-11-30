@@ -446,8 +446,11 @@ name = "march-build"
 version = "0.1.0"
 dependencies = [
  "insta",
+ "march-check",
+ "march-codegen",
  "march-diagnostics",
  "march-gamepack",
+ "march-ir",
  "march-pdx",
  "march-project",
  "notify",

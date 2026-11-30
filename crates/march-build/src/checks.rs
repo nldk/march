@@ -1,0 +1,208 @@
+//! Track G's checks (`march_check`) in the build tool: lints and save checks
+//! after compiling, the mod conflict checker and the `error.log` translator.
+
+use crate::build::CheckEnv;
+use crate::error::BuildError;
+use crate::session::Session;
+use march_check::{
+    ConflictInput, LintContext, LogTarget, OtherMod, Program, SavedIds, check_conflicts,
+    ids_file_name, installed_mods, lint, read_descriptor, read_mod_files, save_compat,
+    scan_sprites, sprites_in_files, stale_ids, translate_log,
+};
+use march_diagnostics::{Diagnostic, FileId};
+use march_gamepack::checks::CheckRules;
+use march_gamepack::{GamePack, Os};
+use march_project::ids::IdRegistry;
+use march_project::paths::SourceMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+fn rules(pack: &dyn GamePack) -> CheckRules {
+    pack.check_rules().cloned().unwrap_or_default()
+}
+
+/// Lints, stale `march.ids.toml` entries and save compatibility against the
+/// previous build's `<mod_id>.ids.json` in `out_dir`. Returns the
+/// diagnostics and this build's IDs (to be written next to the source map).
+pub(crate) fn program_checks(
+    program: &Program,
+    pack: &dyn GamePack,
+    ids: &IdRegistry,
+    generated: &BTreeMap<&str, &[u8]>,
+    out_dir: &Path,
+    mod_id: &str,
+    env: &CheckEnv,
+) -> (Vec<Diagnostic>, SavedIds) {
+    let rules = rules(pack);
+    let known_sprites = match &rules.sprites {
+        Some(rule) if !env.sprite_roots.is_empty() => {
+            let mut known = sprites_in_files(generated.iter().map(|(k, v)| (*k, *v)), rule);
+            for root in &env.sprite_roots {
+                known.extend(scan_sprites(root, rule));
+            }
+            Some(known)
+        }
+        _ => None,
+    };
+    let ctx = LintContext {
+        rules: &rules,
+        pack: pack.data(),
+        known_sprites: known_sprites.as_ref(),
+    };
+    let mut diags = lint(program, &ctx);
+    diags.extend(stale_ids(ids, &program.used_id_keys));
+    let current = SavedIds::collect(program, &rules, pack.data());
+    let previous = fs::read_to_string(out_dir.join(ids_file_name(mod_id)))
+        .ok()
+        .and_then(|t| SavedIds::from_json(&t).ok())
+        .unwrap_or_default();
+    diags.extend(save_compat(&previous, &current, program));
+    (diags, current)
+}
+
+/// The game's error log: the pack's `error_log` rule, relative to the parent
+/// of its user mod folder.
+pub fn error_log_path(pack: &dyn GamePack) -> Option<PathBuf> {
+    let rel = pack.check_rules()?.error_log.clone()?;
+    let mod_dir = pack.default_mod_dir(Os::current())?;
+    Some(mod_dir.parent()?.join(rel))
+}
+
+fn canonical(p: &Path) -> PathBuf {
+    fs::canonicalize(p).unwrap_or_else(|_| p.to_owned())
+}
+
+impl Session<'_> {
+    /// `target/<variant>/` and `target/<variant>/<mod_id>/` of the last build.
+    fn built(&self) -> (PathBuf, PathBuf) {
+        let out = self.project.root.join("target").join(&self.variant.name);
+        let mod_dir = out.join(&self.project.manifest.r#mod.id);
+        (out, mod_dir)
+    }
+
+    fn require_build(&self) -> Result<(PathBuf, PathBuf), BuildError> {
+        let (out, mod_dir) = self.built();
+        if mod_dir.is_dir() {
+            Ok((out, mod_dir))
+        } else {
+            Err(BuildError::Invalid(format!(
+                "nothing is built for variant `{}` yet; run `march build` first",
+                self.variant.name
+            )))
+        }
+    }
+
+    /// The build environment for checks: sprites of the game install and
+    /// of the `[mods]` this mod depends on.
+    pub fn check_env(&self) -> CheckEnv {
+        CheckEnv {
+            sprite_roots: self
+                .game_install
+                .iter()
+                .cloned()
+                .chain(self.mods.iter().filter_map(|m| m.location.clone()))
+                .collect(),
+        }
+    }
+
+    /// Conflicts between the last build of this mod and the mods installed
+    /// in `mod_dir` (default: the game's mod folder), the `[mods]` this mod
+    /// depends on and the base game. This mod's own installed copy is not
+    /// another mod.
+    pub fn conflicts(&self, mod_dir: Option<&Path>) -> Result<Vec<Diagnostic>, BuildError> {
+        let (_, built) = self.require_build()?;
+        let files = read_mod_files(&built);
+        let mod_id = &self.project.manifest.r#mod.id;
+        let mut replace_paths = fs::read_to_string(built.join("descriptor.mod"))
+            .map(|t| read_descriptor(&t).replace_paths)
+            .unwrap_or_default();
+
+        let mod_dir = mod_dir
+            .map(Path::to_owned)
+            .or_else(|| self.pack.default_mod_dir(Os::current()));
+        let own: BTreeSet<PathBuf> = [
+            Some(built.clone()),
+            mod_dir.as_ref().map(|d| d.join(mod_id)),
+        ]
+        .into_iter()
+        .flatten()
+        .map(|p| canonical(&p))
+        .collect();
+        let mut others: Vec<OtherMod> = Vec::new();
+        let mut seen = own;
+        // Declared dependencies are always loaded with this mod: their
+        // replace_paths hide base-game folders.
+        for status in &self.mods {
+            let Some(root) = &status.location else {
+                continue;
+            };
+            if !seen.insert(canonical(root)) {
+                continue;
+            }
+            let rp = fs::read_to_string(root.join("descriptor.mod"))
+                .map(|t| read_descriptor(&t).replace_paths)
+                .unwrap_or_default();
+            replace_paths.extend(rp.iter().cloned());
+            others.push(OtherMod {
+                name: status.key.clone(),
+                root: root.clone(),
+                replace_paths: rp,
+            });
+        }
+        if let Some(dir) = &mod_dir {
+            for (descriptor, other) in installed_mods(dir) {
+                let is_own = descriptor.file_stem().is_some_and(|s| s == mod_id.as_str());
+                if !is_own && seen.insert(canonical(&other.root)) {
+                    others.push(other);
+                }
+            }
+        }
+        let rules = rules(&*self.pack);
+        Ok(check_conflicts(
+            &ConflictInput {
+                files: &files,
+                replace_paths: &replace_paths,
+                others: &others,
+                base_game: self.game_install.as_deref(),
+            },
+            &rules,
+        ))
+    }
+
+    /// The game's error log for this game, if the pack knows where it is.
+    pub fn error_log_path(&self) -> Option<PathBuf> {
+        error_log_path(&*self.pack)
+    }
+
+    /// W1120 for every entry of the error log at `log` about the last
+    /// build's files, mapped to `.march` source through its source map.
+    pub fn translate_log(&self, log: &Path) -> Result<Vec<Diagnostic>, BuildError> {
+        let (out, built) = self.require_build()?;
+        let bytes = fs::read(log).map_err(BuildError::io(log))?;
+        let text = String::from_utf8_lossy(&bytes);
+        let map_path = out.join(format!("{}.marchmap.json", self.project.manifest.r#mod.id));
+        let map = match fs::read_to_string(&map_path) {
+            Ok(t) => SourceMap::from_json(&t)
+                .map_err(|e| BuildError::Invalid(format!("{}: {e}", map_path.display())))?,
+            Err(_) => SourceMap::default(),
+        };
+        let mut mod_files: BTreeSet<String> = read_mod_files(&built).into_keys().collect();
+        mod_files.extend(map.entries.iter().map(|e| e.out_file.clone()));
+        let file_ids: BTreeMap<String, FileId> = self
+            .project
+            .sources
+            .files()
+            .iter()
+            .map(|f| (f.display.clone(), f.id))
+            .collect();
+        Ok(translate_log(
+            &text,
+            &LogTarget {
+                mod_files: &mod_files,
+                source_map: &map,
+                file_ids: &file_ids,
+            },
+        ))
+    }
+}

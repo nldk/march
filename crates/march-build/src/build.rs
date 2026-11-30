@@ -22,6 +22,14 @@ pub enum BuildMode {
     Check,
 }
 
+/// What the checks need beyond the project: folders whose sprite
+/// definitions count as existing (game install, `[mods]` folders). Without
+/// any, missing-icon warnings (W1106) are skipped.
+#[derive(Debug, Clone, Default)]
+pub struct CheckEnv {
+    pub sprite_roots: Vec<PathBuf>,
+}
+
 #[derive(Debug, Clone)]
 pub struct BuildReport {
     pub diagnostics: Vec<Diagnostic>,
@@ -72,6 +80,18 @@ pub fn build(
     compiler: &dyn Compiler,
     mode: BuildMode,
 ) -> Result<BuildReport, BuildError> {
+    build_checked(project, variant, pack, compiler, mode, &CheckEnv::default())
+}
+
+/// [`build`] with what the checks need to know about the system.
+pub fn build_checked(
+    project: &Project,
+    variant: &Variant,
+    pack: &dyn GamePack,
+    compiler: &dyn Compiler,
+    mode: BuildMode,
+    env: &CheckEnv,
+) -> Result<BuildReport, BuildError> {
     let mod_id = &project.manifest.r#mod.id;
     let out_dir = project.root.join("target").join(&variant.name);
     let mod_dir = out_dir.join(mod_id);
@@ -114,6 +134,21 @@ pub fn build(
         format!("{mod_id}.marchmap.json"),
         result.source_map.to_json().into_bytes(),
     );
+    if let Some(program) = &result.program {
+        let prefix = format!("{mod_id}/");
+        let generated: BTreeMap<&str, &[u8]> = files
+            .iter()
+            .filter_map(|(k, v)| Some((k.strip_prefix(&prefix)?, v.as_slice())))
+            .collect();
+        let ids = result.ids.as_ref().unwrap_or(&project.ids);
+        let (diags, saved) =
+            crate::checks::program_checks(program, pack, ids, &generated, &out_dir, mod_id, env);
+        diagnostics.extend(diags);
+        files.insert(
+            march_check::ids_file_name(mod_id),
+            saved.to_json().into_bytes(),
+        );
+    }
 
     let mut report = BuildReport {
         diagnostics,

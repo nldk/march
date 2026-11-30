@@ -1,7 +1,7 @@
 //! One command's view of a project: the loaded project, its game pack, the
 //! selected variant and the `[mods]` status. The CLI is a thin layer on this.
 
-use crate::build::{BuildMode, BuildReport, build};
+use crate::build::{BuildMode, BuildReport, build_checked};
 use crate::codes;
 use crate::compiler::Compiler;
 use crate::error::BuildError;
@@ -110,7 +110,14 @@ impl<'r> Session<'r> {
         compiler: &dyn Compiler,
         mode: BuildMode,
     ) -> Result<BuildReport, BuildError> {
-        let mut report = build(&self.project, &self.variant, &*self.pack, compiler, mode)?;
+        let mut report = build_checked(
+            &self.project,
+            &self.variant,
+            &*self.pack,
+            compiler,
+            mode,
+            &self.check_env(),
+        )?;
         let mut diags = self.warnings.clone();
         diags.append(&mut report.diagnostics);
         report.diagnostics = diags;

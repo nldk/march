@@ -34,6 +34,12 @@ pub struct CompileResult {
     /// The ID registry after assigning IDs (`Some` when the compiler assigned
     /// any); written to `march.ids.toml` when it differs from `project.ids`.
     pub ids: Option<IdRegistry>,
+    /// The checked program (what code generation got, plus `@allow`s,
+    /// externs and the `march.ids.toml` keys used). When present, the build
+    /// runs the lints and save-compatibility checks (`march_check`) and
+    /// records the build's IDs in `target/<variant>/<mod_id>.ids.json`.
+    /// `None` until the compiler provides it: those checks are skipped.
+    pub program: Option<march_check::Program>,
 }
 
 /// Source files → generated files. `project.sources` holds own and library
