@@ -310,3 +310,24 @@ fn state_scoped_construct_blocks_run_in_state_scope() {
         "E0301",
     );
 }
+
+#[test]
+fn icon_keys_name_the_project_icons() {
+    // icons/focus/industry.png and icons/army/tank.png were built as
+    // `m__industry` and `m__army_tank`; other names stay as written.
+    let mut inp = input(&[(
+        "main",
+        "focusTree T for BEL {\n    focus A { name = \"A\"\n        icon = industry }\n    focus B { name = \"B\"\n        icon = army_tank }\n    focus C { name = \"C\"\n        icon = goal_generic_production }\n    focus D { name = \"D\"\n        icon = m__industry }\n}\n",
+    )]);
+    inp.icons = vec!["m__industry".into(), "m__army_tank".into()];
+    let out = check(&inp);
+    assert_clean(&out);
+    let icon = |id: &str| match &decl(&out, id).fields["icon"].node {
+        march_ir::ir::IrArg::Const(march_pdx::PdxValue::Ident(s)) => s.clone(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(icon("m__A"), "m__industry");
+    assert_eq!(icon("m__B"), "m__army_tank");
+    assert_eq!(icon("m__C"), "goal_generic_production");
+    assert_eq!(icon("m__D"), "m__industry");
+}

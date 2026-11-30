@@ -108,6 +108,13 @@ pub struct CheckInput {
     pub game: GameData,
     /// `march.ids.toml` as loaded.
     pub ids: IdRegistry,
+    /// Generated names of the project's icons (`<mod_id>__<key>`, e.g.
+    /// `m__army_tank` for `icons/army/tank.png`; the build's
+    /// `BuiltAssets::icons[].name`). Where an `Ident` is expected (a focus
+    /// `icon`, an event `picture`), a bare identifier `<key>` with `_` for
+    /// folders (`army_tank`) names that icon and becomes its generated
+    /// name; any other identifier is kept as written (a game sprite).
+    pub icons: Vec<String>,
 }
 
 /// What the checker produces.

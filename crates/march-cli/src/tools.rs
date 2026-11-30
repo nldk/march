@@ -64,7 +64,17 @@ pub struct CheckedProgram {
 pub fn checked_program(session: &Session) -> Option<CheckedProgram> {
     let game = GameSource::Install(session.game_install.clone());
     let (data, mut diagnostics) = load_game_data(&*session.pack, &game);
-    let checked = check_project(&session.project, &session.variant, &*session.pack, data);
+    // Icon names (not the converted images) resolve short icon references.
+    let assets = march_build::assets::build_assets(&session.project, &*session.pack)
+        .map(|a| a.assets)
+        .unwrap_or_default();
+    let checked = check_project(
+        &session.project,
+        &session.variant,
+        &*session.pack,
+        data,
+        &assets,
+    );
     diagnostics.extend(checked.all_diagnostics());
     let mut decls = Vec::new();
     let mut loc = checked.output.loc.clone();

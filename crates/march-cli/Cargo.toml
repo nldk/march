@@ -27,6 +27,7 @@ march-codegen.workspace = true
 tempfile.workspace = true
 march-assets.workspace = true
 insta.workspace = true
+image.workspace = true
 
 [lints]
 workspace = true

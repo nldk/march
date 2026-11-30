@@ -320,6 +320,40 @@ fn rebuilds_are_stable() {
     assert_eq!(order, ["m.1", "m.3", "m.2"], "{events}");
 }
 
+fn png(width: u32, height: u32) -> Vec<u8> {
+    let img = image::RgbaImage::new(width, height);
+    let mut out = Vec::new();
+    img.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+        .unwrap();
+    out
+}
+
+#[test]
+fn icons_are_named_by_their_key() {
+    let tmp = tempfile::tempdir().unwrap();
+    assert!(march(tmp.path(), &["new", "m"]).status.success());
+    let dir = tmp.path().join("m");
+    fs::create_dir_all(dir.join("icons/focus")).unwrap();
+    fs::write(dir.join("icons/focus/industry.png"), png(64, 64)).unwrap();
+    fs::write(
+        dir.join("src/main.march"),
+        "focusTree T for BEL {\n    focus A {\n        name = \"A\"\n        icon = industry\n    }\n}\n",
+    )
+    .unwrap();
+    let out = march(&dir, &["build"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let tree = read(&dir.join("target/default/m/common/national_focus/m_T.txt"));
+    assert!(tree.contains("icon = GFX_m__industry\n"), "{tree}");
+    let gfx: Vec<String> = fs::read_dir(dir.join("target/default/m/interface"))
+        .unwrap()
+        .map(|e| read(&e.unwrap().path()))
+        .collect();
+    assert!(
+        gfx.iter().any(|g| g.contains("\"GFX_m__industry\"")),
+        "{gfx:?}"
+    );
+}
+
 const TESTS: &str = r#"test "Belgium gets power" for BEL {
     setup { politicalPower += 50 }
     expect { politicalPower >= 50 }

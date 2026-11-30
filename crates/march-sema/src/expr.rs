@@ -276,10 +276,13 @@ impl<'a> Checker<'a> {
                 }
             }
             Some(Type::Ident) => {
-                return (
-                    TExpr::constant(Value::Ident(n.to_owned()), Type::Ident, span),
-                    1,
-                );
+                let icon = format!("{}__{n}", self.input.mod_id);
+                let name = if self.input.icons.contains(&icon) {
+                    icon
+                } else {
+                    n.to_owned()
+                };
+                return (TExpr::constant(Value::Ident(name), Type::Ident, span), 1);
             }
             _ => {}
         }

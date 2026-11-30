@@ -40,7 +40,13 @@ The built assets reach the compile stage: the build calls
 (default: `compile`, ignoring them), where `BuiltAssets { icons:
 Vec<IconSprite>, flags: Vec<String> }` lists every icon (key, group,
 generated name, texture, sprite names) and flag name. The checker resolves
-icon references and lints report missing icons through it (contract 4 §2);
+icon references through it (`CheckInput::icons` = the generated names):
+where an `Ident` is expected, a bare identifier equal to an icon's key with
+`_` for folders (`icons/focus/industry.png` → `industry`,
+`icons/events/brussels.png` → `events_brussels`) becomes the icon's
+generated name (`<mod_id>__industry`); every other identifier is kept (a
+game sprite, or the generated name written out). The missing-icon lint
+(W1106) counts the icons' sprites as existing (contract 4 §2).
 `BuildReport::assets` holds the same.
 
 ## 1b. Translations (`loc/translations.csv`)

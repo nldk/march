@@ -191,12 +191,14 @@ fn pack_lib(project: &Project, pack: &dyn GamePack) -> (Vec<SourceInput>, Vec<Di
 }
 
 /// Parses every source file of `project`, loads the pack's `lib/` and runs
-/// the type checker with `game`.
+/// the type checker with `game` and the project's built icons (their
+/// generated names resolve short icon references, `CheckInput::icons`).
 pub fn check_project(
     project: &Project,
     variant: &Variant,
     pack: &dyn GamePack,
     game: GameData,
+    assets: &BuiltAssets,
 ) -> Checked {
     let mut diagnostics = Vec::new();
     let mut files = Vec::new();
@@ -232,6 +234,7 @@ pub fn check_project(
         },
         game,
         ids: project.ids.clone(),
+        icons: assets.icons.iter().map(|i| i.name.clone()).collect(),
     };
     let output = march_sema::check(&input, pack);
     Checked {
@@ -241,9 +244,15 @@ pub fn check_project(
 }
 
 impl Driver {
-    fn run(&self, project: &Project, variant: &Variant, pack: &dyn GamePack) -> CompileResult {
+    fn run(
+        &self,
+        project: &Project,
+        variant: &Variant,
+        pack: &dyn GamePack,
+        assets: &BuiltAssets,
+    ) -> CompileResult {
         let (game, game_diags) = load_game_data(pack, &self.game);
-        let mut checked = check_project(project, variant, pack, game);
+        let mut checked = check_project(project, variant, pack, game, assets);
         checked.diagnostics.splice(0..0, game_diags);
         let mod_id = &project.manifest.r#mod.id;
         let mut result = CompileResult {
@@ -279,18 +288,18 @@ impl Driver {
 
 impl Compiler for Driver {
     fn compile(&self, project: &Project, variant: &Variant, pack: &dyn GamePack) -> CompileResult {
-        self.run(project, variant, pack)
+        self.run(project, variant, pack, &BuiltAssets::default())
     }
 
+    /// Icon names resolve short icon references; the build itself passes
+    /// the icons' sprites to the missing-icon lint (W1106).
     fn compile_with_assets(
         &self,
         project: &Project,
         variant: &Variant,
         pack: &dyn GamePack,
-        _assets: &BuiltAssets,
+        assets: &BuiltAssets,
     ) -> CompileResult {
-        // The checker has no icon input yet; the build passes the assets'
-        // sprites to the missing-icon lint (W1106) itself.
-        self.run(project, variant, pack)
+        self.run(project, variant, pack, assets)
     }
 }

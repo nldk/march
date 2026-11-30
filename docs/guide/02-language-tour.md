@@ -376,7 +376,8 @@ focusTree Belgium for BEL {
   you only say it once (writing it twice, as above, is fine too).
 - `available (…)`, `bypass (…)` — conditions.
 - `time` (default `70 days`), `icon` (default `goal_unknown`; `GFX_` is
-  added), `aiWeight` (default 1), `name` (required) and `desc`.
+  added; an image of your own from `icons/focus/industry.png` is
+  `icon = industry`), `aiWeight` (default 1), `name` (required) and `desc`.
 - `reward { … }` — runs on the country when the focus completes.
 
 Focus names must be unique within your mod (they become

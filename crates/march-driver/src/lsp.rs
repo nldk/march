@@ -183,6 +183,9 @@ impl Semantics for SemaSemantics {
             variant: Variant::default(),
             game: self.game_data(pack),
             ids,
+            // Icons are built by `march build`; here short icon names stay
+            // as written (they are not errors either way).
+            icons: Vec::new(),
         };
         let checked: BTreeSet<FileId> = files.iter().map(|f| f.id).collect();
         march_sema::check(&input, pack)

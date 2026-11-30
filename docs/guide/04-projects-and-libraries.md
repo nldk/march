@@ -267,9 +267,15 @@ the kind:
 
 | You add | Sprite name | Use it as |
 |---|---|---|
-| `icons/focus/industry.png` | `GFX_belgium_rework__industry` (plus the `_shine` animation) | `icon = belgium_rework__industry` on a focus |
+| `icons/focus/industry.png` | `GFX_belgium_rework__industry` (plus the `_shine` animation) | `icon = industry` on a focus |
 | `icons/ideas/neutrality.png` | `GFX_idea_belgium_rework__neutrality` | a national spirit's picture |
-| `icons/events/brussels.png` (any other folder) | `GFX_belgium_rework__events_brussels` | `picture = belgium_rework__events_brussels` |
+| `icons/events/brussels.png` (any other folder) | `GFX_belgium_rework__events_brussels` | `picture = events_brussels` on an event |
+
+In code, name an icon by its path below its kind's folder, with `_` for
+sub-folders (`icons/army/tank.png` → `army_tank`); MARCH writes the
+generated name. Any other name is used as written, so the game's own
+sprites work too (`icon = goal_generic_production`). Writing the generated
+name (`belgium_rework__industry`) also works.
 
 For flags, name the file after the country tag: `flags/BEL.png`. MARCH writes
 the three sizes the game needs (82×52, 41×26 and 10×7, TGA). An image with a

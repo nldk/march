@@ -180,7 +180,7 @@ Unknown attributes are error E0106.
 | `Percent` | a `Fixed` that is a fraction (`5%` = 0.05) |
 | `Days` | an `Int` number of days |
 | `String` | player-visible text (becomes localisation) |
-| `Ident` | an identifier value (compile-time only; used to build names) |
+| `Ident` | an identifier value (compile-time only; used to build names). A bare identifier naming one of the project's icons by key (`industry` for `icons/focus/industry.png`, `army_tank` for `icons/army/tank.png`) becomes the icon's generated name (contract 3 §1a) |
 | `List<T>` | compile-time list |
 | scope types | from the game pack, e.g. `Country`, `State`, `Character` |
 | reference kinds | from construct schemas (`defines`), e.g. `Focus`, `Event` |
