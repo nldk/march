@@ -664,7 +664,9 @@ dependencies = [
  "clap",
  "march-assets",
  "march-build",
+ "march-codegen",
  "march-diagnostics",
+ "march-driver",
  "march-gamepack",
  "march-hoi4",
  "march-ir",
@@ -693,6 +695,25 @@ name = "march-diagnostics"
 version = "0.1.0"
 dependencies = [
  "serde",
+]
+
+[[package]]
+name = "march-driver"
+version = "0.1.0"
+dependencies = [
+ "march-build",
+ "march-check",
+ "march-codegen",
+ "march-diagnostics",
+ "march-gamepack",
+ "march-hoi4",
+ "march-ir",
+ "march-lsp",
+ "march-pdx",
+ "march-project",
+ "march-sema",
+ "march-syntax",
+ "tempfile",
 ]
 
 [[package]]

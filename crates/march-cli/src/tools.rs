@@ -1,14 +1,20 @@
 //! Stages and tools other tracks provide. Each is one line to plug in.
 
-use march_build::compiler::{Compiler, PlaceholderCompiler};
+use march_build::compiler::Compiler;
 use march_build::session::Session;
 use march_build::tools::{Formatter, LanguageServer};
+use march_codegen::Item;
 use march_diagnostics::{Diagnostic, FileId};
+use march_driver::{Driver, GameSource, check_project, load_game_data};
 use march_ir::ir::{IrDecl, IrLoc};
 
-/// The compile stage (tracks A–C). Replace with the real compiler.
-pub fn compiler() -> Box<dyn Compiler> {
-    Box::new(PlaceholderCompiler)
+/// The compile stage (parser, type checker, code generation) for a
+/// session: game data from the session's install (`--game-dir`,
+/// `MARCH_GAME_DIR` or detected).
+pub fn compiler(session: &Session) -> Box<dyn Compiler> {
+    Box::new(Driver {
+        game: GameSource::Install(session.game_install.clone()),
+    })
 }
 
 /// The formatter for `march fmt` (track A).
@@ -36,10 +42,11 @@ impl Formatter for SyntaxFormatter {
     }
 }
 
-/// The language server for `march lsp` (track H).
+/// The language server for `march lsp` (track H) with the type checker.
 pub fn language_server() -> Option<Box<dyn LanguageServer>> {
     Some(Box::new(march_lsp::MarchLanguageServer {
         packs: crate::packs::packs(),
+        semantics: || Box::new(march_driver::lsp::SemaSemantics::default()),
     }))
 }
 
@@ -53,8 +60,23 @@ pub struct CheckedProgram {
     pub diagnostics: Vec<Diagnostic>,
 }
 
-/// Parses and checks the session's project (track B). `None` until the
-/// type checker is plugged in.
-pub fn checked_program(_session: &Session) -> Option<CheckedProgram> {
-    None
+/// Parses and checks the session's project.
+pub fn checked_program(session: &Session) -> Option<CheckedProgram> {
+    let game = GameSource::Install(session.game_install.clone());
+    let (data, mut diagnostics) = load_game_data(&*session.pack, &game);
+    let checked = check_project(&session.project, &session.variant, &*session.pack, data);
+    diagnostics.extend(checked.all_diagnostics());
+    let mut decls = Vec::new();
+    let mut loc = checked.output.loc.clone();
+    for item in checked.output.items {
+        if let Item::Decl { decl, loc: l } = item {
+            decls.push(decl);
+            loc.extend(l);
+        }
+    }
+    Some(CheckedProgram {
+        decls,
+        loc,
+        diagnostics,
+    })
 }

@@ -257,7 +257,7 @@ fn open_session(args: &BuildArgs) -> Result<Session<'static>, Failed> {
 
 /// Builds (and prints diagnostics); `Err` when there were errors.
 fn build(session: &Session, mode: BuildMode) -> Result<BuildReport, Failed> {
-    let compiler = tools::compiler();
+    let compiler = tools::compiler(session);
     let report = session.build(&*compiler, mode).map_err(report_error)?;
     print_diagnostics(&report.diagnostics, &session.project.sources);
     if report.has_errors() {
