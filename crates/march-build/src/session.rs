@@ -61,7 +61,7 @@ impl<'r> Session<'r> {
         let load = LoadOptions {
             cache_dir: opts.cache_dir.clone(),
         };
-        let (project, mut warnings) = Project::load(&root, &load)?;
+        let (mut project, mut warnings) = Project::load(&root, &load)?;
         let fail = |project: Project, d: Diagnostic| BuildError::Diagnostics {
             sources: project.sources,
             diagnostics: vec![d],
@@ -95,6 +95,7 @@ impl<'r> Session<'r> {
             }
             warnings.extend(check_game_version(&project, &*pack, install));
         }
+        project.register_pack_lib(&*pack);
         let search = ModSearch {
             workshop_dirs: game_install
                 .as_deref()

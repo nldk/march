@@ -206,6 +206,41 @@ impl Project {
     }
 }
 
+impl Project {
+    /// Registers the game pack's `lib/*.march` files (sorted by name) in
+    /// `sources` with [`Origin::PackLib`], so diagnostics in them render
+    /// with their path (`<pack>/lib/<file>`). Returns their ids in that
+    /// order; files already registered keep their ids. Unreadable files are
+    /// skipped (the compiler reports them).
+    pub fn register_pack_lib(&mut self, pack: &dyn march_gamepack::GamePack) -> Vec<FileId> {
+        let mut paths: Vec<PathBuf> = fs::read_dir(pack.lib_dir())
+            .map(|rd| {
+                rd.filter_map(|e| e.ok().map(|e| e.path()))
+                    .filter(|p| p.extension().is_some_and(|e| e == SOURCE_EXT))
+                    .collect()
+            })
+            .unwrap_or_default();
+        paths.sort();
+        let mut ids = Vec::new();
+        for path in paths {
+            if let Some(id) = self.sources.find_path(&path) {
+                ids.push(id);
+                continue;
+            }
+            let Ok(text) = read_text(&path) else {
+                continue;
+            };
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            let display = format!("{}/lib/{name}", pack.id());
+            let origin = Origin::PackLib {
+                pack: pack.id().to_owned(),
+            };
+            ids.push(self.sources.add(display, path, text, origin));
+        }
+        ids
+    }
+}
+
 /// Registers asset images and the translation table in `sources` so
 /// diagnostics can point at them: every file below `icons/` and `flags/`
 /// (no text; images are read by the build) and `loc/translations.csv`.
