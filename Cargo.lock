@@ -461,6 +461,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "march-check"
+version = "0.1.0"
+dependencies = [
+ "march-codegen",
+ "march-diagnostics",
+ "march-gamepack",
+ "march-ir",
+ "march-pdx",
+ "march-project",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "march-cli"
 version = "0.1.0"
 dependencies = [
