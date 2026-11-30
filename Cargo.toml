@@ -30,8 +30,8 @@ march-assets = { path = "crates/march-assets" }
 march-codegen = { path = "crates/march-codegen" }
 march-sema = { path = "crates/march-sema" }
 march-build = { path = "crates/march-build" }
-march-preview = { path = "crates/march-preview" }
 march-check = { path = "crates/march-check" }
+march-preview = { path = "crates/march-preview" }
 sha2 = "0.10"
 notify = "8"
 tempfile = "3"

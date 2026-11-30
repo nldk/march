@@ -24,10 +24,10 @@ pub struct FakePack {
     pub install: Option<PathBuf>,
     /// Extra descriptor files (to test path checks).
     pub extra_descriptor: Vec<(PathBuf, Vec<u8>)>,
-    /// `asset_spec()`; `None` → icons/ and flags/ are ignored.
-    pub assets: Option<march_assets::AssetSpec>,
     /// `GamePack::check_rules`.
     pub checks: Option<CheckRules>,
+    /// `asset_spec()`; `None` → icons/ and flags/ are ignored.
+    pub assets: Option<march_assets::AssetSpec>,
 }
 
 impl Default for FakePack {
@@ -38,8 +38,8 @@ impl Default for FakePack {
             mod_dir: None,
             install: None,
             extra_descriptor: Vec::new(),
-            assets: None,
             checks: None,
+            assets: None,
         }
     }
 }
@@ -184,10 +184,10 @@ pub struct FakeCompiler {
     pub extra: Vec<GeneratedFile>,
     pub diagnostics: Vec<Diagnostic>,
     pub assign_ids: Vec<String>,
-    /// `CompileResult::loc`.
-    pub loc: Option<march_pdx::LocFile>,
     /// Returned as `CompileResult::program` (the checked program).
     pub program: Option<Program>,
+    /// `CompileResult::loc`.
+    pub loc: Option<march_pdx::LocFile>,
 }
 
 impl Compiler for FakeCompiler {
