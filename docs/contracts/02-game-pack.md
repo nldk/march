@@ -686,11 +686,22 @@ generated layer is §3's `sync_generated`. `steam_app_id` from `pack.toml`.
 
 **Assets** (`asset_spec`):
 
-| Folder in `icons/` | Texture (`.dds`, `Bgra8`) | Sprites |
+| Folder in `icons/` | Texture (`.dds`, `DxtAuto`) | Sprites |
 |---|---|---|
 | (any other) | `gfx/interface/<mod_id>/<name>.dds` | `interface/<mod_id>_icons.gfx`: `GFX_<name>` |
 | `focus/` | `gfx/interface/goals/<mod_id>/<name>.dds` | `interface/<mod_id>_goals.gfx`: `GFX_<name>`; `interface/<mod_id>_goals_shine.gfx`: `GFX_<name>_shine` |
 | `ideas/` | `gfx/interface/ideas/<mod_id>/<name>.dds` | `interface/<mod_id>_ideas.gfx`: `GFX_idea_<name>` |
+
+Textures are `DxtAuto` (`march_assets::dds::DdsFormat`): DXT1 (BC1) when
+every pixel is opaque, else DXT5 (BC3), no mipmaps, header like the game's
+own (`gfx/interface/naval_deploy_button.dds`: FourCC, `LINEARSIZE` = block
+data size, caps `0x1000`). HOI4 1.20 loads such textures in its interface
+(`gfx/interface/*.dds`: 26 DXT1, 25 DXT5, sides not multiples of 4 such as
+the 45 × 45 DXT5 `archipelago_icon.dds`); vanilla's own goal and idea icons
+are uncompressed, which MARCH still offers (`Bgra8`). Other formats:
+`Bgra8` (A8R8G8B8, lossless), `Dxt1`, `Dxt5`; blocks are encoded with
+`texpresso` (cluster fit, colour weighted by alpha) and tested against an
+independent decoder (`bcdec_rs`).
 
 `<name>` is the generated name (`<mod_id>__<path parts>`). The shine sprite
 is the game's standard focus shine: `effectFile = "gfx/FX/buttonstate.lua"`,

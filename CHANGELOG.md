@@ -82,7 +82,9 @@ stop with E0906.
   save games working.
 - `march.ids.toml`: stable event numbers; `@renamedFrom`/`@id` to keep them.
 - Assets: PNG icons to `.dds` with generated sprite files (focus icons with
-  shine, ideas, others); flags to the game's three TGA sizes.
+  shine, ideas, others), DXT5-compressed (DXT1 when opaque) like the game's
+  interface textures, about a quarter of the uncompressed size; flags to
+  the game's three TGA sizes.
 - Translations through `loc/translations.csv`, with missing and outdated
   reports.
 - Checks: events nothing fires, unreachable focuses, flags set but never
