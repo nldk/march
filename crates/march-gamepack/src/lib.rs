@@ -207,6 +207,13 @@ pub trait GamePack: Send + Sync {
     fn visuals(&self) -> Option<&dyn visuals::Visuals> {
         None
     }
+
+    /// How to read the game's map (province bitmap, provinces, states,
+    /// countries) for the Studio's map view: `march_map::load_cached(source,
+    /// install, cache)`. `None` → this game has no map support.
+    fn map_source(&self) -> Option<&dyn march_map::MapSource> {
+        None
+    }
 }
 
 /// Every preview `pack` draws for `decls`, in source order. Children of a

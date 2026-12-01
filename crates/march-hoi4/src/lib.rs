@@ -13,6 +13,7 @@ mod game;
 mod install;
 pub mod layout;
 mod manifest;
+mod map;
 pub mod preview;
 mod testing;
 mod util;
@@ -263,6 +264,11 @@ impl GamePack for Hoi4Pack {
 
     fn visuals(&self) -> Option<&dyn march_gamepack::visuals::Visuals> {
         Some(&visuals::Hoi4Visuals)
+    }
+
+    /// The 1936 map: `map/`, `history/states`, country tags and colours.
+    fn map_source(&self) -> Option<&dyn march_map::MapSource> {
+        Some(&map::Hoi4Map)
     }
 }
 

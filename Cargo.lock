@@ -2194,6 +2194,7 @@ dependencies = [
  "march-assets",
  "march-diagnostics",
  "march-ir",
+ "march-map",
  "march-pdx",
  "march-preview",
  "march-project",
@@ -2212,6 +2213,7 @@ dependencies = [
  "march-diagnostics",
  "march-gamepack",
  "march-ir",
+ "march-map",
  "march-pdx",
  "march-preview",
  "march-project",
@@ -2248,6 +2250,17 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "march-map"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "march-gamepack",
+ "march-hoi4",
+ "sha2",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
