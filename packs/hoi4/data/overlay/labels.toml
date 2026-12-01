@@ -265,3 +265,36 @@ label = "Neighboring countries"
 [[label]]
 iterator = "neighborStates"
 label = "Neighboring states"
+
+# Labels for entries the spirits/decisions/characters work defined in other overlay files
+# (they replaced entries of the ui_*.toml files).
+
+[[label]]
+effect = "activate_mission"
+label = "Activate mission"
+group = "Events & flow"
+params = { value = "Mission" }
+
+[[label]]
+trigger = "has_active_mission"
+label = "Has active mission"
+group = "Events & flow"
+params = { value = "Mission" }
+
+[[label]]
+effect = "swap_ideas"
+label = "Swap ideas"
+group = "Ideas & characters"
+params = { remove_idea = "Remove idea", add_idea = "Add idea" }
+
+[[label]]
+effect = "retire_character"
+label = "Retire character"
+group = "Ideas & characters"
+params = { value = "Character" }
+
+[[label]]
+trigger = "has_character"
+label = "Has character"
+group = "Ideas & characters"
+params = { value = "Character" }

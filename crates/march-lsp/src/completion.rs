@@ -126,6 +126,13 @@ impl Env<'_> {
             .or_else(|| self.table?.region_at(self.file, offset)?.scope.clone())
     }
 
+    /// Inside a modifier block (`block x: modifier`), per the checker.
+    fn in_modifier_block(&self, offset: u32) -> bool {
+        self.table
+            .and_then(|t| t.region_at(self.file, offset))
+            .is_some_and(|r| r.mode == RegionMode::Modifier)
+    }
+
     fn want(&self, offset: u32) -> Want {
         if let Some((site, _)) = &self.call {
             let clause_trigger = self.pack.is_some_and(|pack| {
@@ -146,6 +153,28 @@ impl Env<'_> {
             Some(r) if r.mode == RegionMode::Trigger => Want::Triggers,
             _ => Want::Both,
         }
+    }
+}
+
+/// The pack's modifiers by MARCH name, for modifier blocks.
+fn modifier_items(items: &mut Items, pack: &PackInfo) {
+    for m in &pack.data().modifiers {
+        let unit = match m.unit {
+            Some(march_gamepack::data::ParamUnit::Percent) => " (%)",
+            Some(march_gamepack::data::ParamUnit::Days) => " (days)",
+            None => "",
+        };
+        let label = if m.label.is_empty() {
+            String::new()
+        } else {
+            format!("{} — ", m.label)
+        };
+        items.add(
+            &m.march_name,
+            CompletionItemKind::PROPERTY,
+            format!("{label}{}{unit}", m.game_name),
+            (!m.description.is_empty()).then(|| m.description.clone()),
+        );
     }
 }
 
@@ -173,6 +202,11 @@ pub fn complete(env: &Env<'_>, offset: u32) -> Vec<CompletionItem> {
                 let want = env.want(offset);
                 project_members(&mut items, env, scope.as_deref());
                 pack_members(&mut items, pack, scope.as_deref(), want);
+            }
+        }
+        Ctx::General if env.in_modifier_block(offset) => {
+            if let Some(pack) = env.pack {
+                modifier_items(&mut items, pack);
             }
         }
         Ctx::General => {

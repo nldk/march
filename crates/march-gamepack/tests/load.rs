@@ -227,7 +227,7 @@ fn property_value_link() {
     assert_eq!(d.property("Country", "pp").unwrap().value, None);
 }
 
-/// Editor labels (contract 2 §4.8): on the entry itself, or from a
+/// Editor labels (contract 2 §4.9): on the entry itself, or from a
 /// `[[label]]` entry in another file, merged in any order; the entry's own
 /// label wins.
 #[test]

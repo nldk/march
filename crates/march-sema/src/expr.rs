@@ -324,6 +324,9 @@ impl<'a> Checker<'a> {
                 if let Some((v, t)) = self.enum_value(e, n) {
                     return (TExpr::constant(v, t, span), 1);
                 }
+                if let Some(v) = self.game_enum_value(e, n, span) {
+                    return (v, 1);
+                }
             }
             Some(Type::Ident) => {
                 let icon = format!("{}__{n}", self.input.mod_id);
@@ -412,6 +415,39 @@ impl<'a> Checker<'a> {
             },
             Type::Enum(ty.to_owned()),
         ))
+    }
+
+    /// A value of an enum backed by game data (`[[enum]] objects`): an
+    /// object of that kind, named as in the game. No objects of the kind
+    /// (degraded mode): accepted with W0301. Unknown with data: E0201.
+    fn game_enum_value(&mut self, ty: &str, name: &str, span: Span) -> Option<TExpr> {
+        let kind = self
+            .data
+            .enums
+            .iter()
+            .find(|e| e.name == ty)?
+            .objects
+            .clone()?;
+        let objs = self.input.game.objects.get(&kind);
+        match objs {
+            Some(v) if !v.is_empty() => {
+                if !v.iter().any(|o| o.id == name) {
+                    self.error(
+                        codes::UNKNOWN_NAME,
+                        format!("the game has no {ty} `{name}`"),
+                        span,
+                    );
+                    return Some(TExpr::error(span));
+                }
+            }
+            _ => self.degraded(ty, name, span),
+        }
+        let value = Value::Enum {
+            ty: ty.to_owned(),
+            march: name.to_owned(),
+            game: name.to_owned(),
+        };
+        Some(TExpr::constant(value, Type::Enum(ty.to_owned()), span))
     }
 
     fn unique_enum_value(&self, name: &str) -> Option<(Value, Type)> {

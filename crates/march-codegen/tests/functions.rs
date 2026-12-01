@@ -69,7 +69,7 @@ fn plan(fns: &[FnDef], decls: &[IrDecl]) -> FnPlan {
 fn on_use(d: &IrDecl) -> &Vec<IrEffect> {
     match &d.blocks["on_use"] {
         IrBlock::Effect(e) => e,
-        IrBlock::Trigger(_) => panic!("effect block expected"),
+        _ => panic!("effect block expected"),
     }
 }
 

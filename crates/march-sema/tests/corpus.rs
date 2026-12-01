@@ -80,7 +80,16 @@ fn invalid_examples_report_their_code() {
             .unwrap_or_else(|| panic!("{} has no expect line", path.display()))
             .to_string();
         let (pd, out) = check_file(&path, false, &[]);
-        let all: Vec<_> = pd.iter().chain(&out.diagnostics).map(|d| d.code).collect();
+        let mut all: Vec<_> = pd.iter().chain(&out.diagnostics).map(|d| d.code).collect();
+        // Errors only the pack's hooks find (E13xx) come from code generation.
+        if !out.has_errors() {
+            let cg = march_codegen::generate(
+                &out.codegen_input(MOD),
+                &out.construct_registry(),
+                &pack(),
+            );
+            all.extend(cg.diagnostics.iter().map(|d| d.code));
+        }
         if !all.contains(&expected.as_str()) {
             failures.push(format!(
                 "{}: expected {expected}, got {all:?}",

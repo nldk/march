@@ -8,19 +8,6 @@
 # ---- effects ---------------------------------------------------------------
 
 [[effect]]
-game_name = "swap_ideas"
-scopes = ["Country"]
-params = [
-    { name = "remove_idea", ty = { ref = "Idea" }, label = "Remove idea" },
-    { name = "add_idea", ty = { ref = "Idea" }, label = "Add idea" },
-    { name = "days", ty = "int", unit = "days", optional = true, label = "Duration" },
-    { name = "add_days", ty = "int", unit = "days", optional = true, label = "Extra duration" },
-]
-description = "Replace one national spirit with another."
-label = "Swap ideas"
-group = "Ideas & characters"
-
-[[effect]]
 game_name = "add_dynamic_modifier"
 scopes = ["Country", "State", "Character"]
 params = [
@@ -86,14 +73,6 @@ label = "Add unit leader trait"
 group = "Ideas & characters"
 
 [[effect]]
-game_name = "retire_character"
-scopes = ["Country"]
-params = [{ name = "value", ty = "ident", label = "Character" }]
-description = "Remove a character from the country and all its roles."
-label = "Retire character"
-group = "Ideas & characters"
-
-[[effect]]
 game_name = "retire_country_leader"
 scopes = ["Country"]
 params = [{ name = "value", ty = "bool", label = "Retire" }]
@@ -128,14 +107,6 @@ params = [
 ]
 description = "Has the scope this dynamic modifier."
 label = "Has dynamic modifier"
-group = "Ideas & characters"
-
-[[trigger]]
-game_name = "has_character"
-scopes = ["Country"]
-params = [{ name = "value", ty = "ident", label = "Character" }]
-description = "Has the country this character."
-label = "Has character"
 group = "Ideas & characters"
 
 [[trigger]]

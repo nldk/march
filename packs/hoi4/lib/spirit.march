@@ -1,0 +1,43 @@
+// HOI4 national spirits (ideas of the `country` category). Lowered by the
+// pack's Rust hook "spirit" (crates/march-hoi4/src/spirit.rs) into
+// `ideas = { country = { … } }` in common/ideas/<mod>_ideas.txt.
+//
+//     spirit WarEconomy for BEL {
+//         name = "War Economy"
+//         picture = generic_production_bonus
+//         modifiers { stability = -5%  productionSpeedIndustrialComplex = 10% }
+//         cancelIf (stability < 20%)
+//     }
+//
+// Use it with `addIdeas(WarEconomy)`, `removeIdeas`, `hasIdea`,
+// `addTimedIdea(WarEconomy, 180 days)` and `swapIdeas(remove: A, add: B)`.
+// A `for` tag adds `original_tag = TAG` to `allowed` (vanilla convention;
+// `allowed` does not stop `addIdeas`).
+construct spirit for Country {
+    name id prefixed
+    defines Idea
+
+    // Localisation `<id>` and `<id>_desc`.
+    field name: String
+    field desc: String = ""
+    // Sprite `GFX_idea_<picture>` (vanilla ideas write it this way); a name
+    // starting with `GFX_` is used as it is. `icons/ideas/x.png` → `x`.
+    field picture: Ident = generic_production_bonus
+    // In the `hidden_ideas` category instead of `country`: not shown.
+    field hidden: Bool = false
+
+    clause allowed: trigger
+    // `allowed_civil_war`: kept by the breakaway side of a civil war.
+    clause allowedCivilWar: trigger
+    clause available: trigger
+    clause visible: trigger
+    // `cancel`: the spirit is removed when this becomes true.
+    clause cancelIf: trigger
+
+    // `modifier = { … }`
+    block modifiers: modifier
+    block onAdd: effect
+    block onRemove: effect
+
+    lower with hook "spirit"
+}

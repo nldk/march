@@ -192,5 +192,6 @@ pub(crate) fn load(install: &Path) -> Result<GameData, PackError> {
     let mut objects = BTreeMap::new();
     objects.insert("Country".to_string(), countries);
     objects.insert("State".to_string(), states);
+    crate::game_enums::load(install, &mut objects);
     Ok(GameData { version, objects })
 }

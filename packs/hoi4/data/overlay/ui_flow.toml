@@ -25,14 +25,6 @@ label = "Unlock focus"
 group = "Events & flow"
 
 [[effect]]
-game_name = "activate_mission"
-scopes = ["Country"]
-params = [{ name = "value", ty = "ident", label = "Mission" }]
-description = "Activate a mission, ignoring its trigger."
-label = "Activate mission"
-group = "Events & flow"
-
-[[effect]]
 game_name = "activate_targeted_decision"
 scopes = ["Country", "State"]
 params = [
@@ -51,14 +43,6 @@ scopes = ["Country"]
 params = [{ name = "value", ty = { ref = "Focus" }, label = "Focus" }]
 description = "Has the country completed this focus."
 label = "Has completed focus"
-group = "Events & flow"
-
-[[trigger]]
-game_name = "has_active_mission"
-scopes = ["Country"]
-params = [{ name = "value", ty = "ident", label = "Mission" }]
-description = "Has the country this mission active."
-label = "Has active mission"
 group = "Events & flow"
 
 [[trigger]]

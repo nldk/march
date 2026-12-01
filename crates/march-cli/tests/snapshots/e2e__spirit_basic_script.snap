@@ -1,0 +1,37 @@
+---
+source: crates/march-cli/tests/e2e.rs
+expression: "generated(\"spirit_basic\", \"common/ideas/corpus_ideas.txt\")"
+---
+ideas = {
+	country = {
+		corpus__WarEconomy = {
+			picture = generic_production_bonus
+			allowed = {
+				original_tag = BEL
+			}
+			available = {
+				NOT = {
+					has_war = yes
+				}
+			}
+			cancel = {
+				has_stability < 0.2
+			}
+			modifier = {
+				stability_factor = -0.05
+				production_speed_industrial_complex_factor = 0.1
+				political_power_gain = 0.1
+			}
+			on_add = {
+				add_political_power = 10
+			}
+		}
+		corpus__ArmedNeutrality = {
+			picture = generic_production_bonus
+			modifier = {
+				war_support_factor = -0.1
+				consumer_goods_factor = 0.05
+			}
+		}
+	}
+}

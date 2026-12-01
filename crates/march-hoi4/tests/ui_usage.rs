@@ -1,5 +1,5 @@
 //! Counts how often vanilla HOI4 focus trees and events use each effect and
-//! trigger (contract 2 §4.8: the Studio's `ui_*.toml` overlay entries were
+//! trigger (contract 2 §4.9: the Studio's `ui_*.toml` overlay entries were
 //! chosen from this list). Reads the installed game; never copies its files.
 //!
 //! `cargo test -p march-hoi4 --test ui_usage -- --ignored --nocapture`

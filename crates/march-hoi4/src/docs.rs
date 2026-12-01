@@ -5,7 +5,8 @@
 
 use crate::manifest::PackManifest;
 use march_gamepack::data::{
-    CallDef, PackData, PackError, ParamDef, ParamType, ScopeDef, ValueDef, camel_case,
+    CallDef, ModifierDef, PackData, PackError, ParamDef, ParamType, ParamUnit, ScopeDef, ValueDef,
+    camel_case,
 };
 use march_gamepack::platform::UserDirs;
 use std::collections::HashSet;
@@ -255,6 +256,111 @@ pub fn parse_values(variables_md: &str, data: &mut PackData) {
     }
 }
 
+/// One `## name` entry of `modifiers_documentation.md`.
+struct ModifierDoc {
+    /// Game name; templates (`production_speed_<Building>_factor`) keep
+    /// their `<…>` placeholder.
+    name: String,
+    boolean: bool,
+    categories: Vec<String>,
+    description: String,
+    /// `Modified types` of a template.
+    types: Vec<String>,
+}
+
+fn modifier_docs(md: &str) -> Vec<ModifierDoc> {
+    let mut out = Vec::new();
+    for section in sections(md) {
+        // Templates: `<span id="…"></span>production_speed_<Building>_factor`.
+        let name = match section.name.rfind("</span>") {
+            Some(i) => section.name[i + "</span>".len()..].trim(),
+            None => section.name,
+        };
+        let valid = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '<' | '>');
+        if name.is_empty() || !name.chars().all(valid) {
+            continue;
+        }
+        let mut doc = ModifierDoc {
+            name: name.to_owned(),
+            boolean: false,
+            categories: Vec::new(),
+            description: String::new(),
+            types: Vec::new(),
+        };
+        let mut typed = false;
+        let list = |rest: &str| -> Vec<String> {
+            rest.split(',')
+                .map(|p| p.trim().to_owned())
+                .filter(|p| !p.is_empty())
+                .collect()
+        };
+        for line in &section.lines {
+            let t = line.trim();
+            if t == "* Boolean" {
+                doc.boolean = true;
+                typed = true;
+            } else if t.starts_with("* Number with") {
+                typed = true;
+            } else if let Some(rest) = t.strip_prefix("* **Categories**:") {
+                doc.categories = list(rest);
+            } else if let Some(rest) = t.strip_prefix("* **Description**:") {
+                doc.description = rest.trim().to_owned();
+            } else if let Some(rest) = t.strip_prefix("* **Modified types**:") {
+                doc.types = list(rest);
+            }
+        }
+        if typed {
+            out.push(doc);
+        }
+    }
+    out
+}
+
+/// Adds the modifiers of `modifiers_documentation.md` to `data` (contract
+/// 2 §4.8). Templates (`production_speed_<Building>_factor`) are expanded
+/// over their `Modified types`; a plain entry wins over an expansion. MARCH
+/// name: camelCase with a trailing `_factor` dropped unless a modifier
+/// without it exists; `_factor` modifiers are percentages; `Boolean` ones
+/// are `bool`, the rest untyped (`Fixed`).
+pub fn parse_modifiers(md: &str, data: &mut PackData) {
+    let docs = modifier_docs(md);
+    let mut entries: Vec<(String, &ModifierDoc)> = Vec::new();
+    let mut seen = HashSet::new();
+    for doc in docs.iter().filter(|d| !d.name.contains('<')) {
+        if seen.insert(doc.name.clone()) {
+            entries.push((doc.name.clone(), doc));
+        }
+    }
+    for doc in docs.iter().filter(|d| d.name.contains('<')) {
+        let (Some(open), Some(close)) = (doc.name.find('<'), doc.name.find('>')) else {
+            continue;
+        };
+        for ty in &doc.types {
+            let name = format!("{}{ty}{}", &doc.name[..open], &doc.name[close + 1..]);
+            if !name.contains('<') && seen.insert(name.clone()) {
+                entries.push((name, doc));
+            }
+        }
+    }
+    for (name, doc) in entries {
+        let base = name.strip_suffix("_factor");
+        let march = match base {
+            Some(b) if !seen.contains(b) => camel_case(b),
+            _ => camel_case(&name),
+        };
+        data.modifiers.push(ModifierDef {
+            game_name: name.clone(),
+            march_name: march,
+            ty: doc.boolean.then_some(ParamType::Bool),
+            unit: base.and(Some(ParamUnit::Percent)).filter(|_| !doc.boolean),
+            categories: doc.categories.clone(),
+            label: String::new(),
+            group: String::new(),
+            description: doc.description.clone(),
+        });
+    }
+}
+
 /// MARCH scope name of a documentation scope (`UNIT_LEADER` →
 /// `UnitLeader`), adding a `[[scope]]` entry when it is new.
 fn value_scope(game: &str, data: &mut PackData) -> String {
@@ -331,7 +437,8 @@ fn cached(install: &Path, cache: &Path) -> Result<(String, PathBuf), PackError> 
 
 /// Marks the shape of the generated layer; a cached file without the
 /// current line was written by an older MARCH and is regenerated.
-const FORMAT_LINE: &str = "# march generated layer format: 2 (effects, triggers, values)";
+const FORMAT_LINE: &str =
+    "# march generated layer format: 3 (effects, triggers, values, modifiers)";
 
 fn current_format(path: &Path) -> bool {
     std::fs::read_to_string(path).is_ok_and(|t| t.lines().take(5).any(|l| l == FORMAT_LINE))
@@ -360,6 +467,11 @@ pub(crate) fn sync_with(
         && let Ok(text) = std::fs::read_to_string(install.join(doc))
     {
         parse_values(&text, &mut data);
+    }
+    if let Some(doc) = &manifest.modifiers_doc
+        && let Ok(text) = std::fs::read_to_string(install.join(doc))
+    {
+        parse_modifiers(&text, &mut data);
     }
     let text = toml::to_string(&data).map_err(|e| PackError::Io {
         path: out.clone(),

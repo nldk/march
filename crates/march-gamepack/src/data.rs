@@ -81,7 +81,7 @@ pub struct ParamDef {
     /// its `for` scope type, other keys = its `Bool` fields as `yes`/`no`).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub ref_match: BTreeMap<String, String>,
-    /// Editor label of the parameter ("Days", "Target country"); §4.8.
+    /// Editor label of the parameter ("Days", "Target country"); §4.9.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
 }
@@ -107,10 +107,10 @@ pub struct CallDef {
     pub params: Vec<ParamDef>,
     #[serde(default)]
     pub description: String,
-    /// Editor label ("Add political power"); §4.8. Optional.
+    /// Editor label ("Add political power"); §4.9. Optional.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
-    /// Editor group in the "+ add" menu ("Politics"); §4.8. Optional.
+    /// Editor group in the "+ add" menu ("Politics"); §4.9. Optional.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
 }
@@ -166,10 +166,10 @@ pub struct PropertyDef {
     /// arithmetic (E0309).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<String>,
-    /// Editor label ("Stability"); §4.8. Optional.
+    /// Editor label ("Stability"); §4.9. Optional.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
-    /// Editor group ("Stability & war support"); §4.8. Optional.
+    /// Editor group ("Stability & war support"); §4.9. Optional.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
 }
@@ -213,7 +213,7 @@ pub struct LinkDef {
     /// changing scope (`is_owned_by` for `owner`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub equals_trigger: Option<String>,
-    /// Editor label ("Capital state"); §4.8. Optional.
+    /// Editor label ("Capital state"); §4.9. Optional.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
 }
@@ -229,7 +229,7 @@ pub struct IteratorDef {
     /// `any_owned_state`
     #[serde(default)]
     pub trigger_form: Option<String>,
-    /// Editor label ("Owned states"); §4.8. Optional.
+    /// Editor label ("Owned states"); §4.9. Optional.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
 }
@@ -239,10 +239,44 @@ pub struct IteratorDef {
 pub struct EnumDef {
     pub name: String,
     /// (MARCH name, game name)
+    #[serde(default)]
     pub values: Vec<(String, String)>,
+    /// Values also come from the installed game: every `GameData::objects`
+    /// entry of this kind is a value whose MARCH name is its game name
+    /// (`career_officer`). Without game data for the kind (degraded mode)
+    /// any identifier is accepted with W0301.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub objects: Option<String>,
 }
 
-/// Editor text for an entry defined elsewhere (contract 2 §4.8): `[[label]]`.
+/// One modifier the game knows (`stability_factor = -0.05` in a modifier
+/// block). Key: `game_name`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModifierDef {
+    pub game_name: String,
+    /// Defaults to `camel_case(game_name)`.
+    #[serde(default)]
+    pub march_name: String,
+    /// `int`, `fixed` or `bool`; `None` reads as `fixed`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ty: Option<ParamType>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit: Option<ParamUnit>,
+    /// The game's categories (`country`, `army`, …), for grouping.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub categories: Vec<String>,
+    /// Display name for editors (`Stability`).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label: String,
+    /// Editor group (`Politics`).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub group: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub description: String,
+}
+
+/// Editor text for an entry defined elsewhere (contract 2 §4.9): `[[label]]`.
 /// Names exactly one entry with one of `effect` / `trigger` (game name),
 /// `property` (MARCH name, every scope unless `scope` is given), `link` or
 /// `iterator` (MARCH name, every `from_scope`). Fills the entry's `label`,
@@ -317,7 +351,9 @@ pub struct PackData {
     pub enums: Vec<EnumDef>,
     #[serde(default, rename = "value")]
     pub values: Vec<ValueDef>,
-    /// Editor labels for entries defined in other files (§4.8).
+    #[serde(default, rename = "modifier", skip_serializing_if = "Vec::is_empty")]
+    pub modifiers: Vec<ModifierDef>,
+    /// Editor labels for entries defined in other files (§4.9).
     #[serde(default, rename = "label", skip_serializing_if = "Vec::is_empty")]
     pub labels: Vec<LabelDef>,
 }
@@ -377,6 +413,11 @@ impl PackData {
                 v.march_name = camel_case(&v.game_name);
             }
         }
+        for m in &mut data.modifiers {
+            if m.march_name.is_empty() {
+                m.march_name = camel_case(&m.game_name);
+            }
+        }
         data.apply_labels();
         Ok(data)
     }
@@ -423,6 +464,7 @@ impl PackData {
             }),
             enums: merge(self.enums, over.enums, |e| e.name.clone()),
             values: merge(self.values, over.values, |v| v.game_name.clone()),
+            modifiers: merge(self.modifiers, over.modifiers, |m| m.game_name.clone()),
             labels: merge(self.labels, over.labels, LabelDef::key),
         };
         out.apply_labels();
@@ -430,7 +472,7 @@ impl PackData {
     }
 
     /// Copies `[[label]]` entries into the entries they name, where those
-    /// have no label/group of their own (§4.8). Run after every merge.
+    /// have no label/group of their own (§4.9). Run after every merge.
     pub fn apply_labels(&mut self) {
         for l in &self.labels {
             let calls = l
@@ -475,6 +517,10 @@ impl PackData {
 
     pub fn trigger(&self, game_name: &str) -> Option<&TriggerDef> {
         self.triggers.iter().find(|t| t.game_name == game_name)
+    }
+
+    pub fn modifier(&self, game_name: &str) -> Option<&ModifierDef> {
+        self.modifiers.iter().find(|m| m.game_name == game_name)
     }
 
     pub fn value(&self, game_name: &str) -> Option<&ValueDef> {

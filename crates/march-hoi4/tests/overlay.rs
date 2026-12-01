@@ -29,7 +29,7 @@ fn overlay_files() -> BTreeMap<String, PackData> {
         .collect()
 }
 
-/// The editor groups of the HOI4 pack (contract 2 §4.8).
+/// The editor groups of the HOI4 pack (contract 2 §4.9).
 const GROUPS: &[&str] = &[
     "Politics",
     "Stability & war support",
@@ -41,7 +41,7 @@ const GROUPS: &[&str] = &[
     "Events & flow",
 ];
 
-/// Studio entries (`ui_*.toml`) and `[[label]]`s (contract 2 §4.8): each
+/// Studio entries (`ui_*.toml`) and `[[label]]`s (contract 2 §4.9): each
 /// entry is defined in one overlay file only, every label names an entry
 /// that exists, and every Studio or labelled entry has a label and a group.
 #[test]

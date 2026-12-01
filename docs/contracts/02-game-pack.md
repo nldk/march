@@ -100,8 +100,21 @@ plus `march/packs/hoi4`), and `Hoi4Pack::load(root, Some(generated))` to merge
 it under the overlay. The version folder is `rawVersion` from
 `launcher-settings.json` with characters outside `[A-Za-z0-9._-]` replaced by
 `_`; an existing file for that version is reused when its header carries the
-current layer format line (`# march generated layer format: 2 (effects,
-triggers, values)`); a file written by an older MARCH is regenerated.
+current layer format line (`# march generated layer format: 3 (effects,
+triggers, values, modifiers)`); a file written by an older MARCH is
+regenerated.
+
+**Modifiers** (`modifiers_doc`, HOI4 `modifiers_documentation.md`,
+optional): every `## name` entry with a `* Number with N decimal places`
+or `* Boolean` line becomes a `[[modifier]]` (§4.8) with `categories` from
+`* **Categories**:` and `description` from `* **Description**:`. Templates
+(`##  <span …></span>production_speed_<Building>_factor`) are expanded over
+their `* **Modified types**:` list; a plain entry of the same name wins.
+`march_name` is camelCase with a trailing `_factor` dropped unless a
+modifier without it exists (`stability_factor` → `stability`,
+`conscription_factor` → `conscriptionFactor`); `_factor` modifiers get
+`unit = "percent"`, `Boolean` ones `ty = "bool"`, the rest no type
+(`Fixed`). `march_hoi4::parse_modifiers(md, &mut data)`.
 
 **Game values** (`variables_doc`, HOI4 `dynamic_variables_documentation.md`,
 optional: a game without it syncs without values): every `### name` entry
@@ -347,7 +360,18 @@ trigger_form = "any_owned_state"    # optional
 [[enum]]
 name = "Ideology"
 values = [["Democratic", "democratic"], ["Fascist", "fascism"]]   # [MARCH, game]
+
+[[enum]]
+name = "LeaderTrait"
+objects = "LeaderTrait"   # optional: values from GameData::objects["LeaderTrait"]
 ```
+
+`objects` (optional): the installed game's objects of that kind
+(`GamePack::load_game`) are values too, with MARCH name = game name
+(`career_officer`). Without objects of that kind (degraded mode) any
+identifier is accepted with W0301 and written as it is; with them an
+unknown name is E0201. `values` defaults to empty. Values resolve where
+the enum type is expected (fields, parameters).
 
 ### 4.7 `[[value]]` — key: `game_name`
 ```toml
@@ -366,9 +390,27 @@ In MARCH it is a member of its scopes, looked up after links, properties,
 Assigning to it is E0308. The generated layer lists every documented value
 (§3); overlay entries type them.
 
-### 4.8 Editor labels and groups (MARCH Studio) — optional
+### 4.8 `[[modifier]]` — key: `game_name`
+```toml
+[[modifier]]
+game_name = "stability_factor"   # as written in a modifier block
+march_name = "stability"         # optional, default camelCase(game_name)
+ty = "fixed"                     # optional: "int", "fixed" (default) or "bool"
+unit = "percent"                 # optional
+categories = ["country"]         # optional: the game's categories
+label = "Stability"              # optional: display name for editors
+group = "Politics"               # optional: editor group
+description = ""
+```
+
+What a modifier block (`block x: modifier`, contract 1 §8.4) may contain:
+`stability = -5%` → `stability_factor = -0.05`. The generated layer lists
+every documented modifier (§3); the overlay types the common ones and gives
+them labels and groups (editors list modifiers by `group`, then `label`).
+
+### 4.9 Editor labels and groups (MARCH Studio) — optional
 Only the Studio's visual condition/effect lists read these; the compiler
-ignores them. All are optional and additive.
+ignores them (`[[modifier]]` has its own `label`/`group`, §4.8). All are optional and additive.
 
 | Where | Key | Meaning |
 |---|---|---|
@@ -421,6 +463,11 @@ names map to `GameData::objects` kinds through `GamePack::comptime_lists()`
 |---|---|---|---|---|
 | `countries: List<Country>` | `Country` | tag (`BEL`) from `common/country_tags/*.txt`; tags after `dynamic_tags = yes` skipped | English name (loc key = tag), else the tag | `file` (String) |
 | `states: List<State>` | `State` | state id (`6`) from `history/states/*.txt`, sorted by id | English name (loc key from `name`, e.g. `STATE_6`), else the key | `owner` (Country tag), `category` (Ident), `manpower` (Int), `march_name` (below) |
+| — | `SubIdeology` | each key of an ideology's `types` in `common/ideologies/*.txt` (`conservatism`) | the id | — |
+| — | `LeaderTrait` | each key of `leader_traits` in `common/country_leader/*.txt` (country leader and advisor traits) | the id | — |
+| — | `UnitLeaderTrait` | each key of `leader_traits` in `common/unit_leader/*.txt` (army and navy leader traits; `leader_skills` files are not traits) | the id | — |
+
+The last three back the enums of the same names (§4.6 `objects`).
 
 In MARCH, `state.id`, `state.name` and `state.<prop>` read these; `owner` has
 type `Country` and resolves through the `Country` objects. English
@@ -476,6 +523,8 @@ pub trait GamePack: Send + Sync {
     /// Lint, conflict-checker, error.log and `march test` rules
     /// (HOI4: packs/hoi4/checks.toml).
     fn check_rules(&self) -> Option<&CheckRules> { None }
+    /// Container depth of an output file's top-level blocks (below).
+    fn merge_depth(&self, path: &str) -> usize { 0 }
     /// Where effects run once when a new game starts: `StartupEffects {
     /// path, blocks }`, the effects nested in `blocks` (outermost first)
     /// in the file at `path`. `extend` variable defaults (contract 1 §9.2).
@@ -592,6 +641,15 @@ pub trait LoweringHook: Send + Sync {
   province bitmap fails. Callers use `march_map::load_cached(source,
   install, <pack cache folder>)` (cache at `<pack cache>/<version>/map.bin`).
 - Hooks are named by construct schemas: `lower with hook "focus"`.
+- `merge_depth(path)` (default 0): code generation merges a lowering's
+  top-level block into the last block with the same key already in that
+  file (its children are appended), recursively for that many levels, so
+  database files keep one wrapper: with depth 2,
+  `ideas = { country = { A } }` + `ideas = { country = { B } }` →
+  `ideas = { country = { A B } }`. Deeper blocks, scalars and raw text are
+  never merged; source map lines stay exact. The `startup_effects` blocks
+  are written first, so a lowering writing the same blocks (HOI4:
+  `recruitAtStart` characters in `on_startup`) merges into them.
 - `preview(decl, loc)` (default: `None`, nothing to preview): a
   `march_preview::TreePreview` of a declaration the pack can draw (spec §10),
   laid out exactly as in the generated files; `loc` are the checker's
@@ -666,8 +724,20 @@ chooses it: `country_event` for Country events, `news_event` for
 `unit_leader_event` match `news = no`, so an extern news event is never
 fired as one; `state_event` takes `triggerFor: EventRecipient` →
 `trigger_for = controller`, as vanilla `events/USA.txt`), `hasFlag`/`setFlag`/`clearFlag`
-(`Flag` refs), `addIdeas`/`removeIdeas`/`hasIdea` (`Idea` refs), `isOwnedBy`,
-`tag`. Every name is checked against the 1.20 documentation by an ignored
+(`Flag` refs), `addIdeas`/`removeIdeas`/`hasIdea`,
+`addTimedIdea(idea, days: Days)` (`add_timed_idea = { idea days }`),
+`swapIdeas(remove:, add:)` (`swap_ideas = { remove_idea add_idea }`)
+(`Idea` refs), `recruitCharacter`/`retireCharacter`/`promoteCharacter`/
+`hasCharacter` (`Character` refs), `activateDecision`/`activateMission`/
+`removeMission`/`hasDecision`/`hasActiveMission` (`Decision` refs),
+`isOwnedBy`, `tag`. Modifiers (`modifiers.toml`): the ~45 modifiers vanilla
+national spirits use most, with units (`industrial_capacity_factory` and
+other non-`_factor` percentages included), labels and groups (Politics,
+Industry, Research, Manpower, Army); an ignored test checks their names
+against the generated rule. Enums (`characters.toml`): `AdvisorSlot`
+(`politicalAdvisor` … `highCommand` → the `character_slot`s of
+`common/idea_tags/00_idea.txt`), `Gender`, and `SubIdeology`,
+`LeaderTrait`, `UnitLeaderTrait` backed by game data (§5). Every name is checked against the 1.20 documentation by an ignored
 test (`crates/march-hoi4/tests/overlay.rs`), game values against
 `dynamic_variables_documentation.md` (the part before `@`, in the scope
 they are read in).
@@ -681,7 +751,11 @@ they are read in).
 `focus` many),
 `focus` (contract 1 §8.4 plus `desc`, `aiWeight`), `test` (for Country,
 `name id prefixed`, block `setup: effect`, child `expect` many) and `expect`
-(`name none`, `body: trigger`) for `march test`:
+(`name none`, `body: trigger`) for `march test`; `spirit`,
+`decisionCategory`/`decision` and `character` with its roles
+`countryLeader`, `advisor`, `corpsCommander`, `fieldMarshal`, `navyLeader`
+(design: `docs/superpowers/specs/2026-12-01-march-ideas-decisions-characters.md`;
+fields are documented in the `.march` files):
 
 ```
 test "Belgium gets factories" for BEL {
@@ -743,7 +817,42 @@ body entry, which the checker reinterprets as the `name none` child
   to another focus on its row; nothing else moves (dependants use the
   base position). Hint targets are generated IDs, or a MARCH
   name matching a unique `…__<name>` (E1312 otherwise); hint cycles are E1313.
-- `option`, `focus` → empty output (lowered by their parent).
+- `spirit` → `common/ideas/<mod_id>_ideas.txt` (merge depth 2):
+  `ideas = { country = { <id> = { picture allowed allowed_civil_war
+  available visible cancel modifier on_add on_remove } } }`
+  (`hidden_ideas` for `hidden = true`). `picture` as written (the game adds
+  `GFX_idea_` unless it starts with `GFX_`); a `for` tag adds
+  `original_tag = TAG` to `allowed`. Loc `<id>`, `<id>_desc` (re-keyed).
+- `decisionCategory` → `common/decisions/categories/<mod_id>_decision_categories.txt`:
+  `<id> = { icon priority visible_when_empty allowed visible }` (`for` tag
+  → `original_tag` in `allowed`), and its decisions →
+  `common/decisions/<mod_id>_decisions.txt` (merge depth 1): `<category id>
+  = { <id> = { icon priority cost fire_only_once days_remove days_re_enable
+  days_mission_timeout is_good allowed visible available activation
+  cancel_trigger modifier complete_effect remove_effect timeout_effect
+  cancel_effect ai_will_do = { factor } } }`. Defaults are not written,
+  except `cost` (always, except on missions where it is 0) and
+  `ai_will_do`. Loc `<id>`, `<id>_desc` for both. **E1317**: `activation`
+  or `timeout` on a decision without `missionDays`.
+- `character` → `common/characters/<mod_id>_<TAG>.txt`
+  (`<mod_id>_characters.txt` without a `for` tag; merge depth 1):
+  `characters = { <id> = { name = <id> portraits = { civilian|army|navy =
+  { large = GFX_… } } gender = female country_leader = { ideology traits }
+  advisor = { slot idea_token cost allowed available visible traits on_add
+  on_remove ai_will_do } corps_commander|field_marshal = { traits skill
+  attack_skill defense_skill planning_skill logistics_skill visible }
+  navy_leader = { … maneuvering_skill coordination_skill … } } }`. Portrait
+  kinds follow the roles (civilian: leader/advisor, army: commanders, navy:
+  admiral). `idea_token` = the ID, `<id>_<slot>` with several advisor
+  roles. An advisor's `allowed` gets `original_tag = TAG`. `recruitAtStart`
+  / `promoteAtStart` → `common/on_actions/<mod_id>_on_actions.txt` (merge
+  depth 3): `on_actions = { on_startup = { effect = { TAG = {
+  recruit_character = <id> promote_character = <id> } } } }` (`on_startup`
+  runs once when a new game starts; history files are not touched).
+  **E1318**: either without a `for` tag, or `promoteAtStart` without a
+  `countryLeader` role. Loc `<id>`.
+- `option`, `focus`, `decision`, the character roles (hook
+  `characterRole`) → empty output (lowered by their parent).
 - `test`, `expect` → empty output: tests never reach a normal build. Debug
   builds call **`testRunner`** once (`checks.toml [tests]`, contract 4 §5)
   with a synthetic declaration (`generated_id` = `<mod_id>_tests.1`, field
@@ -797,6 +906,8 @@ generated layer is §3's `sync_generated`. `steam_app_id` from `pack.toml`.
 | (any other) | `gfx/interface/<mod_id>/<name>.dds` | `interface/<mod_id>_icons.gfx`: `GFX_<name>` |
 | `focus/` | `gfx/interface/goals/<mod_id>/<name>.dds` | `interface/<mod_id>_goals.gfx`: `GFX_<name>`; `interface/<mod_id>_goals_shine.gfx`: `GFX_<name>_shine` |
 | `ideas/` | `gfx/interface/ideas/<mod_id>/<name>.dds` | `interface/<mod_id>_ideas.gfx`: `GFX_idea_<name>` |
+| `decisions/` | `gfx/interface/decisions/<mod_id>/<name>.dds` | `interface/<mod_id>_decisions.gfx`: `GFX_decision_<name>` |
+| `decision_categories/` | `gfx/interface/decisions/categories/<mod_id>/<name>.dds` | `interface/<mod_id>_decision_categories.gfx`: `GFX_decision_category_<name>` |
 
 Textures are `DxtAuto` (`march_assets::dds::DdsFormat`): DXT1 (BC1) when
 every pixel is opaque, else DXT5 (BC3), no mipmaps, header like the game's

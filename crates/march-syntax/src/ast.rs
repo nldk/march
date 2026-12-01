@@ -224,6 +224,9 @@ pub enum SchemaName {
 pub enum Context {
     Effect,
     Trigger,
+    /// Schema blocks only (`block modifiers: modifier`): `name = value`
+    /// modifier entries checked against the pack's `[[modifier]]` data.
+    Modifier,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
