@@ -83,6 +83,8 @@ pub struct State {
     /// Victory points: province and value.
     pub victory_points: Vec<(ProvinceId, f64)>,
     pub impassable: bool,
+    /// Resources the state produces (`oil`, `steel`, …): name → amount.
+    pub resources: BTreeMap<String, f64>,
 }
 
 /// A country that can own states.
@@ -103,6 +105,14 @@ pub struct Region {
     pub provinces: Vec<ProvinceId>,
 }
 
+/// A railway: a line through provinces, with a level (1 = lowest).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Railway {
+    pub level: u32,
+    /// The provinces it runs through, in order.
+    pub provinces: Vec<ProvinceId>,
+}
+
 /// Everything a [`crate::MapSource`] reads from the game, before anything
 /// is derived. [`crate::Map::build`] turns it into a [`crate::Map`].
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -118,6 +128,10 @@ pub struct MapInput {
     pub continents: Vec<String>,
     /// The map wraps around horizontally (the left and right edge touch).
     pub wrap_x: bool,
+    /// Provinces with a supply hub (a node of the supply network).
+    pub supply_nodes: Vec<ProvinceId>,
+    /// Railways between supply hubs.
+    pub railways: Vec<Railway>,
     /// Problems the source found while reading (bad lines, unreadable files).
     pub warnings: Vec<crate::MapWarning>,
 }

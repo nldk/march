@@ -1,0 +1,66 @@
+# march-studio-map
+
+MARCH Studio's map scene: the installed game's map, drawn on the GPU with a
+custom wgpu pipeline inside egui. Data comes only from `march-map` through
+the project's game pack (`GamePack::map_source()`); the crate names no game.
+
+```rust
+// Once, when the app starts (eframe's wgpu render state):
+march_studio_map::init(cc.wgpu_render_state.as_ref().unwrap());
+
+// The scene tab:
+let mut view = march_studio_map::MapView::new();
+view.ui(ui, &mut studio_ctx); // loads the map in the background the first time
+```
+
+Without `init` the view still loads, hovers and selects, and says the GPU
+renderer is not set up. `init_with` takes the egui renderer's MSAA sample
+count and depth format when they are not eframe's defaults (1, none).
+
+## How it draws
+
+- The province raster is an `R32Uint` texture (uploaded once per map).
+- Two 256-wide lookup textures per view, indexed by province id: colour
+  (`Rgba8Unorm`, alpha = how much it covers the base) and info
+  (`Rgba32Uint`: state, owner, mode group, flags). A mode switch or a
+  selection uploads only these (~270 KB).
+- `map.wgsl` colours each screen pixel, wraps x, supersamples when zoomed
+  out, and finds borders by sampling neighbours: province < state < group
+  (strategic regions, continents) < country < coast, widths and fades by
+  zoom. Selection is a tinted fill and an accent outline; the hovered state
+  is lightened.
+- The game look (`MapSource::look`): land colour map with relief from the
+  height map, water colour map darkened with depth, a smooth river mask;
+  mode colours blend over it (`MapMode::look_blend`). Decoded on the
+  loading thread; toggled in the toolbar.
+- Labels, mode markers (supply hubs, railways, victory points), toolbar,
+  legend and hover card are egui shapes on top. Hover and click use the CPU
+  raster (`pick`), never GPU readback; land smaller than 10 points on
+  screen is picked within 6 points of the cursor.
+
+## API
+
+- `MapView`: `new`, `with_map(Arc<Map>)`, `with_loaded(Loaded)`,
+  `unavailable(Unavailable)`, `load(MapSpec, &Context)`, `ui(ui, cx)`,
+  `show(ui)`; `mode`/`set_mode`, `selection` (`MapSelection { province,
+  state, owner }`), `select_province`, `select_state`, `clear_selection`,
+  `hovered`, `fit_selection`, `fit_map`, `camera`/`camera_mut`,
+  `province_on_screen`, `game_look` (pub field), `has_game_look`.
+- `MapSpec::from_pack(pack)` (install from `MARCH_GAME_DIR` or the pack's
+  detection, cache in `$MARCH_CACHE_DIR/packs/<id>` or the user cache) and
+  `MapSpec::load()`.
+- `MapMode`: `Political`, `States`, `Terrain`, `StrategicRegions`,
+  `Supply`, `Resources`, `Buildings(i)` (index into `Scene::buildings`,
+  every building in the data), `VictoryPoints`, `Continents`.
+- `Scene` (tables, labels, region index), `modes::{colors, legend,
+  overlay, detail}`, `pick::pick`, `labels::place`, `MapCamera`.
+
+## Tests
+
+`cargo test -p march-studio-map` runs without a GPU or the game. Needing
+both (ignored):
+
+```sh
+cargo test -p march-studio-map --test screens -- --ignored --nocapture   # target/studio-screens/map_*.png, frame time
+cargo test --release -p march-studio-map --test perf -- --ignored --nocapture  # mode switch < 50 ms
+```

@@ -141,7 +141,9 @@ stop with E0906.
   claims, buildings, victory points), country colours and names, strategic
   regions, border segments by kind, a binary cache (warm load 0.14 s) and
   an edit model with undo. `cargo run -p march-map --example render` draws
-  the political map.
+  the political map. Also state resources, 1.20 supply hubs and railways,
+  and where the game's own map pictures are (`MapSource::look`: colour,
+  water, height and river maps, read at runtime, never copied).
 
 ### Tool
 
@@ -191,6 +193,27 @@ stop with E0906.
   workspace symbols, folding, document links, outline, formatting,
   semantic highlighting. It never fetches libraries.
 - VS Code extension (`editors/vscode`) with a TextMate grammar.
+- MARCH Studio (`march studio`, in progress): a Unity-style editor with a
+  welcome screen, docked panels (Hierarchy, scene tabs, Inspector, Project,
+  Console) remembered per project in `.march-studio/layout.json` (ignored
+  by `march new`'s `.gitignore`), ▶ Play (save, build, install, start the
+  game through Steam, then the game's error log in the Console), Build and
+  Preview, live checking, saving with autosave, and a dialog when a file
+  changes on disk while it has unsaved changes.
+
+### Studio
+
+- Map scene (`march-studio-map`): the installed game's map drawn on the
+  GPU (wgpu shader over the province id raster; repainting a mode uploads
+  a small per-province table), wrapping east–west, with eased pan and zoom
+  (drag, wheel, arrows/WASD, +/−, F fits the selection, Home the map),
+  borders by kind, country and state names in the theme's fonts, a hover
+  card (state, owner, cores, category, buildings, victory points; tiny
+  islands stay pickable) and click selection. Modes: political, states,
+  terrain, strategic regions, supply (hubs and railways over
+  infrastructure), resources, buildings, victory points and continents,
+  each with a legend; the game's own look (terrain colours, relief, water,
+  rivers) under any mode. Without the game it says what is missing.
 
 ### Showcase
 

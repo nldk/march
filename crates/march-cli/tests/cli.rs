@@ -517,3 +517,55 @@ fn lsp_accepts_the_stdio_flag_editors_pass() {
     assert!(out.status.success(), "{}", stderr(&out));
     assert!(String::from_utf8_lossy(&out.stdout).contains("capabilities"));
 }
+
+/// `march studio DIR` starts the Studio program with the folder (absolute).
+#[cfg(unix)]
+#[test]
+fn studio_launches_the_studio_program() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let args_file = tmp.path().join("args.txt");
+    let fake = tmp.path().join("fake-studio");
+    fs::write(
+        &fake,
+        format!("#!/bin/sh\necho \"$@\" > '{}'\n", args_file.display()),
+    )
+    .unwrap();
+    fs::set_permissions(&fake, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::create_dir(tmp.path().join("proj")).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_march"))
+        .current_dir(tmp.path())
+        .args(["studio", "proj"])
+        .env("MARCH_STUDIO", &fake)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", stderr(&out));
+    let start = std::time::Instant::now();
+    while !args_file.is_file() || fs::read_to_string(&args_file).unwrap().is_empty() {
+        assert!(start.elapsed().as_secs() < 10, "the studio was not started");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let args = fs::read_to_string(&args_file).unwrap();
+    assert_eq!(
+        args.trim(),
+        tmp.path().join("proj").display().to_string(),
+        "absolute folder"
+    );
+}
+
+#[test]
+fn studio_reports_a_missing_program() {
+    let tmp = tempfile::tempdir().unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_march"))
+        .current_dir(tmp.path())
+        .arg("studio")
+        .env("MARCH_STUDIO", tmp.path().join("no-such-studio"))
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    let err = stderr(&out);
+    assert!(
+        err.contains("not installed") && err.contains("no-such-studio"),
+        "{err}"
+    );
+}

@@ -10,7 +10,7 @@
 
 use crate::bin::{Codec, Reader, Writer, record};
 use crate::input::{
-    Adjacency, AdjacencyKind, Country, MapInput, ProvinceDef, ProvinceKind, Region, State,
+    Adjacency, AdjacencyKind, Country, MapInput, ProvinceDef, ProvinceKind, Railway, Region, State,
 };
 use crate::map::{Map, Parts, ProvinceRaster};
 use crate::{MapError, MapWarning};
@@ -30,6 +30,28 @@ pub trait MapSource: Send + Sync {
     fn inputs(&self, install: &Path) -> Vec<PathBuf>;
     /// Reads the map from the game files.
     fn read(&self, install: &Path) -> Result<MapInput, MapError>;
+    /// Where the game's own map pictures are, for drawing the map the way
+    /// the game does (none by default). They are read at runtime by the
+    /// viewer and never cached or copied.
+    fn look(&self, _install: &Path) -> MapLook {
+        MapLook::default()
+    }
+}
+
+/// The game's own map pictures ([`MapSource::look`]); every one optional.
+/// All cover the whole map, rows top-down, at any resolution.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct MapLook {
+    /// Land colour (a DDS or 24-bit BMP).
+    pub colormap: Option<PathBuf>,
+    /// Water colour (a DDS or 24-bit BMP).
+    pub water_colormap: Option<PathBuf>,
+    /// Height, an 8-bit indexed BMP whose palette is grey levels.
+    pub heightmap: Option<PathBuf>,
+    /// Rivers, an 8-bit indexed BMP: indices below 254 are river pixels.
+    pub rivers: Option<PathBuf>,
+    /// Height (0–1) of the sea surface in the height map.
+    pub sea_level: Option<f32>,
 }
 
 /// Whether [`load_cached`] used the cache.
@@ -43,7 +65,7 @@ pub enum CacheStatus {
 
 const MAGIC: &[u8; 8] = b"MARCHMAP";
 /// Bump when the encoding or `Parts` change.
-const FORMAT: u32 = 1;
+const FORMAT: u32 = 2;
 
 /// The game version as a folder name: characters outside `[A-Za-z0-9._-]`
 /// become `_`.
@@ -245,7 +267,9 @@ record!(State {
     province_buildings,
     victory_points,
     impassable,
+    resources,
 });
+record!(Railway { level, provinces });
 record!(Country { tag, name, color });
 record!(Region {
     id,
@@ -262,6 +286,8 @@ record!(Parts {
     regions,
     continents,
     wrap_x,
+    supply_nodes,
+    railways,
     warnings,
 });
 

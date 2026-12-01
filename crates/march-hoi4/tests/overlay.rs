@@ -2,13 +2,320 @@
 //! uses, with the right shapes, even without an installed game.
 
 use march_gamepack::GamePack;
-use march_gamepack::data::{PackData, ParamType, ParamUnit, PropertyDef, Sugar};
+use march_gamepack::data::{CallDef, PackData, ParamType, ParamUnit, PropertyDef, Sugar};
 use march_hoi4::Hoi4Pack;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::Path;
 
 mod common;
 
 fn data() -> PackData {
     Hoi4Pack::bundled().unwrap().data().clone()
+}
+
+/// Every overlay file on its own, by file name (`country.toml`, `ui_politics.toml`, …).
+fn overlay_files() -> BTreeMap<String, PackData> {
+    let dir = Hoi4Pack::bundled_root().join("data/overlay");
+    std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|e| e == "toml"))
+        .map(|p| {
+            let name = p.file_name().unwrap().to_string_lossy().into_owned();
+            let text = std::fs::read_to_string(&p).unwrap();
+            let data = PackData::from_toml(&text).unwrap_or_else(|e| panic!("{name}: {e}"));
+            (name, data)
+        })
+        .collect()
+}
+
+/// The editor groups of the HOI4 pack (contract 2 §4.9).
+const GROUPS: &[&str] = &[
+    "Politics",
+    "Stability & war support",
+    "Industry & buildings",
+    "Military",
+    "Diplomacy",
+    "Ideas & characters",
+    "Flags & variables",
+    "Events & flow",
+];
+
+/// Studio entries (`ui_*.toml`) and `[[label]]`s (contract 2 §4.9): each
+/// entry is defined in one overlay file only, every label names an entry
+/// that exists, and every Studio or labelled entry has a label and a group.
+#[test]
+fn ui_entries_are_defined_once() {
+    let files = overlay_files();
+    assert!(files.keys().any(|f| f.starts_with("ui_")), "no ui_*.toml");
+    let mut effects: HashMap<String, &str> = HashMap::new();
+    let mut triggers: HashMap<String, &str> = HashMap::new();
+    let mut props: HashMap<(String, String), &str> = HashMap::new();
+    let mut enums: HashMap<String, &str> = HashMap::new();
+    fn once<'f, K: std::hash::Hash + Eq + std::fmt::Debug>(
+        seen: &mut HashMap<K, &'f str>,
+        key: K,
+        file: &'f str,
+    ) {
+        let what = format!("{key:?}");
+        if let Some(prev) = seen.insert(key, file) {
+            panic!("{what} is defined in {prev} and {file}");
+        }
+    }
+    let mut ui_calls: HashSet<(bool, String)> = HashSet::new();
+    let mut ui_props: HashSet<(String, String)> = HashSet::new();
+    for (file, d) in &files {
+        let file = file.as_str();
+        let ui = file.starts_with("ui_");
+        for e in &d.effects {
+            once(&mut effects, e.game_name.clone(), file);
+            if ui {
+                ui_calls.insert((false, e.game_name.clone()));
+            }
+        }
+        for t in &d.triggers {
+            once(&mut triggers, t.game_name.clone(), file);
+            if ui {
+                ui_calls.insert((true, t.game_name.clone()));
+            }
+        }
+        for p in &d.properties {
+            once(&mut props, (p.scope.clone(), p.name.clone()), file);
+            if ui {
+                ui_props.insert((p.scope.clone(), p.name.clone()));
+            }
+        }
+        for e in &d.enums {
+            once(&mut enums, e.name.clone(), file);
+        }
+    }
+
+    let d = data();
+    let mut labelled_calls: HashSet<(bool, String)> = HashSet::new();
+    let mut labelled_props: HashSet<String> = HashSet::new();
+    for l in &d.labels {
+        let named = [
+            l.effect.is_some(),
+            l.trigger.is_some(),
+            l.property.is_some(),
+            l.link.is_some(),
+            l.iterator.is_some(),
+        ];
+        assert_eq!(named.iter().filter(|x| **x).count(), 1, "{l:?}");
+        if let Some(n) = &l.effect {
+            assert!(d.effect(n).is_some(), "[[label]] names unknown effect {n}");
+            labelled_calls.insert((false, n.clone()));
+        }
+        if let Some(n) = &l.trigger {
+            assert!(
+                d.trigger(n).is_some(),
+                "[[label]] names unknown trigger {n}"
+            );
+            labelled_calls.insert((true, n.clone()));
+        }
+        if let Some(n) = &l.property {
+            assert!(
+                d.properties
+                    .iter()
+                    .any(|p| &p.name == n && l.scope.as_ref().is_none_or(|s| s == &p.scope)),
+                "[[label]] names unknown property {n}"
+            );
+            labelled_props.insert(n.clone());
+        }
+        if let Some(n) = &l.link {
+            assert!(
+                d.links.iter().any(|x| &x.march_name == n),
+                "[[label]] names unknown link {n}"
+            );
+        }
+        if let Some(n) = &l.iterator {
+            assert!(
+                d.iterators.iter().any(|x| &x.march_name == n),
+                "[[label]] names unknown iterator {n}"
+            );
+        }
+        for k in l.params.keys() {
+            let call = l
+                .effect
+                .as_deref()
+                .and_then(|n| d.effect(n))
+                .or_else(|| l.trigger.as_deref().and_then(|n| d.trigger(n)));
+            let call = call.unwrap_or_else(|| panic!("params on a non-call [[label]] {l:?}"));
+            assert!(
+                call.params.iter().any(|p| &p.name == k),
+                "[[label]] {}: no parameter {k}",
+                call.game_name
+            );
+        }
+    }
+
+    let group_ok = |what: &str, label: &Option<String>, group: &Option<String>| {
+        assert!(
+            label.as_deref().is_some_and(|l| !l.is_empty()),
+            "{what}: no label"
+        );
+        let g = group
+            .as_deref()
+            .unwrap_or_else(|| panic!("{what}: no group"));
+        assert!(GROUPS.contains(&g), "{what}: unknown group {g:?}");
+    };
+    let mut checked = 0;
+    let effects = d.effects.iter().map(|c| (false, c));
+    for (trigger, c) in effects.chain(d.triggers.iter().map(|c| (true, c))) {
+        let key = (trigger, c.game_name.clone());
+        let ui = ui_calls.contains(&key);
+        if !ui && !labelled_calls.contains(&key) {
+            continue;
+        }
+        checked += 1;
+        group_ok(&c.game_name, &c.label, &c.group);
+        if ui {
+            for p in &c.params {
+                assert!(
+                    p.label.as_deref().is_some_and(|l| !l.is_empty()),
+                    "{}: parameter {} has no label",
+                    c.game_name,
+                    p.name
+                );
+            }
+        }
+    }
+    assert!(
+        checked >= 140,
+        "only {checked} labelled effects and triggers"
+    );
+    for p in &d.properties {
+        if ui_props.contains(&(p.scope.clone(), p.name.clone())) || labelled_props.contains(&p.name)
+        {
+            group_ok(&format!("{}.{}", p.scope, p.name), &p.label, &p.group);
+        }
+    }
+    for l in &d.links {
+        assert!(
+            l.label.is_some(),
+            "link {}.{}: no label",
+            l.from_scope,
+            l.march_name
+        );
+    }
+    for i in &d.iterators {
+        assert!(
+            i.label.is_some(),
+            "iterator {}.{}: no label",
+            i.from_scope,
+            i.march_name
+        );
+    }
+}
+
+/// For each key `k` of interest, the keys found directly inside `k = { … }`
+/// blocks anywhere in the vanilla scripts below `dirs`.
+fn vanilla_block_keys(
+    install: &Path,
+    dirs: &[&str],
+    wanted: &HashSet<&str>,
+) -> HashMap<String, HashSet<String>> {
+    use march_pdx::{PdxNode, PdxValue};
+    fn walk(nodes: &[PdxNode], wanted: &HashSet<&str>, out: &mut HashMap<String, HashSet<String>>) {
+        for n in nodes {
+            if let PdxValue::Block(children) = &n.value {
+                if wanted.contains(n.key.as_str()) {
+                    out.entry(n.key.clone())
+                        .or_default()
+                        .extend(children.iter().map(|c| c.key.clone()));
+                }
+                walk(children, wanted, out);
+            }
+        }
+    }
+    fn files(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
+        let Ok(rd) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                files(&p, out);
+            } else if p.extension().is_some_and(|e| e == "txt") {
+                out.push(p);
+            }
+        }
+    }
+    let mut paths = Vec::new();
+    for d in dirs {
+        files(&install.join(d), &mut paths);
+    }
+    let mut out = HashMap::new();
+    for p in paths {
+        let bytes = std::fs::read(&p).unwrap();
+        let text = String::from_utf8_lossy(&bytes);
+        let (nodes, _) = march_pdx::reader::read_script(&text, march_diagnostics::FileId(0));
+        walk(&nodes, wanted, &mut out);
+    }
+    out
+}
+
+/// Block parameters of the Studio entries (`ui_*.toml`) are real keys: each
+/// appears in the entry's documentation section or inside a vanilla block of
+/// that effect/trigger.
+#[test]
+#[ignore = "needs an installed game"]
+fn ui_param_names_exist_in_docs_or_vanilla() {
+    let Some(install) = common::real_install() else {
+        return;
+    };
+    let read = |f: &str| std::fs::read_to_string(install.join("documentation").join(f)).unwrap();
+    let docs = march_hoi4::parse_docs(
+        &read("effects_documentation.md"),
+        &read("triggers_documentation.md"),
+    );
+    // Keys checked by hand where neither the doc section nor vanilla shows
+    // them (game name, key). Empty: every key is documented or used.
+    const ALLOWED: &[(&str, &str)] = &[];
+    let files = overlay_files();
+    let mut calls: Vec<(bool, CallDef)> = Vec::new();
+    for (file, d) in &files {
+        if file.starts_with("ui_") {
+            calls.extend(d.effects.iter().map(|c| (false, c.clone())));
+            calls.extend(d.triggers.iter().map(|c| (true, c.clone())));
+        }
+    }
+    let block = |c: &CallDef| !(c.params.len() == 1 && c.params[0].name == "value");
+    let wanted: HashSet<&str> = calls
+        .iter()
+        .filter(|(_, c)| block(c))
+        .map(|(_, c)| c.game_name.as_str())
+        .collect();
+    let vanilla = vanilla_block_keys(&install, &["common", "events", "history"], &wanted);
+    let words = |text: &str| -> HashSet<String> {
+        text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .filter(|w| !w.is_empty())
+            .map(str::to_owned)
+            .collect()
+    };
+    for (trigger, c) in &calls {
+        if !block(c) {
+            continue;
+        }
+        let doc = if *trigger {
+            docs.trigger(&c.game_name)
+        } else {
+            docs.effect(&c.game_name)
+        };
+        let doc = doc.unwrap_or_else(|| panic!("{} not documented", c.game_name));
+        let doc_words = words(&doc.description);
+        let used = vanilla.get(&c.game_name);
+        for p in &c.params {
+            assert!(
+                doc_words.contains(&p.name)
+                    || used.is_some_and(|u| u.contains(&p.name))
+                    || ALLOWED.contains(&(c.game_name.as_str(), p.name.as_str())),
+                "{}: parameter {} is neither documented nor used in vanilla",
+                c.game_name,
+                p.name
+            );
+        }
+    }
 }
 
 fn prop<'a>(d: &'a PackData, scope: &str, name: &str) -> &'a PropertyDef {

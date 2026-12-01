@@ -53,6 +53,13 @@ impl MapSource for Fake {
             provinces: vec![1, 2, 5],
         });
         input.continents.push("europe".into());
+        input.states[0].resources.insert("oil".into(), 12.0);
+        input.states[1].resources.insert("steel".into(), 4.5);
+        input.supply_nodes = vec![1, 3];
+        input.railways.push(Railway {
+            level: 2,
+            provinces: vec![1, 2, 4],
+        });
         Ok(input)
     }
 }
@@ -148,4 +155,21 @@ fn unwritable_cache_still_loads() {
     let (map, status) = load_cached(&source, &install, &cache).unwrap();
     assert_eq!(status, CacheStatus::Built);
     assert_eq!(map.state_of(1), Some(10));
+}
+
+#[test]
+fn resources_and_supply_round_trip_cache() {
+    let dir = temp("supply");
+    let (install, cache) = (dir.join("install"), dir.join("cache"));
+    let source = Fake::new();
+    let (built, _) = load_cached(&source, &install, &cache).unwrap();
+    let (hit, status) = load_cached(&source, &install, &cache).unwrap();
+    assert_eq!(status, CacheStatus::Hit);
+    for map in [&built, &hit] {
+        assert_eq!(map.state(10).unwrap().resources["oil"], 12.0);
+        assert_eq!(map.state(11).unwrap().resources["steel"], 4.5);
+        assert_eq!(map.supply_nodes(), &[1, 3]);
+        assert_eq!(map.railways()[0].level, 2);
+        assert_eq!(map.railways()[0].provinces, vec![1, 2, 4]);
+    }
 }

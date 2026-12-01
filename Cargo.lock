@@ -720,7 +720,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "117725a109d387c937a1533ce01b450cbde6b88abceea8473c4d7a85853cda3c"
 dependencies = [
  "lazy_static",
- "windows-sys 0.52.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -1180,6 +1180,7 @@ dependencies = [
  "duplicate",
  "egui 0.37.0",
  "paste",
+ "serde",
  "thiserror 2.0.21",
 ]
 
@@ -2537,14 +2538,30 @@ version = "0.1.0"
 dependencies = [
  "eframe",
  "egui 0.37.0",
+ "egui-phosphor",
  "egui_dock",
+ "egui_kittest",
+ "image",
+ "march-build",
+ "march-diagnostics",
+ "march-driver",
  "march-edit",
  "march-gamepack",
  "march-hoi4",
+ "march-pdx",
+ "march-preview",
+ "march-project",
  "march-studio-event",
  "march-studio-focus",
  "march-studio-inspector",
  "march-studio-ui",
+ "march-syntax",
+ "semver",
+ "serde",
+ "serde_json",
+ "similar",
+ "tempfile",
+ "toml 0.8.23",
 ]
 
 [[package]]
@@ -2598,17 +2615,36 @@ name = "march-studio-inspector"
 version = "0.1.0"
 dependencies = [
  "egui 0.37.0",
+ "egui_kittest",
+ "image",
+ "march-diagnostics",
+ "march-driver",
  "march-edit",
+ "march-gamepack",
+ "march-hoi4",
+ "march-ir",
+ "march-sema",
  "march-studio-ui",
+ "march-syntax",
+ "tempfile",
 ]
 
 [[package]]
 name = "march-studio-map"
 version = "0.1.0"
 dependencies = [
+ "bytemuck",
  "egui 0.37.0",
+ "egui-wgpu",
+ "egui_kittest",
+ "image",
+ "march-edit",
+ "march-gamepack",
+ "march-hoi4",
  "march-map",
  "march-studio-ui",
+ "pollster",
+ "tempfile",
 ]
 
 [[package]]

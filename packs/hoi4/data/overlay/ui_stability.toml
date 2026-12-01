@@ -1,0 +1,23 @@
+# Studio entries (contract 2 §4.8), group "Stability & war support":
+# occupation compliance and resistance (stability and war support themselves
+# are in country.toml, labelled in labels.toml).
+# Chosen by usage count in vanilla 1.20 common/national_focus and events
+# (crates/march-hoi4/tests/ui_usage.rs); names, scopes and parameter keys
+# checked against the 1.20 effects/triggers documentation and vanilla usage
+# (crates/march-hoi4/tests/overlay.rs, ignored tests with an installed game).
+
+[[effect]]
+game_name = "add_compliance"
+scopes = ["State"]
+params = [{ name = "value", ty = "fixed", label = "Amount" }]
+description = "Add compliance to an occupied state (0 to 100)."
+label = "Add compliance"
+group = "Stability & war support"
+
+[[trigger]]
+game_name = "has_resistance"
+scopes = ["State"]
+params = [{ name = "value", ty = "bool", label = "Has resistance" }]
+description = "Does the state have resistance."
+label = "Has resistance"
+group = "Stability & war support"

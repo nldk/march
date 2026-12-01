@@ -24,6 +24,13 @@ let colors = map.palette(ColorMode::Political);  // RGBA per province id
   bounding box, pixel count, centroid, `label` (a pixel inside, near the
   centre), `neighbours` (from the raster and crossings), `coastal`.
 - **States, countries, regions** as the game sets them up at its start date.
+- **Information data**: state `resources`, `supply_nodes()` (supply
+  hubs) and `railways()` (level and provinces), strategic regions,
+  continents and terrain names.
+- **Look**: `MapSource::look(install)` names the game's own map pictures
+  (colour, water, height and river maps) for a viewer to read at runtime;
+  `read_bmp8` decodes the 8-bit indexed height and river maps. They are
+  not part of the cache.
 - **Borders**: `borders()` gives every boundary between provinces as merged
   axis-aligned segments on pixel corners, each with a `BorderKind`
   (`Province < State < Country < Coast`); `state_outline(id)` and

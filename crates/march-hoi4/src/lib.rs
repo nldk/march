@@ -19,6 +19,7 @@ mod manifest;
 mod map;
 pub mod preview;
 mod spirit;
+pub mod templates;
 mod testing;
 mod util;
 mod visuals;
