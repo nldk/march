@@ -51,6 +51,10 @@ macos = "Documents/Paradox Interactive/Hearts of Iron IV/mod"
 [comptime_lists]                      # §5: MARCH list name -> GameData kind
 states = "State"
 countries = "Country"
+
+[startup]                             # optional: GamePack::startup_effects (§6)
+path = "common/on_actions/{mod_id}_on_actions.txt"
+blocks = ["on_actions", "on_startup", "effect"]
 ```
 
 `pack.toml` is the single source of truth for these values: `march-hoi4`
@@ -160,7 +164,11 @@ game_name = "COUNTRY"   # as written in the game docs
 bare_literal = true     # optional: objects are named by a bare identifier (`BEL`)
 list = "countries"      # optional: compile-time list of all objects (also GamePack::comptime_lists)
 equals_trigger = "tag"  # optional: trigger checking "this scope is X" (scope `==`, below)
+every_effect = "every_country"  # optional: effect over every object of this type, from any scope
 ```
+
+`every_effect` sets `extend` variables with a non-zero default when a game
+starts (contract 1 §9.2, `GamePack::startup_effects` §6).
 
 Every scope type `T` can name an object with `T(id)` (`State(6)`). With game
 data, unknown ids are E0201; without (degraded mode) they are accepted with
@@ -423,6 +431,10 @@ pub trait GamePack: Send + Sync {
     /// Lint, conflict-checker, error.log and `march test` rules
     /// (HOI4: packs/hoi4/checks.toml).
     fn check_rules(&self) -> Option<&CheckRules> { None }
+    /// Where effects run once when a new game starts: `StartupEffects {
+    /// path, blocks }`, the effects nested in `blocks` (outermost first)
+    /// in the file at `path`. `extend` variable defaults (contract 1 §9.2).
+    fn startup_effects(&self, mod_id: &str) -> Option<StartupEffects> { None }
 }
 
 pub trait GeneratedLayer: Send + Sync {
@@ -653,6 +665,19 @@ body entry, which the checker reinterprets as the `name none` child
 
 Hooks lower blocks and clauses with `march_codegen::{lower_effects,
 lower_trigger}`.
+
+**Startup effects** (`pack.toml [startup]`, `extend var` defaults):
+`common/on_actions/<mod_id>_on_actions.txt` with `on_actions = { on_startup
+= { effect = { every_country = { set_variable = { m__readiness = 0.1 } }
+every_state = { … } } } }`. `on_startup` is listed in the 1.20
+`common/on_actions/_documentation.md`; vanilla sets starting variables
+there (`00_on_actions.txt`: `set_variable = { RAJ_agrarian_society_value =
+-0.70 }`) and appends to arrays there without a guard, so it runs once per
+new game, not when a save is loaded. `every_country` and `every_state`
+(scopes `any`, 1.20 effects documentation) are the scopes' `every_effect`;
+`every_character` is country-scoped, so `Character` has none (E0311).
+on_actions blocks from several files are all run (vanilla has
+`on_startup` in 15 files), so the mod's file adds to the game's.
 
 **Generated layer and version**: `installed_version` = `rawVersion` from
 `launcher-settings.json`; `new_game_version(Some("1.20.0.0"))` = `"1.20.*"`

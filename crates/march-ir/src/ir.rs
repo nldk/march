@@ -258,6 +258,17 @@ pub struct IrVar {
     pub span: Span,
 }
 
+impl IrVar {
+    /// The default is not the game's own start value (0, `no`): the
+    /// variable is set when a game starts.
+    pub fn needs_init(&self) -> bool {
+        !matches!(
+            &self.default,
+            IrArg::Const(PdxValue::Int(0) | PdxValue::Fixed(march_pdx::Fixed(0)))
+        ) && !matches!(&self.default, IrArg::Const(PdxValue::Ident(s)) if s == "no")
+    }
+}
+
 /// One output file's content from a lowering. Several lowerings may target
 /// the same path; the build tool concatenates them in source order.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

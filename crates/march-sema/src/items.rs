@@ -607,15 +607,33 @@ impl<'a> Checker<'a> {
                     march_pdx::PdxValue::Int(0) | march_pdx::PdxValue::Fixed(march_pdx::Fixed(0))
                 )
             ) || matches!(&default, march_ir::ir::IrArg::Const(march_pdx::PdxValue::Ident(s)) if s == "no");
-            if !zero && let Some(e) = self.ext_vars[i].default {
-                self.error(
-                    codes::VAR_DEFAULT,
-                    "a variable's default must be zero (or `false`): the game starts every \
-                     variable at 0 and MARCH does not initialise variables yet",
-                    e.span,
-                );
-            }
             let scope = self.ext_vars[i].scope.clone();
+            if !zero && let Some(e) = self.ext_vars[i].default {
+                let startup = self.pack.startup_effects(&self.input.mod_id).is_some();
+                let every = self
+                    .data
+                    .scopes
+                    .iter()
+                    .any(|s| s.name == scope && s.every_effect.is_some());
+                if !(startup && every) {
+                    let why = if startup {
+                        format!("the game pack has no effect that reaches every {scope}")
+                    } else {
+                        "the game pack cannot run effects when a game starts".to_owned()
+                    };
+                    self.push(
+                        Diagnostic::error(
+                            codes::VAR_DEFAULT,
+                            format!(
+                                "a {scope} variable's default must be zero (or `false`): the \
+                                 game starts every variable at 0, and {why} to set another value"
+                            ),
+                            e.span,
+                        )
+                        .with_help("set the starting value in an effect instead"),
+                    );
+                }
+            }
             self.out_vars.push(march_ir::ir::IrVar {
                 name: game,
                 scope,

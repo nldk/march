@@ -187,6 +187,7 @@ impl CheckOutput {
             files: self.files.clone(),
             items: self.items.clone(),
             functions: self.functions.clone(),
+            vars: self.vars.clone(),
             loc: self.loc.clone(),
             ..CodegenInput::default()
         }

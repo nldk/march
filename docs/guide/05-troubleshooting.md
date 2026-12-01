@@ -168,6 +168,19 @@ effect or trigger works (`manpower += 1000`), or read another value in a
 condition directly). Another country's or state's `extend` variable can be
 used like any value: `readiness += BEL.readiness / 2`.
 
+### E0311 variable default not possible
+
+```march-invalid
+extend Character {
+    var loyalty: Int = 5   // error[E0311]
+}
+```
+
+A non-zero `extend var` default is set when a new game starts, for every
+country or state. HOI4 has no effect that reaches every character from
+there, so a character variable must start at 0: set it in an effect
+(when the character is created or first used).
+
 ### E0306 cannot decrease this value
 
 Building levels (`civilianFactories`, `militaryFactories`, `dockyards`,

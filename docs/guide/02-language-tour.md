@@ -640,9 +640,16 @@ event Mobilisation for Country BEL {
 ```
 
 The variable is stored as `belgium_rework__warReadiness`, so it cannot
-clash with another mod's variable. Every variable starts at 0 in the game,
-so a default other than zero (or `false`) is error E0311: set the starting
-value in an effect instead.
+clash with another mod's variable. Every variable starts at 0 in the game;
+another default (`var warReadiness: Percent = 10%`) is set for every
+country (or state) when a new game starts, in
+`common/on_actions/belgium_rework_on_actions.txt`. Saves started before
+the variable existed, and countries that appear later in a game (released
+nations, civil wars), still start at 0. Characters cannot get a default
+(error E0311).
+
+Another country's variable reads like any value: `warReadiness +=
+GER.warReadiness / 2`.
 
 ## Compile-time code
 

@@ -37,7 +37,10 @@ stop with E0906.
   arguments; inlined or emitted as scripted effects/triggers automatically
   (`@inline`, `@scriptedEffect` to force).
 - Compile-time classes with single inheritance that generate content;
-  `extend Country { var … }` for persistent variables and methods.
+  `extend Country { var … }` for persistent variables and methods;
+  non-zero defaults (`var readiness: Percent = 10%`) are set for every
+  country or state when a new game starts (`on_startup` in
+  `common/on_actions/<mod_id>_on_actions.txt`).
 - `const`, `comptime { }` blocks over the game's states and countries,
   `static assert`.
 - Attributes: `@id`, `@renamedFrom`, `@layout`, `@deprecated`, `@allow`,

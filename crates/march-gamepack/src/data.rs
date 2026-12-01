@@ -25,6 +25,12 @@ pub struct ScopeDef {
     /// for states): `x == y` on scopes of this type lowers to it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub equals_trigger: Option<String>,
+    /// Effect that runs its block in every object of this scope type, from
+    /// any scope (`every_<scope>`). `extend` variables of this type with a
+    /// non-zero default are set with it when a game starts
+    /// (`GamePack::startup_effects`); without it such a default is E0311.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub every_effect: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

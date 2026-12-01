@@ -238,7 +238,7 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E0308 | cannot assign: not a `var`, property or variable, or the property lacks that operator | 1 §7 |
 | E0309 | runtime value not possible here: a property without a readable game value (`manpower`: no `[[property]] value`), arithmetic at compile time, a runtime trigger function argument | 1 §5.3 |
 | E0310 | effect used as a condition, or trigger used as a statement | 1 §7 |
-| E0311 | `extend var` default is not zero/`false` (the game starts variables at 0; no initialiser in v1) | 1 §9.2 |
+| E0311 | `extend var` default is not zero/`false` and the pack cannot set it at game start (no `startup_effects`, or no `every_effect` for the scope type: HOI4 `Character`) | 1 §9.2 |
 | W0301 | game object not checked: no game data (degraded mode, once per object) | 2 §3 |
 | E0404 | compile-time evaluation failed (overflow, division by zero, index out of range, loop limit 100000, work limit 2000000 steps, string over 1 MiB, list over 1000000 values) | 1 §6, §9.3 |
 | E0405 | constant or `@if` condition depends on itself | 1 §3.2 |
