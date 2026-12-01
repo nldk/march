@@ -8,6 +8,7 @@ pub mod fonts;
 pub mod gallery;
 pub mod highlight;
 pub mod icons;
+pub mod maplit;
 pub mod pick;
 pub mod sprites;
 mod theme;

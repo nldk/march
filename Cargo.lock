@@ -2577,7 +2577,9 @@ dependencies = [
  "march-assets",
  "march-diagnostics",
  "march-edit",
+ "march-gamepack",
  "march-pdx",
+ "march-sema",
  "march-syntax",
  "tempfile",
 ]
