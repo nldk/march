@@ -1,0 +1,159 @@
+//! The CPU side of a loaded map: lookup tables per province (colour and
+//! info) that the shader reads, rebuilt when the mode or selection changes.
+
+use crate::labels::Labels;
+use crate::modes::{self, MapMode};
+use march_map::{Map, ProvinceId, StateId};
+use std::collections::HashMap;
+use std::sync::Arc;
+
+/// Width of the lookup textures: province id `i` is texel
+/// `(i % TABLE_WIDTH, i / TABLE_WIDTH)`.
+pub const TABLE_WIDTH: u32 = 256;
+
+/// [`Tables::info`] flag: a water province.
+pub const FLAG_WATER: u32 = 1;
+/// [`Tables::info`] flag: part of the selection.
+pub const FLAG_SELECTED: u32 = 2;
+/// [`Tables::info`] flag: no province (id without a definition).
+pub const FLAG_NONE: u32 = 4;
+
+/// Size of the lookup textures for ids `0..id_bound`.
+pub fn table_dims(id_bound: usize) -> (u32, u32) {
+    let rows = (id_bound as u32).div_ceil(TABLE_WIDTH).max(1);
+    (TABLE_WIDTH, rows)
+}
+
+/// Per-province lookup tables, `width * rows` long, indexed by province id.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Tables {
+    pub width: u32,
+    pub rows: u32,
+    /// Fill colour (RGBA, not premultiplied); alpha is how much it covers
+    /// the base (the neutral land colour or the game's terrain).
+    pub colors: Vec<[u8; 4]>,
+    /// `[state, owner index, group, flags]`: borders are drawn where the
+    /// state, owner or (mode-defined) group changes.
+    pub info: Vec<[u32; 4]>,
+}
+
+impl Tables {
+    pub fn new(id_bound: usize) -> Tables {
+        let (width, rows) = table_dims(id_bound);
+        let n = (width * rows) as usize;
+        Tables {
+            width,
+            rows,
+            colors: vec![[0, 0, 0, 0]; n],
+            info: vec![[0, 0, 0, FLAG_NONE]; n],
+        }
+    }
+}
+
+/// What is selected on the map: a province and, when it has one, its state
+/// (the state is what gets highlighted).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MapSelection {
+    pub province: ProvinceId,
+    pub state: Option<StateId>,
+    pub owner: Option<String>,
+}
+
+/// A loaded map and everything derived from it once.
+pub struct Scene {
+    pub map: Arc<Map>,
+    /// Owner index (1-based; 0 = none) → tag.
+    pub owners: Vec<String>,
+    owner_index: HashMap<String, u32>,
+    pub labels: Labels,
+}
+
+impl Scene {
+    pub fn new(map: Arc<Map>) -> Scene {
+        let mut owners = vec![String::new()];
+        let mut owner_index = HashMap::new();
+        for c in map.countries() {
+            owner_index.insert(c.tag.clone(), owners.len() as u32);
+            owners.push(c.tag.clone());
+        }
+        // Owners that are not known countries still separate borders.
+        for s in map.states() {
+            if let Some(tag) = &s.owner
+                && !owner_index.contains_key(tag)
+            {
+                owner_index.insert(tag.clone(), owners.len() as u32);
+                owners.push(tag.clone());
+            }
+        }
+        let labels = Labels::build(&map);
+        Scene {
+            map,
+            owners,
+            owner_index,
+            labels,
+        }
+    }
+
+    pub fn owner_index(&self, tag: &str) -> u32 {
+        self.owner_index.get(tag).copied().unwrap_or(0)
+    }
+
+    /// The provinces a selection highlights: its state's, or the province.
+    pub fn highlighted(&self, sel: &MapSelection) -> Vec<ProvinceId> {
+        match sel.state.and_then(|s| self.map.state(s)) {
+            Some(state) => state.provinces.clone(),
+            None => vec![sel.province],
+        }
+    }
+
+    /// The lookup tables for a mode and selection.
+    pub fn tables(&self, mode: MapMode, selection: Option<&MapSelection>) -> Tables {
+        let map = &*self.map;
+        let mut t = Tables::new(map.id_bound());
+        let colors = modes::colors(self, mode);
+        let groups = modes::groups(self, mode);
+        for p in map.provinces() {
+            let id = p.id() as usize;
+            let state = map.state_of(p.id()).unwrap_or(0);
+            let owner = map.owner_of(p.id()).map_or(0, |o| self.owner_index(o));
+            let mut flags = 0;
+            if p.kind().is_water() {
+                flags |= FLAG_WATER;
+            }
+            t.colors[id] = colors[id];
+            t.info[id] = [state, owner, groups.get(id).copied().unwrap_or(0), flags];
+        }
+        if let Some(sel) = selection {
+            self.mark_selected(&mut t, sel);
+        }
+        t
+    }
+
+    /// Sets [`FLAG_SELECTED`] on what `sel` highlights (after clearing it
+    /// everywhere): selection changes need no colour rebuild.
+    pub fn mark_selected(&self, t: &mut Tables, sel: &MapSelection) {
+        for info in &mut t.info {
+            info[3] &= !FLAG_SELECTED;
+        }
+        for p in self.highlighted(sel) {
+            if let Some(info) = t.info.get_mut(p as usize) {
+                info[3] |= FLAG_SELECTED;
+            }
+        }
+    }
+
+    pub fn clear_selected(t: &mut Tables) {
+        for info in &mut t.info {
+            info[3] &= !FLAG_SELECTED;
+        }
+    }
+
+    /// A selection for a province: its state and owner.
+    pub fn select(&self, province: ProvinceId) -> MapSelection {
+        MapSelection {
+            province,
+            state: self.map.state_of(province),
+            owner: self.map.owner_of(province).map(str::to_owned),
+        }
+    }
+}

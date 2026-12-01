@@ -32,11 +32,7 @@ impl Default for MapCamera {
 
 /// `x` moved into `[0, width)`.
 pub fn wrap_x(x: f32, width: f32) -> f32 {
-    if width <= 0.0 {
-        x
-    } else {
-        x.rem_euclid(width)
-    }
+    if width <= 0.0 { x } else { x.rem_euclid(width) }
 }
 
 impl MapCamera {
@@ -296,7 +292,10 @@ mod tests {
             cam.to_screen(view(), world.max),
         );
         assert!(view().contains_rect(r));
-        assert!(r.width() > 600.0 || r.height() > 400.0, "fills the view: {r:?}");
+        assert!(
+            r.width() > 600.0 || r.height() > 400.0,
+            "fills the view: {r:?}"
+        );
     }
 
     #[test]
