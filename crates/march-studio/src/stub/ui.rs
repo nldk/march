@@ -23,7 +23,7 @@ struct Palette {
 fn palette(kind: ThemeKind) -> Palette {
     let hex = |s: u32| Color32::from_rgb((s >> 16) as u8, (s >> 8) as u8, s as u8);
     match kind {
-        // HOI4-inspired: olive/brown, brass accent, sharp-ish corners.
+        // Inspired by the game's own interface: olive/brown, brass accent, sharp-ish corners.
         ThemeKind::Wartime => Palette {
             bg: hex(0x1f1d17),
             panel: hex(0x26231b),
