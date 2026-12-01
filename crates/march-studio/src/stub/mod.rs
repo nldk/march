@@ -1,9 +1,6 @@
-//! Local stand-ins for the crates of Studio tracks 2 and 4–6, used while
-//! those land (cargo features `stub-ui`, `stub-views`; see
-//! `crate::seams`). Each implements exactly what the shell calls, with the
-//! pinned signatures.
+//! Local stand-ins for Studio crates still being built, used while those
+//! land (cargo feature `stub-inspector`; see `crate::seams`). Each has the
+//! pinned signature of the crate it stands in for.
 
-#[cfg(feature = "stub-ui")]
-pub mod ui;
-#[cfg(feature = "stub-views")]
-pub mod views;
+#[cfg(feature = "stub-inspector")]
+pub mod inspector;

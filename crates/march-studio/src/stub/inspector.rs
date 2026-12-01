@@ -1,23 +1,20 @@
-//! Stand-ins for the Inspector (track 4), focus tree editor (track 5) and
-//! event editor (track 6): they show what the declaration is and its MARCH
-//! code, read-only, so the shell is usable until the real views land.
+//! Stand-in for the Inspector (Studio track 4): what the selected
+//! declaration is and its MARCH code, read-only, until the schema-driven
+//! Inspector lands. Same signature as `march_studio_inspector::Inspector`.
 
 use crate::icons;
 use crate::kit;
-use crate::layout::SceneKind;
-use crate::seams::ViewCx;
 use egui::{RichText, Ui};
-use march_edit::{DeclInfo, DeclPath};
-use march_studio_ui::Selection;
+use march_edit::{DeclInfo, DeclPath, Workspace};
+use march_studio_ui::{Selection, StudioCtx};
 
 #[derive(Default)]
-pub struct Views {
+pub struct Inspector {
     _private: (),
 }
 
-fn decl_text(cx: &ViewCx<'_>, info: &DeclInfo) -> String {
-    cx.ws
-        .document(&info.path.file)
+fn decl_text(ws: &Workspace, info: &DeclInfo) -> String {
+    ws.document(&info.path.file)
         .and_then(|d| {
             d.text
                 .get(info.span.start as usize..info.span.end as usize)
@@ -26,14 +23,14 @@ fn decl_text(cx: &ViewCx<'_>, info: &DeclInfo) -> String {
         .unwrap_or_default()
 }
 
-fn find(cx: &ViewCx<'_>, path: &DeclPath) -> Option<DeclInfo> {
-    cx.ws.decls().into_iter().find(|d| &d.path == path)
+fn find(ws: &Workspace, path: &DeclPath) -> Option<DeclInfo> {
+    ws.decls().into_iter().find(|d| &d.path == path)
 }
 
-impl Views {
-    pub fn inspector_ui(&mut self, ui: &mut Ui, cx: &mut ViewCx<'_>) {
+impl Inspector {
+    pub fn ui(&mut self, ui: &mut Ui, cx: &mut StudioCtx) {
         match cx.selection.clone() {
-            Selection::Decl(path) => match find(cx, &path) {
+            Selection::Decl(path) => match find(cx.ws, &path) {
                 Some(info) => {
                     ui.horizontal(|ui| {
                         ui.label(
@@ -61,14 +58,14 @@ impl Views {
                             }
                             if info.read_only {
                                 kit::field_row(ui, "Source", |ui| {
-                                    ui.label("generated (read-only)");
+                                    ui.label("read-only");
                                 });
                             }
                         });
                     ui.add_space(8.0);
                     kit::section_header(ui, "MARCH");
                     egui::ScrollArea::vertical().show(ui, |ui| {
-                        kit::code_view(ui, &decl_text(cx, &info));
+                        kit::code_view(ui, &decl_text(cx.ws, &info));
                     });
                 }
                 None => kit::empty_state(
@@ -79,13 +76,12 @@ impl Views {
                 ),
             },
             Selection::File(file) => {
-                let doc = cx.ws.document(&file);
                 ui.label(
                     RichText::new(file.display().to_string())
                         .size(15.0)
                         .strong(),
                 );
-                if let Some(doc) = doc {
+                if let Some(doc) = cx.ws.document(&file) {
                     ui.label(
                         RichText::new(format!(
                             "{} lines{}",
@@ -104,34 +100,4 @@ impl Views {
             ),
         }
     }
-
-    pub fn scene_ui(&mut self, ui: &mut Ui, cx: &mut ViewCx<'_>, kind: SceneKind, decl: &DeclPath) {
-        let Some(info) = find(cx, decl) else {
-            kit::empty_state(
-                ui,
-                icons::WARNING,
-                "Not found",
-                "This declaration is no longer in the project.",
-            );
-            return;
-        };
-        let (icon, what) = match kind {
-            SceneKind::FocusTree => (icons::TREE_STRUCTURE, "focus tree editor"),
-            _ => (icons::NEWSPAPER, "event editor"),
-        };
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(icon).size(18.0).color(kit::accent(ui).1));
-            ui.label(RichText::new(&info.name).size(16.0).strong());
-        });
-        ui.label(
-            RichText::new(format!(
-                "The visual {what} is not part of this build yet; this is the declaration's MARCH code."
-            ))
-            .color(kit::weak(ui)),
-        );
-        ui.add_space(6.0);
-        egui::ScrollArea::both().show(ui, |ui| kit::code_view(ui, &decl_text(cx, &info)));
-    }
-
-    pub fn forget(&mut self, _decl: &DeclPath) {}
 }

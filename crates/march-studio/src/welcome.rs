@@ -74,8 +74,7 @@ pub fn ui(
                 ui.add_space((ui.available_height() * 0.08).clamp(24.0, 90.0));
                 ui.label(
                     RichText::new("MARCH")
-                        .size(44.0)
-                        .strong()
+                        .font(march_studio_ui::Theme::current(ui.ctx()).heading_font(44.0))
                         .color(kit::accent(ui).1)
                         .extra_letter_spacing(8.0),
                 );

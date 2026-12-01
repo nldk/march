@@ -215,6 +215,15 @@ fn screenshots() {
             Tab::Scene(SceneTab::decl_view(SceneKind::Event, &event)),
         );
         save(&mut h, &format!("event-tab-{t}"));
+        let tree = DeclPath {
+            file: "src/main.march".into(),
+            segments: vec![("focusTree".into(), "Belgium".into())],
+        };
+        open(
+            &mut h,
+            Tab::Scene(SceneTab::decl_view(SceneKind::FocusTree, &tree)),
+        );
+        save(&mut h, &format!("focus-tab-{t}"));
         h.state_mut().queue(Action::ShowSettings);
         save(&mut h, &format!("settings-{t}"));
     }

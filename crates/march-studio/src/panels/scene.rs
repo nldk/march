@@ -207,7 +207,8 @@ pub fn start_ui(
         ui.add_space(18.0);
         ui.vertical_centered(|ui| {
             ui.set_max_width(560.0);
-            ui.label(RichText::new(name).size(26.0).strong());
+            let heading = march_studio_ui::Theme::current(ui.ctx()).heading_font(26.0);
+            ui.label(RichText::new(name).font(heading));
             ui.label(
                 RichText::new(ws.root().display().to_string())
                     .color(kit::weak(ui))

@@ -13,14 +13,11 @@ name = "march-studio"
 path = "src/main.rs"
 
 [features]
-# Local stand-ins for the crates other Studio tracks are still building
-# (`src/stub/`). Track 7 turns them off as the real crates land; with both
-# off the shell uses march-studio-ui and the real views (march-edit is
-# always the real one). `stub-views` must stay on while `stub-ui` is on
-# (the real views take the real `StudioCtx`).
-default = ["stub-ui", "stub-views"]
-stub-ui = []
-stub-views = []
+# A local stand-in for the Inspector (`src/stub/inspector.rs`) while Studio
+# track 4 is being built; Track 7 turns it off to use
+# march-studio-inspector. Every other Studio crate is the real one.
+default = ["stub-inspector"]
+stub-inspector = []
 
 [dependencies]
 eframe.workspace = true
