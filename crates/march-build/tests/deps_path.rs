@@ -11,6 +11,7 @@ use std::path::Path;
 fn opts(cache: &Path) -> LoadOptions {
     LoadOptions {
         cache_dir: Some(cache.to_owned()),
+        offline: false,
     }
 }
 

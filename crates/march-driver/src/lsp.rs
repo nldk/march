@@ -61,7 +61,13 @@ impl SemaSemantics {
 
     fn project(&mut self, root: &Path) -> &ProjectInfo {
         self.projects.entry(root.to_owned()).or_insert_with(|| {
-            let Ok((project, _)) = Project::load(root, &LoadOptions::default()) else {
+            let Ok((project, _)) = Project::load(
+                root,
+                &LoadOptions {
+                    offline: true,
+                    ..Default::default()
+                },
+            ) else {
                 return ProjectInfo {
                     mod_id: "mod".into(),
                     libraries: Vec::new(),

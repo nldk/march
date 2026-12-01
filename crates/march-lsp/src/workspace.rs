@@ -18,11 +18,18 @@ pub fn root_of(file: &Path) -> Option<PathBuf> {
     find_root(file.parent()?).ok()
 }
 
-/// The project at `root`, loaded the way `march build` loads it; if that
+/// The project at `root`, loaded the way `march build` loads it but offline
+/// (git libraries come from the cache, never the network); if that
 /// fails (invalid `mod.toml`, a library that cannot be resolved), the
 /// `src/` folder is read directly.
 pub fn load(root: &Path) -> ProjectFiles {
-    if let Ok((project, _)) = Project::load(root, &LoadOptions::default()) {
+    if let Ok((project, _)) = Project::load(
+        root,
+        &LoadOptions {
+            offline: true,
+            ..Default::default()
+        },
+    ) {
         let files = project
             .sources
             .march_files()

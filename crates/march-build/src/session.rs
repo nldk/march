@@ -60,6 +60,7 @@ impl<'r> Session<'r> {
         let root = find_root(&opts.project_dir)?;
         let load = LoadOptions {
             cache_dir: opts.cache_dir.clone(),
+            offline: false,
         };
         let (mut project, mut warnings) = Project::load(&root, &load)?;
         let fail = |project: Project, d: Diagnostic| BuildError::Diagnostics {
