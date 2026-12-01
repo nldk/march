@@ -258,7 +258,7 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E1317 | HOI4 `decision`: `activation` or `timeout` without `missionDays` (only missions use them) | 2 §7 |
 | E1318 | HOI4 `character`: `recruitAtStart`/`promoteAtStart` without a `for` tag, or `promoteAtStart` without a `countryLeader` role | 2 §7 |
 | E0306 | `-=` (or `+=` with a negative constant) on an `add_only` property (track B) | 2 §4.3 |
-| E0202 | item is private to its module (`pub` missing) | 1 §3.1 |
+| E0202 | item, declaration, `extend` method or variable is private to its module (`pub` missing): "`x` is private to module `m`; mark it `pub`" | 1 §3.1 |
 | E0203 | name defined twice in one module (among items active in this build) | 1 §3 |
 | E0307 | bad call arguments: missing, unknown or duplicate named argument, too many | 1 §6 |
 | E0308 | cannot assign: not a `var`, property or variable, or the property lacks that operator | 1 §7 |

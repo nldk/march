@@ -259,3 +259,11 @@ fn corpus_comments_survive() {
         }
     }
 }
+
+#[test]
+fn pub_on_nested_declarations_and_extend_members() {
+    check(
+        "focusTree T for BEL {\n  pub focus A { name = \"A\" }\n}\nextend Country {\n  pub var x: Int = 0\n  pub effect f() { x += 1 }\n  var y: Int = 0\n}\n",
+        "focusTree T for BEL {\n    pub focus A { name = \"A\" }\n}\nextend Country {\n    pub var x: Int = 0\n    pub effect f() { x += 1 }\n    var y: Int = 0\n}\n",
+    );
+}

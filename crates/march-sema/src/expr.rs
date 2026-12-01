@@ -668,6 +668,16 @@ impl<'a> Checker<'a> {
             let v = &self.ext_vars[i];
             v.name == name && fits(&v.scope) && (v.public || v.module == cx.module)
         });
+        if var.is_none()
+            && let Some(m) = self
+                .ext_vars
+                .iter()
+                .find(|v| v.name == name && fits(&v.scope) && !v.public && v.module != cx.module)
+                .map(|v| v.module)
+        {
+            self.private_error(name, m, span);
+            return Some(TExpr::error(span));
+        }
         if let Some(i) = var {
             let conds = self.ext_vars[i].conds.clone();
             if self.conds_active(&conds) {

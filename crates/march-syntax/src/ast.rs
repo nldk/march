@@ -164,6 +164,9 @@ pub struct ExtendDecl {
 pub enum ExtendEntry {
     Var {
         attrs: Vec<Attribute>,
+        /// `pub var x`: public even when the `extend` is not.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        public: bool,
         name: Ident,
         ty: TypeExpr,
         default: Option<Expr>,
@@ -171,6 +174,9 @@ pub enum ExtendEntry {
     },
     Function {
         attrs: Vec<Attribute>,
+        /// `pub effect f()`: public even when the `extend` is not.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        public: bool,
         decl: FunctionDecl,
         span: Span,
     },
@@ -299,6 +305,10 @@ pub enum SchemaEntryKind {
 /// Attributes live on the enclosing [`Item`], [`BodyEntry`] or [`Stmt`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GenericDecl {
+    /// `pub` written on a nested declaration (`pub focus X` inside a tree).
+    /// Top-level declarations carry it on their [`Item`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub public: bool,
     pub keyword: Ident,
     pub name: Option<DeclName>,
     pub for_clause: Option<ForClause>,

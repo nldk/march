@@ -206,6 +206,10 @@ impl<'a> Checker<'a> {
             if let Some(fid) = self.find_method(sv.ty.as_deref(), n, cx.module) {
                 return self.call_fn(cx, fid, Some(sv), None, args, span);
             }
+            if let Some(m) = self.private_method(sv.ty.as_deref(), n, cx.module) {
+                self.private_error(n, m, name.span);
+                return TExpr::error(span);
+            }
             if let Some(v) = self.pack_call(cx, Some(sv.clone()), name, args, span) {
                 return v;
             }
@@ -306,6 +310,25 @@ impl<'a> Checker<'a> {
             let conds = self.fns[i].conds.clone();
             self.conds_active(&conds)
         })
+    }
+
+    /// The module of an `extend` method `name` of `ty` that exists but is
+    /// private to another module.
+    pub(crate) fn private_method(
+        &self,
+        ty: Option<&str>,
+        name: &str,
+        module: usize,
+    ) -> Option<usize> {
+        self.fns
+            .iter()
+            .find(|f| {
+                f.name == name
+                    && matches!(&f.owner, Owner::Extend(t) if ty.is_none_or(|x| x == t))
+                    && !f.public
+                    && f.module != module
+            })
+            .map(|f| f.module)
     }
 
     // ---- argument binding -------------------------------------------------

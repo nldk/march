@@ -498,6 +498,7 @@ impl<'a> Checker<'a> {
                         .is_some_and(|i| i.schema.name == NameKind::None);
                 if unnamed_child {
                     let g = GenericDecl {
+                        public: false,
                         keyword: name.clone(),
                         name: None,
                         for_clause: None,

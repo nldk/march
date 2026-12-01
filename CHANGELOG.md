@@ -60,6 +60,15 @@ stop with E0906.
   Game packs can merge the wrapper blocks of database files
   (`GamePack::merge_depth`).
 
+### Language: fixes from the showcase
+
+- Declarations of every construct kind can be imported by name
+  (`import events.politics.{DeManPlan}` of a `pub event`; was E0201).
+- `pub` on nested declarations (`pub focus X` inside a tree) and on single
+  `extend` members (`pub var x`, `pub effect f()`); using a private item,
+  method or variable of another module says "`x` is private to module `m`;
+  mark it `pub`" (E0202) instead of a scope error.
+
 ### HOI4 game pack
 
 - Constructs `event` (country, news, state and unit leader events; options,

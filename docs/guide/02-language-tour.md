@@ -1042,7 +1042,19 @@ pub effect sharedBoost() {
 ```
 
 Events, focuses and other game content are always part of the mod, `pub`
-or not; `pub` only decides who can *refer* to them by name. The first part
+or not; `pub` only decides who can *refer* to them by name. Any of them can
+be imported by name:
+
+```march
+import events.politics.{DeManPlan}     // a `pub event`
+import tree.belgium.{RecoveryPlan}     // a focus of a `pub focusTree`
+```
+
+The focuses of a `pub focusTree` are public with it; in a private tree,
+mark single ones: `pub focus RecoveryPlan { … }`. In `extend`, either the
+whole block is `pub` or single members are (`pub var reformProgress: Percent`,
+`pub effect advanceReforms()`). Using something private from another file
+says so: "`advanceReforms` is private to module `common`; mark it `pub`". The first part
 of an import may also be a library from `mod.toml`
 (`focus-utils` is imported as `focus_utils`).
 

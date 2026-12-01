@@ -396,11 +396,7 @@ impl<'a> Checker<'a> {
             match (&p.import.names, target) {
                 (Some(names), Some(tm)) => {
                     for n in names {
-                        if let Some(ids) = self.importable(tm, &n.text, n.span) {
-                            self.modules[p.module]
-                                .imports
-                                .insert(n.text.clone(), Imported::Items(ids));
-                        }
+                        self.import_name(p.module, tm, n);
                     }
                 }
                 (None, Some(tm)) => {
@@ -415,11 +411,7 @@ impl<'a> Checker<'a> {
                     match self.find_module(&parent, true) {
                         Some(tm) => {
                             let last = p.import.path.last().unwrap();
-                            if let Some(ids) = self.importable(tm, &last.text, last.span) {
-                                self.modules[p.module]
-                                    .imports
-                                    .insert(last.text.clone(), Imported::Items(ids));
-                            }
+                            self.import_name(p.module, tm, last);
                         }
                         None => self.error(
                             codes::UNKNOWN_NAME,
@@ -435,6 +427,43 @@ impl<'a> Checker<'a> {
                 ),
             }
         }
+    }
+
+    /// `import m.{name}`: an item of `m` right away; a name `m` does not
+    /// have yet may be a declaration (named in `collect_decl_names`), so it
+    /// is looked up again by [`Checker::resolve_deferred_imports`].
+    fn import_name(&mut self, module: ModId, target: ModId, name: &'a march_syntax::ast::Ident) {
+        if self.modules[target].items.contains_key(&name.text) {
+            if let Some(ids) = self.importable(target, &name.text, name.span) {
+                self.modules[module]
+                    .imports
+                    .insert(name.text.clone(), Imported::Items(ids));
+            }
+        } else {
+            self.deferred_imports.push((module, target, name));
+        }
+    }
+
+    /// Imports by name of declarations (events, focuses, …), once their
+    /// names are collected. Unknown names are E0201 here.
+    pub fn resolve_deferred_imports(&mut self) {
+        for (module, target, name) in std::mem::take(&mut self.deferred_imports) {
+            if let Some(ids) = self.importable(target, &name.text, name.span) {
+                self.modules[module]
+                    .imports
+                    .insert(name.text.clone(), Imported::Items(ids));
+            }
+        }
+    }
+
+    /// E0202: `name` is private to `module`.
+    pub fn private_error(&mut self, name: &str, module: ModId, span: Span) {
+        let path = self.modules[module].path.clone();
+        self.error(
+            codes::PRIVATE_ITEM,
+            format!("`{name}` is private to module `{path}`; mark it `pub`"),
+            span,
+        );
     }
 
     /// Project modules win over library modules of the same path.
@@ -465,14 +494,7 @@ impl<'a> Checker<'a> {
         };
         let public: Vec<ItemId> = ids.into_iter().filter(|i| self.items[*i].public).collect();
         if public.is_empty() {
-            self.error(
-                codes::PRIVATE_ITEM,
-                format!(
-                    "`{name}` is private to module `{}`",
-                    self.modules[module].path
-                ),
-                span,
-            );
+            self.private_error(name, module, span);
             return None;
         }
         self.note_item_ref(public[0], span);
@@ -520,6 +542,7 @@ impl<'a> Checker<'a> {
                 match e {
                     ExtendEntry::Var {
                         attrs,
+                        public,
                         name,
                         ty,
                         default,
@@ -551,12 +574,17 @@ impl<'a> Checker<'a> {
                             game,
                             default: default.as_ref(),
                             module: p.module,
-                            public: p.public,
+                            public: p.public || *public,
                             conds,
                             span: *span,
                         });
                     }
-                    ExtendEntry::Function { attrs, decl, .. } => {
+                    ExtendEntry::Function {
+                        attrs,
+                        public,
+                        decl,
+                        ..
+                    } => {
                         let mut conds = p.conds.clone();
                         conds.extend(attr_conds(attrs, p.module));
                         self.add_fn(
@@ -565,7 +593,7 @@ impl<'a> Checker<'a> {
                             Owner::Extend(scope.clone()),
                             attrs,
                             conds,
-                            p.public,
+                            p.public || *public,
                         );
                     }
                 }
@@ -706,14 +734,7 @@ impl<'a> Checker<'a> {
         match active.iter().find(|i| self.items[**i].public) {
             Some(i) => Some(*i),
             None => {
-                self.error(
-                    codes::PRIVATE_ITEM,
-                    format!(
-                        "`{name}` is private to module `{}`",
-                        self.modules[target].path
-                    ),
-                    span,
-                );
+                self.private_error(name, target, span);
                 None
             }
         }

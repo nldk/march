@@ -25,6 +25,9 @@ pub(crate) struct Checker<'a> {
     pub ext_vars: Vec<ExtVar<'a>>,
     pub work: Vec<Work<'a>>,
     pub pending_imports: Vec<crate::items::PendingImport<'a>>,
+    /// `import m.{x}` whose `x` may be a declaration: (importing module,
+    /// target module, name).
+    pub deferred_imports: Vec<(ModId, ModId, &'a march_syntax::ast::Ident)>,
     pub pending_extends: Vec<crate::items::PendingExtend<'a>>,
     /// Extern kinds and construct `defines` kinds usable as `Ref` types.
     pub ref_kinds: HashSet<String>,
@@ -82,6 +85,7 @@ impl<'a> Checker<'a> {
             ext_vars: Vec::new(),
             work: Vec::new(),
             pending_imports: Vec::new(),
+            deferred_imports: Vec::new(),
             pending_extends: Vec::new(),
             ref_kinds: HashSet::new(),
             diags: Vec::new(),
@@ -122,6 +126,7 @@ impl<'a> Checker<'a> {
         self.resolve_imports();
         self.check_duplicates();
         self.collect_decl_names();
+        self.resolve_deferred_imports();
         self.collect_extend_vars();
         self.check_functions();
         self.process_work();

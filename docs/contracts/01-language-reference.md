@@ -125,8 +125,22 @@ path        = ident { "." ident } ;
   `mod.toml` (`focus-utils` → `focus_utils`). Project modules win over library
   names; a clash is warning W0201.
 - `import focus_utils.layout.{IndustryBranch, place}` — import specific names.
+- `{…}` names any item or named declaration of the module, of every
+  construct kind (`import events.politics.{DeManPlan}` for a `pub event`,
+  `import tree.belgium.{RecoveryPlan}` for a focus of a `pub focusTree`).
+  Declarations get their names after imports of other items are resolved,
+  so names a module does not have as an item are looked up again once
+  declarations are named; only then is an unknown name E0201.
 - Items are private to their module unless marked `pub`. Generated game content
   (events, focuses…) is always emitted, `pub` only controls name visibility.
+- **Nested declarations** (a `focus` of a `focusTree`, an `option`) are
+  public when their top-level declaration is. `pub` may also be written on
+  a nested declaration (`pub focus X { … }` inside a tree, also in class
+  bodies and `comptime` blocks), which makes that one public.
+- **`extend` members** are public when the `extend` is (`pub extend
+  Country { … }`), or each on its own: `pub var x: Int`, `pub effect f()`.
+- Using a private item, declaration, `extend` method or variable of another
+  module is **E0202** "`x` is private to module `m`; mark it `pub`".
 
 ### 3.2 Constants
 ```
@@ -326,8 +340,8 @@ target      = expr ;                                (must be a property, variabl
 
 ### 8.1 Generic declaration syntax
 ```
-generic_decl = keyword [ decl_name ] [ for_clause ] { clause } "{" { body_entry } "}"
-             | keyword [ decl_name ] [ for_clause ] { clause } ;     (no body)
+generic_decl = [ "pub" ] keyword [ decl_name ] [ for_clause ] { clause } "{" { body_entry } "}"
+             | [ "pub" ] keyword [ decl_name ] [ for_clause ] { clause } ;     (no body)
 keyword      = ident ;                       (must name a construct, else E0601)
 decl_name    = ident | string ;
 for_clause   = "for" path [ expr ] ;
@@ -497,7 +511,7 @@ class_entry = function | const_decl | body_entry ;
 
 ### 9.2 `extend`
 ```
-extend      = "extend" type "{" { "var" ident ":" type [ "=" expr ] | function } "}" ;
+extend      = "extend" type "{" { [ "pub" ] ( "var" ident ":" type [ "=" expr ] | function ) } "}" ;
 ```
 - `var` declares a persistent Paradox variable stored on every scope of that
   type (name: `<mod_id>__<var>`). The game starts every variable at 0. A
