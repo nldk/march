@@ -347,7 +347,7 @@ fn controls_province_trigger() {
 fn own_flag_declaration() {
     let out = run(&format!(
         "flag RexBanned for Country\nflag Fortified for State\n{}",
-        in_option("setFlag(RexBanned)\ncapital.setFlag(Fortified)")
+        in_option("setFlag(RexBanned)\ncapital.setStateFlag(Fortified)")
     ));
     assert_clean(&out);
     let e = option_effects(&out, "m.1");
@@ -372,12 +372,15 @@ fn own_flag_declaration() {
 }
 
 #[test]
-fn state_flag_in_a_country_scope_is_e0301() {
+fn state_flag_with_the_country_flag_effect_is_an_error() {
     let out = run(&format!(
         "flag Fortified for State\n{}",
         in_option("setFlag(Fortified)")
     ));
-    assert_code(&out, "E0301");
+    assert_eq!(
+        diag(&out, "E0302").message,
+        "`setFlag` has no form for `m__Fortified` (a State flag)"
+    );
 }
 
 // ---- compile-time game data types ------------------------------------------

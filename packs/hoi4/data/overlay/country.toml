@@ -103,6 +103,9 @@ scopes = ["Country"]
 params = [{ name = "value", ty = { ref = "Decision" } }]
 description = "Remove a mission without running its effects."
 
+# `setFlag`/`clearFlag`/`hasFlag` take flags of countries (`ref_match`):
+# a `flag X for State` goes to `setStateFlag` … (ui_flags.toml).
+
 # `fire(E)`: one MARCH name, four game effects. The event's kind picks one
 # (`ref_match`, contract 2 §4.2), the same rule as the event hook
 # (crates/march-hoi4/src/event.rs). An `extern event` without `: Type`

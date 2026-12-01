@@ -77,7 +77,8 @@ stop with E0906.
   scope: `owner.industrialDividend()`.
 - The mod's own flags: `flag RexBanned for Country` (prefixed name, typed;
   `flag X for State` uses the state flag effects). `extern flag` stays for
-  flags of the game and other mods.
+  flags of the game and other mods. `setFlag`/`hasFlag` take country
+  flags only; state flags use `setStateFlag`/`hasStateFlag`.
 - Warnings for silent mistakes: unused imports (W0202) and a local
   declaration with the name of an import (W0203). Unknown event pictures
   and focus icons were already W1106 when the game's sprites are known.

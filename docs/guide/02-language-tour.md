@@ -1032,7 +1032,7 @@ flag Fortified for State
 
 option "Ban Rex" {
     setFlag(RexBanned)            // set_country_flag
-    capital.setFlag(Fortified)    // set_state_flag
+    capital.setStateFlag(Fortified)   // set_state_flag
 }
 ```
 

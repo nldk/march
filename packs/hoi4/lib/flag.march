@@ -2,7 +2,7 @@
 // lives on the scope type after `for`:
 //
 //     flag RexBanned for Country      // setFlag(RexBanned), hasFlag(RexBanned)
-//     flag Fortified for State        // set_state_flag / has_state_flag
+//     flag Fortified for State        // setStateFlag(Fortified), hasStateFlag(…)
 //
 // Flags of the base game or other mods are `extern flag X = "name": Country`.
 // Nothing is written for the declaration itself: the game creates a flag

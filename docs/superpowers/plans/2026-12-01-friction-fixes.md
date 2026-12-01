@@ -55,16 +55,27 @@ install record for W1130 in `march-build`.
 
 ## Tasks
 
-- [ ] 1. Imports of declarations by name (sema test with `pub event` and `pub focusTree` children; E0201 gone).
-- [ ] 2. `pub` on nested declarations (parser + formatter + sema); `pub` on extend members; E0202 for private members (test message).
-- [ ] 3. Bool extend vars: set 0/1, condition `x > 0`, `!x`.
-- [ ] 4. Bare extend-method calls; free effect on another scope.
-- [ ] 5. Pack data: `allCountries` iterator, `addBuildingConstruction(province:)`, `flag` declarations.
-- [ ] 6. `Province` scope: pack data, game data from `map/definition.csv`, docs/examples.
-- [ ] 7. Comptime ids as Int; numeric props; state `coastal`/`continent` if the checker's data has them.
-- [ ] 8. Warnings: unknown event picture/focus icon sprite (W1106 machinery), unused import, local declaration shadowing an import.
-- [ ] 9. `.value` on Percent/Days.
-- [ ] 10. Effect-side temporaries with `set_temp_variable`.
-- [ ] 11. W1130 against the installed build's record.
-- [ ] 12. Showcase rewrite (imports by name, bare calls, own flags, Province, spirit/decision/character constructs); `march build` 0/0.
-- [ ] 13. Merge main, full test/clippy/fmt, ignored real-install tests.
+- [x] 1. Imports of declarations by name (sema test with `pub event` and `pub focusTree` children; E0201 gone).
+- [x] 2. `pub` on nested declarations (parser + formatter + sema); `pub` on extend members; E0202 for private members (test message).
+- [x] 3. Bool extend vars: set 0/1, condition `x > 0`, `!x`.
+- [x] 4. Bare extend-method calls; free effect on another scope.
+- [x] 5. Pack data: `allCountries` iterator, `addBuildingConstruction(province:)`, `flag` declarations.
+- [x] 6. `Province` scope: pack data, game data from `map/definition.csv`, docs/examples.
+- [x] 7. Comptime ids as Int; numeric props; state `coastal`/`continent` if the checker's data has them.
+- [x] 8. Warnings: unknown event picture/focus icon sprite (W1106 machinery), unused import, local declaration shadowing an import.
+- [x] 9. `.value` on Percent/Days.
+- [x] 10. Effect-side temporaries with `set_temp_variable`.
+- [x] 11. W1130 against the installed build's record.
+- [x] 12. Showcase rewrite (imports by name, bare calls, own flags, Province, spirit/decision/character constructs); `march build` 0/0.
+- [x] 13. Merge main, full test/clippy/fmt, ignored real-install tests.
+
+## Left open
+
+- W1106 (unknown event picture / focus icon) already ran in `march build`
+  and `march check` when the game's sprites are known; editors
+  (`march_driver::check_project_full`, the language server) still check
+  without sprites.
+- Province completion/hover in the language server (march-lsp is owned by
+  the LSP work); provinces reach it through `Semantics::game()` objects.
+- `trigger_form` of iterators (`any_country`) is pack data only: MARCH has
+  no loop in conditions yet.

@@ -652,8 +652,8 @@ Primary: literal, string, path, `this`, `( expr )`, `[ list ]`, `raw_block`.
   game's land provinces, W0301 without game data).
 - The mod's own flags are declared with the HOI4 pack's `flag` construct:
   `flag RexBanned for Country` gets the prefixed name `<mod_id>__RexBanned`
-  (kind `Flag`); `flag X for State` makes `setFlag`/`hasFlag` write the
-  state forms.
+  (kind `Flag`); `flag X for State` is set with `setStateFlag` (the
+  country forms reject it, E0302).
 - States are referenced as `State(6)`; the game pack may additionally predeclare
   PascalCase names from the game's English state names when unique
   (`Brabant`). Spec examples used `Brabant`; both work if the pack provides it.

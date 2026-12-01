@@ -722,10 +722,9 @@ is written `516` in province parameters: `addBuildingConstruction(…,
 province:)`, `addVictoryPoints`/`setVictoryPoints(province:, value:)`,
 `controlsProvince(Province(516))`); iterators `allCountries`
 (`every_country`/`any_country`) and `allStates` (`every_state`/`any_state`)
-in every scope; `setFlag`/`clearFlag`/`hasFlag` overloads by the flag's
-scope (`ref_match`: `set_country_flag` … for Country flags,
-`set_state_flag`/`clr_state_flag`/`has_state_flag` for `flag X for
-State`); the `flag` construct (`packs/hoi4/lib/flag.march`, `name id
+in every scope; `setFlag`/`clearFlag`/`hasFlag` take Country flags only
+(`ref_match = { scope = "Country" }`; a `flag X for State` goes to
+`setStateFlag`/`clrStateFlag`/`hasStateFlag`, `ui_flags.toml`); the `flag` construct (`packs/hoi4/lib/flag.march`, `name id
 prefixed`, `defines Flag`, nothing written);
 links `capital`, `owner`, `controller` (targets `CAPITAL`, `OWNER`,
 `CONTROLLER`; equality triggers `is_owned_by`, `is_controlled_by`); iterators `ownedStates`,

@@ -10,7 +10,7 @@ extend Country {
     pub effect fortify(state: State) {
         // A province building goes to one province of the state.
         state.addBuildingConstruction(type: bunker, level: 2, province: Province(516), instantBuild: true)
-        state.setFlag(Fortified)
+        state.setStateFlag(Fortified)
         setFlag(FortsBuilt)
     }
 }
@@ -25,13 +25,17 @@ event Forts for Country BEL {
     title = "Forts on the Border"
     desc = "The engineers are ready."
 
-    option "Fortify Brussels" when (!mobilised && !hasFlag(FortsBuilt)) {
-        fortify(State(6))
-        mobilised = true
+    option "Fortify Brussels" when (!hasFlag(FortsBuilt)) {
+        if (!mobilised) {
+            fortify(State(6))
+            mobilised = true
+        }
         warnEveryone()
     }
 
-    option "Not now" when (mobilised) {
-        capital.owner.politicalPower += 5
+    option "Not now" {
+        if (mobilised) {
+            capital.owner.politicalPower += 5
+        }
     }
 }

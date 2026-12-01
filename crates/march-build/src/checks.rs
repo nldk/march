@@ -7,9 +7,9 @@ use crate::error::BuildError;
 use crate::session::Session;
 use march_check::{
     ConflictInput, LintContext, LogTarget, OtherMod, Program, SavedIds, TestIndex, TestReport,
-    build_ids_file_name, check_conflicts, installed_mods, lint, parse_test_log, read_descriptor,
-    read_mod_files, save_compat, scan_sprites, sprites_in_files, stale_ids, tests_file_name,
-    translate_log,
+    build_ids_file_name, check_conflicts, installed_ids_file_name, installed_mods, lint,
+    parse_test_log, read_descriptor, read_mod_files, save_compat, scan_sprites, sprites_in_files,
+    stale_ids, tests_file_name, translate_log,
 };
 use march_diagnostics::{Diagnostic, FileId};
 use march_gamepack::checks::CheckRules;
@@ -25,8 +25,9 @@ fn rules(pack: &dyn GamePack) -> CheckRules {
 }
 
 /// Lints, stale `march.ids.toml` entries and save compatibility against the
-/// last installed build of the same kind (`installed`, written by `march
-/// install`; nothing to compare before one), this build kind recorded at `record`
+/// last installed build of the same kind (`installed_ids_file_name` next to
+/// `record`, written by `march install`; nothing to compare before one),
+/// this build kind recorded at `record`
 /// (`target/<variant>/` + `build_ids_file_name`). An entry is stale only
 /// when neither this build nor any other build kind recorded in
 /// `target/*/` used it. Known sprites (W1106):
@@ -39,7 +40,6 @@ pub(crate) fn program_checks(
     ids: &IdRegistry,
     own_sprites: BTreeSet<String>,
     record: &Path,
-    installed: &Path,
     mod_id: &str,
     env: &CheckEnv,
 ) -> (Vec<Diagnostic>, SavedIds) {
@@ -70,7 +70,11 @@ pub(crate) fn program_checks(
     let elsewhere = used_keys_elsewhere(record, mod_id);
     diags.extend(stale_ids(ids, &program.used_id_keys, &elsewhere));
     let current = SavedIds::collect(program, &rules, pack.data());
-    if let Some(previous) = read_ids(installed) {
+    let debug = record
+        .file_name()
+        .is_some_and(|n| *n == *build_ids_file_name(mod_id, true));
+    let installed = record.with_file_name(installed_ids_file_name(mod_id, debug));
+    if let Some(previous) = read_ids(&installed) {
         diags.extend(save_compat(&previous, &current, program));
     }
     (diags, current)
