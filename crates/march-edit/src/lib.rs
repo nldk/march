@@ -177,6 +177,9 @@ pub struct CheckSnapshot {
     /// Hints for the user, as `march build` prints them (`note: …`), e.g.
     /// to run `march pack sync` for the installed game's effect list.
     pub notes: Vec<String>,
+    /// The game data the check used (names of states, provinces and
+    /// countries for views); `None` when the project could not be loaded.
+    pub game: Option<Arc<march_gamepack::GameData>>,
 }
 
 /// A library file: parsed for the listing, never edited.

@@ -70,6 +70,25 @@ fn check_runs_off_thread() {
     assert!(errors.is_empty(), "{errors:?}");
 }
 
+/// Snapshots carry the game data the check used (views name states and
+/// countries from it), shared between checks of the same game source.
+#[test]
+fn snapshot_carries_game_data() {
+    let (_tmp, mut ws) = single(EVENT);
+    ws.request_check();
+    let first = current(&ws);
+    let game = first.game.clone().expect("game data");
+    ws.apply(EditOp::SetBlock {
+        decl: decl(&[("event", "Hello"), ("option", "Fine")]),
+        block: "body".into(),
+        body: Some("politicalPower += 5".into()),
+    })
+    .unwrap();
+    ws.request_check();
+    let second = current(&ws);
+    assert!(Arc::ptr_eq(&game, second.game.as_ref().unwrap()));
+}
+
 #[test]
 fn check_sees_unsaved_text() {
     let (tmp, mut ws) = single(EVENT);

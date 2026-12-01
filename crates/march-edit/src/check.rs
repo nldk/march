@@ -129,7 +129,7 @@ struct Worker {
     slot: Slot,
     notify: Arc<Mutex<Option<Notify>>>,
     /// Game data for one source, with the problems reading it.
-    game: Option<(GameSource, GameData, Vec<Diagnostic>)>,
+    game: Option<(GameSource, Arc<GameData>, Vec<Diagnostic>)>,
     /// The pack set up for one game source and cache, with its notes.
     layered: Option<Layered>,
     /// Built icon names for one set of icon/flag files.
@@ -192,6 +192,7 @@ impl Worker {
                     diagnostics: located(&sources, diagnostics),
                     output: None,
                     notes: Vec::new(),
+                    game: None,
                 };
             }
             Err(e) => return failed(req.version, e.to_string()),
@@ -213,7 +214,8 @@ impl Worker {
                     }
                 }
             };
-        let game = self.game_data(pack.as_ref(), &req.options.game);
+        let game_arc = self.game_data(pack.as_ref(), &req.options.game);
+        let game = (*game_arc).clone();
         diags.extend(self.game.as_ref().map(|g| g.2.clone()).unwrap_or_default());
         let assets = self.assets(&project);
         diags.extend(
@@ -231,6 +233,7 @@ impl Worker {
             diagnostics: located(&project.sources, diags),
             output: Some(Arc::new(checked.output)),
             notes,
+            game: Some(game_arc),
         }
     }
 
@@ -267,10 +270,10 @@ impl Worker {
         (l.pack.clone(), l.notes.clone())
     }
 
-    fn game_data(&mut self, pack: &dyn GamePack, source: &GameSource) -> GameData {
+    fn game_data(&mut self, pack: &dyn GamePack, source: &GameSource) -> Arc<GameData> {
         if self.game.as_ref().is_none_or(|g| g.0 != *source) {
             let (data, diags) = march_driver::load_game_data(pack, source);
-            self.game = Some((source.clone(), data, diags));
+            self.game = Some((source.clone(), Arc::new(data), diags));
         }
         self.game.as_ref().map(|g| g.1.clone()).unwrap_or_default()
     }
@@ -363,5 +366,6 @@ fn failed(version: u64, message: String) -> CheckSnapshot {
         diagnostics: vec![(PathBuf::from(march_build::project::MANIFEST_FILE), d)],
         output: None,
         notes: Vec::new(),
+        game: None,
     }
 }
