@@ -78,6 +78,7 @@ game pack format, project files, core interfaces).
 | `crates/march-gamepack`, `march-hoi4`, `packs/hoi4` | game pack interface, the HOI4 pack (Rust part, data and constructs) |
 | `crates/march-lsp`, `editors/vscode` | language server, VS Code extension |
 | `examples/` | example `.march` files (valid and intentionally invalid) |
+| `showcase/` | "Belgium Rework", a complete mod written in MARCH (60 focuses, 28 events) |
 
 Development: `cargo test --workspace`, `cargo clippy --all-targets -- -D warnings`,
 `cargo fmt --check`.

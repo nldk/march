@@ -7,8 +7,8 @@
 //   Military   — fortifications, the Ardennes hunters, air force and navy.
 //   Diplomacy  — neutrality or the French alliance, Benelux, the gold.
 
-import common.{Homeland, Ports, FocusTime, ReformCost, ReformsNeeded, tier, fortify, industrialDividend, canAfford, stableDemocracy, announce, StrikesSettled, RexBanned, BeneluxAgreed, DeManPlanAdopted}
-import spirits.{RoyalAuthoritySpirit, NationalUnitySpirit, FortressBelgiumSpirit, ArmedNeutralitySpirit}
+import common.{Homeland, Ports, FocusTime, tier, fortify, industrialDividend, announce, StrikesSettled, RexBanned, BeneluxAgreed}
+import spirits.{RoyalAuthoritySpirit, FortressBelgiumSpirit}
 import tree.branches.{StateDevelopment, PortDevelopment}
 import events.politics
 import events.industry
@@ -16,7 +16,6 @@ import events.military
 import events.diplomacy
 
 pub focusTree BelgiumRework for BEL {
-
     // ==== Industry ==========================================================
 
     focus RecoveryPlan {
