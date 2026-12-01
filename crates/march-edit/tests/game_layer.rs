@@ -93,3 +93,13 @@ fn without_pack_sync_the_effect_is_unknown_and_a_note_says_why() {
         snap.notes
     );
 }
+
+#[test]
+fn snapshot_carries_the_game_data_it_was_checked_with() {
+    let tmp = tempfile::tempdir().unwrap();
+    let game = install(tmp.path());
+    let cache = tmp.path().join("cache");
+    let snap = check(tmp.path(), &game, &cache);
+    let data = snap.game.as_ref().expect("game data on the snapshot");
+    assert_eq!(data.version.as_deref(), Some("1.20.0.0"));
+}
