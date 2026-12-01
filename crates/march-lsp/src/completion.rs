@@ -184,7 +184,13 @@ pub fn complete(env: &Env<'_>, offset: u32) -> Vec<CompletionItem> {
         out: Vec::new(),
     };
     let doc = env.doc;
-    match context(doc, offset) {
+    let ctx = context(doc, offset);
+    if ctx == Ctx::General
+        && let Some(objects) = object_ids(env, offset)
+    {
+        return objects;
+    }
+    match ctx {
         Ctx::None => {}
         Ctx::Attribute => {
             for (name, sig, desc) in ATTRIBUTES {
@@ -506,6 +512,55 @@ fn locals(items: &mut Items, env: &Env<'_>, offset: u32) {
             });
         }
     }
+}
+
+/// Inside the parentheses of a call-form game object (`Province(|`,
+/// `State(5|`): its ids from the game data, each with what it is
+/// (`Antwerpen · Flanders (6) · urban`), filtered by what is typed (digits
+/// of the id, or part of a name). `None` anywhere else.
+fn object_ids(env: &Env<'_>, offset: u32) -> Option<Vec<CompletionItem>> {
+    let (site, _) = env.call.as_ref()?;
+    if site.keyword || site.recv_end.is_some() || site.index != 0 || site.named.is_some() {
+        return None;
+    }
+    let (pack, game) = (env.pack?, env.game?);
+    let kind = crate::hover::call_form_scopes(pack, game).find(|k| *k == site.name)?;
+    let text = env.doc.text.as_bytes();
+    let mut start = (offset as usize).min(text.len());
+    while start > 0 && is_ident_byte(text[start - 1]) {
+        start -= 1;
+    }
+    let typed = String::from_utf8_lossy(&text[start..offset as usize]).to_lowercase();
+    let digits = typed.bytes().all(|b| b.is_ascii_digit());
+    let mut out = Vec::new();
+    for o in game.objects.get(kind).into_iter().flatten() {
+        let detail = crate::hover::object_detail(game, o);
+        let hit = typed.is_empty()
+            || if digits {
+                o.id.starts_with(&typed)
+            } else {
+                detail.to_lowercase().contains(&typed)
+            };
+        if !hit {
+            continue;
+        }
+        let width = 8usize.saturating_sub(o.id.len());
+        out.push(CompletionItem {
+            label: o.id.clone(),
+            kind: Some(CompletionItemKind::CONSTANT),
+            detail: (!detail.is_empty()).then(|| detail.clone()),
+            label_details: Some(lsp_types::CompletionItemLabelDetails {
+                detail: None,
+                description: (!detail.is_empty()).then_some(detail.clone()),
+            }),
+            // Typing a name finds the id; ids sort numerically.
+            filter_text: Some(format!("{} {detail}", o.id)),
+            sort_text: Some(format!("{}{}", "0".repeat(width), o.id)),
+            insert_text: Some(o.id.clone()),
+            ..Default::default()
+        });
+    }
+    Some(out)
 }
 
 /// Tags and named game objects (`BEL`, `Brabant`) from the game data.
