@@ -829,6 +829,23 @@ nations, civil wars), still start at 0. Characters cannot get a default
 Another country's variable reads like any value: `warReadiness +=
 GER.warReadiness / 2`.
 
+A `Bool` variable is a flag you can test directly. The game stores numbers
+only, so `true` is written 1 and `false` 0:
+
+```march
+extend Country {
+    var rexBanned: Bool = false
+}
+
+option "Ban Rex" when (!rexBanned) {
+    rexBanned = true            // set_variable = { m__rexBanned = 1 }
+}
+
+option "Lift the ban" when (rexBanned) {   // check_variable = { m__rexBanned > 0 }
+    rexBanned = false
+}
+```
+
 ## Compile-time code
 
 ### `const`

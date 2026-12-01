@@ -68,6 +68,10 @@ stop with E0906.
   `extend` members (`pub var x`, `pub effect f()`); using a private item,
   method or variable of another module says "`x` is private to module `m`;
   mark it `pub`" (E0202) instead of a scope error.
+- `Bool` variables (`extend var banned: Bool`, `var` locals) store 1/0
+  (was `set_variable = { x = yes }`, which the game does not read) and are
+  conditions on their own: `when (banned)` → `check_variable = { x > 0 }`
+  (was "expected Bool, found Bool").
 
 ### HOI4 game pack
 

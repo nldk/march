@@ -1052,7 +1052,14 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn compare(&mut self, cx: &mut Ctx, op: BinaryOp, l: TExpr, r: TExpr, span: Span) -> TExpr {
+    pub(crate) fn compare(
+        &mut self,
+        cx: &mut Ctx,
+        op: BinaryOp,
+        l: TExpr,
+        r: TExpr,
+        span: Span,
+    ) -> TExpr {
         if l.is_error() || r.is_error() {
             return TExpr::error(span);
         }

@@ -123,3 +123,80 @@ fn pub_on_one_extend_member() {
     ]));
     assert_clean(&out);
 }
+
+// ---- Bool variables (0/1) -------------------------------------------------
+
+const BANNED: &str = "extend Country {\n    var banned: Bool = false\n}\n";
+
+fn bool_var_program(stmts: &str) -> String {
+    format!("{BANNED}{}", in_option(stmts))
+}
+
+#[test]
+fn assigning_a_bool_variable_writes_one_or_zero() {
+    let out = run(&bool_var_program("banned = true\nBEL.banned = false"));
+    assert_clean(&out);
+    let e = option_effects(&out, "m.1");
+    assert_eq!(
+        e[0],
+        IrEffect::SetVar {
+            name: "m__banned".into(),
+            value: IrArg::Const(PdxValue::Int(1)),
+            span: match &e[0] {
+                IrEffect::SetVar { span, .. } => *span,
+                _ => panic!("{e:?}"),
+            },
+        }
+    );
+    let IrEffect::Scoped { body, .. } = &e[1] else {
+        panic!("{e:?}")
+    };
+    assert!(
+        matches!(
+            &body[0],
+            IrEffect::SetVar {
+                value: IrArg::Const(PdxValue::Int(0)),
+                ..
+            }
+        ),
+        "{body:?}"
+    );
+}
+
+#[test]
+fn a_bool_variable_is_a_condition() {
+    let text = format!(
+        "{BANNED}event E for Country BEL {{\n    title = \"T\"\n    desc = \"D\"\n    option \"A\" when (banned) {{ politicalPower += 1 }}\n    option \"B\" when (!banned) {{ politicalPower += 1 }}\n}}\n"
+    );
+    let out = run(&text);
+    assert_clean(&out);
+    let a = decl(&out, "m.1.option1");
+    let b = decl(&out, "m.1.option2");
+    let cond = |d: &march_ir::ir::IrDecl| match d.clauses.get("when") {
+        Some(march_ir::ir::IrClause::Trigger(t)) => t.clone(),
+        other => panic!("{other:?}"),
+    };
+    match cond(a) {
+        IrTrigger::CompareVar {
+            name, op, value, ..
+        } => {
+            assert_eq!(name, "m__banned");
+            assert_eq!(op, march_pdx::PdxOp::Gt);
+            assert_eq!(value, IrArg::Const(PdxValue::Int(0)));
+        }
+        other => panic!("{other:?}"),
+    }
+    assert!(
+        matches!(cond(b), IrTrigger::Not(t) if matches!(*t, IrTrigger::CompareVar { .. })),
+        "{:?}",
+        cond(b)
+    );
+}
+
+#[test]
+fn bool_variable_in_if() {
+    let out = run(&bool_var_program(
+        "if (banned && BEL.banned) { politicalPower += 1 }",
+    ));
+    assert_clean(&out);
+}

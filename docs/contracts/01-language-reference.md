@@ -527,6 +527,11 @@ extend      = "extend" type "{" { [ "pub" ] ( "var" ident ":" type [ "=" expr ] 
   released or civil-war countries); a game cannot tell a loaded save from
   a new one, and setting it later would overwrite values the mod set
   meanwhile.
+- A `Bool` variable is stored as a number: assigning `true`/`false`
+  writes `1`/`0` (`set_variable = { m__banned = 1 }`, also for `var`
+  locals), and the variable used as a condition (`when (banned)`,
+  `if (BEL.banned)`, `!banned`) is true when above 0
+  (`check_variable = { m__banned > 0 }`).
 - Functions inside `extend` are methods; `this` is the extended scope.
   `BEL.mobilize(2)`.
 

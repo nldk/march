@@ -153,6 +153,12 @@ impl<'a> Checker<'a> {
                         self.temporaries.insert(var.clone());
                         match self.var_value(cx, &v, value.span).map(|(a, _)| a) {
                             Some(arg) => {
+                                let arg = match arg {
+                                    IrArg::Const(PdxValue::Ident(b)) if var_ty == Type::Bool => {
+                                        IrArg::Const(PdxValue::Int(i64::from(b == "yes")))
+                                    }
+                                    other => other,
+                                };
                                 flush(cx, out);
                                 out.push(IrEffect::SetVar {
                                     name: var.clone(),
@@ -629,6 +635,12 @@ impl<'a> Checker<'a> {
         let Some((mut arg, _)) = self.var_value(cx, &v, value.span) else {
             return;
         };
+        // Variables are numbers: a Bool is stored as 1 / 0.
+        if let IrArg::Const(PdxValue::Ident(b)) = &arg
+            && *ty == Type::Bool
+        {
+            arg = IrArg::Const(PdxValue::Int(i64::from(b == "yes")));
+        }
         let chain = scope.map(|s| s.chain(cx.depth())).unwrap_or_default();
         if !chain.is_empty() {
             // Read here, used inside the variable's scope.
