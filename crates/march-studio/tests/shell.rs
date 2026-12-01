@@ -213,6 +213,47 @@ fn f5_plays_through_the_ui() {
     assert!(installed.starts_with("// played"), "{installed}");
 }
 
+/// A file changed on disk while it has unsaved changes: the dialog asks;
+/// "Keep my changes" keeps them and the next save writes them.
+#[test]
+fn external_change_while_dirty_asks_and_keeps_mine() {
+    let p = project(&[("src/main.march", "event A for Country {\n}\n")]);
+    let mut s = studio(Settings::default(), RecentProjects::default());
+    s.open_project(p.path()).unwrap();
+    let mut h = harness(s);
+    h.run_steps(2);
+    let file = Path::new("src/main.march");
+    {
+        let proj = h.state_mut().project_mut().unwrap();
+        proj.ws
+            .apply(EditOp::ReplaceText {
+                file: file.into(),
+                start: 0,
+                end: 0,
+                text: "// mine\n".into(),
+            })
+            .unwrap();
+        proj.selection = Selection::File(file.into());
+    }
+    std::fs::write(p.path().join(file), "// theirs\nevent A for Country {\n}\n").unwrap();
+    // Getting the window focus back rescans the files.
+    h.event(egui::Event::WindowFocused(true));
+    h.run_steps(3);
+    h.get_by_label_contains("Changed on disk");
+    h.get_by_label("Show diff").click();
+    // The dialog widens for the diff; let it settle before clicking.
+    h.run_steps(6);
+    h.get_by_label_contains("// theirs");
+    h.get_by_label("Keep my changes").click();
+    h.run_steps(2);
+    assert!(h.query_by_label_contains("Changed on disk").is_none());
+    assert!(h.state().is_dirty());
+    h.key_press_modifiers(Modifiers::COMMAND, Key::S);
+    h.run_steps(2);
+    let on_disk = std::fs::read_to_string(p.path().join(file)).unwrap();
+    assert!(on_disk.starts_with("// mine"), "{on_disk}");
+}
+
 #[test]
 fn layout_is_saved_with_the_project() {
     let p = project(&[("src/main.march", "event A for Country {\n}\n")]);
