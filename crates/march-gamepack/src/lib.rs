@@ -3,6 +3,7 @@
 
 pub mod checks;
 pub mod data;
+pub mod visuals;
 
 use checks::CheckRules;
 use data::PackData;
@@ -197,6 +198,13 @@ pub trait GamePack: Send + Sync {
     }
 
     fn asset_spec(&self) -> Option<march_assets::AssetSpec> {
+        None
+    }
+
+    /// How editors draw this game's constructs (event window, focus boxes,
+    /// sprite names; [`visuals`]). Default: nothing; editors use a generic
+    /// look.
+    fn visuals(&self) -> Option<&dyn visuals::Visuals> {
         None
     }
 }

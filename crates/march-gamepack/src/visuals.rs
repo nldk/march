@@ -1,0 +1,172 @@
+//! How tools draw a game's constructs (contract 2 §6, "visuals"): the event
+//! window template, focus box size hints and sprite naming. Plain data plus
+//! one trait; editors (MARCH Studio) read it through [`GamePack::visuals`],
+//! so no game-specific drawing lives in the core.
+//!
+//! Coordinates are the game's own UI pixels, relative to the window's top
+//! left corner. Colours are sRGB `[r, g, b, a]` (unmultiplied).
+//!
+//! [`GamePack::visuals`]: crate::GamePack::visuals
+
+use std::path::Path;
+
+/// A rectangle in window coordinates.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Rect {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+impl Rect {
+    pub const fn new(x: f32, y: f32, w: f32, h: f32) -> Rect {
+        Rect { x, y, w, h }
+    }
+
+    pub fn right(&self) -> f32 {
+        self.x + self.w
+    }
+
+    pub fn bottom(&self) -> f32 {
+        self.y + self.h
+    }
+}
+
+/// Which kind of font a text uses; the tool maps it to a font it has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FontRole {
+    /// The tool's normal UI font.
+    Body,
+    /// A heading font (serif).
+    Heading,
+    /// A typewriter / monospace look.
+    Typewriter,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextAlign {
+    Left,
+    Center,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TextStyle {
+    /// Size in window pixels.
+    pub size: f32,
+    pub color: [u8; 4],
+    pub font: FontRole,
+    pub align: TextAlign,
+}
+
+/// A piece of frame art: a sprite (GFX name) drawn stretched into `rect`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SpritePiece {
+    pub sprite: String,
+    pub rect: Rect,
+}
+
+/// How an event looks in game, and which schema items it shows where.
+///
+/// The window is drawn top to bottom: the title area, the description area
+/// (starts at `desc.y`; its height grows with the text, pushing everything
+/// below it down by the growth), then the picture and the option buttons.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EventWindowTemplate {
+    /// Construct keyword this template draws (`event`).
+    pub construct: String,
+    /// Field shown as the title.
+    pub title_field: String,
+    /// Field shown as the description.
+    pub desc_field: String,
+    /// Field naming the picture sprite.
+    pub picture_field: String,
+    /// Child construct keyword of the options (their name is the button text).
+    pub option_child: String,
+    /// Bool field: fired only by other code (`true`) or on its own.
+    pub triggered_field: Option<String>,
+    /// Duration field: mean time to happen (0 = not set).
+    pub mtth_field: Option<String>,
+    /// Bool field: the event shows no window.
+    pub hidden_field: Option<String>,
+    /// Whole window at the description's base height.
+    pub size: (f32, f32),
+    pub title: Rect,
+    pub title_style: TextStyle,
+    /// Top left and width of the description; `h` is its base height.
+    pub desc: Rect,
+    pub desc_style: TextStyle,
+    pub picture: Rect,
+    /// The first option button; the next ones follow every `option_step`.
+    pub options: Rect,
+    pub option_step: f32,
+    pub option_style: TextStyle,
+    /// Button art, drawn stretched over each option slot.
+    pub option_sprite: Option<String>,
+    /// Frame art; pieces whose top is at or below `desc.bottom()` move down
+    /// with the description's growth, a piece spanning it is stretched.
+    pub frame: Vec<SpritePiece>,
+    /// Fallback look without game art: window paper, text ink, border, and
+    /// option button fill.
+    pub paper: [u8; 4],
+    pub ink: [u8; 4],
+    pub border: [u8; 4],
+    pub option_fill: [u8; 4],
+}
+
+/// Focus tree drawing hints (window pixels).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FocusBoxHints {
+    /// One layout grid unit in pixels (x, y).
+    pub spacing: (f32, f32),
+    /// The focus element's box.
+    pub item_size: (f32, f32),
+    /// A focus icon.
+    pub icon_size: (f32, f32),
+}
+
+/// A pack's drawing data. Every method has a default: a pack implements what
+/// it has.
+pub trait Visuals: Send + Sync {
+    /// The template of the event window, if this game has one.
+    fn event_window(&self) -> Option<&EventWindowTemplate> {
+        None
+    }
+
+    fn focus_box(&self) -> Option<&FocusBoxHints> {
+        None
+    }
+
+    /// The sprite (GFX) name to look up for `value`, written in field
+    /// `field` of construct `construct` (e.g. an event picture). Default:
+    /// the value itself.
+    fn sprite_name(&self, construct: &str, field: &str, value: &str) -> String {
+        let _ = (construct, field);
+        value.to_owned()
+    }
+
+    /// Values offered for a sprite field (e.g. every event picture of the
+    /// installed game), as written in MARCH, sorted. Default: none.
+    fn sprite_catalog(&self, construct: &str, field: &str, install: Option<&Path>) -> Vec<String> {
+        let _ = (construct, field, install);
+        Vec::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Nothing;
+    impl Visuals for Nothing {}
+
+    #[test]
+    fn defaults_draw_nothing_and_keep_names() {
+        assert!(Nothing.event_window().is_none());
+        assert!(Nothing.focus_box().is_none());
+        assert_eq!(Nothing.sprite_name("event", "picture", "x"), "x");
+        assert!(Nothing.sprite_catalog("event", "picture", None).is_empty());
+        let r = Rect::new(1.0, 2.0, 3.0, 4.0);
+        assert_eq!((r.right(), r.bottom()), (4.0, 6.0));
+    }
+}

@@ -16,6 +16,7 @@ mod manifest;
 pub mod preview;
 mod testing;
 mod util;
+mod visuals;
 
 pub use docs::{default_cache_dir, parse_docs, parse_values, scope_name, sync_generated};
 pub use install::library_paths;
@@ -258,6 +259,10 @@ impl GamePack for Hoi4Pack {
 
     fn asset_spec(&self) -> Option<march_assets::AssetSpec> {
         Some(assets::spec())
+    }
+
+    fn visuals(&self) -> Option<&dyn march_gamepack::visuals::Visuals> {
+        Some(&visuals::Hoi4Visuals)
     }
 }
 

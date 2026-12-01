@@ -422,6 +422,8 @@ pub trait GamePack: Send + Sync {
     /// Lint, conflict-checker, error.log and `march test` rules
     /// (HOI4: packs/hoi4/checks.toml).
     fn check_rules(&self) -> Option<&CheckRules> { None }
+    /// How editors draw constructs (event window, focus boxes, sprite names).
+    fn visuals(&self) -> Option<&dyn Visuals> { None }
 }
 
 pub trait GeneratedLayer: Send + Sync {
@@ -517,6 +519,31 @@ pub trait LoweringHook: Send + Sync {
   to, kind }` with `EdgeKind::Prerequisite { group }` (edges into one node
   with the same group are alternatives, drawn dashed) or
   `EdgeKind::Exclusive` (red line with a marker, one per pair).
+- `visuals()` (default: none → editors use a generic look): drawing data
+  for tools such as MARCH Studio (`march_gamepack::visuals`), so no
+  game-specific drawing lives in the core. `trait Visuals` (every method
+  defaulted): `event_window() -> Option<&EventWindowTemplate>`,
+  `focus_box() -> Option<&FocusBoxHints>`, `sprite_name(construct, field,
+  value) -> String` (the sprite/GFX name to load for a field value; default
+  the value) and `sprite_catalog(construct, field, install) -> Vec<String>`
+  (values a picker offers, sorted; default none). `EventWindowTemplate`
+  names the schema items it shows (`construct`, `title_field`,
+  `desc_field`, `picture_field`, `option_child`, optional `triggered_field`,
+  `mtth_field`, `hidden_field`) and the layout in the game's UI pixels
+  (window `size`; `title`, `desc` (base height; it grows with the text and
+  pushes what is below it down), `picture`, first option slot `options`
+  plus `option_step`; `TextStyle { size, color, font: Body|Heading|Typewriter,
+  align }` for title, description and options), optional `option_sprite`
+  and `frame` art (`SpritePiece { sprite, rect }`), and fallback colours
+  (`paper`, `ink`, `border`, `option_fill`) for when the game's art is not
+  available. `FocusBoxHints { spacing, item_size, icon_size }` in pixels.
+  Game art is loaded from the user's install at runtime, never shipped.
+  HOI4: the 1.20 `interface/eventwindow.gui` layout (581 × 427, clipboard
+  frame `GFX_event_report_*`, `GFX_event_option_entry` buttons), focus
+  spacing 96 × 130; `event.picture` and `focus.icon` values get `GFX_`
+  prepended; the picture catalog is every `spriteType` in
+  `interface/*.gfx` whose texture is below `gfx/event_pictures/` (focus
+  icons: `gfx/interface/goals/`), without `GFX_`.
 
 ## 7. The HOI4 pack
 

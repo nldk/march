@@ -18,6 +18,7 @@ march-preview.workspace = true
 march-assets.workspace = true
 
 [dev-dependencies]
+tempfile.workspace = true
 march-syntax.workspace = true
 image.workspace = true
 
