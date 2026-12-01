@@ -239,6 +239,10 @@ fn states(
                     }
                 }
             }
+            // Every state has `coastal` (compile-time filters read it).
+            props
+                .entry("coastal".to_string())
+                .or_insert_with(|| yes_no(false));
             out.push((
                 *id,
                 GameObject {

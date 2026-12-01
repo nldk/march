@@ -78,6 +78,8 @@ stop with E0906.
 - The mod's own flags: `flag RexBanned for Country` (prefixed name, typed;
   `flag X for State` uses the state flag effects). `extern flag` stays for
   flags of the game and other mods.
+- `x.value`: a `Percent` as a plain `Fixed` (`5%.value` = 0.05) and `Days`
+  as a plain `Int`, at compile time and at runtime.
 
 ### HOI4 game pack
 
@@ -88,6 +90,9 @@ stop with E0906.
   compile-time props `coastal` and `continent`.
 - Iterators `allCountries` (`every_country`) and `allStates` (`every_state`)
   in every scope.
+- Compile-time game data is typed: `s.id` is an `Int` for states and
+  provinces (was a `String`), numeric props are numbers even when they
+  equal another state's id, `yes`/`no` props are `Bool`.
 
 - Constructs `event` (country, news, state and unit leader events; options,
   `immediate`, `after`, mean time to happen) and `focusTree`/`focus`

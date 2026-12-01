@@ -147,8 +147,9 @@ fn reads_land_provinces_and_state_geography() {
     let flanders = find(&data, "State", "6");
     assert_eq!(flanders.props["coastal"], "yes");
     assert_eq!(flanders.props["continent"], "europe");
-    // No provinces listed: no geography.
-    assert!(!find(&data, "State", "7").props.contains_key("coastal"));
+    // No provinces listed: not coastal, no continent.
+    assert_eq!(find(&data, "State", "7").props["coastal"], "no");
+    assert!(!find(&data, "State", "7").props.contains_key("continent"));
 }
 
 #[test]

@@ -209,6 +209,11 @@ Unknown attributes are error E0106.
   "did you mean `5%`?". `Int` → `Days` is also E0303 (write `70 days`).
 - `Percent * Int` and `Int * Percent` → `Percent`; `Days * Int` and `Int * Days` → `Days`; `Percent + Percent` →
   `Percent`; `Percent + Fixed` and `Percent * Percent` → E0303.
+- **`.value`** turns a `Percent` into a plain `Fixed` and `Days` into a
+  plain `Int`, same number (`5%.value` is `0.05`, `(2 weeks).value` is
+  `14`), at compile time and at runtime (`politicalPower +=
+  rexistStrength.value * 100`; nothing extra is generated). On other types
+  it is E0302.
 - The same rules hold for game values: `stability * 2` is `Percent`,
   `stability + 5` is E0303 (help "did you mean `5%`?"), `1 - stability`
   too (help names `100%`); write `100% - stability`.

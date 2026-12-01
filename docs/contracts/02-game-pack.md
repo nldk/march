@@ -202,8 +202,13 @@ data, unknown ids are E0201; without (degraded mode) they are accepted with
 W0301, and bare identifiers that look like tags (`BEL`: upper-case letters and
 digits) are taken as objects of the first `bare_literal` scope. A game object's
 prop `march_name` predeclares a bare name for it (`Brabant`). In compile-time
-code, object props are readable (`state.owner`, `state.name`, `state.id`):
-a prop value that is the id of another object becomes that object.
+code, object props are readable (`state.owner`, `state.name`, `state.id`).
+Their types: `name` is a `String`; `id` is an `Int` when it is a number
+(states, provinces) and a `String` otherwise (tags); a prop value that is
+the id of another object becomes that object (a tag always; a number only
+when the prop is named after that scope type, so `province.state` is a
+State but `state.manpower` stays a number); other numbers are `Int` or
+`Fixed`, `yes`/`no` are `Bool`, anything else an `Ident`.
 
 ### 4.2 `[[effect]]` / `[[trigger]]` — key: `game_name`
 ```toml

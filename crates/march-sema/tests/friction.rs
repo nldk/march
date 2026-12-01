@@ -379,3 +379,78 @@ fn state_flag_in_a_country_scope_is_e0301() {
     ));
     assert_code(&out, "E0301");
 }
+
+// ---- compile-time game data types ------------------------------------------
+
+fn typed_game() -> march_gamepack::GameData {
+    let mut g = province_game();
+    let states = g.objects.get_mut("State").unwrap();
+    // 7 is also a state id: still a number.
+    states[0].props.insert("manpower".into(), "7".into());
+    states[0].props.insert("coastal".into(), "yes".into());
+    states[0].props.insert("continent".into(), "europe".into());
+    for s in states.iter_mut().skip(1) {
+        s.props.insert("coastal".into(), "no".into());
+    }
+    g
+}
+
+#[test]
+fn comptime_ids_and_numeric_props_are_numbers() {
+    let mut inp = input(&[(
+        "main",
+        "static assert(State(6).id == 6)\nconst Next: Int = State(6).id + 1\nstatic assert(State(6).manpower == 7)\nstatic assert(BEL.id == \"BEL\")\nstatic assert(State(6).coastal)\nstatic assert(Province(4135).id == 4135)\nstatic assert(Province(4135).state == State(6))\nstatic assert(Province(4135).coastal)\n",
+    )]);
+    inp.game = typed_game();
+    let out = check(&inp);
+    assert_clean(&out);
+}
+
+#[test]
+fn comptime_loop_over_coastal_states() {
+    let mut inp = input(&[(
+        "main",
+        "comptime fn coastalIds() -> List<Int> {\n    var out: List<Int> = []\n    for (s in states where (s.coastal)) {\n        out = out + [s.id]\n    }\n    return out\n}\nstatic assert(len(coastalIds()) == 1)\n",
+    )]);
+    inp.game = typed_game();
+    let out = check(&inp);
+    assert_clean(&out);
+}
+
+#[test]
+fn degraded_ids_are_numbers_too() {
+    let out = run("static assert(State(6).id == 6)\n");
+    assert_clean(&out);
+}
+
+// ---- Percent / Days as plain numbers --------------------------------------
+
+#[test]
+fn value_of_percent_and_days() {
+    let out = run(
+        "const P: Fixed = 5%.value\nstatic assert(P == 0.05)\nconst D: Int = (2 weeks).value\nstatic assert(D == 14)\n",
+    );
+    assert_clean(&out);
+}
+
+#[test]
+fn value_of_a_percent_variable_in_arithmetic() {
+    let text = format!(
+        "extend Country {{\n    var strength: Percent = 0%\n}}\n{}",
+        in_option("politicalPower += strength.value * 100")
+    );
+    let out = run(&text);
+    assert_clean(&out);
+    // Without `.value` the units differ.
+    let text = format!(
+        "extend Country {{\n    var strength: Percent = 0%\n}}\n{}",
+        in_option("politicalPower += strength * 100")
+    );
+    assert_code(&run(&text), "E0303");
+}
+
+#[test]
+fn value_of_a_plain_number_is_an_error() {
+    let out = run("const X = (5).value\n");
+    assert_code(&out, "E0302");
+}

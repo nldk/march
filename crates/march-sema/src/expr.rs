@@ -583,28 +583,46 @@ impl<'a> Checker<'a> {
     fn game_prop(&mut self, ty: &str, id: &str, name: &str, span: Span) -> Option<TExpr> {
         let objs = self.input.game.objects.get(ty).cloned().unwrap_or_default();
         let str_val = |s: &str| TExpr::constant(Value::Str(s.to_owned()), Type::String, span);
+        // Numeric ids (states, provinces) are numbers; tags are Strings.
+        let id_val = |s: &str| match s.parse::<i64>() {
+            Ok(i) => TExpr::constant(Value::Int(i), Type::Int(UnitKind::None), span),
+            Err(_) => str_val(s),
+        };
         match objs.iter().find(|o| o.id == id) {
             Some(o) => match name {
                 "name" => Some(str_val(if o.name.is_empty() { &o.id } else { &o.name })),
-                "id" => Some(str_val(&o.id)),
+                "id" => Some(id_val(&o.id)),
                 p => {
                     let raw = o.props.get(p)?.clone();
-                    Some(self.parse_prop(&raw, span))
+                    Some(self.parse_prop(p, &raw, span))
                 }
             },
             None if objs.is_empty() => match name {
-                "name" | "id" => Some(str_val(id)),
+                "name" => Some(str_val(id)),
+                "id" => Some(id_val(id)),
                 _ => None,
             },
             None => None,
         }
     }
 
-    fn parse_prop(&self, raw: &str, span: Span) -> TExpr {
+    /// A prop value: an object when it names one (a tag; a number only
+    /// when the prop is named after the scope type, `state = 6` → State),
+    /// else a number, `yes`/`no` as a Bool, else an Ident.
+    fn parse_prop(&self, prop: &str, raw: &str, span: Span) -> TExpr {
+        let numeric = raw.parse::<i64>().is_ok();
         for (kind, objs) in &self.input.game.objects {
-            if self.is_scope_type(kind) && objs.iter().any(|o| o.id == raw) {
+            if self.is_scope_type(kind)
+                && (!numeric || kind.eq_ignore_ascii_case(prop))
+                && objs.iter().any(|o| o.id == raw)
+            {
                 return scope_texpr(ScopeVal::literal(raw, kind), span);
             }
+        }
+        match raw {
+            "yes" => return TExpr::constant(Value::Bool(true), Type::Bool, span),
+            "no" => return TExpr::constant(Value::Bool(false), Type::Bool, span),
+            _ => {}
         }
         if let Ok(i) = raw.parse::<i64>() {
             return TExpr::constant(Value::Int(i), Type::Int(UnitKind::None), span);
@@ -804,6 +822,21 @@ impl<'a> Checker<'a> {
                 Type::Int(UnitKind::None),
                 span,
             ),
+            // `x.value`: a Percent or Days as a plain number (`5%.value` is
+            // 0.05, `2 weeks.value` is 14), compile time or runtime.
+            _ if name == "value"
+                && matches!(
+                    base.ty,
+                    Type::Fixed(UnitKind::Percent) | Type::Int(UnitKind::Days)
+                ) =>
+            {
+                let mut v = base.clone().with_span(span);
+                v.ty = match base.ty {
+                    Type::Fixed(_) => Type::Fixed(UnitKind::None),
+                    _ => Type::Int(UnitKind::None),
+                };
+                v
+            }
             TKind::Opaque => match &base.ty {
                 Type::Scope(t) => {
                     let sv = ScopeVal {

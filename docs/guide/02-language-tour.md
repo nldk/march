@@ -144,6 +144,19 @@ is `Days`, `Percent + Percent` is `Percent`, but `Percent + Fixed` is an
 error. An `Int` may be used where a `Fixed` is expected, not the other way
 round.
 
+When you mean the plain number, say so with `.value`: `5%.value` is `0.05`
+and `(2 weeks).value` is `14`.
+
+```march
+extend Country {
+    var rexistStrength: Percent = 10%
+}
+
+effect payTheRexists() {
+    politicalPower -= rexistStrength.value * 100   // 10% → 10 political power
+}
+```
+
 ### Compile time and run time
 
 MARCH tracks whether a value is known while compiling (a literal, a `const`,
@@ -914,6 +927,11 @@ This makes one focus per Belgian state of your game version. Each state
 has `id`, `name`, `owner`, `category` and `manpower`; each country has
 `id` (its tag) and `name`. States whose English name is unique can also be
 written by name (`Flanders` for `State(6)`), when the game pack knows them.
+
+Game objects in compile-time code have typed properties: `s.id` is an
+`Int` for states and provinces (`State(6).id + 1`), a `String` for country
+tags; `s.manpower` is a number, `s.coastal` a `Bool`, `s.owner` a country,
+`s.category` and `s.continent` identifiers.
 
 ### `static assert`
 
