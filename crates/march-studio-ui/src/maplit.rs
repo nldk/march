@@ -7,7 +7,7 @@
 //! is `// Flanders` when the value ends its line, else `/* Flanders */`.
 
 use crate::pick::{self, PickedItem};
-use crate::{PickKind, Picked};
+use crate::{PickKind, PickRequest, Picked};
 use march_diagnostics::FileId;
 use march_edit::EditOp;
 use march_gamepack::GameData;
@@ -430,6 +430,55 @@ pub fn insert_value(file: &Path, text: &str, at: usize, picked: &Picked) -> Edit
     }
 }
 
+/// Moves a `ReplaceText` computed over a piece of a file (starting at byte
+/// `base` of the file) to file offsets.
+fn shifted(op: EditOp, base: usize) -> EditOp {
+    match op {
+        EditOp::ReplaceText {
+            file,
+            start,
+            end,
+            text,
+        } => EditOp::ReplaceText {
+            file,
+            start: start + base as u32,
+            end: end + base as u32,
+            text,
+        },
+        other => other,
+    }
+}
+
+/// The picker request re-picking `lit` of `text`, a piece of `file`
+/// starting at byte `base` (0 for the whole document).
+pub fn repick_request(file: &Path, text: &str, base: usize, lit: &MapLiteral) -> PickRequest {
+    let (file, text, range) = (file.to_owned(), text.to_owned(), lit.range.clone());
+    PickRequest {
+        kind: lit.pick_kind(),
+        current: lit.picked(),
+        constraint: None,
+        on_pick: Box::new(move |p| vec![shifted(replace_value(&file, &text, range, p), base)]),
+    }
+}
+
+/// The picker request inserting a value of `kind` at byte `at` of `text`
+/// (a piece of `file` starting at byte `base`).
+pub fn insert_request(
+    file: &Path,
+    text: &str,
+    base: usize,
+    at: usize,
+    kind: PickKind,
+) -> PickRequest {
+    let (file, text) = (file.to_owned(), text.to_owned());
+    PickRequest {
+        kind,
+        current: None,
+        constraint: None,
+        on_pick: Box::new(move |p| vec![shifted(insert_value(&file, &text, at, p), base)]),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -715,5 +764,39 @@ mod tests {
             names.hover_text(&lit(MapLitKind::Country, "BEL")),
             "BEL · Belgium"
         );
+    }
+
+    #[test]
+    fn requests_preselect_and_write_file_offsets() {
+        // A code box showing a piece of the file from byte 10.
+        let piece = "x = State(6) // Flanders\nf(BEL)\n";
+        let lits = find_literals(piece, &TagOracle::heuristic());
+        let req = repick_request(Path::new("src/a.march"), piece, 10, &lits[0]);
+        assert_eq!(req.kind, PickKind::State);
+        assert_eq!(req.current, Some(Picked::State(6)));
+        let ops = pick::with_names(&pick_names(), || (req.on_pick)(&Picked::State(34)));
+        assert_eq!(
+            ops,
+            vec![EditOp::ReplaceText {
+                file: "src/a.march".into(),
+                start: 14,
+                end: 34,
+                text: "State(34) // Wallonia".into(),
+            }]
+        );
+        let req = repick_request(Path::new("a"), piece, 0, &lits[1]);
+        assert_eq!(req.kind, PickKind::Country);
+        assert_eq!(req.current, Some(Picked::Country("BEL".into())));
+
+        let req = insert_request(Path::new("a"), piece, 10, 4, PickKind::Province);
+        assert_eq!((req.kind, req.current.clone()), (PickKind::Province, None));
+        let ops = (req.on_pick)(&Picked::Province(7));
+        let EditOp::ReplaceText {
+            start, end, text, ..
+        } = &ops[0]
+        else {
+            panic!()
+        };
+        assert_eq!((*start, *end, text.as_str()), (14, 14, "Province(7)"));
     }
 }

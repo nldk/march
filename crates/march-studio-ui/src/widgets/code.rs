@@ -1,13 +1,16 @@
 //! MARCH code box: highlighted editor with line numbers and inline
 //! diagnostics (underlines, gutter markers, messages below, hover tooltips).
 
-use crate::Theme;
+use super::map_marks::{MAP_GUTTER, MapAction, map_marks};
 use crate::highlight::{CodeDiagnostic, DiagLevel, layout_job, level_color, normalized_ranges};
+use crate::maplit::{Names, TagOracle, find_literals, insert_request, repick_request};
+use crate::{Picker, Theme};
 use egui::text::LayoutJob;
 use egui::{
     Align2, FontId, Frame, Margin, Response, RichText, Stroke, TextBuffer, TextEdit, Ui, pos2, vec2,
 };
 use std::hash::{Hash, Hasher};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 /// Highlighting is re-lexed only when text, theme or diagnostics change.
@@ -57,6 +60,19 @@ pub struct CodeBox<'a> {
     rows: usize,
     read_only: bool,
     line_numbers: bool,
+    map: Option<(&'a mut Picker, MapPickTarget)>,
+}
+
+/// Where map picks in a code box are written (see [`CodeBox::map_picks`]).
+pub struct MapPickTarget {
+    /// Project-relative file the box's text comes from.
+    pub file: PathBuf,
+    /// Byte offset of the box's text in the file.
+    pub base: usize,
+    /// Names for hover cards.
+    pub names: Arc<Names>,
+    /// Which identifiers are country tags.
+    pub tags: TagOracle,
 }
 
 impl<'a> CodeBox<'a> {
@@ -68,6 +84,7 @@ impl<'a> CodeBox<'a> {
             rows: 4,
             read_only: false,
             line_numbers: true,
+            map: None,
         }
     }
 
@@ -98,8 +115,17 @@ impl<'a> CodeBox<'a> {
         self
     }
 
+    /// Map actions on `State(…)`, `Province(…)` and tag literals (gutter
+    /// icon, hover name, Ctrl+click, "Insert from map…"): picks become
+    /// picker requests writing into `target.file`. Only correct while the
+    /// box's text is the file's text at `target.base`.
+    pub fn map_picks(mut self, picker: &'a mut Picker, target: MapPickTarget) -> Self {
+        self.map = Some((picker, target));
+        self
+    }
+
     /// The text edit's response (`changed()` after typing).
-    pub fn show(self, ui: &mut Ui) -> Response {
+    pub fn show(mut self, ui: &mut Ui) -> Response {
         let theme = Theme::current(ui.ctx());
         let p = theme.palette.clone();
         let font = theme.code_font();
@@ -114,8 +140,18 @@ impl<'a> CodeBox<'a> {
         let row_h = ui.fonts_mut(|f| f.row_height(&font));
         let line_count = self.text.split('\n').count().max(self.rows);
         let digits = line_count.to_string().len().max(2);
+        let literals = self
+            .map
+            .as_ref()
+            .map(|(_, t)| find_literals(self.text, &t.tags))
+            .unwrap_or_default();
+        let map_w = if self.map.is_some() && self.line_numbers {
+            MAP_GUTTER
+        } else {
+            0.0
+        };
         let gutter_w = if self.line_numbers {
-            digits as f32 * font.size * 0.62 + 18.0
+            digits as f32 * font.size * 0.62 + 18.0 + map_w
         } else {
             0.0
         };
@@ -205,7 +241,7 @@ impl<'a> CodeBox<'a> {
                             if let Some(lv) = mark {
                                 painter.rect_filled(
                                     egui::Rect::from_center_size(
-                                        pos2(gutter.left() + 4.0, y),
+                                        pos2(gutter.left() + map_w + 4.0, y),
                                         vec2(3.0, row.height() - 4.0),
                                     ),
                                     1.0,
@@ -217,6 +253,42 @@ impl<'a> CodeBox<'a> {
                         if row.ends_with_newline {
                             line += 1;
                         }
+                    }
+                }
+                if let Some((picker, target)) = self.map.as_mut()
+                    && !out.response.changed()
+                {
+                    let strip = (map_w > 0.0).then(|| {
+                        egui::Rect::from_min_size(
+                            gutter.min,
+                            vec2(map_w + 2.0, out.response.rect.height()),
+                        )
+                    });
+                    let text: &str = self.text;
+                    let action = map_marks(
+                        ui,
+                        &out,
+                        strip,
+                        text,
+                        &literals,
+                        &target.names,
+                        !self.read_only,
+                    );
+                    match action {
+                        Some(MapAction::Pick(i)) => picker.request(repick_request(
+                            &target.file,
+                            text,
+                            target.base,
+                            &literals[i],
+                        )),
+                        Some(MapAction::Insert(kind, at)) => picker.request(insert_request(
+                            &target.file,
+                            text,
+                            target.base,
+                            at,
+                            kind,
+                        )),
+                        None => {}
                     }
                 }
                 output = Some(out);

@@ -127,7 +127,8 @@ impl egui_dock::TabViewer for Viewer<'_> {
                 Tab::Start => scene::start_ui(ui, self.ws, self.name, self.info, self.actions),
                 Tab::Scene(s) => match (s.kind, s.decl()) {
                     (SceneKind::Code, _) | (_, None) => {
-                        self.code.ui(ui, &s.file, self.ws, self.actions)
+                        self.code
+                            .ui(ui, &s.file, self.ws, self.picker, self.actions)
                     }
                     (kind, Some(decl)) => self.views.scene_ui(ui, &mut view_cx!(self), kind, &decl),
                 },
