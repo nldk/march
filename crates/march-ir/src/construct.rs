@@ -51,6 +51,8 @@ pub struct ClauseSchema {
 pub enum BlockCtx {
     Effect,
     Trigger,
+    /// `name = value` modifier entries (pack `[[modifier]]` data).
+    Modifier,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

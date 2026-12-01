@@ -18,6 +18,8 @@ insta = { version = "1", features = ["json"] }
 unicode-normalization = "0.1"
 image = { version = "0.25", default-features = false, features = ["png", "tga"] }
 ddsfile = "0.6"
+texpresso = "2.0.2"
+bcdec_rs = "0.2.1"
 csv = "1"
 march-diagnostics = { path = "crates/march-diagnostics" }
 march-syntax = { path = "crates/march-syntax" }
@@ -55,6 +57,7 @@ march-studio-ui = { path = "crates/march-studio-ui" }
 march-studio-inspector = { path = "crates/march-studio-inspector" }
 march-studio-focus = { path = "crates/march-studio-focus" }
 march-studio-event = { path = "crates/march-studio-event" }
+march-studio-map = { path = "crates/march-studio-map" }
 
 [workspace.lints.clippy]
 # Diagnostics are returned on the error path everywhere; boxing them adds noise.

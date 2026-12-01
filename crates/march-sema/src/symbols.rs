@@ -145,6 +145,8 @@ pub enum RegionMode {
     Trigger,
     /// Compile-time code / declaration bodies.
     Comptime,
+    /// A modifier block (`block x: modifier`): `modifier = value` entries.
+    Modifier,
 }
 
 /// A block with its scope type and context.
@@ -478,6 +480,7 @@ impl<'a> Checker<'a> {
         let mode = match ctx {
             BlockCtx::Effect => RegionMode::Effect,
             BlockCtx::Trigger => RegionMode::Trigger,
+            BlockCtx::Modifier => RegionMode::Modifier,
         };
         self.note_region_at(span, scope, mode);
     }

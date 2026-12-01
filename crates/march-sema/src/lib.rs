@@ -50,6 +50,7 @@ mod gamevalue;
 mod ids;
 mod items;
 mod lowering;
+mod modifier;
 mod recursion;
 mod schema;
 mod stmt;
@@ -195,6 +196,7 @@ impl CheckOutput {
             files: self.files.clone(),
             items: self.items.clone(),
             functions: self.functions.clone(),
+            vars: self.vars.clone(),
             loc: self.loc.clone(),
             ..CodegenInput::default()
         }

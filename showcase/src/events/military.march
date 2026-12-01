@@ -1,0 +1,61 @@
+// Military events: fortifications, the Ardennes hunters and mobilisation.
+
+import common.{fortify}
+import spirits.{FortressBelgiumSpirit}
+
+/// Fired by `KWLine`.
+pub event KWLineCompleted for Country BEL {
+    title = "The KW Line"
+    desc = "Engineers report that the anti-tank line from Koningshooikt to Wavre is ready: concrete obstacles, bunkers and flooded meadows."
+    picture = report_event_bunker_01
+
+    option "Extend it to the Meuse" when (fortificationsBuilt < 3) {
+        fortify(State(34))
+    }
+
+    option "Enough concrete for now" {
+        politicalPower += 25
+    }
+}
+
+/// A state event for Wallonia: an inspection of Fort Eben-Emael (focus
+/// `EbenEmael`).
+pub event EbenEmaelInspection for State State(34) {
+    title = "Inspecting Eben-Emael"
+    desc = "The commander of Fort Eben-Emael shows the General Staff the casemates above the Albert Canal. 'Impregnable', he says. A young captain asks about the roof."
+    picture = report_event_generic_defensive_preparations
+
+    option "Trust the fort" {
+        owner.warSupport += 3%
+    }
+
+    option "Station infantry on the roof" {
+        owner.armyExperience(10)
+        owner.addIdeas(FortressBelgiumSpirit)
+    }
+}
+
+/// A state event for the Ardennes (focus `ChasseursArdennais`).
+pub event ArdennesExercise for State State(980) {
+    title = "Exercise in the Ardennes"
+    desc = "The Chasseurs Ardennais practise delaying actions in the forests along the Ourthe. Their boar's head badge has become popular in the villages."
+    picture = report_event_soldiers_marching
+
+    option "Recruit locally" {
+        owner.manpower += 2000
+        development += 1
+    }
+}
+
+/// Fired by the decision to mobilise the reserves.
+pub event Mobilisation for Country BEL {
+    title = "General Mobilisation"
+    desc = "Posters go up on every town hall: the reserves are called up. Six hundred thousand men report to their depots."
+    picture = report_event_soldiers_marching
+
+    option "Every man to his post" {
+        warSupport += 5%
+        stability -= 3%
+        manpower += 50000
+    }
+}

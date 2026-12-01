@@ -14,13 +14,20 @@
 //!    `RightOf`/`LeftOf` mean one row below / two units right / two units
 //!    left of the anchor's *final* position; an auto-placed focus keeps its
 //!    column offset from its primary parent's final position, so a moved
-//!    focus takes its whole auto-placed subtree along.
+//!    focus takes its whole auto-placed subtree along. `Offset` focuses are
+//!    placed here as if they had no hint (their *base* position).
 //! 4. **No overlap.** Focus boxes are two units wide: a focus closer than
 //!    two units to an already placed one on its row slides away one unit at
 //!    a time (left for `LeftOf`, else right) until free; pins that close are
 //!    E1314.
-//! 5. Without `At` pins, everything is shifted so the leftmost focus is at
-//!    x = 0.
+//! 5. **Leftmost shift.** Auto-placed roots are shifted so that the same
+//!    placement *without* `At` pins and offsets has its leftmost focus at
+//!    x = 0. Pins and offsets never change the shift, so pinning or moving
+//!    one focus never moves another.
+//! 6. **Offsets** (`@layout(dx:, dy:)`), in source order: the focus moves by
+//!    `(dx, dy)` from its base position, sliding on (left if `dx < 0`, else
+//!    right) while closer than two units to another focus on its row.
+//!    Nothing else moves: dependants use the base position.
 //!
 //! Codes: E1312 `@layout` names a focus not in this tree, E1313 `@layout`
 //! hints form a cycle, E1314 two pinned focuses less than two units apart
@@ -166,7 +173,7 @@ pub fn layout(nodes: &[FocusNode]) -> Result<Vec<(i32, i32)>, Vec<Diagnostic>> {
         }
     }
 
-    // Overrides.
+    // Hint targets.
     let mut errors = Vec::new();
     let mut target: Vec<Option<usize>> = vec![None; n];
     for (i, f) in nodes.iter().enumerate() {
@@ -189,103 +196,172 @@ pub fn layout(nodes: &[FocusNode]) -> Result<Vec<(i32, i32)>, Vec<Diagnostic>> {
     if !errors.is_empty() {
         return Err(errors);
     }
-    let pinned = |i: usize| matches!(nodes[i].hint, Some(LayoutHint::At { .. }));
-    // What a focus is placed relative to: its hint target, else its primary
-    // parent (auto-placed focuses keep their tidy offset from it).
-    let anchor: Vec<Option<usize>> = (0..n)
-        .map(|i| match &nodes[i].hint {
-            Some(LayoutHint::At { .. }) => None,
-            Some(_) => target[i],
-            None => parent[i],
-        })
-        .collect();
-    let mut dependants = vec![Vec::new(); n];
-    for (i, a) in anchor.iter().enumerate() {
-        if let Some(a) = *a {
-            dependants[a].push(i);
-        }
-    }
-    // Ready focuses (anchor placed): pins, then other hints, then the rest.
-    let class = |i: usize| match &nodes[i].hint {
-        Some(LayoutHint::At { .. }) => 0u8,
-        Some(_) => 1,
-        None => 2,
+    let tree = Tree {
+        nodes,
+        x: &x,
+        y: &y,
+        parent: &parent,
+        target: &target,
     };
-    let mut ready: BTreeSet<(u8, usize)> = (0..n)
-        .filter(|&i| anchor[i].is_none())
-        .map(|i| (class(i), i))
-        .collect();
-    let mut pos: Vec<Option<(i32, i32)>> = vec![None; n];
-    let mut rows_taken: HashMap<i32, Vec<(i32, usize)>> = HashMap::new();
-    let clash = |rows: &HashMap<i32, Vec<(i32, usize)>>, (x, y): (i32, i32)| {
-        rows.get(&y)
-            .and_then(|row| row.iter().find(|(ox, _)| (ox - x).abs() < STEP))
-            .map(|&(_, other)| other)
+    // The leftmost shift comes from a placement without pins and offsets,
+    // so pinning or moving one focus never moves the others.
+    // Without pins both placements are the same up to the shift (placement
+    // only depends on relative positions), so one run suffices.
+    let leftmost = |pos: &[Option<(i32, i32)>]| pos.iter().flatten().map(|p| p.0).min();
+    let has_pins = nodes
+        .iter()
+        .any(|f| matches!(f.hint, Some(LayoutHint::At { .. })));
+    let (pos, errors) = if has_pins {
+        let (free, _) = tree.place(false, 0);
+        tree.place(true, -leftmost(&free).unwrap_or(0))
+    } else {
+        let (mut pos, errors) = tree.place(true, 0);
+        let shift = -leftmost(&pos).unwrap_or(0);
+        for p in pos.iter_mut().flatten() {
+            p.0 += shift;
+        }
+        (pos, errors)
     };
-    while let Some((_, i)) = ready.pop_first() {
-        let at = |j: usize| pos[j].expect("anchors are placed first");
-        let (mut cell, dir) = match (&nodes[i].hint, anchor[i]) {
-            (Some(LayoutHint::At { x, y }), _) => ((*x, *y), 0),
-            (Some(LayoutHint::Below(_)), Some(t)) => ((at(t).0, at(t).1 + 1), 1),
-            (Some(LayoutHint::RightOf(_)), Some(t)) => ((at(t).0 + STEP, at(t).1), 1),
-            (Some(LayoutHint::LeftOf(_)), Some(t)) => ((at(t).0 - STEP, at(t).1), -1),
-            (_, Some(p)) => ((at(p).0 + x[i] - x[p], at(p).1 + y[i] - y[p]), 1),
-            (_, None) => ((x[i], y[i]), 1),
-        };
-        if let Some(other) = clash(&rows_taken, cell) {
-            if dir == 0 {
-                errors.push(
-                    Diagnostic::error(
-                        "E1314",
-                        format!(
-                            "`{}` is pinned to x = {}, y = {}, overlapping `{}` (focuses are {STEP} units wide)",
-                            nodes[i].id, cell.0, cell.1, nodes[other].id
-                        ),
-                        nodes[i].span,
-                    )
-                    .with_label(nodes[other].span, "also pinned here"),
-                );
-            }
-            // Slide away (whole subtrees follow: they are placed relative
-            // to this focus's final position).
-            while dir != 0 && clash(&rows_taken, cell).is_some() {
-                cell.0 += dir;
-            }
-        }
-        pos[i] = Some(cell);
-        rows_taken.entry(cell.1).or_default().push((cell.0, i));
-        for &d in &dependants[i] {
-            ready.insert((class(d), d));
-        }
-    }
-    // Focuses never placed wait on a hint cycle.
-    for i in (0..n).filter(|&i| pos[i].is_none() && nodes[i].hint.is_some()) {
-        let mut j = anchor[i];
-        for _ in 0..n {
-            match j {
-                Some(k) if k == i => {
-                    errors.push(Diagnostic::error(
-                        "E1313",
-                        format!("`@layout` hints of `{}` form a cycle", nodes[i].id),
-                        nodes[i].span,
-                    ));
-                    break;
-                }
-                Some(k) => j = anchor[k],
-                None => break,
-            }
-        }
-    }
     if !errors.is_empty() {
         return Err(errors);
     }
     let mut pos: Vec<(i32, i32)> = pos.into_iter().map(|p| p.unwrap_or((0, 0))).collect();
-    if !(0..n).any(pinned)
-        && let Some(min_x) = pos.iter().map(|p| p.0).min()
-    {
-        for p in &mut pos {
-            p.0 -= min_x;
+
+    // Offsets, in source order: only the offset focus moves (sliding away
+    // from anything already there, in the direction it was moved).
+    let offset = |i: usize| match nodes[i].hint {
+        Some(LayoutHint::Offset { dx, dy }) => Some((dx, dy)),
+        _ => None,
+    };
+    let mut settled: Vec<bool> = (0..n).map(|i| offset(i).is_none()).collect();
+    for i in 0..n {
+        let Some((dx, dy)) = offset(i) else {
+            continue;
+        };
+        let mut cell = (pos[i].0 + dx, pos[i].1 + dy);
+        let dir = if dx < 0 { -1 } else { 1 };
+        let taken = |c: (i32, i32), pos: &[(i32, i32)]| {
+            (0..n).any(|j| j != i && settled[j] && pos[j].1 == c.1 && (pos[j].0 - c.0).abs() < STEP)
+        };
+        while taken(cell, &pos) {
+            cell.0 += dir;
         }
+        pos[i] = cell;
+        settled[i] = true;
     }
     Ok(pos)
+}
+
+/// What placement needs about a tree.
+struct Tree<'a> {
+    nodes: &'a [FocusNode],
+    /// Tidy columns and rows.
+    x: &'a [i32],
+    y: &'a [i32],
+    parent: &'a [Option<usize>],
+    /// Resolved `Below`/`RightOf`/`LeftOf` targets.
+    target: &'a [Option<usize>],
+}
+
+impl Tree<'_> {
+    /// Step 3/4: places every focus after its anchor. Offsets count as no
+    /// hint (their base position); `pins: false` treats `At` pins the same.
+    /// Auto-placed roots are shifted by `shift` columns.
+    fn place(&self, pins: bool, shift: i32) -> (Vec<Option<(i32, i32)>>, Vec<Diagnostic>) {
+        let (nodes, x, y) = (self.nodes, self.x, self.y);
+        let n = nodes.len();
+        let hint = |i: usize| match &nodes[i].hint {
+            Some(LayoutHint::At { .. }) if !pins => None,
+            Some(LayoutHint::Offset { .. }) => None,
+            h => h.as_ref(),
+        };
+        // What a focus is placed relative to: its hint target, else its
+        // primary parent (auto-placed focuses keep their tidy offset from it).
+        let anchor: Vec<Option<usize>> = (0..n)
+            .map(|i| match hint(i) {
+                Some(LayoutHint::At { .. }) => None,
+                Some(_) => self.target[i],
+                None => self.parent[i],
+            })
+            .collect();
+        let mut dependants = vec![Vec::new(); n];
+        for (i, a) in anchor.iter().enumerate() {
+            if let Some(a) = *a {
+                dependants[a].push(i);
+            }
+        }
+        // Ready focuses (anchor placed): pins, then other hints, then the rest.
+        let class = |i: usize| match hint(i) {
+            Some(LayoutHint::At { .. }) => 0u8,
+            Some(_) => 1,
+            None => 2,
+        };
+        let mut ready: BTreeSet<(u8, usize)> = (0..n)
+            .filter(|&i| anchor[i].is_none())
+            .map(|i| (class(i), i))
+            .collect();
+        let mut errors = Vec::new();
+        let mut pos: Vec<Option<(i32, i32)>> = vec![None; n];
+        let mut rows_taken: HashMap<i32, Vec<(i32, usize)>> = HashMap::new();
+        let clash = |rows: &HashMap<i32, Vec<(i32, usize)>>, (x, y): (i32, i32)| {
+            rows.get(&y)
+                .and_then(|row| row.iter().find(|(ox, _)| (ox - x).abs() < STEP))
+                .map(|&(_, other)| other)
+        };
+        while let Some((_, i)) = ready.pop_first() {
+            let at = |j: usize| pos[j].expect("anchors are placed first");
+            let (mut cell, dir) = match (hint(i), anchor[i]) {
+                (Some(LayoutHint::At { x, y }), _) => ((*x, *y), 0),
+                (Some(LayoutHint::Below(_)), Some(t)) => ((at(t).0, at(t).1 + 1), 1),
+                (Some(LayoutHint::RightOf(_)), Some(t)) => ((at(t).0 + STEP, at(t).1), 1),
+                (Some(LayoutHint::LeftOf(_)), Some(t)) => ((at(t).0 - STEP, at(t).1), -1),
+                (_, Some(p)) => ((at(p).0 + x[i] - x[p], at(p).1 + y[i] - y[p]), 1),
+                (_, None) => ((x[i] + shift, y[i]), 1),
+            };
+            if let Some(other) = clash(&rows_taken, cell) {
+                if dir == 0 {
+                    errors.push(
+                        Diagnostic::error(
+                            "E1314",
+                            format!(
+                                "`{}` is pinned to x = {}, y = {}, overlapping `{}` (focuses are {STEP} units wide)",
+                                nodes[i].id, cell.0, cell.1, nodes[other].id
+                            ),
+                            nodes[i].span,
+                        )
+                        .with_label(nodes[other].span, "also pinned here"),
+                    );
+                }
+                // Slide away (whole subtrees follow: they are placed relative
+                // to this focus's final position).
+                while dir != 0 && clash(&rows_taken, cell).is_some() {
+                    cell.0 += dir;
+                }
+            }
+            pos[i] = Some(cell);
+            rows_taken.entry(cell.1).or_default().push((cell.0, i));
+            for &d in &dependants[i] {
+                ready.insert((class(d), d));
+            }
+        }
+        // Focuses never placed wait on a hint cycle.
+        for i in (0..n).filter(|&i| pos[i].is_none() && hint(i).is_some()) {
+            let mut j = anchor[i];
+            for _ in 0..n {
+                match j {
+                    Some(k) if k == i => {
+                        errors.push(Diagnostic::error(
+                            "E1313",
+                            format!("`@layout` hints of `{}` form a cycle", nodes[i].id),
+                            nodes[i].span,
+                        ));
+                        break;
+                    }
+                    Some(k) => j = anchor[k],
+                    None => break,
+                }
+            }
+        }
+        (pos, errors)
+    }
 }

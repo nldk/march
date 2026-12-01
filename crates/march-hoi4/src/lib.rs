@@ -5,29 +5,37 @@
 //! MARCH code live in `packs/hoi4/`.
 
 mod assets;
+mod character;
+mod decision;
 mod descriptor;
 mod docs;
 mod event;
 mod focus;
 mod game;
+mod game_enums;
 mod install;
 pub mod layout;
 mod manifest;
 mod map;
 pub mod preview;
+mod spirit;
 pub mod templates;
 mod testing;
 mod util;
+mod visuals;
 
-pub use docs::{default_cache_dir, parse_docs, parse_values, scope_name, sync_generated};
+pub use docs::{
+    default_cache_dir, parse_docs, parse_modifiers, parse_values, scope_name, sync_generated,
+};
 pub use install::library_paths;
-pub use manifest::{ModDirs, PackManifest};
+pub use manifest::{ModDirs, PackManifest, StartupFile};
 
 use march_diagnostics::Diagnostic;
 use march_gamepack::checks::CheckRules;
 use march_gamepack::data::{PackData, PackError};
 use march_gamepack::{
-    GameData, GamePack, GeneratedLayer, LoweringHook, Os, OutputKind, VariableSyntax,
+    GameData, GamePack, GeneratedLayer, LoweringHook, Os, OutputKind, StartupEffects,
+    VariableSyntax,
 };
 use march_ir::ir::{IrDecl, IrLoc};
 use march_pdx::PdxOp;
@@ -152,7 +160,12 @@ impl GamePack for Hoi4Pack {
             "event" => Some(&event::EventHook),
             "focusTree" => Some(&focus::FocusTreeHook),
             "testRunner" => Some(&testing::TestRunnerHook),
-            "option" | "focus" | "test" | "expect" => Some(&event::ChildHook),
+            "spirit" => Some(&spirit::SpiritHook),
+            "decisionCategory" => Some(&decision::DecisionCategoryHook),
+            "character" => Some(&character::CharacterHook),
+            "option" | "focus" | "test" | "expect" | "decision" | "characterRole" => {
+                Some(&event::ChildHook)
+            }
             _ => None,
         }
     }
@@ -217,6 +230,24 @@ impl GamePack for Hoi4Pack {
         Some(&self.checks)
     }
 
+    /// Database files wrap their entries, once per file (vanilla never
+    /// repeats the wrapper): `ideas = { country = { … } }`, `characters =
+    /// { … }`, `on_actions = { on_startup = { effect = { … } } }` and the
+    /// decisions file's `<category> = { … }`.
+    fn merge_depth(&self, path: &str) -> usize {
+        if path.starts_with("common/ideas/") {
+            2
+        } else if path.starts_with("common/characters/") {
+            1
+        } else if path.starts_with("common/on_actions/") {
+            3
+        } else if path.starts_with("common/decisions/") && !path.contains("/categories/") {
+            1
+        } else {
+            0
+        }
+    }
+
     fn preview(
         &self,
         decl: &IrDecl,
@@ -263,6 +294,20 @@ impl GamePack for Hoi4Pack {
 
     fn asset_spec(&self) -> Option<march_assets::AssetSpec> {
         Some(assets::spec())
+    }
+
+    /// `pack.toml [startup]`: `on_actions = { on_startup = { effect = { … } } }`
+    /// in `common/on_actions/<mod_id>_on_actions.txt`.
+    fn startup_effects(&self, mod_id: &str) -> Option<StartupEffects> {
+        let s = self.manifest.startup.as_ref()?;
+        Some(StartupEffects {
+            path: s.path.replace("{mod_id}", mod_id),
+            blocks: s.blocks.clone(),
+        })
+    }
+
+    fn visuals(&self) -> Option<&dyn march_gamepack::visuals::Visuals> {
+        Some(&visuals::Hoi4Visuals)
     }
 
     /// The 1936 map: `map/`, `history/states`, country tags and colours.

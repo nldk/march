@@ -100,7 +100,9 @@ fn asset_spec_has_the_hoi4_values() {
     use march_assets::dds::DdsFormat;
     use march_assets::tga::TgaOrigin;
     let spec = Hoi4Pack::bundled().unwrap().asset_spec().unwrap();
-    assert_eq!(spec.icons.format, DdsFormat::Bgra8);
+    // Vanilla 1.20 loads DXT1/DXT5 interface textures (`gfx/interface/*.dds`:
+    // 26 DXT1, 25 DXT5, e.g. the 45 × 45 DXT5 `archipelago_icon.dds`).
+    assert_eq!(spec.icons.format, DdsFormat::DxtAuto);
     let groups: Vec<(&str, &str)> = spec
         .icons
         .groups
@@ -113,6 +115,11 @@ fn asset_spec_has_the_hoi4_values() {
             ("", "gfx/interface/{mod_id}"),
             ("focus", "gfx/interface/goals/{mod_id}"),
             ("ideas", "gfx/interface/ideas/{mod_id}"),
+            ("decisions", "gfx/interface/decisions/{mod_id}"),
+            (
+                "decision_categories",
+                "gfx/interface/decisions/categories/{mod_id}"
+            ),
         ]
     );
     let sprites = |i: usize| -> Vec<(String, String)> {
@@ -137,6 +144,20 @@ fn asset_spec_has_the_hoi4_values() {
     assert_eq!(
         sprites(2),
         [pair("interface/{mod_id}_ideas.gfx", "GFX_idea_{name}")]
+    );
+    assert_eq!(
+        sprites(3),
+        [pair(
+            "interface/{mod_id}_decisions.gfx",
+            "GFX_decision_{name}"
+        )]
+    );
+    assert_eq!(
+        sprites(4),
+        [pair(
+            "interface/{mod_id}_decision_categories.gfx",
+            "GFX_decision_category_{name}"
+        )]
     );
     assert!(spec.icons.groups[0].sprites[0].extra.is_empty());
     assert!(spec.icons.groups[1].sprites[0].extra.is_empty());

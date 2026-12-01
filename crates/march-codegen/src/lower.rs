@@ -5,7 +5,7 @@
 
 use march_diagnostics::Span;
 use march_gamepack::{GamePack, VariableSyntax};
-use march_ir::ir::{IrArg, IrEffect, IrScopeRef, IrTrigger, VarOp};
+use march_ir::ir::{IrArg, IrEffect, IrModifier, IrScopeRef, IrTrigger, VarOp};
 use march_pdx::{Fixed, PdxNode, PdxOp, PdxValue, line_count, lower_compare};
 
 /// What lowering needs to know about the game. Hooks in game packs build one
@@ -93,6 +93,19 @@ impl SNode {
 }
 
 /// Lowers effects (statements) to Paradox effect nodes.
+/// A modifier block's entries: `game_name = value`, raw text as written.
+pub fn lower_modifiers(modifiers: &[IrModifier]) -> Vec<PdxNode> {
+    modifiers
+        .iter()
+        .map(|m| match m {
+            IrModifier::Set {
+                game_name, value, ..
+            } => PdxNode::new(game_name.clone(), value.clone()),
+            IrModifier::Raw { text, .. } => PdxNode::raw(dedent(text)),
+        })
+        .collect()
+}
+
 pub fn lower_effects(effects: &[IrEffect], ctx: &LowerCtx) -> Vec<PdxNode> {
     lower_effects_spanned(effects, ctx)
         .iter()
@@ -122,6 +135,7 @@ pub fn lower_arg(arg: &IrArg, ctx: &LowerCtx) -> PdxValue {
                 .collect(),
         ),
         IrArg::GameValue { name, scope } => PdxValue::Ident(game_value(name, scope.as_ref(), ctx)),
+        IrArg::ScopedVar { name, scope } => PdxValue::Ident(game_value(name, Some(scope), ctx)),
     }
 }
 

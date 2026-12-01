@@ -1,0 +1,94 @@
+// HOI4 decisions and decision categories. Lowered by the pack's Rust hook
+// "decisionCategory" (crates/march-hoi4/src/decision.rs), which also lowers
+// the decisions: categories to common/decisions/categories/
+// <mod>_decision_categories.txt, decisions to common/decisions/
+// <mod>_decisions.txt (`<category id> = { <decision id> = { … } }`).
+//
+//     decisionCategory BelgianPolitics for BEL {
+//         name = "Belgian Politics"
+//         icon = generic_political_actions
+//         decision Reform {
+//             name = "Reform the Cabinet"
+//             cost = 50
+//             days = 30 days
+//             available (!atWar)
+//             complete { stability += 5% }
+//         }
+//     }
+//
+// A `for` tag adds `original_tag = TAG` to the category's `allowed`
+// (vanilla convention). Effects: `activateDecision(D)`,
+// `activateMission(D)`, `removeMission(D)`; triggers `hasDecision(D)`,
+// `hasActiveMission(D)`.
+construct decisionCategory for Country {
+    name id prefixed
+    defines DecisionCategory
+
+    // Localisation `<id>` and `<id>_desc`.
+    field name: String
+    field desc: String = ""
+    // Sprite `GFX_decision_category_<icon>`; a name starting with `GFX_` is
+    // used as it is. `icons/decision_categories/x.png` → `x`.
+    field icon: Ident = generic
+    // Order in the decisions list; 0 = not written (game default).
+    field priority: Int = 0
+    // Shown even when none of its decisions is visible.
+    field visibleWhenEmpty: Bool = false
+
+    // Checked when the game starts: whether the country has the category.
+    clause allowed: trigger
+    clause visible: trigger
+
+    body: decls
+    child decision many
+
+    lower with hook "decisionCategory"
+}
+
+// One decision (or mission, with `missionDays`). Lowered by its category's
+// hook (the "decision" hook itself produces nothing).
+construct decision {
+    name id prefixed
+    defines Decision
+
+    // Localisation `<id>` and `<id>_desc`.
+    field name: String
+    field desc: String = ""
+    // Sprite `GFX_decision_<icon>`; a name starting with `GFX_` is used as
+    // it is. `icons/decisions/x.png` → `x`.
+    field icon: Ident = generic_decision
+    // Political power.
+    field cost: Int = 0
+    // `days_remove`: stays active this long, then `remove` runs.
+    field days: Days = 0 days
+    // `days_re_enable`: can be taken again after this long.
+    field reEnableAfter: Days = 0 days
+    field fireOnlyOnce: Bool = false
+    field priority: Int = 0
+    // `ai_will_do = { factor = N }`
+    field aiWeight: Int = 1
+    // A mission: `days_mission_timeout`. It starts when `activation` holds,
+    // completes when `available` holds and runs `timeout` when time is up.
+    field missionDays: Days = 0 days
+    // `is_good = no`: a mission the player should prevent.
+    field isGood: Bool = true
+
+    clause allowed: trigger
+    clause visible: trigger
+    clause available: trigger
+    // Missions only.
+    clause activation: trigger
+    // `cancel_trigger`: the active decision is cancelled when this holds.
+    clause cancelIf: trigger
+
+    // `modifier = { … }` while the decision is active.
+    block modifiers: modifier
+    // `complete_effect`, `remove_effect`, `timeout_effect` (missions),
+    // `cancel_effect`.
+    block complete: effect
+    block remove: effect
+    block timeout: effect
+    block onCancel: effect
+
+    lower with hook "decision"
+}

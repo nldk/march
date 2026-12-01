@@ -129,6 +129,7 @@ fn construct_info(c: &ast::ConstructDecl, doc: String) -> ConstructInfo {
                 let mut k = match ctx {
                     Context::Effect => "effect".to_owned(),
                     Context::Trigger => "trigger".to_owned(),
+                    Context::Modifier => "modifier".to_owned(),
                 };
                 if let Some(s) = scope {
                     k.push_str(&format!(" in {}", type_text(s)));
@@ -336,7 +337,7 @@ pub const ATTRIBUTES: &[(&str, &str, &str)] = &[
     ("id", "@id(\"x\") / @id(12)", "Pin the generated ID."),
     (
         "layout",
-        "@layout(below: X) / @layout(x: 3, y: 2)",
+        "@layout(below: X) / @layout(x: 3, y: 2) / @layout(dx: 1, dy: 0)",
         "Placement override for constructs whose schema enables layout.",
     ),
     (

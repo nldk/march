@@ -44,8 +44,90 @@ fn layout_hints_example() {
     ];
     assert_eq!(
         layout(&nodes).unwrap(),
-        vec![(1, 0), (1, 1), (3, 1), (4, 0)]
+        // The leftmost shift ignores pins: Root's branch starts at x = 0.
+        vec![(0, 0), (0, 1), (2, 1), (4, 0)]
     );
+}
+
+fn offset(dx: i32, dy: i32) -> Option<LayoutHint> {
+    Some(LayoutHint::Offset { dx, dy })
+}
+
+#[test]
+fn offset_moves_only_that_focus() {
+    let mut nodes = vec![
+        node("A", &[], None),
+        node("B", &["A"], None),
+        node("C", &["A"], None),
+        node("D", &["C"], None),
+    ];
+    let before = layout(&nodes).unwrap();
+    nodes[2].hint = offset(3, 1);
+    let after = layout(&nodes).unwrap();
+    assert_eq!(after[2], (before[2].0 + 3, before[2].1 + 1));
+    for i in [0, 1, 3] {
+        assert_eq!(after[i], before[i], "focus {i} moved: {after:?}");
+    }
+}
+
+#[test]
+fn offset_onto_taken_cell_slides_only_itself() {
+    let mut nodes = vec![
+        node("A", &[], None),
+        node("B", &["A"], None),
+        node("C", &["A"], None),
+    ];
+    let before = layout(&nodes).unwrap();
+    // Drag C left, exactly onto B: it slides on to the left of B.
+    nodes[2].hint = offset(before[1].0 - before[2].0, 0);
+    let after = layout(&nodes).unwrap();
+    assert_eq!(&after[..2], &before[..2]);
+    assert_spaced(&after);
+    assert_eq!(after[2], (before[1].0 - 2, before[1].1));
+}
+
+#[test]
+fn adding_a_pin_does_not_shift_others() {
+    let mut nodes = vec![
+        node("Root", &[], None),
+        node("L", &["Root"], below("Root")),
+        node("R", &["Root"], Some(LayoutHint::RightOf("L".into()))),
+        node("S", &[], None),
+    ];
+    let before = layout(&nodes).unwrap();
+    nodes[3].hint = Some(LayoutHint::At {
+        x: before[3].0 + 4,
+        y: 2,
+    });
+    let after = layout(&nodes).unwrap();
+    assert_eq!(&after[..3], &before[..3]);
+    assert_eq!(after[3], (before[3].0 + 4, 2));
+}
+
+#[test]
+fn offset_left_of_zero_does_not_shift_others() {
+    let mut nodes = vec![node("A", &[], None), node("B", &[], None)];
+    let before = layout(&nodes).unwrap();
+    nodes[0].hint = offset(-4, 0);
+    let after = layout(&nodes).unwrap();
+    assert_eq!(after[1], before[1]);
+    assert_eq!(after[0], (before[0].0 - 4, 0));
+}
+
+#[test]
+fn offset_dependants_keep_the_base_position() {
+    // Children and `below` hints stay where they were: an offset moves that
+    // focus alone.
+    let mut nodes = vec![
+        node("A", &[], None),
+        node("B", &["A"], None),
+        node("X", &[], below("A")),
+    ];
+    let before = layout(&nodes).unwrap();
+    nodes[0].hint = offset(6, 0);
+    let after = layout(&nodes).unwrap();
+    assert_eq!(after[0], (before[0].0 + 6, 0));
+    assert_eq!(&after[1..], &before[1..]);
 }
 
 #[test]
@@ -189,7 +271,12 @@ fn no_overlap_many() {
                     prereqs.push(format!("F{}", rand(i)));
                 }
             }
-            let hint = if i > 0 && rand(5) == 0 {
+            let hint = if rand(7) == 0 {
+                Some(LayoutHint::Offset {
+                    dx: rand(9) as i32 - 4,
+                    dy: rand(3) as i32,
+                })
+            } else if i > 0 && rand(5) == 0 {
                 let t = format!("F{}", rand(i));
                 Some(match rand(3) {
                     0 => LayoutHint::Below(t),
@@ -210,10 +297,31 @@ fn no_overlap_many() {
         let unique: HashSet<_> = pos.iter().collect();
         assert_eq!(unique.len(), pos.len(), "overlap in round {round}");
         assert_spaced(&pos);
-        assert!(pos.iter().all(|&(x, y)| x >= 0 && y >= 0));
-        // Hints hold relative to their target's final position.
+        let is_offset = |n: &FocusNode| matches!(n.hint, Some(LayoutHint::Offset { .. }));
+        assert!(
+            pos.iter()
+                .zip(&nodes)
+                .all(|(&(x, y), n)| is_offset(n) || x >= 0 && y >= 0)
+        );
+        // Offsets move one focus alone: everything else is where it is
+        // without them.
+        let unmoved: Vec<FocusNode> = nodes
+            .iter()
+            .map(|n| FocusNode {
+                hint: n.hint.clone().filter(|_| !is_offset(n)),
+                ..n.clone()
+            })
+            .collect();
+        let base = layout(&unmoved).unwrap();
         for (i, n) in nodes.iter().enumerate() {
-            let t = |name: &str| pos[name[1..].parse::<usize>().unwrap()];
+            if !is_offset(n) {
+                assert_eq!(pos[i], base[i], "round {round}: {n:?} moved");
+            }
+        }
+        // Hints hold relative to their target's position (the base position
+        // of an offset target).
+        for (i, n) in nodes.iter().enumerate() {
+            let t = |name: &str| base[name[1..].parse::<usize>().unwrap()];
             match &n.hint {
                 Some(LayoutHint::Below(name)) => {
                     assert_eq!(pos[i].1, t(name).1 + 1, "round {round}: {n:?}");

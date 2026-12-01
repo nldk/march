@@ -1,0 +1,7 @@
+// expect: E0611 the game name's camelCase is not the MARCH name (write `stability`)
+spirit Unstable {
+    name = "Unstable"
+    modifiers {
+        stabilityFactor = -5%
+    }
+}

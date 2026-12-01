@@ -1,0 +1,176 @@
+//! Drawing data for editors (contract 2 §6, visuals). The event window
+//! follows the 1.20 `interface/eventwindow.gui` (`EventWindow`: top window
+//! 581 × 121 with the title at 14,70; the description at 31 in the
+//! midsection from y = 121; the bottom window from y = 221 with the picture
+//! at 5,5 and the options grid at 215,−1 with 300 × 47 slots). Focus hints
+//! follow `interface/nationalfocusview.gui` (`focus_spacing` 96 × 130,
+//! `national_focus_item` 165 × 128; goal icons are 100 × 88). Game art is
+//! named, never shipped: tools load it from the user's install.
+
+use march_diagnostics::FileId;
+use march_gamepack::visuals::{
+    EventWindowTemplate, FocusBoxHints, FontRole, Rect, SpritePiece, TextAlign, TextStyle, Visuals,
+};
+use march_pdx::{PdxNode, PdxValue};
+use std::collections::BTreeSet;
+use std::path::Path;
+use std::sync::OnceLock;
+
+pub(crate) struct Hoi4Visuals;
+
+/// Top of the bottom window (picture and options).
+const BOTTOM: f32 = 221.0;
+/// Typewriter ink on the paper texture.
+const INK: [u8; 4] = [43, 36, 28, 255];
+
+fn event_window() -> EventWindowTemplate {
+    EventWindowTemplate {
+        construct: "event".into(),
+        title_field: "title".into(),
+        desc_field: "desc".into(),
+        picture_field: "picture".into(),
+        option_child: "option".into(),
+        triggered_field: Some("triggeredOnly".into()),
+        mtth_field: Some("meanTimeToHappen".into()),
+        hidden_field: Some("hidden".into()),
+        size: (581.0, 427.0),
+        title: Rect::new(14.0, 70.0, 551.0, 32.0),
+        title_style: TextStyle {
+            size: 22.0,
+            color: INK,
+            font: FontRole::Typewriter,
+            align: TextAlign::Center,
+        },
+        desc: Rect::new(31.0, 121.0, 512.0, 100.0),
+        desc_style: TextStyle {
+            size: 15.0,
+            color: INK,
+            font: FontRole::Typewriter,
+            align: TextAlign::Left,
+        },
+        picture: Rect::new(5.0, BOTTOM + 5.0, 210.0, 176.0),
+        // The grid's slot starts at y = −1 inside the bottom window; the
+        // button art is 47 high in a 47 slot.
+        options: Rect::new(215.0, BOTTOM + 10.0, 300.0, 40.0),
+        option_step: 47.0,
+        option_style: TextStyle {
+            size: 15.0,
+            color: [232, 226, 200, 255],
+            font: FontRole::Body,
+            align: TextAlign::Center,
+        },
+        option_sprite: Some("GFX_event_option_entry".into()),
+        frame: vec![
+            SpritePiece {
+                sprite: "GFX_event_report_top_win".into(),
+                rect: Rect::new(0.0, 0.0, 581.0, 121.0),
+            },
+            SpritePiece {
+                sprite: "GFX_event_report_tileable_midsection".into(),
+                rect: Rect::new(0.0, 121.0, 580.0, 100.0),
+            },
+            SpritePiece {
+                sprite: "GFX_event_report_bottom_win".into(),
+                rect: Rect::new(0.0, BOTTOM, 581.0, 206.0),
+            },
+        ],
+        paper: [214, 196, 154, 255],
+        ink: INK,
+        border: [46, 44, 38, 255],
+        option_fill: [70, 72, 52, 255],
+    }
+}
+
+const FOCUS: FocusBoxHints = FocusBoxHints {
+    spacing: (96.0, 130.0),
+    item_size: (165.0, 128.0),
+    icon_size: (100.0, 88.0),
+};
+
+/// Fields whose values are sprites written without the `GFX_` prefix.
+fn is_sprite_field(construct: &str, field: &str) -> bool {
+    matches!((construct, field), ("event", "picture") | ("focus", "icon"))
+}
+
+/// Folder below `gfx/` holding the textures offered for a sprite field.
+fn catalog_folder(construct: &str, field: &str) -> Option<&'static str> {
+    match (construct, field) {
+        ("event", "picture") => Some("gfx/event_pictures/"),
+        ("focus", "icon") => Some("gfx/interface/goals/"),
+        _ => None,
+    }
+}
+
+fn str_value(v: &PdxValue) -> Option<&str> {
+    match v {
+        PdxValue::Ident(s) | PdxValue::Str(s) => Some(s),
+        _ => None,
+    }
+}
+
+/// `name`s of `spriteType` blocks whose texture lies below `folder`.
+fn collect(nodes: &[PdxNode], folder: &str, out: &mut BTreeSet<String>) {
+    for node in nodes {
+        let PdxValue::Block(children) = &node.value else {
+            continue;
+        };
+        if node.key.eq_ignore_ascii_case("spriteType") {
+            let get = |key: &str| {
+                children
+                    .iter()
+                    .find(|c| c.key.eq_ignore_ascii_case(key))
+                    .and_then(|c| str_value(&c.value))
+            };
+            if let (Some(name), Some(texture)) = (get("name"), get("texturefile")) {
+                let texture = texture.replace('\\', "/").to_ascii_lowercase();
+                if texture.starts_with(folder) {
+                    out.insert(name.strip_prefix("GFX_").unwrap_or(name).to_owned());
+                }
+            }
+        } else {
+            collect(children, folder, out);
+        }
+    }
+}
+
+impl Visuals for Hoi4Visuals {
+    fn event_window(&self) -> Option<&EventWindowTemplate> {
+        static T: OnceLock<EventWindowTemplate> = OnceLock::new();
+        Some(T.get_or_init(event_window))
+    }
+
+    fn focus_box(&self) -> Option<&FocusBoxHints> {
+        Some(&FOCUS)
+    }
+
+    fn sprite_name(&self, construct: &str, field: &str, value: &str) -> String {
+        if is_sprite_field(construct, field) && !value.starts_with("GFX_") {
+            format!("GFX_{value}")
+        } else {
+            value.to_owned()
+        }
+    }
+
+    fn sprite_catalog(&self, construct: &str, field: &str, install: Option<&Path>) -> Vec<String> {
+        let (Some(folder), Some(install)) = (catalog_folder(construct, field), install) else {
+            return Vec::new();
+        };
+        let Ok(dir) = std::fs::read_dir(install.join("interface")) else {
+            return Vec::new();
+        };
+        let mut out = BTreeSet::new();
+        for entry in dir.flatten() {
+            let path = entry.path();
+            if path.extension().is_none_or(|e| e != "gfx") {
+                continue;
+            }
+            let Ok(bytes) = std::fs::read(&path) else {
+                continue;
+            };
+            let text = String::from_utf8_lossy(&bytes);
+            let (nodes, _) = march_pdx::reader::read_script(&text, FileId(0));
+            collect(&nodes, folder, &mut out);
+        }
+        out.into_iter().collect()
+    }
+}

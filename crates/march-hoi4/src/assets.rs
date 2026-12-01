@@ -77,7 +77,9 @@ pub(crate) fn spec() -> AssetSpec {
     ];
     AssetSpec {
         icons: IconSpec {
-            format: DdsFormat::Bgra8,
+            // Block-compressed like the game's own DXT1/DXT5 interface
+            // textures (`gfx/interface/*.dds`), about a quarter of the size.
+            format: DdsFormat::DxtAuto,
             groups: vec![
                 group(
                     "",
@@ -102,6 +104,26 @@ pub(crate) fn spec() -> AssetSpec {
                     vec![sprite(
                         "interface/{mod_id}_ideas.gfx",
                         "GFX_idea_{name}",
+                        vec![],
+                    )],
+                ),
+                // Decision icons: `icon = <name>` → `GFX_decision_<name>`.
+                group(
+                    "decisions",
+                    "gfx/interface/decisions/{mod_id}",
+                    vec![sprite(
+                        "interface/{mod_id}_decisions.gfx",
+                        "GFX_decision_{name}",
+                        vec![],
+                    )],
+                ),
+                // Category icons: `GFX_decision_category_<name>`.
+                group(
+                    "decision_categories",
+                    "gfx/interface/decisions/categories/{mod_id}",
+                    vec![sprite(
+                        "interface/{mod_id}_decision_categories.gfx",
+                        "GFX_decision_category_{name}",
                         vec![],
                     )],
                 ),

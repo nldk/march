@@ -21,7 +21,7 @@ fn march(cwd: &Path, args: &[&str]) -> Output {
 /// Generated-layer fixture (hand-written, not game files): untyped calls.
 const EFFECTS_DOC: &str = "# Effects
 
-## add_timed_idea
+## add_timed_thing
 
 * Supported Scopes: COUNTRY
 * Supported Targets: none
@@ -227,13 +227,64 @@ fn firing_a_state_event_on_a_country_is_e0301() {
     assert!(err.contains("state_event"), "{err}");
 }
 
+/// Vanilla `events/USA.txt`: `state_event = { id = usa.61 trigger_for =
+/// controller }`; the values are the 1.20 `state_event` documentation's.
+#[test]
+fn state_events_take_trigger_for() {
+    let s = script(&FIRE.replace(
+        "capital.fire(St, delay: 2 days)",
+        "capital.fire(St, triggerFor: Controller)\n        capital.fire(St, delay: 2 days, triggerFor: Root)",
+    ));
+    has(
+        &s,
+        "capital_scope = { state_event = { id = m.4 trigger_for = controller } }",
+    );
+    has(
+        &s,
+        "capital_scope = { state_event = { id = m.4 days = 2 trigger_for = root } }",
+    );
+    // Only state events have it.
+    fails_with(
+        &FIRE.replace(
+            "fire(Plain, delay: 1 day)",
+            "fire(Plain, triggerFor: Owner)",
+        ),
+        "E0307",
+    );
+}
+
+const EXTERN_NEWS: &str = r#"extern event KrNews = "kr.5": news
+
+event Start for Country {
+    title = "Start"
+    option "ok" {
+        fire(KrNews, delay: 1 day)
+    }
+}
+"#;
+
+#[test]
+fn extern_news_events_fire_as_news() {
+    let s = script(EXTERN_NEWS);
+    has(&s, "news_event = { id = kr.5 days = 1 }");
+    // News events are country events.
+    let err = fails_with(
+        &EXTERN_NEWS.replace("fire(KrNews, delay: 1 day)", "capital.fire(KrNews)"),
+        "E0301",
+    );
+    assert!(err.contains("news_event"), "{err}");
+    // Neither a scope type nor a Bool field of `event`.
+    let err = fails_with(&EXTERN_NEWS.replace(": news", ": newsy"), "E0201");
+    assert!(err.contains("newsy"), "{err}");
+}
+
 const RAW_CALLS: &str = r#"extern idea Neutral
 event E for Country {
     title = "E"
     option "ok" {
-        addTimedIdea(idea: GER_character_token_air_chief, days: 30)
-        addTimedIdea(idea: Neutral, days: 2 * 5)
-        addTimedIdea(paradox { idea = x days = 30 })
+        addTimedThing(idea: GER_character_token_air_chief, days: 30)
+        addTimedThing(idea: Neutral, days: 2 * 5)
+        addTimedThing(paradox { idea = x days = 30 })
         doThing(true)
         doThing()
         if (hasThing(yes)) { politicalPower += 1 }
@@ -248,10 +299,10 @@ fn untyped_game_calls_take_named_positional_and_raw_arguments() {
     let s = flat(&events);
     has(
         &s,
-        "add_timed_idea = { idea = GER_character_token_air_chief days = 30 }",
+        "add_timed_thing = { idea = GER_character_token_air_chief days = 30 }",
     );
-    has(&s, "add_timed_idea = { idea = Neutral days = 10 }");
-    has(&s, "add_timed_idea = { idea = x days = 30 }");
+    has(&s, "add_timed_thing = { idea = Neutral days = 10 }");
+    has(&s, "add_timed_thing = { idea = x days = 30 }");
     has(&s, "do_thing = yes");
     has(
         &s,
@@ -263,12 +314,12 @@ fn untyped_game_calls_take_named_positional_and_raw_arguments() {
 fn bad_untyped_call_has_one_consistent_error() {
     let src = RAW_CALLS.replace(
         "doThing(true)",
-        "doThing(true, idea: x)\n        addTimedIdeaa(idea: x)",
+        "doThing(true, idea: x)\n        addTimedThinga(idea: x)",
     );
     let (ok, err, _) = build_in(&src, true);
     assert!(!ok, "{err}");
     assert!(err.contains("error[E0307]"), "{err}");
-    assert!(err.contains("unknown function `addTimedIdeaa`"), "{err}");
+    assert!(err.contains("unknown function `addTimedThinga`"), "{err}");
     assert!(!err.contains("has no parameter"), "{err}");
     assert_eq!(err.matches("error[").count(), 2, "{err}");
 }

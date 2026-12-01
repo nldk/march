@@ -27,10 +27,25 @@ pub struct PackManifest {
     /// Game values readable as variables (contract 2 §4.7); optional.
     #[serde(default)]
     pub variables_doc: Option<String>,
+    /// Modifiers (contract 2 §4.8); optional.
+    #[serde(default)]
+    pub modifiers_doc: Option<String>,
     pub mod_dir: ModDirs,
     /// MARCH list name → `GameData::objects` key.
     #[serde(default)]
     pub comptime_lists: BTreeMap<String, String>,
+    /// Where effects run when a new game starts (`GamePack::startup_effects`).
+    #[serde(default)]
+    pub startup: Option<StartupFile>,
+}
+
+/// `[startup]`: `path` relative to the mod folder (`{mod_id}` replaced),
+/// `blocks` nested around the effects, outermost first.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StartupFile {
+    pub path: String,
+    pub blocks: Vec<String>,
 }
 
 /// The game's user mod folder per OS, relative to the home folder.

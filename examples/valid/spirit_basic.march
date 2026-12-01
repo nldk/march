@@ -1,0 +1,35 @@
+// National spirits: typed modifiers, conditions and the effects that use them.
+spirit WarEconomy for BEL {
+    name = "War Economy"
+    desc = "The nation prepares for the worst."
+    picture = generic_production_bonus
+    modifiers {
+        stability = -5%
+        productionSpeedIndustrialComplex = 10%
+        politicalPowerGain = 0.1
+    }
+    available (!atWar)
+    cancelIf (stability < 20%)
+    onAdd { politicalPower += 10 }
+}
+
+spirit ArmedNeutrality {
+    name = "Armed Neutrality"
+    modifiers {
+        warSupport = -10%
+        consumerGoods = 5%
+    }
+}
+
+event SpiritsArrive for Country BEL {
+    title = "A New Course"
+    option "Prepare" {
+        addIdeas(WarEconomy)
+        addTimedIdea(ArmedNeutrality, 180 days)
+    }
+    option "Stay calm" {
+        if (hasIdea(WarEconomy)) {
+            swapIdeas(remove: WarEconomy, add: ArmedNeutrality)
+        }
+    }
+}

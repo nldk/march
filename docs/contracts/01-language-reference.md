@@ -158,7 +158,7 @@ by `{` is a conditional group (§3.3), otherwise a normal attribute.
 | Attribute | Applies to | Meaning |
 |---|---|---|
 | `@id("x")` / `@id(12)` | anything that gets a generated ID | Pin the generated ID (string for names, int for numeric IDs) |
-| `@layout(below: X)`, `@layout(rightOf: X)`, `@layout(leftOf: X)`, `@layout(x: 3, y: 2)` | constructs whose schema enables layout | Placement override |
+| `@layout(below: X)`, `@layout(rightOf: X)`, `@layout(leftOf: X)`, `@layout(x: 3, y: 2)`, `@layout(dx: 1, dy: -1)` | constructs whose schema enables layout | Placement override: relative to another declaration, pinned to exact coordinates, or moved by `dx`/`dy` (either may be left out: 0) from the automatic position without moving anything else; the forms do not combine (E0608) |
 | `@renamedFrom(Old)` / `@renamedFrom("events.old::Old")` | anything with a generated ID | Keep the old generated ID (save compatibility); the string form names a declaration that moved from another module |
 | `@deprecated("msg")` | functions, classes, constructs instances | Warning W0501 at each use |
 | `@allow(lintName, …)` | any | Silence the named warnings inside (lint names or codes, contract 4 §4: `neverFired`/`W1101` … `missingIcon`/`W1106`; anything else is W1107) |
@@ -185,7 +185,7 @@ Unknown attributes are error E0106.
 | `List<T>` | compile-time list |
 | scope types | from the game pack, e.g. `Country`, `State`, `Character` |
 | reference kinds | from construct schemas (`defines`), e.g. `Focus`, `Event` |
-| enums | from the game pack, e.g. `Ideology`, `Building` |
+| enums | from the game pack, e.g. `Ideology`, `Building`; an enum backed by game data (contract 2 §4.6 `objects`, HOI4 `LeaderTrait`) takes the installed game's names (`career_officer`), any name with W0301 without game data |
 | class names | compile-time class instances |
 
 ### 5.2 Assignability and units
@@ -234,6 +234,12 @@ variables, comparisons. They are runtime. Their type is the property's
 - A property with no linked game value (HOI4: `manpower`, whose game
   variable may overflow) is **E0309** in these positions; the message
   names the property and what is missing.
+- **Another scope's `extend` variable** (`BEL.readiness`,
+  `root.readiness`, `capital.supply`) is read the same way: written
+  `BEL.m__readiness` / `ROOT.m__readiness` where the game reads a variable
+  (`IrArg::ScopedVar`, as vanilla reads `RAJ.RAJ_agrarian_society_…`),
+  copied inside the scope behind links or a deep `PREV` chain, and copied
+  into a temporary for an effect parameter.
 
 **Runtime values in conditions.** Conditions cannot run effects, so in
 trigger context (conditions, trigger blocks, `trigger` function bodies)
@@ -387,7 +393,7 @@ schema_entry    = "name" ( "id" ( "numeric" | "prefixed" ) | "text" | "none" )
                 | "defines" ident                       (reference kind, e.g. Focus)
                 | "field" ident ":" type [ "=" expr ]   (no default → required)
                 | "clause" ident ":" ( "trigger" | "refs" [ "any" ] type )
-                | "block" ident ":" ( "effect" | "trigger" ) [ "in" type ]
+                | "block" ident ":" ( "effect" | "trigger" | "modifier" ) [ "in" type ]
                 | "body" ":" ( "effect" | "trigger" | "decls" | "none" )
                 | "child" ident [ "many" | "one" ]
                 | "layout"                              (enables @layout)
@@ -406,6 +412,17 @@ schema_entry    = "name" ( "id" ( "numeric" | "prefixed" ) | "text" | "none" )
   `focusTree`), references must name children of the same parent
   declaration (**E0610** otherwise).
 - Inside blocks, `this` is the construct's scope (or the `in` type).
+- `block x: modifier` — a **modifier block**: `name = value` entries
+  (plus `@if` groups and `paradox { … }`, passed through). `name` is a
+  `[[modifier]]` of the game pack (contract 2 §4.8) by its MARCH name; an
+  unknown name is **E0611** (the help names the MARCH name when the game
+  name or its camelCase was written). The value must be compile-time
+  (E0401) and of the modifier's type and unit (E0302/E0303); `+=`, other
+  statements and a modifier set twice are E0606. IR:
+  `IrBlock::Modifiers(Vec<IrModifier>)` with game names; `Bool` values are
+  written `1`/`0`. Example (HOI4 `spirit`):
+  `modifiers { stability = -5%  politicalPowerGain = 0.1 }` →
+  `stability_factor = -0.05 political_power_gain = 0.1`.
 - **Lowering.** `lower with hook "name"` calls the pack's Rust
   `LoweringHook`; `lower with comptime fn path` calls a pack function with the
   signature `comptime fn path(decl: Decl) -> Lowered`, where `Decl` mirrors
@@ -483,9 +500,19 @@ class_entry = function | const_decl | body_entry ;
 extend      = "extend" type "{" { "var" ident ":" type [ "=" expr ] | function } "}" ;
 ```
 - `var` declares a persistent Paradox variable stored on every scope of that
-  type (name: `<mod_id>__<var>`). The game starts every variable at 0, so
-  the default, when given, must be zero (`0`, `0%`, `0 days`, `false`);
-  anything else is E0311 (v1 has no variable initialiser).
+  type (name: `<mod_id>__<var>`). The game starts every variable at 0. A
+  non-zero default (compile-time constant) is set when a **new game
+  starts**: code generation writes the pack's startup effects
+  (contract 2 §6 `startup_effects`) running the scope type's
+  `every_effect` (contract 2 §4.1) over `set` effects, one per variable,
+  grouped per scope type in declaration order; `true` is written `1`.
+  When the pack has no startup effects or the scope type no
+  `every_effect` (HOI4: `Character`), a non-zero default is **E0311**.
+  Limits: games already running (a save from before the mod or the
+  variable existed) keep 0, and so do objects that appear later (HOI4:
+  released or civil-war countries); a game cannot tell a loaded save from
+  a new one, and setting it later would overwrite values the mod set
+  meanwhile.
 - Functions inside `extend` are methods; `this` is the extended scope.
   `BEL.mobilize(2)`.
 
@@ -509,7 +536,11 @@ extern         = "extern" ident ident [ "=" string ] [ ":" type ] ;
   game-side name (default: same as the MARCH name). `: Type` gives the scope
   type a flag/variable lives on, or the scope an event is for (`extern
   event KrRiot = "kr.456": State`, which makes `fire` choose the state
-  event effect, contract 2 §4.2 `ref_match`). Externs are never prefixed.
+  event effect, contract 2 §4.2 `ref_match`). Instead of a type, the name
+  of a `Bool` field of the construct that defines the kind says that
+  field is true: `extern event KrNews = "kr.5": news` is a news event
+  (`fire` writes `news_event`). A name after `:` that is neither a type
+  nor such a field is E0201. Externs are never prefixed.
 
 ## 10. Expressions
 
@@ -589,4 +620,5 @@ E0401 runtime value where const required, E0402 static assert failed, E0403
 comptime-only statement at runtime, E0501 recursion, E0502 effect returns a value,
 E0503 statement not allowed in trigger function, E0504 comptime recursion limit,
 W0501 deprecated, E0601 unknown construct, E0602 construct declared outside a
-game pack, E0603 wrong `for` clause, E0604 unknown clause.
+game pack, E0603 wrong `for` clause, E0604 unknown clause, E0611 unknown
+modifier.

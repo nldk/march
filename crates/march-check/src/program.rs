@@ -134,6 +134,10 @@ pub(crate) fn collect_uses(program: &Program, pack: &PackData, flag_kinds: &[Str
             FnBody::Trigger(t) => w.trigger(t),
         }
     }
+    // Set when a game starts (code generation's startup effects).
+    for v in program.code.vars.iter().filter(|v| v.needs_init()) {
+        w.record(true, VARIABLE, &v.name, v.span);
+    }
     w.uses
 }
 
@@ -203,6 +207,7 @@ impl<'a> Walker<'a> {
             match block {
                 IrBlock::Effect(effects) => self.effects(effects),
                 IrBlock::Trigger(t) => self.trigger(t),
+                IrBlock::Modifiers(_) => {}
             }
         }
         if let Some(LayoutHint::Below(x) | LayoutHint::RightOf(x) | LayoutHint::LeftOf(x)) =
@@ -239,6 +244,11 @@ impl<'a> Walker<'a> {
                 if let Some(s) = scope {
                     self.scope(s, span);
                 }
+            }
+            IrArg::ScopedVar { name, scope } => {
+                self.record(false, VARIABLE, name, span);
+                self.mention(name);
+                self.scope(scope, span);
             }
         }
     }

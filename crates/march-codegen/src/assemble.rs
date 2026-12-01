@@ -6,7 +6,7 @@ use crate::{CodegenInput, CodegenOutput, GeneratedFile, Item};
 use march_diagnostics::{Diagnostic, Span};
 use march_gamepack::{GamePack, OutputKind};
 use march_ir::construct::{ConstructRegistry, Lowering};
-use march_ir::ir::{IrDecl, IrLoc, OutputFile};
+use march_ir::ir::{IrArg, IrDecl, IrEffect, IrLoc, OutputFile};
 use march_ir::{LoweringInput, LoweringOutput};
 use march_pdx::{LocFile, PdxNode, PdxValue, line_count, write_loc, write_script};
 use march_project::paths::{SourceMap, SourceMapEntry};
@@ -35,6 +35,15 @@ pub fn generate(
     let mut files: BTreeMap<String, FileAcc> = BTreeMap::new();
     let mut loc = LocAcc::default();
 
+    // First, so lowerings writing the same startup blocks (a pack's
+    // start-of-game on-action) merge into it (`GamePack::merge_depth`).
+    if let Some((path, nodes)) = startup_node(input, pack, &ctx) {
+        let acc = files.entry(path).or_default();
+        for node in &nodes {
+            acc.push_spanned(node);
+        }
+    }
+
     for item in &input.items {
         match item {
             Item::Decl {
@@ -51,7 +60,7 @@ pub fn generate(
                 if !replaces_loc {
                     loc.extend(decl_loc, &mut diags);
                 }
-                add_output(&mut files, output, decl.span, &mut loc, &mut diags);
+                add_output(&mut files, output, decl.span, pack, &mut loc, &mut diags);
             }
             Item::Lowered {
                 output,
@@ -59,7 +68,14 @@ pub fn generate(
                 span,
             } => {
                 loc.extend(item_loc, &mut diags);
-                add_output(&mut files, output.clone(), *span, &mut loc, &mut diags);
+                add_output(
+                    &mut files,
+                    output.clone(),
+                    *span,
+                    pack,
+                    &mut loc,
+                    &mut diags,
+                );
             }
             Item::Raw { path, text, span } => {
                 if check_path(path, *span, &mut diags) {
@@ -168,6 +184,78 @@ pub fn generate(
     }
 }
 
+/// The start-of-game initialiser of `extend` variables with a non-zero
+/// default: per scope type (in declaration order) the pack's
+/// `every_effect` over `set` effects, nested in the pack's
+/// [`StartupEffects`](march_gamepack::StartupEffects) blocks. `None` when
+/// nothing needs setting or the pack cannot run startup effects (the
+/// checker reported E0311 then).
+fn startup_node(
+    input: &CodegenInput,
+    pack: &dyn GamePack,
+    ctx: &LowerCtx,
+) -> Option<(String, Vec<SNode>)> {
+    let vars: Vec<_> = input.vars.iter().filter(|v| v.needs_init()).collect();
+    let startup = pack.startup_effects(&input.mod_id)?;
+    let mut groups: Vec<(&str, Vec<IrEffect>)> = Vec::new();
+    for v in vars {
+        let value = match &v.default {
+            // Variables are numbers: `true` is 1.
+            IrArg::Const(PdxValue::Ident(s)) if s == "yes" => IrArg::Const(PdxValue::Int(1)),
+            other => other.clone(),
+        };
+        let set = IrEffect::SetVar {
+            name: v.name.clone(),
+            value,
+            span: v.span,
+        };
+        match groups.iter_mut().find(|(s, _)| *s == v.scope) {
+            Some((_, effects)) => effects.push(set),
+            None => groups.push((&v.scope, vec![set])),
+        }
+    }
+    let effects: Vec<IrEffect> = groups
+        .into_iter()
+        .filter_map(|(scope, body)| {
+            let every = pack
+                .data()
+                .scopes
+                .iter()
+                .find(|s| s.name == scope)?
+                .every_effect
+                .clone()?;
+            let span = body.first().map(effect_span)?;
+            Some(IrEffect::Iterate {
+                effect_form: every,
+                filter: None,
+                body,
+                span,
+            })
+        })
+        .collect();
+    if effects.is_empty() {
+        return None;
+    }
+    let mut node = lower_effects_spanned(&effects, ctx);
+    for key in startup.blocks.iter().rev() {
+        node = vec![SNode::block(key.clone(), node, None)];
+    }
+    Some((startup.path, node))
+}
+
+fn effect_span(e: &IrEffect) -> Span {
+    match e {
+        IrEffect::Call { span, .. }
+        | IrEffect::If { span, .. }
+        | IrEffect::Scoped { span, .. }
+        | IrEffect::Iterate { span, .. }
+        | IrEffect::SetVar { span, .. }
+        | IrEffect::VarOp { span, .. }
+        | IrEffect::CallScripted { span, .. }
+        | IrEffect::Raw { span, .. } => *span,
+    }
+}
+
 /// Calls the hook the declaration's construct schema names (its warnings go
 /// to `warnings`). Returns the output and whether it replaces the checker's
 /// localisation (`LoweringHook::replaces_loc`).
@@ -214,6 +302,7 @@ fn add_output(
     files: &mut BTreeMap<String, FileAcc>,
     output: LoweringOutput,
     span: Span,
+    pack: &dyn GamePack,
     loc: &mut LocAcc,
     diags: &mut Vec<Diagnostic>,
 ) {
@@ -221,6 +310,7 @@ fn add_output(
         if !check_path(&path, span, diags) {
             continue;
         }
+        let depth = pack.merge_depth(&path);
         let acc = files.entry(path).or_default();
         for node in nodes {
             // A file-level setting every lowering repeats (an event
@@ -233,7 +323,7 @@ fn add_output(
                 }
                 acc.scalars.push(node.clone());
             }
-            acc.push_plain(node, Some(span));
+            acc.push_merged(node, span, depth);
         }
     }
     loc.extend(&output.loc, diags);
@@ -284,12 +374,92 @@ impl FileAcc {
         self.nodes.push(node);
     }
 
+    /// Pushes `node`, or merges it into the last top-level block with the
+    /// same key when `depth > 0` (see `GamePack::merge_depth`). Map lines of
+    /// everything after an insertion move down with it.
+    fn push_merged(&mut self, node: PdxNode, span: Span, depth: usize) {
+        let target = (depth > 0 && matches!(node.value, PdxValue::Block(_)))
+            .then(|| {
+                self.nodes
+                    .iter()
+                    .rposition(|n| n.key == node.key && matches!(n.value, PdxValue::Block(_)))
+            })
+            .flatten();
+        let Some(i) = target else {
+            self.push_plain(node, Some(span));
+            return;
+        };
+        let start = 1 + self.nodes[..i].iter().map(line_count).sum::<usize>();
+        let PdxValue::Block(children) = node.value else {
+            unreachable!("checked above")
+        };
+        let added = merge_into(
+            &mut self.nodes[i],
+            children,
+            depth,
+            start,
+            span,
+            &mut self.map,
+        );
+        self.next_line = self.line() + added;
+    }
+
     fn push_spanned(&mut self, node: &SNode) {
         let line = self.line();
         let node = node.finish(line, &mut self.map);
         self.next_line = line + line_count(&node);
         self.nodes.push(node);
     }
+}
+
+/// Appends `children` to the block `into` (which starts on line `start`),
+/// merging child blocks with a key already there while `depth > 1`.
+/// Records `span` at each inserted node's line and moves later map lines
+/// down. Returns the number of lines added.
+fn merge_into(
+    into: &mut PdxNode,
+    children: Vec<PdxNode>,
+    depth: usize,
+    start: usize,
+    span: Span,
+    map: &mut Vec<(usize, Span)>,
+) -> usize {
+    let mut added = 0;
+    for child in children {
+        let total = line_count(into);
+        let PdxValue::Block(kids) = &mut into.value else {
+            unreachable!("merge target is a block")
+        };
+        let existing = (depth > 1 && matches!(child.value, PdxValue::Block(_)))
+            .then(|| {
+                kids.iter()
+                    .rposition(|k| k.key == child.key && matches!(k.value, PdxValue::Block(_)))
+            })
+            .flatten();
+        if let Some(j) = existing {
+            let child_start = start + 1 + kids[..j].iter().map(line_count).sum::<usize>();
+            let PdxValue::Block(grand) = child.value else {
+                unreachable!("checked above")
+            };
+            added += merge_into(&mut kids[j], grand, depth - 1, child_start, span, map);
+            continue;
+        }
+        // An empty block is one line (`key = { }`); it opens up around the child.
+        let (line, lines) = if kids.is_empty() {
+            (start + 1, line_count(&child) + 1)
+        } else {
+            (start + total - 1, line_count(&child))
+        };
+        for (l, _) in map.iter_mut() {
+            if *l >= line {
+                *l += lines;
+            }
+        }
+        map.push((line, span));
+        kids.push(child);
+        added += lines;
+    }
+    added
 }
 
 #[derive(Default)]

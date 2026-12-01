@@ -1,0 +1,47 @@
+// Reusable focus branches. Each class is a template: `src/tree/belgium.march`
+// pastes one branch per Belgian home province, with the province's state
+// and the focus the branch starts from.
+
+import common.{tier}
+import events.industry
+
+/// Roads, then industry, for one state.
+pub class StateDevelopment(state: State, start: Focus) {
+    focus Roads requires (start) {
+        name = "Roads for ${state.name}"
+        desc = "Pave the roads and widen the railways of ${state.name}."
+        icon = goal_generic_construct_infrastructure
+        time = tier(0)
+        reward {
+            state.develop(infrastructure: 1)
+        }
+    }
+
+    focus Industry requires (Roads) {
+        name = "Industry for ${state.name}"
+        desc = "State credit for new workshops in ${state.name}."
+        icon = goal_generic_production
+        time = tier(1)
+        aiWeight = 3
+        reward {
+            state.develop(infrastructure: 0, factories: 1)
+        }
+    }
+}
+
+/// A coastal province also gets a harbour.
+pub class PortDevelopment(state: State, start: Focus) : StateDevelopment(state, start) {
+    focus Harbour requires (Industry) {
+        name = "The Harbour of ${state.name}"
+        desc = "New quays and a dry dock for ${state.name}."
+        icon = goal_generic_build_navy
+        time = tier(2)
+        reward {
+            state.dockyards += 1
+            state.development += 1
+            @if(state == State(977)) {
+                state.fire(industry.AntwerpBoom, delay: 7 days)
+            }
+        }
+    }
+}

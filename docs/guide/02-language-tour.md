@@ -16,16 +16,19 @@ friendly version.
 3. [Effects, triggers and scopes](#effects-triggers-and-scopes)
 4. [Events and options](#events-and-options)
 5. [Focus trees](#focus-trees)
-6. [Functions](#functions)
-7. [Classes](#classes)
-8. [Variables on countries and states: `extend`](#variables-on-countries-and-states-extend)
-9. [Compile-time code: `const`, `comptime`, `static assert`](#compile-time-code)
-10. [Attributes](#attributes)
-11. [Things defined elsewhere: `extern`](#things-defined-elsewhere-extern)
-12. [Build variants: `@if`](#build-variants-if)
-13. [Raw Paradox script: `paradox { }`](#raw-paradox-script-paradox--)
-14. [Modules and imports](#modules-and-imports)
-15. [Text and localisation](#text-and-localisation)
+6. [National spirits](#national-spirits)
+7. [Decisions](#decisions)
+8. [Characters](#characters)
+9. [Functions](#functions)
+10. [Classes](#classes)
+11. [Variables on countries and states: `extend`](#variables-on-countries-and-states-extend)
+12. [Compile-time code: `const`, `comptime`, `static assert`](#compile-time-code)
+13. [Attributes](#attributes)
+14. [Things defined elsewhere: `extern`](#things-defined-elsewhere-extern)
+15. [Build variants: `@if`](#build-variants-if)
+16. [Raw Paradox script: `paradox { }`](#raw-paradox-script-paradox--)
+17. [Modules and imports](#modules-and-imports)
+18. [Text and localisation](#text-and-localisation)
 
 ## Syntax basics
 
@@ -414,7 +417,9 @@ event CrisisInBrussels for Country BEL {
   `country_event`, `news_event` (`news = true`), `state_event` (an event
   `for State`, fired in a state: `capital.fire(StateEvent)`) or
   `unit_leader_event` (`for Character`). Firing a state event on a
-  country is error E0301.
+  country is error E0301. A state event can say which country it is
+  for: `capital.fire(StateEvent, triggerFor: Controller)` (also `Owner`,
+  `Occupied`, `From`, `Prev`, `Root`) writes `trigger_for = controller`.
 
 Each event gets a numeric id (`belgium_rework.2`). MARCH remembers the
 numbers in `march.ids.toml` so adding or reordering events never changes
@@ -516,9 +521,184 @@ focusTree BelgiumLayout for BEL {
 
 `below`, `rightOf` and `leftOf` place a focus relative to another one
 (focuses that depend on it move along); `x:`/`y:` pins exact grid
-coordinates. To see the result without starting the game, run
+coordinates. `@layout(dx: 2, dy: 1)` moves just this focus two units right
+and one row down from where the automatic layout puts it — nothing else
+moves (this is what dragging a focus in MARCH Studio writes). `dx` and
+`dy` may be negative, and either can be left out. To see the result without starting the game, run
 `march preview` — it writes `target/preview.html`, a drawing of every
 focus tree.
+
+## National spirits
+
+A national spirit (an "idea" in the game files) is a `spirit`:
+
+```march
+spirit WarEconomy for BEL {
+    name = "War Economy"
+    desc = "The nation prepares for the worst."
+    picture = generic_production_bonus
+    modifiers {
+        stability = -5%
+        productionSpeedIndustrialComplex = 10%
+        politicalPowerGain = 0.1
+    }
+    available (!atWar)
+    cancelIf (stability < 20%)
+    onAdd { politicalPower += 10 }
+}
+```
+
+- `modifiers { … }` — the spirit's bonuses and penalties, one
+  `modifier = value` per line. Every modifier has a type and unit:
+  `stability = -5` is error E0303 (did you mean `-5%`?), an unknown name is
+  E0611. MARCH names are the game's names in camelCase, without a trailing
+  `_factor` (`stability_factor` → `stability`,
+  `production_speed_industrial_complex_factor` →
+  `productionSpeedIndustrialComplex`); when a modifier without `_factor`
+  exists too, the `_factor` one keeps it (`conscriptionFactor`). The pack
+  ships the common ones; `march pack sync` adds every modifier of your
+  game version. Anything else: `paradox { custom_modifier_tooltip = x }`
+  inside the block.
+- `picture` — the game shows sprite `GFX_idea_<picture>`
+  (`generic_production_bonus` → `GFX_idea_generic_production_bonus`). An
+  image of your own in `icons/ideas/war.png` is `picture = war`.
+- `allowed (…)`, `allowedCivilWar (…)`, `available (…)`, `visible (…)`,
+  `cancelIf (…)` (the spirit is removed when it becomes true);
+  `onAdd { … }`, `onRemove { … }`; `hidden = true` hides it.
+- `for BEL` adds `original_tag = BEL` to `allowed`, as the game's own
+  spirits do.
+
+Give and take spirits with effects:
+
+```march
+event NewCourse for Country BEL {
+    title = "A New Course"
+    option "Prepare" {
+        addIdeas(WarEconomy)
+        addTimedIdea(WarEconomy, 180 days)
+    }
+    option "Calm down" {
+        if (hasIdea(WarEconomy)) { removeIdeas(WarEconomy) }
+    }
+}
+```
+
+`swapIdeas(remove: A, add: B)` replaces one spirit with another. A spirit
+of the base game or another mod needs an `extern idea` first.
+
+## Decisions
+
+Decisions live in a category:
+
+```march
+decisionCategory BelgianPolitics for BEL {
+    name = "Belgian Politics"
+    icon = generic_political_actions
+    visible (stability < 70%)
+
+    decision ReformCabinet {
+        name = "Reform the Cabinet"
+        cost = 50
+        days = 30 days
+        fireOnlyOnce = true
+        available (!atWar)
+        modifiers { politicalPowerGain = 0.2 }
+        complete { stability += 5% }
+        remove { politicalPower += 25 }
+    }
+}
+```
+
+- Category: `name`, `desc`, `icon` (sprite `GFX_decision_category_<icon>`;
+  your own: `icons/decision_categories/`), `priority`,
+  `visibleWhenEmpty`, `allowed (…)`, `visible (…)`. `for BEL` limits it to
+  Belgium (`original_tag = BEL` in `allowed`).
+- Decision: `name`, `desc`, `icon` (sprite `GFX_decision_<icon>`; your
+  own: `icons/decisions/`), `cost` (political power), `days` (it stays
+  active this long, then `remove { … }` runs), `reEnableAfter`,
+  `fireOnlyOnce`, `priority`, `aiWeight`; `allowed`, `visible`,
+  `available` and `cancelIf` conditions; `complete { … }`, `remove { … }`,
+  `onCancel { … }` and `modifiers { … }` (while active).
+
+A **mission** is a decision with `missionDays`: it starts when its
+`activation` condition holds, succeeds (running `complete`) when
+`available` holds, and runs `timeout { … }` when time runs out.
+`activation` or `timeout` on a decision without `missionDays` is error
+E1317.
+
+```march
+decisionCategory Crises for BEL {
+    name = "Crises"
+
+    decision GovernmentCrisis {
+        name = "Government Crisis"
+        missionDays = 60 days
+        isGood = false
+        activation (stability < 20%)
+        available (stability > 40%)
+        timeout { stability -= 10% }
+    }
+}
+```
+
+Effects: `activateDecision(D)`, `activateMission(D)`, `removeMission(D)`;
+conditions: `hasDecision(D)`, `hasActiveMission(D)`.
+
+## Characters
+
+Country leaders, advisors, generals and admirals are `character`s with
+one or more roles:
+
+```march
+character LeopoldIII for BEL {
+    name = "Leopold III"
+    portrait = portrait_BEL_king_leopold_iii
+    recruitAtStart = true
+    countryLeader {
+        ideology = conservatism
+    }
+    corpsCommander {
+        skill = 3
+        attack = 2
+        defense = 3
+        planning = 2
+        logistics = 2
+        traits = [career_officer, organizer]
+    }
+}
+
+character PaulVanZeeland for BEL {
+    name = "Paul van Zeeland"
+    recruitAtStart = true
+    advisor {
+        slot = politicalAdvisor
+        cost = 150
+        traits = [captain_of_industry]
+    }
+}
+```
+
+- Roles: `countryLeader { ideology traits }` (several for several
+  ideologies), `advisor { slot cost traits aiWeight allowed (…)
+  available (…) visible (…) onAdd { } onRemove { } }` (slots
+  `politicalAdvisor`, `theorist`, `armyChief`, `navyChief`, `airChief`,
+  `highCommand`), `corpsCommander` and `fieldMarshal` (`skill`, `attack`,
+  `defense`, `planning`, `logistics`, `traits`), `navyLeader` (`skill`,
+  `attack`, `defense`, `maneuvering`, `coordination`, `traits`).
+- Ideologies and traits are written as in the game files
+  (`conservatism`, `career_officer`) and checked against your installed
+  game; without the game they are accepted with warning W0301.
+- `portrait` — a sprite (`GFX_` is added; default `portrait_unknown`), or
+  your own image from `icons/` by its key.
+- `gender = Female`.
+- `recruitAtStart = true` puts the character in the `for` country when a
+  new game starts; `promoteAtStart = true` also makes them leader of their
+  party (the country leader if it rules). Both need `for` a tag, and
+  `promoteAtStart` a `countryLeader` role (error E1318).
+
+During the game: `recruitCharacter(C)`, `retireCharacter(C)`,
+`promoteCharacter(C)` and the condition `hasCharacter(C)`. A character
+of the base game is `extern character GER_erwin_rommel`.
 
 ## Functions
 
@@ -638,9 +818,16 @@ event Mobilisation for Country BEL {
 ```
 
 The variable is stored as `belgium_rework__warReadiness`, so it cannot
-clash with another mod's variable. Every variable starts at 0 in the game,
-so a default other than zero (or `false`) is error E0311: set the starting
-value in an effect instead.
+clash with another mod's variable. Every variable starts at 0 in the game;
+another default (`var warReadiness: Percent = 10%`) is set for every
+country (or state) when a new game starts, in
+`common/on_actions/belgium_rework_on_actions.txt`. Saves started before
+the variable existed, and countries that appear later in a game (released
+nations, civil wars), still start at 0. Characters cannot get a default
+(error E0311).
+
+Another country's variable reads like any value: `warReadiness +=
+GER.warReadiness / 2`.
 
 ## Compile-time code
 
@@ -694,7 +881,7 @@ apply to. They never appear in the game files.
 |---|---|
 | `@id("name")` / `@id(12)` | pin the generated name or event number |
 | `@renamedFrom(Old)`, `@renamedFrom("events.old::Old")` | keep the old id after renaming or moving to another file (save games keep working) |
-| `@layout(below: X)`, `@layout(rightOf: X)`, `@layout(leftOf: X)`, `@layout(x: 3, y: 2)` | place a focus |
+| `@layout(below: X)`, `@layout(rightOf: X)`, `@layout(leftOf: X)`, `@layout(x: 3, y: 2)`, `@layout(dx: 1, dy: 0)` | place a focus |
 | `@deprecated("message")` | warn (W0501) wherever it is used |
 | `@allow(lintName)` | silence a warning inside |
 | `@debugOnly` | only in `march build --debug` |
@@ -758,9 +945,9 @@ scope a flag lives on; on an event it says what the event is for
 (`extern event KrRiot = "kaiserreich.456": State`), so `fire` writes
 `state_event`. Without it `fire` writes the first event effect that fits
 where you call it (`country_event` in a country). A news event of
-another mod cannot be described yet: fire it with
-`paradox { news_event = { id = … } }`. `extern` names are used exactly as
-written, never prefixed.
+another mod is declared with `: news`
+(`extern event KrNews = "kaiserreich.789": news`), so `fire` writes
+`news_event`. `extern` names are used exactly as written, never prefixed.
 
 Mods listed in `[mods]` in `mod.toml` are read by MARCH, so their events,
 ideas and flags are usually known without `extern`.

@@ -1,0 +1,57 @@
+---
+source: crates/march-cli/tests/e2e.rs
+expression: "format!(\"# common/decisions/categories/corpus_decision_categories.txt\\n{categories}\\\n         # common/decisions/corpus_decisions.txt\\n{decisions}\")"
+---
+# common/decisions/categories/corpus_decision_categories.txt
+corpus__BelgianPolitics = {
+	icon = generic_political_actions
+	allowed = {
+		original_tag = BEL
+	}
+	visible = {
+		has_stability < 0.7
+	}
+}
+# common/decisions/corpus_decisions.txt
+corpus__BelgianPolitics = {
+	corpus__ReformCabinet = {
+		icon = generic_political_discourse
+		cost = 50
+		fire_only_once = yes
+		days_remove = 30
+		available = {
+			NOT = {
+				has_war = yes
+			}
+		}
+		modifier = {
+			political_power_gain = 0.2
+		}
+		complete_effect = {
+			add_stability = 0.05
+		}
+		remove_effect = {
+			add_political_power = 25
+		}
+		ai_will_do = {
+			factor = 1
+		}
+	}
+	corpus__GovernmentCrisis = {
+		icon = generic_decision
+		days_mission_timeout = 60
+		is_good = no
+		available = {
+			has_stability > 0.4
+		}
+		activation = {
+			has_stability < 0.2
+		}
+		timeout_effect = {
+			add_stability = -0.1
+		}
+		ai_will_do = {
+			factor = 1
+		}
+	}
+}

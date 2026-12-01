@@ -1,0 +1,44 @@
+// Characters: a country leader who is also a general, an advisor, and an
+// admiral recruited by an event. Ideologies and traits are the game's names.
+character LeopoldIII for BEL {
+    name = "Leopold III"
+    portrait = portrait_unknown
+    recruitAtStart = true
+    countryLeader {
+        ideology = conservatism
+    }
+    corpsCommander {
+        skill = 3
+        attack = 2
+        defense = 3
+        planning = 2
+        logistics = 2
+        traits = [career_officer, organizer]
+    }
+}
+
+character PaulVanZeeland for BEL {
+    name = "Paul van Zeeland"
+    recruitAtStart = true
+    advisor {
+        slot = politicalAdvisor
+        traits = [captain_of_industry]
+        available (stability > 30%)
+    }
+}
+
+character EmileMuselier {
+    name = "Émile Muselier"
+    navyLeader {
+        skill = 3
+        maneuvering = 3
+        traits = [seawolf]
+    }
+}
+
+event AdmiralArrives for Country BEL {
+    title = "An Admiral Arrives"
+    option "Welcome him" {
+        recruitCharacter(EmileMuselier)
+    }
+}
