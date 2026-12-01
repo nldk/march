@@ -12,3 +12,6 @@ game_version = "1.20.*"
 # MARCH libraries, e.g.
 # my-helpers = { path = "../my-helpers" }
 [libraries]
+
+[localisation]
+languages = ["french"]
