@@ -2358,6 +2358,7 @@ dependencies = [
  "march-syntax",
  "serde",
  "serde_json",
+ "tempfile",
  "toml 0.8.23",
 ]
 
@@ -2464,9 +2465,23 @@ dependencies = [
 name = "march-studio-event"
 version = "0.1.0"
 dependencies = [
+ "ddsfile",
  "egui 0.37.0",
+ "egui_kittest",
+ "image",
+ "march-build",
+ "march-diagnostics",
+ "march-driver",
  "march-edit",
+ "march-gamepack",
+ "march-hoi4",
+ "march-ir",
+ "march-pdx",
+ "march-sema",
+ "march-studio-inspector",
  "march-studio-ui",
+ "march-syntax",
+ "tempfile",
 ]
 
 [[package]]
@@ -2491,7 +2506,7 @@ dependencies = [
 name = "march-studio-map"
 version = "0.1.0"
 dependencies = [
- "egui",
+ "egui 0.37.0",
  "march-map",
  "march-studio-ui",
 ]

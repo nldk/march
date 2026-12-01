@@ -17,6 +17,7 @@ mod map;
 pub mod preview;
 mod testing;
 mod util;
+mod visuals;
 
 pub use docs::{default_cache_dir, parse_docs, parse_values, scope_name, sync_generated};
 pub use install::library_paths;
@@ -273,6 +274,10 @@ impl GamePack for Hoi4Pack {
             path: s.path.replace("{mod_id}", mod_id),
             blocks: s.blocks.clone(),
         })
+    }
+
+    fn visuals(&self) -> Option<&dyn march_gamepack::visuals::Visuals> {
+        Some(&visuals::Hoi4Visuals)
     }
 
     /// The 1936 map: `map/`, `history/states`, country tags and colours.

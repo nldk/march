@@ -4,6 +4,7 @@
 pub mod checks;
 pub mod data;
 pub mod platform;
+pub mod visuals;
 
 use checks::CheckRules;
 use data::PackData;
@@ -217,6 +218,13 @@ pub trait GamePack: Send + Sync {
     /// there (in every object of the variable's scope type, through
     /// `[[scope]] every_effect`). `None` (default): such defaults are E0311.
     fn startup_effects(&self, _mod_id: &str) -> Option<StartupEffects> {
+        None
+    }
+
+    /// How editors draw this game's constructs (event window, focus boxes,
+    /// sprite names; [`visuals`]). Default: nothing; editors use a generic
+    /// look.
+    fn visuals(&self) -> Option<&dyn visuals::Visuals> {
         None
     }
 
