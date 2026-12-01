@@ -18,6 +18,9 @@ march-build.workspace = true
 march-lsp.workspace = true
 
 [dev-dependencies]
+lsp-server.workspace = true
+lsp-types.workspace = true
+serde_json.workspace = true
 march-hoi4.workspace = true
 tempfile.workspace = true
 

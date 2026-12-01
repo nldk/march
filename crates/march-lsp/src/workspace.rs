@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 pub struct ProjectFiles {
     /// `mod.game`, if `mod.toml` parses.
     pub game: Option<String>,
+    /// `mod.id`, if `mod.toml` parses.
+    pub mod_id: Option<String>,
     /// Own and library `.march` files: (path, text).
     pub files: Vec<(PathBuf, String)>,
 }
@@ -28,13 +30,15 @@ pub fn load(root: &Path) -> ProjectFiles {
             .collect();
         return ProjectFiles {
             game: Some(project.manifest.r#mod.game.clone()),
+            mod_id: Some(project.manifest.r#mod.id.clone()),
             files,
         };
     }
-    let game = std::fs::read_to_string(root.join(MANIFEST_FILE))
+    let manifest = std::fs::read_to_string(root.join(MANIFEST_FILE))
         .ok()
-        .and_then(|t| Manifest::parse(&t).ok())
-        .map(|m| m.r#mod.game);
+        .and_then(|t| Manifest::parse(&t).ok());
+    let game = manifest.as_ref().map(|m| m.r#mod.game.clone());
+    let mod_id = manifest.map(|m| m.r#mod.id);
     let mut paths = Vec::new();
     walk(&root.join("src"), &mut paths);
     paths.sort();
@@ -42,7 +46,11 @@ pub fn load(root: &Path) -> ProjectFiles {
         .into_iter()
         .filter_map(|p| std::fs::read_to_string(&p).ok().map(|t| (p, t)))
         .collect();
-    ProjectFiles { game, files }
+    ProjectFiles {
+        game,
+        mod_id,
+        files,
+    }
 }
 
 /// `.march` files below `dir` (unsorted).

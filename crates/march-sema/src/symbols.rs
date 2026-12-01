@@ -233,7 +233,7 @@ impl SymbolTable {
     pub fn region_at(&self, file: FileId, offset: u32) -> Option<&Region> {
         self.regions
             .iter()
-            .filter(|r| r.span.file == file && r.span.start < offset && offset < r.span.end)
+            .filter(|r| r.span.file == file && r.span.start < offset && offset <= r.span.end)
             .min_by_key(|r| r.span.end - r.span.start)
     }
 
@@ -725,13 +725,31 @@ impl<'a> Checker<'a> {
         span: Span,
     ) -> TExpr {
         let v = self.call_expr_raw(cx, callee, args, expect, span);
-        self.note_callee(cx, callee);
+        if let Some(params) = self.note_callee(cx, callee) {
+            for a in args {
+                if let Some(n) = &a.name
+                    && let Some(p) = params.iter().find(|p| p.name.text == n.text)
+                {
+                    self.syms.add_ref(n.span, Target::Def(p.name.span));
+                }
+            }
+        }
         v
     }
 
+    /// Parameters of a function or class.
+    fn item_params(&self, id: ItemId) -> Option<&'a [Param]> {
+        match self.items[id].def {
+            Def::Fn(fid) => Some(&self.fns[fid].decl.params),
+            Def::Class(c) => Some(&c.params),
+            _ => None,
+        }
+    }
+
     /// What the callee of a call names (functions, classes, methods,
-    /// builtins, scope constructors; pack calls record themselves).
-    fn note_callee(&mut self, cx: &mut Ctx, callee: &Expr) {
+    /// builtins, scope constructors; pack calls record themselves). Returns
+    /// the parameters of the function or class called, if any.
+    fn note_callee(&mut self, cx: &mut Ctx, callee: &Expr) -> Option<&'a [Param]> {
         let (name, recv_span) = match &callee.kind {
             ExprKind::Path(segs) if segs.len() == 1 => (&segs[0], None),
             ExprKind::Path(segs) => {
@@ -740,36 +758,33 @@ impl<'a> Checker<'a> {
                     && cx.lookup(&segs[0].text).is_none()
                     && let Some(m) = self.lookup_module_alias(cx.module, &segs[0].text)
                 {
-                    if let Some(&id) = self.modules[m]
+                    let id = *self.modules[m]
                         .items
                         .get(&segs[1].text)
-                        .and_then(|ids| ids.iter().find(|i| self.items[**i].public))
-                    {
-                        self.note_item_ref(id, segs[1].span);
-                    }
-                    return;
+                        .and_then(|ids| ids.iter().find(|i| self.items[**i].public))?;
+                    self.note_item_ref(id, segs[1].span);
+                    return self.item_params(id);
                 }
                 (&segs[n - 1], Some(segs[0].span.join(segs[n - 2].span)))
             }
             ExprKind::Field { base, field } => (field, Some(base.span)),
-            _ => return,
+            _ => return None,
         };
-        if self.syms.refs.contains_key(&name.span) {
-            return;
-        }
         let n = name.text.as_str();
         match recv_span {
             None => {
                 if cx.lookup(n).is_some() {
-                    return;
+                    return None;
                 }
                 if let Some(id) = self.lookup_item(cx.module, n) {
                     self.note_item_ref(id, name.span);
+                    return self.item_params(id);
                 } else if matches!(n, "mod" | "range" | "len") {
                     self.syms.add_ref(name.span, Target::Builtin(n.into()));
                 } else if self.is_scope_type(n) {
                     self.syms.add_ref(name.span, Target::Type(n.into()));
                 }
+                None
             }
             Some(recv) => {
                 let ty = self.syms.exprs.get(&recv).map(|e| e.ty.clone());
@@ -785,10 +800,9 @@ impl<'a> Checker<'a> {
                     }),
                     _ => None,
                 };
-                if let Some(fid) = fid {
-                    let def = self.fns[fid].decl.name.span;
-                    self.syms.add_ref(name.span, Target::Def(def));
-                }
+                let decl = self.fns[fid?].decl;
+                self.syms.add_ref(name.span, Target::Def(decl.name.span));
+                Some(&decl.params)
             }
         }
     }

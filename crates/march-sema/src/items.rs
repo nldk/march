@@ -475,6 +475,7 @@ impl<'a> Checker<'a> {
             );
             return None;
         }
+        self.note_item_ref(public[0], span);
         Some(public)
     }
 

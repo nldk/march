@@ -11,7 +11,7 @@ fn at(text: &str, needle: &str, n: usize) -> u32 {
     text.match_indices(needle).nth(n).expect(needle).0 as u32
 }
 
-fn target<'o>(out: &'o CheckOutput, file: u32, offset: u32) -> &'o Target {
+fn target(out: &CheckOutput, file: u32, offset: u32) -> &Target {
     out.symbols
         .target_at(FileId(file), offset)
         .unwrap_or_else(|| panic!("nothing resolved at {offset}"))
