@@ -102,10 +102,7 @@ fn external_change_while_dirty_is_a_conflict() {
     // Nothing silently lost: my text stays, the disk text is available.
     assert_eq!(main_text(&ws), "const X = 2\n");
     assert!(ws.document(&main_file()).unwrap().dirty);
-    assert_eq!(
-        ws.conflict_text(&main_file()),
-        Some(Some("const X = 9\n"))
-    );
+    assert_eq!(ws.conflict_text(&main_file()), Some(Some("const X = 9\n")));
     // Saving is refused until resolved; autosave skips the file.
     assert!(matches!(ws.save(&main_file()), Err(EditError::Invalid(_))));
     ws.save_all().unwrap();
@@ -155,7 +152,10 @@ fn save_detects_unpolled_external_change() {
     assert!(matches!(ws.save(&main_file()), Err(EditError::Invalid(_))));
     assert_eq!(fs::read_to_string(&disk).unwrap(), "const X = 9\n");
     let changes = ws.poll_external();
-    assert_eq!(changes.first(), Some(&ExternalChange::Conflict(main_file())));
+    assert_eq!(
+        changes.first(),
+        Some(&ExternalChange::Conflict(main_file()))
+    );
     assert_eq!(
         changes
             .iter()

@@ -176,7 +176,9 @@ fn set_header_clause_and_remove() {
         expr: expr.map(Into::into),
     };
     ws.apply(op(Some("Industry ||   Navy"))).unwrap();
-    assert!(main_text(&ws).contains("    focus Army requires (Industry ||   Navy) {   // second\n"));
+    assert!(
+        main_text(&ws).contains("    focus Army requires (Industry ||   Navy) {   // second\n")
+    );
     ws.apply(op(None)).unwrap();
     assert!(main_text(&ws).contains("    focus Army {   // second\n"));
     // A new `refs` clause goes into the header.
@@ -206,7 +208,8 @@ fn set_body_clause() {
     let fortify = &[("focusTree", "Belgium"), ("focus", "Fortify")];
     ws.apply(op(fortify, Some("!atWar"))).unwrap();
     assert!(
-        main_text(&ws).contains("        time = 35 days\n        available (!atWar)\n        reward")
+        main_text(&ws)
+            .contains("        time = 35 days\n        available (!atWar)\n        reward")
     );
     ws.apply(op(alliance, None)).unwrap();
     assert!(!main_text(&ws).contains("stability > 50%"));
@@ -240,7 +243,8 @@ fn set_block_replaces_and_keeps_one_line_style() {
 
 #[test]
 fn add_block_after_fields() {
-    let (_tmp, mut ws) = single("focusTree T for BEL {\n    focus A {\n        name = \"A\"\n    }\n}\n");
+    let (_tmp, mut ws) =
+        single("focusTree T for BEL {\n    focus A {\n        name = \"A\"\n    }\n}\n");
     ws.apply(EditOp::SetBlock {
         decl: decl(&[("focusTree", "T"), ("focus", "A")]),
         block: "reward".into(),
@@ -299,7 +303,8 @@ fn attribute_add_replace_remove() {
     };
     ws.apply(op(Some("dx: 1, dy: 0"))).unwrap();
     assert!(
-        main_text(&ws).contains("\n    @layout(dx: 1, dy: 0)\n    focus Army requires (Industry) {")
+        main_text(&ws)
+            .contains("\n    @layout(dx: 1, dy: 0)\n    focus Army requires (Industry) {")
     );
     ws.apply(op(Some("x: 3, y: 2"))).unwrap();
     assert!(main_text(&ws).contains("\n    @layout(x: 3, y: 2)\n    focus Army"));

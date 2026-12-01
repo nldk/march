@@ -75,8 +75,7 @@ fn field_edits_on_every_valid_example() {
                     .filter_map(|e| match &e.kind {
                         BodyEntryKind::Field { key, value } => Some((
                             key.text.clone(),
-                            original[value.span.start as usize..value.span.end as usize]
-                                .to_owned(),
+                            original[value.span.start as usize..value.span.end as usize].to_owned(),
                         )),
                         _ => None,
                     })
@@ -112,8 +111,8 @@ fn field_edits_on_every_valid_example() {
                     file.display()
                 );
                 let changed = changed_lines(&original, &after);
-                let decl_lines =
-                    line_of(&original, d.span.start as usize)..=line_of(&original, d.span.end as usize);
+                let decl_lines = line_of(&original, d.span.start as usize)
+                    ..=line_of(&original, d.span.end as usize);
                 assert!(
                     changed.is_empty()
                         || (decl_lines.contains(&changed.start)
@@ -124,7 +123,12 @@ fn field_edits_on_every_valid_example() {
                 if after != original {
                     assert!(ws.undo(&main_file()));
                 }
-                assert_eq!(main_text(&ws), original, "{}: undo of {op:?}", file.display());
+                assert_eq!(
+                    main_text(&ws),
+                    original,
+                    "{}: undo of {op:?}",
+                    file.display()
+                );
             }
         }
     }

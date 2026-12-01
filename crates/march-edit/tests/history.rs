@@ -70,9 +70,11 @@ fn undo_survives_save() {
     assert_eq!(main_text(&ws), SRC);
     // Now the text differs from the saved file.
     assert!(ws.document(&main_file()).unwrap().dirty);
-    assert!(std::fs::read_to_string(tmp.path().join("src/main.march"))
-        .unwrap()
-        .contains("time = 1 days"));
+    assert!(
+        std::fs::read_to_string(tmp.path().join("src/main.march"))
+            .unwrap()
+            .contains("time = 1 days")
+    );
 }
 
 #[test]

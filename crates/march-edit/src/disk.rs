@@ -1,10 +1,16 @@
 //! Reading, atomic writing and watching `.march` files.
 
 use notify::{RecursiveMode, Watcher};
+use std::collections::HashMap;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+/// A changed file is looked at once no event came for it this long (an
+/// editor or git may write a file in several steps).
+const QUIET: Duration = Duration::from_millis(75);
 
 /// The file's text; `None` if it does not exist. Not UTF-8 is an error.
 pub(crate) fn read(path: &Path) -> io::Result<Option<String>> {
@@ -64,7 +70,9 @@ pub(crate) fn march_files(root: &Path) -> Vec<PathBuf> {
 /// is no `src/`).
 pub(crate) struct Watch {
     _watcher: notify::RecommendedWatcher,
-    rx: mpsc::Receiver<PathBuf>,
+    rx: mpsc::Receiver<(PathBuf, Instant)>,
+    /// Changed paths with the time of their last event.
+    pending: HashMap<PathBuf, Instant>,
 }
 
 impl Watch {
@@ -76,8 +84,9 @@ impl Watch {
             if let Ok(ev) = ev
                 && !ev.kind.is_access()
             {
+                let now = Instant::now();
                 for p in ev.paths {
-                    let _ = tx.send(p);
+                    let _ = tx.send((p, now));
                 }
             }
         })
@@ -88,11 +97,25 @@ impl Watch {
         Some(Watch {
             _watcher: watcher,
             rx,
+            pending: HashMap::new(),
         })
     }
 
-    /// Paths reported since the last call (absolute).
-    pub fn drain(&self) -> Vec<PathBuf> {
-        self.rx.try_iter().collect()
+    /// Changed paths (absolute) that had no further event for [`QUIET`].
+    pub fn drain(&mut self) -> Vec<PathBuf> {
+        let now = Instant::now();
+        for (p, at) in self.rx.try_iter() {
+            self.pending.insert(p, at);
+        }
+        let ready: Vec<PathBuf> = self
+            .pending
+            .iter()
+            .filter(|(_, t)| now.duration_since(**t) >= QUIET)
+            .map(|(p, _)| p.clone())
+            .collect();
+        for p in &ready {
+            self.pending.remove(p);
+        }
+        ready
     }
 }

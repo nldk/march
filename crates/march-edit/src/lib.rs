@@ -427,14 +427,12 @@ impl Workspace {
     /// [`Workspace::resolve_conflict`]. The Studio's own writes are
     /// recognised by content and ignored.
     pub fn poll_external(&mut self) -> Vec<ExternalChange> {
-        let mut paths: Vec<PathBuf> = match &self.watch {
-            Some(w) => w
-                .drain()
-                .into_iter()
-                .filter_map(|p| self.watched_rel(&p))
-                .collect(),
-            None => Vec::new(),
-        };
+        let changed = self.watch.as_mut().map(disk::Watch::drain);
+        let mut paths: Vec<PathBuf> = changed
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|p| self.watched_rel(&p))
+            .collect();
         paths.sort();
         paths.dedup();
         let mut out = std::mem::take(&mut self.queued);

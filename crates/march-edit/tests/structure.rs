@@ -82,7 +82,12 @@ fn add_decl_creates_new_file() {
         std::fs::read_to_string(tmp.path().join(&file)).unwrap(),
         doc_text(&ws, &file)
     );
-    for bad in ["notes.march", "src/x.txt", "../x.march", "src/../../x.march"] {
+    for bad in [
+        "notes.march",
+        "src/x.txt",
+        "../x.march",
+        "src/../../x.march",
+    ] {
         let r = ws.apply(EditOp::AddDecl {
             file: bad.into(),
             parent: None,
@@ -110,7 +115,11 @@ fn remove_decl_with_attributes_and_docs() {
         decl: decl(&[("event", "E")]),
     })
     .unwrap();
-    assert!(main_text(&ws).ends_with("    }\n}\n"), "{:?}", main_text(&ws));
+    assert!(
+        main_text(&ws).ends_with("    }\n}\n"),
+        "{:?}",
+        main_text(&ws)
+    );
     assert!(!main_text(&ws).contains("Fires once"));
 }
 
@@ -128,8 +137,14 @@ fn rename_adds_renamed_from() {
         "{t}"
     );
     // References in sibling headers and attributes follow the rename.
-    assert!(t.contains("focus C requires (A || Bravo) excludes (Bravo) {"), "{t}");
-    assert!(ws.decl(&decl(&[("focusTree", "T"), ("focus", "Bravo")])).is_some());
+    assert!(
+        t.contains("focus C requires (A || Bravo) excludes (Bravo) {"),
+        "{t}"
+    );
+    assert!(
+        ws.decl(&decl(&[("focusTree", "T"), ("focus", "Bravo")]))
+            .is_some()
+    );
     // An existing @renamedFrom keeps the oldest name.
     ws.apply(EditOp::RenameDecl {
         decl: decl(&[("focusTree", "T"), ("focus", "Bravo")]),
@@ -137,7 +152,10 @@ fn rename_adds_renamed_from() {
     })
     .unwrap();
     let t = main_text(&ws);
-    assert!(t.contains("    @renamedFrom(B)\n    focus Charlie requires (A) {\n"), "{t}");
+    assert!(
+        t.contains("    @renamedFrom(B)\n    focus Charlie requires (A) {\n"),
+        "{t}"
+    );
     assert_eq!(t.matches("@renamedFrom").count(), 1);
     // @id pins the ID: no @renamedFrom.
     ws.apply(EditOp::RenameDecl {
@@ -164,7 +182,10 @@ fn rename_option_text_has_no_renamed_from() {
     })
     .unwrap();
     let t = main_text(&ws);
-    assert!(t.contains("    option \"Fine, \\\"really\\\"\" { fire(E) }\n"), "{t}");
+    assert!(
+        t.contains("    option \"Fine, \\\"really\\\"\" { fire(E) }\n"),
+        "{t}"
+    );
     assert!(!t.contains("@renamedFrom"));
     assert!(
         ws.decl(&decl(&[("event", "E"), ("option", "Fine, \"really\"")]))
@@ -183,7 +204,11 @@ fn rename_uses_checker_references_when_current() {
     })
     .unwrap();
     // `fire(E)` inside the option body is a reference only the checker knows.
-    assert!(main_text(&ws).contains("option \"OK\" { fire(Fired) }"), "{}", main_text(&ws));
+    assert!(
+        main_text(&ws).contains("option \"OK\" { fire(Fired) }"),
+        "{}",
+        main_text(&ws)
+    );
 }
 
 #[test]
@@ -256,7 +281,10 @@ fn edit_on_broken_file_is_refused_cleanly() {
     })
     .unwrap();
     let decls = ws.decls();
-    let b = decls.iter().find(|d| d.name == "B").expect("B still listed");
+    let b = decls
+        .iter()
+        .find(|d| d.name == "B")
+        .expect("B still listed");
     assert!(b.read_only);
     let r = ws.apply(EditOp::SetField {
         decl: decl(B),
@@ -277,9 +305,7 @@ fn edit_on_broken_file_is_refused_cleanly() {
 
 #[test]
 fn generated_declarations_are_not_edited() {
-    let (_tmp, mut ws) = single(include_str!(
-        "../../../examples/valid/class_branch.march"
-    ));
+    let (_tmp, mut ws) = single(include_str!("../../../examples/valid/class_branch.march"));
     let r = ws.apply(EditOp::SetField {
         decl: decl(&[("class", "IndustryBranch"), ("focus", "Infra")]),
         field: "time".into(),
