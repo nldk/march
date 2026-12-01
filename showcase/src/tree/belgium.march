@@ -1,0 +1,575 @@
+// The Belgium Rework focus tree: four branches side by side.
+//
+//   Industry   — the de Man plan, one development branch per home province
+//                (generated from the game's state list), steel, arms, Congo.
+//   Politics   — the language question and three mutually exclusive roads:
+//                national unity, royal authority or the Rexist new order.
+//   Military   — fortifications, the Ardennes hunters, air force and navy.
+//   Diplomacy  — neutrality or the French alliance, Benelux, the gold.
+
+import common.{Homeland, Ports, FocusTime, tier, fortify, industrialDividend, announce, StrikesSettled, RexBanned, BeneluxAgreed}
+import spirits.{RoyalAuthoritySpirit, FortressBelgiumSpirit}
+import tree.branches.{StateDevelopment, PortDevelopment}
+import events.politics
+import events.industry
+import events.military
+import events.diplomacy
+
+pub focusTree BelgiumRework for BEL {
+    // ==== Industry ==========================================================
+
+    focus RecoveryPlan {
+        name = "The Plan du Travail"
+        desc = "Henri de Man's labour plan: the state takes the lead to end the depression."
+        icon = recovery
+        time = FocusTime
+        aiWeight = 10
+        reward {
+            politicalPower += 50
+            fire(politics.DeManPlan)
+        }
+    }
+
+    focus PublicWorks requires (RecoveryPlan) {
+        name = "Grands Travaux"
+        desc = "Roads, canals and housing: put the unemployed to work."
+        icon = goal_generic_construct_infrastructure
+        reward {
+            capital.develop(infrastructure: 1)
+            this.advanceReforms()
+        }
+    }
+
+    // One development branch for each home province Belgium owns in the
+    // installed game: coastal provinces get a harbour as well.
+    comptime {
+        for (s in states where (s.owner == BEL && Homeland.contains(s.name))) {
+            if (Ports.contains(s.name)) {
+                PortDevelopment(s, PublicWorks)
+            } else {
+                StateDevelopment(s, PublicWorks)
+            }
+        }
+    }
+
+    focus AlbertCanal requires (PublicWorks) {
+        name = "Finish the Albert Canal"
+        desc = "Link Antwerp to Liège — and dig an anti-tank ditch along the Dutch border while we are at it."
+        icon = canal
+        time = tier(3)
+        reward {
+            State(977).develop(infrastructure: 1)
+            State(34).develop(infrastructure: 1)
+            announce(industry.AlbertCanalOpened)
+        }
+    }
+
+    focus LiegeExhibition requires (AlbertCanal) {
+        name = "The Liège Water Exhibition"
+        desc = "Show the world what Belgian engineers can do."
+        icon = goal_generic_positive_trade_relations
+        time = tier(0)
+        reward {
+            stability += 3%
+            announce(industry.WaterExhibition)
+        }
+    }
+
+    focus ResearchUniversities requires (PublicWorks) {
+        name = "Fund the Universities"
+        desc = "Leuven, Ghent, Liège and Brussels ask for laboratories."
+        icon = focus_generic_university_2
+        reward {
+            addResearchSlot(1)
+        }
+    }
+
+    focus WalloonSteel requires (RecoveryPlan) {
+        name = "Walloon Steel"
+        desc = "The furnaces of Seraing and Charleroi can arm the nation."
+        icon = goal_generic_production
+        reward {
+            State(34).militaryFactories += 1
+            fire(industry.CockerillContracts)
+        }
+    }
+
+    focus FabriqueNationale requires (WalloonSteel) {
+        name = "Fabrique Nationale"
+        desc = "FN Herstal designs some of the best small arms in the world."
+        icon = focus_generic_tank_production
+        reward {
+            addTechBonus(name: showcase_belgium_fn, bonus: 1.0, uses: 1, category: infantry_weapons)
+            fire(industry.FNExportOrder)
+        }
+    }
+
+    focus DevalueTheFranc requires (RecoveryPlan) {
+        name = "Devalue the Franc"
+        desc = "A cheaper franc sells Belgian steel and glass abroad. The more we produce, the more we gain."
+        icon = focus_usa_reestablish_the_gold_standard
+        time = tier(0)
+        // Only worth it while political power is short compared to the
+        // size of the capital's industry.
+        available (politicalPower < capital.civilianFactories * 25)
+        reward {
+            var gain = civilianFactories * 3
+            if (gain > 60) {
+                gain = 60
+            }
+            politicalPower += gain
+            stability -= 2%
+        }
+    }
+
+    focus CongoInvestments requires (RecoveryPlan) {
+        name = "Invest in the Congo"
+        desc = "Railways and roads for the colony, paid by the Société Générale."
+        icon = goal_generic_positive_trade_relations
+        reward {
+            // The colony's states, read from the game: every Belgian
+            // state outside the homeland gets a road.
+            comptime {
+                for (s in states where (s.owner == BEL && !Homeland.contains(s.name))) {
+                    s.infrastructure += 1
+                }
+            }
+        }
+    }
+
+    focus ColonialRailways requires (CongoInvestments) {
+        name = "The Matadi–Léopoldville Railway"
+        desc = "Double the line from the sea to the capital of the colony."
+        icon = goal_generic_construct_infrastructure
+        time = tier(2)
+        reward {
+            State(295).develop(infrastructure: 2)
+        }
+    }
+
+    focus KatangaMines requires (ColonialRailways) {
+        name = "The Mines of Katanga"
+        desc = "Copper, cobalt, tin — and something stranger at Shinkolobwe."
+        icon = goal_generic_positive_trade_relations
+        reward {
+            State(889).develop(infrastructure: 1, factories: 1)
+            fire(industry.KatangaUranium, delay: 14 days)
+        }
+    }
+
+    // ==== Politics ==========================================================
+
+    @layout(x: 22, y: 0)
+    focus KingsSpeech {
+        name = "The King's Speech"
+        desc = "Leopold III calls on all Belgians to put the country before their party, their language and their region."
+        icon = tricolour
+        aiWeight = 10
+        reward {
+            politicalPower += 75
+            stability += 3%
+        }
+    }
+
+    focus LinguisticLaws requires (KingsSpeech) {
+        name = "The Language Laws"
+        desc = "Settle the question that divides Flemings and Walloons."
+        icon = focus_BEL_multi_language_courses
+        reward {
+            fire(politics.LanguageQuestion)
+        }
+    }
+
+    focus ConfrontRex requires (KingsSpeech) {
+        name = "The Rexist Challenge"
+        desc = "Degrelle's movement grows in the streets. Every party must take a side."
+        icon = goal_generic_political_pressure
+        reward {
+            this.rexistsGrow(10%)
+            announce(politics.RexistRally)
+        }
+    }
+
+    // -- Road 1: national unity --
+
+    @layout(below: LinguisticLaws)
+    focus NationalUnity requires (LinguisticLaws && ConfrontRex) excludes (RoyalAuthority || NewOrder) {
+        name = "Government of National Unity"
+        desc = "Catholics, Liberals and Socialists govern together."
+        icon = goal_support_democracy
+        available (government == Democratic)
+        reward {
+            fire(politics.UnityGovernment)
+        }
+    }
+
+    focus BanTheRex requires (NationalUnity) {
+        name = "Stand Up to Rex"
+        desc = "Van Zeeland will face Degrelle at the ballot box."
+        icon = goal_generic_political_pressure
+        reward {
+            fire(politics.BrusselsByElection)
+        }
+    }
+
+    focus SocialPact requires (BanTheRex) {
+        name = "The Social Pact"
+        desc = "Employers and unions agree on wages, holidays and the forty-hour week."
+        icon = focus_generic_workers
+        bypass (hasFlag(StrikesSettled) && hasFlag(RexBanned))
+        reward {
+            this.advanceReforms(2)
+            stability += 5%
+        }
+    }
+
+    focus ParliamentaryReform requires (SocialPact) {
+        name = "Reform the Parliament"
+        desc = "A modern constitution for a modern democracy."
+        icon = goal_support_democracy
+        available (this.reformsDone())
+        reward {
+            addPopularity(ideology: Democratic, popularity: 10%)
+            politicalPower += 100
+        }
+    }
+
+    // -- Road 2: royal authority --
+
+    @layout(rightOf: NationalUnity)
+    focus RoyalAuthority requires (LinguisticLaws && ConfrontRex) excludes (NewOrder) {
+        name = "Royal Authority"
+        desc = "Above the parties stands the King."
+        icon = crown
+        reward {
+            fire(politics.KingAddressesTheChambers)
+        }
+    }
+
+    focus KingsCouncil requires (RoyalAuthority) {
+        name = "The King's Council"
+        desc = "Experts, generals and bankers advise the King directly."
+        icon = focus_generic_monarchy_1
+        reward {
+            politicalPower += 50
+            stability += 5%
+        }
+    }
+
+    focus SuspendParliament requires (KingsCouncil) {
+        name = "Suspend the Chambers"
+        desc = "In times like these the country cannot wait for debates."
+        icon = focus_rom_royal_dictatorship
+        available (stability > 50% && !atWar)
+        reward {
+            setPolitics(ruling_party: neutrality, elections_allowed: false)
+            announce(politics.ParliamentSuspended)
+        }
+    }
+
+    focus LeopoldsBelgium requires (SuspendParliament) {
+        name = "Leopold's Belgium"
+        desc = "A kingdom united behind its sovereign."
+        icon = focus_generic_monarchy_2
+        reward {
+            addPopularity(ideology: Neutral, popularity: 15%)
+            if (hasIdea(RoyalAuthoritySpirit)) {
+                politicalPower += 100
+            }
+        }
+    }
+
+    // -- Road 3: the new order --
+
+    @layout(rightOf: RoyalAuthority)
+    focus NewOrder requires (LinguisticLaws && ConfrontRex) {
+        name = "The New Order"
+        desc = "Rex promises to sweep the old parties away."
+        icon = focus_generic_support_the_left_right
+        available (rexistStrength > 20%)
+        reward {
+            fire(politics.RexEntersGovernment)
+        }
+    }
+
+    focus RexRally requires (NewOrder) {
+        name = "Rally at the Sportpaleis"
+        desc = "Degrelle speaks; the crowd roars."
+        icon = goal_generic_propaganda
+        reward {
+            this.rexistsGrow(10%)
+            announce(politics.RexistRally)
+        }
+    }
+
+    focus MarchOnBrussels requires (RexRally) {
+        name = "March on Brussels"
+        desc = "Tens of thousands of Rexists fill the streets of the capital."
+        icon = focus_generic_military_dictatorship
+        available (this.rexistsThreaten() || rexistStrength > 50%)
+        reward {
+            addPopularity(ideology: Fascist, popularity: 20%)
+        }
+    }
+
+    focus CorporateState requires (MarchOnBrussels) {
+        name = "The Corporate State"
+        desc = "Parties and unions are replaced by the corporations of the New Order."
+        icon = goal_generic_political_pressure
+        available (rexistStrength > 60%)
+        reward {
+            setPolitics(ruling_party: fascism, elections_allowed: false)
+            announce(politics.CorporateStateProclaimed)
+        }
+    }
+
+    // -- After any road --
+
+    @layout(below: LeopoldsBelgium)
+    focus BelgiumEndures requires (ParliamentaryReform || LeopoldsBelgium || CorporateState) {
+        name = "Belgium Endures"
+        desc = "Whatever its government, the kingdom has found its course."
+        icon = goal_generic_national_unity
+        time = tier(1)
+        reward {
+            stability += 5%
+            warSupport += 5%
+            industrialDividend()
+        }
+    }
+
+    // ==== Military ==========================================================
+
+    @layout(x: 34, y: 0)
+    focus ArmyReform {
+        name = "Reform the Army"
+        desc = "Twelve months of service and a modern General Staff."
+        icon = goal_generic_army_doctrines
+        aiWeight = 5
+        reward {
+            armyExperience(10)
+            manpower += 10000
+        }
+    }
+
+    focus KWLine requires (ArmyReform) {
+        name = "The KW Line"
+        desc = "An anti-tank line from Koningshooikt to Wavre to cover Brussels."
+        icon = fortress
+        time = tier(3)
+        reward {
+            fortify(State(6), level: 1)
+            fire(military.KWLineCompleted)
+        }
+    }
+
+    focus EbenEmael requires (KWLine) {
+        name = "Fort Eben-Emael"
+        desc = "The strongest fort in the world guards the Albert Canal."
+        icon = goal_generic_fortify_city
+        reward {
+            fortify(State(34), level: 2)
+            State(34).fire(military.EbenEmaelInspection)
+        }
+    }
+
+    focus ChasseursArdennais requires (ArmyReform) {
+        name = "The Chasseurs Ardennais"
+        desc = "Light infantry who know every path in the Ardennes."
+        icon = focus_generic_military_mission
+        reward {
+            State(980).fire(military.ArdennesExercise)
+        }
+    }
+
+    focus MotorisedCavalry requires (ChasseursArdennais) {
+        name = "Motorise the Cavalry"
+        desc = "Trade horses for armoured cars."
+        icon = focus_generic_tank_production
+        reward {
+            addTechBonus(name: showcase_belgium_cavalry, bonus: 0.5, uses: 1, category: motorized_equipment)
+        }
+    }
+
+    focus ArtilleryWorks requires (ArmyReform && FabriqueNationale) {
+        name = "Artillery from Liège"
+        desc = "The royal cannon foundry and FN together can build modern guns."
+        icon = goal_generic_army_artillery2
+        reward {
+            addTechBonus(name: showcase_belgium_artillery, bonus: 0.5, uses: 2, category: artillery)
+        }
+    }
+
+    focus Aeronautique requires (ArmyReform) {
+        name = "The Aéronautique Militaire"
+        desc = "Belgium's air arm needs more than biplanes."
+        icon = goal_generic_air_doctrine
+        reward {
+            airExperience(15)
+        }
+    }
+
+    focus ModernFighters requires (Aeronautique) {
+        name = "Modern Fighters"
+        desc = "Buy licences abroad and build monoplanes at Gosselies."
+        icon = goal_generic_air_fighter2
+        reward {
+            addTechBonus(name: showcase_belgium_fighters, bonus: 0.5, uses: 1, category: light_fighter)
+        }
+    }
+
+    focus Sabena requires (Aeronautique) {
+        name = "Sabena's Pilots"
+        desc = "The national airline trains reserve pilots for the air force."
+        icon = goal_generic_air_fighter
+        reward {
+            airExperience(10)
+            politicalPower += 25
+        }
+    }
+
+    focus CoastalDefence requires (ArmyReform) {
+        name = "Coastal Defence"
+        desc = "Batteries along the dunes from De Panne to Knokke."
+        icon = goal_generic_navy_doctrines_tactics
+        reward {
+            fortify(State(6))
+        }
+    }
+
+    focus NavalCorps requires (CoastalDefence) {
+        name = "The Corps de Marine"
+        desc = "A small navy to guard the Scheldt and the Channel ports."
+        icon = goal_generic_build_navy
+        reward {
+            navyExperience(10)
+            State(977).dockyards += 1
+        }
+    }
+
+    focus ForcePublique requires (ArmyReform && CongoInvestments) {
+        name = "Reform the Force Publique"
+        desc = "The colonial army needs officers, trucks and radios."
+        icon = focus_generic_military_mission
+        reward {
+            manpower += 5000
+        }
+    }
+
+    focus GeneralStaff requires (EbenEmael && MotorisedCavalry) {
+        name = "A Modern General Staff"
+        desc = "Plans for every invasion route, from Maastricht to the Ardennes."
+        icon = goal_generic_position_armies
+        time = tier(2)
+        reward {
+            armyExperience(25)
+            addIdeas(FortressBelgiumSpirit)
+        }
+    }
+
+    // ==== Diplomacy =========================================================
+
+    @layout(x: 48, y: 0)
+    focus IndependentPolicy {
+        name = "An Independent Policy"
+        desc = "'A policy exclusively and entirely Belgian.'"
+        icon = goal_generic_neutrality_focus
+        reward {
+            politicalPower += 50
+        }
+    }
+
+    focus ArmedNeutrality requires (IndependentPolicy) excludes (ReturnToEntente) {
+        name = "Armed Neutrality"
+        desc = "Leave the French alliance; defend against anyone."
+        icon = goal_generic_neutrality_focus
+        reward {
+            announce(diplomacy.NeutralityDeclared)
+        }
+    }
+
+    focus OsloConvention requires (ArmedNeutrality) {
+        name = "The Oslo Group"
+        desc = "Stand together with the other small neutral states of the north."
+        icon = focus_generic_little_entente
+        reward {
+            addOpinionModifier(target: HOL, modifier: medium_increase)
+            addOpinionModifier(target: SWE, modifier: medium_increase)
+            addOpinionModifier(target: NOR, modifier: medium_increase)
+        }
+    }
+
+    focus GreatPowerGuarantees requires (OsloConvention) {
+        name = "Guarantees from the Powers"
+        desc = "London and Paris promise to defend our neutrality; Berlin says it will respect it."
+        icon = goal_generic_major_alliance
+        available (!atWar)
+        reward {
+            ENG.giveGuarantee(BEL)
+            FRA.giveGuarantee(BEL)
+        }
+    }
+
+    focus ReturnToEntente requires (IndependentPolicy) {
+        name = "Back to the Entente"
+        desc = "1914 must not happen again: plan the defence with France."
+        icon = focus_generic_treaty
+        reward {
+            fire(diplomacy.FrenchMilitaryMission)
+        }
+    }
+
+    focus FrancoBelgianAccord requires (ReturnToEntente) {
+        name = "The Franco-Belgian Accord"
+        desc = "Renew the military agreement of 1920."
+        icon = goal_generic_positive_trade_relations
+        reward {
+            addOpinionModifier(target: FRA, modifier: large_increase)
+            warSupport += 5%
+        }
+    }
+
+    focus JoinTheAllies requires (FrancoBelgianAccord) {
+        name = "Join the Allies"
+        desc = "Stand with France and Britain before the storm breaks."
+        icon = goal_generic_major_alliance
+        available (warSupport > 30%)
+        reward {
+            paradox {
+                if = {
+                    limit = { ENG = { is_faction_leader = yes } }
+                    ENG = { add_to_faction = BEL }
+                }
+            }
+        }
+    }
+
+    focus BeneluxCustomsUnion requires (IndependentPolicy) {
+        name = "A Benelux Customs Union"
+        desc = "Belgium, the Netherlands and Luxembourg: one market."
+        icon = benelux
+        reward {
+            HOL.fire(diplomacy.BeneluxProposal)
+        }
+    }
+
+    focus BeneluxDefence requires (BeneluxCustomsUnion) {
+        name = "Benelux Staff Talks"
+        desc = "The three armies quietly compare their plans."
+        icon = focus_generic_military_mission
+        available (hasFlag(BeneluxAgreed))
+        reward {
+            addOpinionModifier(target: HOL, modifier: large_increase)
+            addOpinionModifier(target: LUX, modifier: large_increase)
+        }
+    }
+
+    focus GoldReserves requires (IndependentPolicy) {
+        name = "Protect the Gold Reserves"
+        desc = "The National Bank's gold must not fall into an invader's hands. Unlocks a decision."
+        icon = focus_usa_reestablish_the_gold_standard
+        reward {
+            politicalPower += 25
+        }
+    }
+}

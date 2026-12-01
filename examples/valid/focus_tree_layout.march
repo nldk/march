@@ -22,4 +22,11 @@ focusTree BelgiumLayout for BEL {
         name = "Off to the side"
         reward { politicalPower += 10 }
     }
+
+    // Moved one unit right and one row down from its automatic place.
+    @layout(dx: 1, dy: 1)
+    focus Nudged requires (Standalone) {
+        name = "Nudged"
+        reward { politicalPower += 10 }
+    }
 }

@@ -1,0 +1,123 @@
+// Industry and colonial events: the Albert Canal, Cockerill, FN Herstal,
+// the port of Antwerp and the mines of Katanga.
+
+import common.{industrialDividend, canAfford}
+import spirits.{RecoveryPlanSpirit}
+
+/// News for everyone when the focus `AlbertCanal` completes.
+pub event AlbertCanalOpened for Country {
+    title = "The Albert Canal Opens"
+    desc = "King Leopold III has opened the Albert Canal, linking the port of Antwerp with the industry of Liège. Its deep cuttings double as an anti-tank obstacle on the eastern border."
+    news = true
+    picture = news_event_generic_factory
+
+    option "A marvel of engineering" {
+        if (this == BEL) {
+            industrialDividend()
+        }
+    }
+}
+
+/// Fired by `WalloonSteel`. One option needs political power that grows
+/// with the country's industry.
+pub event CockerillContracts for Country BEL {
+    title = "Contracts for Cockerill"
+    desc = "The steelworks of Seraing offer to retool for the army — if the state pays for the new furnaces."
+    picture = report_event_generic_factory
+
+    option "Pay for the furnaces" when (politicalPower > capital.civilianFactories * 10) {
+        aiChance = 50
+        politicalPower -= capital.civilianFactories * 10
+        State(34).militaryFactories += 2
+    }
+
+    option "Let them find private capital" {
+        aiChance = 50
+        State(34).militaryFactories += 1
+        stability -= 1%
+    }
+}
+
+/// Fired by `FabriqueNationale`.
+pub event FNExportOrder for Country BEL {
+    title = "An Export Order for FN"
+    desc = "Fabrique Nationale of Herstal has an offer from abroad for thousands of rifles. The army wants them at home."
+    picture = report_event_generic_rifles
+
+    option "Sell them: we need the money" {
+        aiChance = 30
+        politicalPower += 75
+    }
+
+    option "Our army comes first" {
+        aiChance = 70
+        addEquipmentToStockpile(type: infantry_equipment, amount: 2000)
+        warSupport += 2%
+    }
+}
+
+/// A state event in Antwerp, fired when its harbour focus completes.
+pub event AntwerpBoom for State State(977) {
+    title = "Antwerp Booms"
+    desc = "New quays and cranes: ships from the Congo and the Americas crowd the Scheldt."
+    picture = report_event_merchant_ship_01
+
+    option "Expand the docks further" when (owner.politicalPower > 100) {
+        owner.politicalPower -= 50
+        dockyards += 1
+    }
+
+    option "Let trade do its work" {
+        owner.dividend()
+    }
+}
+
+/// Fired by `KatangaMines`; leads to `UnionMiniereDeal`.
+pub event KatangaUranium for Country BEL {
+    title = "A Strange Ore from Shinkolobwe"
+    desc = "Union Minière reports that the Shinkolobwe mine in Katanga holds the richest uranium ore in the world. Scientists in Brussels are curious; so are foreign governments."
+    picture = report_event_generic_research_lab
+
+    option "Keep it secret and study it" {
+        addResearchSlot(1)
+        fire(UnionMiniereDeal, delay: 60 days)
+    }
+
+    option "Sell the ore abroad" {
+        politicalPower += 100
+    }
+}
+
+/// The chain's end: the state and Union Minière share the mines' income.
+pub event UnionMiniereDeal for Country BEL {
+    title = "A Deal with Union Minière"
+    desc = "The Société Générale offers the state a share of the Katanga mines' profits in exchange for new railways."
+    picture = report_event_generic_stock_traders
+
+    option "Agreed" when (canAfford(75)) {
+        politicalPower -= 75
+        for (s in ownedStates where (s.development == 0 && s.infrastructure < 3)) {
+            s.develop()
+        }
+    }
+
+    option "Not now" {
+        aiChance = 10
+        stability += 1%
+    }
+}
+
+/// News when Liège hosts the International Water Exhibition (focus
+/// `LiegeExhibition`).
+pub event WaterExhibition for Country {
+    title = "The Water Exhibition in Liège"
+    desc = "The International Water Exhibition opens on the banks of the Meuse, celebrating the Albert Canal and Belgian engineering."
+    news = true
+    picture = news_event_generic_parliament
+
+    option "Belgium shows its best side" {
+        if (this == BEL && hasIdea(RecoveryPlanSpirit)) {
+            stability += 3%
+        }
+    }
+}

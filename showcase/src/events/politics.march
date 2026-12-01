@@ -1,0 +1,218 @@
+// Political events: the de Man plan, the language question, the Rexist
+// challenge and the three roads the government can take.
+
+import common.{DeManPlanAdopted, StrikesSettled, RexBanned, ReformCost, canAfford, stableDemocracy}
+import spirits.{RecoveryPlanSpirit, LanguageCompromiseSpirit, NationalUnitySpirit, RoyalAuthoritySpirit, NewOrderSpirit}
+
+// ---- The de Man plan ------------------------------------------------------
+
+/// Fired by the focus `RecoveryPlan`.
+pub event DeManPlan for Country BEL {
+    title = "The Plan du Travail"
+    desc = "Henri de Man presents his labour plan: public works, credit for industry and a planned economy to end the crisis. The Catholic ministers hesitate; the unions are enthusiastic."
+    picture = report_event_generic_factory
+
+    option "Adopt the plan in full" when (canAfford(ReformCost)) {
+        aiChance = 60
+        addIdeas(RecoveryPlanSpirit)
+        setFlag(DeManPlanAdopted)
+        this.advanceReforms(1)
+        State(34).fire(WalloonStrikes, delay: 30 days)
+    }
+
+    option "A cautious version" {
+        aiChance = 40
+        politicalPower += 25
+        stability -= 2%
+        State(34).fire(WalloonStrikes, delay: 20 days)
+    }
+}
+
+/// A state event in Wallonia: the miners want their share of the plan.
+pub event WalloonStrikes for State State(34) {
+    title = "Strikes in the Borinage"
+    desc = "Miners in the Walloon coal basin down tools. They demand that the promised public works start in their valleys first."
+    picture = report_event_worker_protests
+
+    option "Start the works here" {
+        civilianFactories += 1
+        development += 1
+        owner.setFlag(StrikesSettled)
+        owner.stability += 3%
+    }
+
+    option "Send the gendarmerie" when (owner.stability > 40%) {
+        aiChance = 5
+        owner.stability -= 5%
+        owner.rexistsGrow(5%)
+    }
+}
+
+// ---- The language question -------------------------------------------------
+
+/// Fired by the focus `LinguisticLaws`.
+pub event LanguageQuestion for Country BEL {
+    title = "The Language Question"
+    desc = "Flemish deputies demand Dutch-language schools, courts and an army with Dutch-speaking officers. Walloon deputies fear for the unity of the state."
+    picture = report_event_generic_read_write
+
+    option "Dutch in Flanders, French in Wallonia" {
+        aiChance = 70
+        addIdeas(LanguageCompromiseSpirit)
+        this.advanceReforms(1)
+    }
+
+    option "Keep French as the language of the state" {
+        aiChance = 10
+        stability -= 5%
+        this.rexistsGrow(5%)
+    }
+
+    option "Promise a commission" {
+        aiChance = 20
+        politicalPower += 30
+    }
+}
+
+// ---- Rex ----------------------------------------------------------------------
+
+/// A news event for everyone: Degrelle fills the Sportpaleis.
+pub event RexistRally for Country {
+    title = "Rex Fills the Sportpaleis"
+    desc = "Léon Degrelle has spoken for three hours to a crowd of thousands in Brussels. 'Rex vaincra!' — his movement now threatens the old parties."
+    news = true
+    picture = news_event_generic_rally
+
+    option "A dangerous man" {
+        if (this == BEL) {
+            this.rexistsGrow(10%)
+        }
+    }
+}
+
+/// The 1937 Brussels by-election: Van Zeeland against Degrelle.
+pub event BrusselsByElection for Country BEL {
+    title = "The Brussels By-Election"
+    desc = "Degrelle has forced a by-election in Brussels. Every democratic party stands behind Prime Minister Van Zeeland."
+    picture = report_event_election_vote
+
+    option "Van Zeeland wins" when (government == Democratic) {
+        aiChance = 80
+        rexistStrength -= 15%
+        stability += 5%
+        setFlag(RexBanned)
+    }
+
+    option "Degrelle wins" when (rexistStrength > 40%) {
+        aiChance = 5
+        this.rexistsGrow(15%)
+        fire(RexistRally)
+    }
+
+    option "A narrow result" {
+        politicalPower += 20
+    }
+}
+
+/// Fires on its own when the government stumbles.
+pub event CabinetCrisis for Country BEL {
+    title = "Cabinet Crisis"
+    desc = "Another coalition has fallen. The King summons the party leaders to the palace."
+    picture = report_event_generic_parliament
+    meanTimeToHappen = 120 days
+    when (!atWar && stability < 40% && !this.reformsDone())
+
+    option "Form a new coalition" when (canAfford(ReformCost)) {
+        politicalPower -= ReformCost
+        stability += 8%
+    }
+
+    option "Let the King appoint a cabinet" {
+        aiChance = 30
+        stability += 3%
+        warSupport += 2%
+    }
+
+    option "Call snap elections" when (stableDemocracy() || government == Democratic) {
+        aiChance = 10
+        addPopularity(ideology: Democratic, popularity: 5%)
+    }
+}
+
+// ---- The three roads ----------------------------------------------------------
+
+/// Fired by `NationalUnity`.
+pub event UnityGovernment for Country BEL {
+    title = "A Government of National Unity"
+    desc = "Catholics, Liberals and Socialists agree to govern together until the danger has passed."
+    picture = report_event_generic_parliament
+
+    option "Together we stand" {
+        addIdeas(NationalUnitySpirit)
+        addPopularity(ideology: Democratic, popularity: 10%)
+    }
+}
+
+/// Fired by `RoyalAuthority`.
+pub event KingAddressesTheChambers for Country BEL {
+    title = "The King Addresses the Chambers"
+    desc = "Leopold III tells the deputies that the country needs a strong executive above the quarrels of the parties."
+    picture = report_event_generic_read_write
+
+    option "The King is right" {
+        addIdeas(RoyalAuthoritySpirit)
+        politicalPower += 50
+    }
+
+    option "The chambers protest" when (government == Democratic && stability > 60%) {
+        aiChance = 10
+        stability -= 5%
+        politicalPower += 100
+    }
+}
+
+/// Fired by `SuspendParliament`: news for the whole world.
+pub event ParliamentSuspended for Country {
+    title = "Belgian Parliament Suspended"
+    desc = "In Brussels, King Leopold III has suspended the chambers and rules through his council. Foreign observers wonder whether Belgium is still a democracy."
+    news = true
+    picture = news_event_generic_parliament
+
+    option "Interesting times in Brussels" {
+        if (this == BEL) {
+            stability += 5%
+        }
+    }
+}
+
+/// Fired by `NewOrder`.
+pub event RexEntersGovernment for Country BEL {
+    title = "Rex Enters the Government"
+    desc = "After months of street fighting the King asks Degrelle to join the cabinet. The old parties walk out of the chamber."
+    picture = report_event_fascist_gathering
+
+    option "Rex vaincra!" {
+        addIdeas(NewOrderSpirit)
+        this.rexistsGrow(20%)
+    }
+
+    option "Only as a junior partner" when (rexistStrength < 30% && politicalPower > factories * 5) {
+        aiChance = 30
+        this.rexistsGrow(5%)
+        politicalPower -= 50
+    }
+}
+
+/// Fired by `CorporateState`: news for the whole world.
+pub event CorporateStateProclaimed for Country {
+    title = "Belgium Proclaims a Corporate State"
+    desc = "Léon Degrelle has proclaimed a 'Belgian corporate state'. Trade unions and parties are dissolved."
+    news = true
+    picture = news_event_generic_rally
+
+    option "The Low Countries turn dark" {
+        if (this == BEL) {
+            warSupport += 10%
+        }
+    }
+}
