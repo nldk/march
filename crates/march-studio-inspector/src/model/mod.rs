@@ -1,0 +1,11 @@
+//! Headless model of the Inspector: no egui. Declarations, rows, the
+//! "+ add" catalog and the edit operations built from them.
+
+pub mod catalog;
+pub mod conds;
+pub mod edit;
+pub mod lexicon;
+pub mod rows;
+pub mod source;
+pub mod text;
+pub mod values;

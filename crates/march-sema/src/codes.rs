@@ -43,6 +43,7 @@ pub const CONSTRUCT_PLACEMENT: &str = "E0607";
 pub const BAD_LAYOUT: &str = "E0608";
 pub const ATTR_PLACEMENT: &str = "E0609";
 pub const OTHER_PARENT: &str = "E0610";
+pub const UNKNOWN_MODIFIER: &str = "E0611";
 
 pub const BAD_ID_ATTR: &str = "E0704";
 

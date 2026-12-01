@@ -116,6 +116,17 @@ fn link_and_region_scopes() {
 }
 
 #[test]
+fn modifier_block_region() {
+    let src = "spirit S {\n    name = \"S\"\n    modifiers {\n        \n    }\n}\n";
+    let out = run(src);
+    let r = out
+        .symbols
+        .region_at(FileId(0), at(src, "        \n", 0) + 4)
+        .unwrap();
+    assert_eq!(r.mode, RegionMode::Modifier);
+}
+
+#[test]
 fn locals_and_pack_calls() {
     let src = in_option("        let n = 5\n        addPoliticalPower(n)");
     let out = run(&src);

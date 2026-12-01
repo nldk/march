@@ -107,6 +107,26 @@ pub(crate) fn spec() -> AssetSpec {
                         vec![],
                     )],
                 ),
+                // Decision icons: `icon = <name>` → `GFX_decision_<name>`.
+                group(
+                    "decisions",
+                    "gfx/interface/decisions/{mod_id}",
+                    vec![sprite(
+                        "interface/{mod_id}_decisions.gfx",
+                        "GFX_decision_{name}",
+                        vec![],
+                    )],
+                ),
+                // Category icons: `GFX_decision_category_<name>`.
+                group(
+                    "decision_categories",
+                    "gfx/interface/decisions/categories/{mod_id}",
+                    vec![sprite(
+                        "interface/{mod_id}_decision_categories.gfx",
+                        "GFX_decision_category_{name}",
+                        vec![],
+                    )],
+                ),
             ],
         },
         flags: FlagSpec {

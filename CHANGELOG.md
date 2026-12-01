@@ -54,6 +54,11 @@ stop with E0906.
 - Modules (one per file), `import`, `pub`.
 - Player-visible strings with `${…}` interpolation become localisation
   automatically (UTF-8 with BOM).
+- Construct schemas may declare modifier blocks (`block x: modifier`,
+  typed by the pack's `[[modifier]]` data) and use enums whose values come
+  from the installed game (`[[enum]] objects`, W0301 without the game).
+  Game packs can merge the wrapper blocks of database files
+  (`GamePack::merge_depth`).
 
 ### HOI4 game pack
 
@@ -66,6 +71,24 @@ stop with E0906.
   position without moving any other. The "leftmost focus at x = 0" shift
   no longer depends on pins: trees with `@layout(x:, y:)` pins may get
   different generated `x`/`y` once (pin-free trees are unchanged).
+  overrides.
+- National spirits (`spirit`) with typed `modifiers { … }` blocks
+  (`stability = -5%` → `stability_factor = -0.05`; unknown modifiers are
+  E0611), conditions and `onAdd`/`onRemove`; effects `addTimedIdea`,
+  `swapIdeas` next to `addIdeas`/`removeIdeas`/`hasIdea`.
+- Decisions: `decisionCategory` with `decision`s and missions
+  (`missionDays`, `activation`, `timeout`; E1317 when they are used on a
+  plain decision); `activateDecision`, `activateMission`, `removeMission`,
+  `hasDecision`, `hasActiveMission`.
+- Characters (`character`) with `countryLeader`, `advisor`,
+  `corpsCommander`, `fieldMarshal` and `navyLeader` roles; ideologies and
+  traits checked against the installed game; `recruitAtStart` /
+  `promoteAtStart` through the `on_startup` on-action (E1318);
+  `recruitCharacter`, `retireCharacter`, `promoteCharacter`,
+  `hasCharacter`.
+- `march pack sync` also reads every modifier of the installed game
+  (generated layer format 3: older caches are regenerated).
+- Asset folders `icons/decisions/` and `icons/decision_categories/`.
 - Typed data for common country and state effects, triggers and properties;
   `march pack sync` adds every effect and trigger of the installed game
   version from its documentation.
@@ -138,6 +161,13 @@ stop with E0906.
   project costs one check, and hover, completion and the other requests
   keep answering from the last check while the next one runs.
 - VS Code extension (`editors/vscode`) with a TextMate grammar.
+- MARCH Studio (`march studio`, in progress): a Unity-style editor with a
+  welcome screen, docked panels (Hierarchy, scene tabs, Inspector, Project,
+  Console) remembered per project in `.march-studio/layout.json` (ignored
+  by `march new`'s `.gitignore`), ▶ Play (save, build, install, start the
+  game through Steam, then the game's error log in the Console), Build and
+  Preview, live checking, saving with autosave, and a dialog when a file
+  changes on disk while it has unsaved changes.
 
 ### Showcase
 

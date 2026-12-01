@@ -147,3 +147,78 @@ pub fn real_install() -> Option<PathBuf> {
     use march_gamepack::GamePack;
     march_hoi4::Hoi4Pack::bundled().ok()?.detect_install()
 }
+
+/// Output of [`compile`]: files by path (text) and diagnostics.
+pub struct Compiled {
+    pub files: std::collections::BTreeMap<String, String>,
+    pub diagnostics: Vec<march_diagnostics::Diagnostic>,
+}
+
+impl Compiled {
+    pub fn file(&self, path: &str) -> &str {
+        self.files
+            .get(path)
+            .unwrap_or_else(|| panic!("no {path}; have {:?}", self.files.keys()))
+    }
+
+    pub fn codes(&self) -> Vec<&'static str> {
+        self.diagnostics.iter().map(|d| d.code).collect()
+    }
+
+    #[track_caller]
+    pub fn assert_clean(&self) {
+        let errs: Vec<_> = self
+            .diagnostics
+            .iter()
+            .filter(|d| d.severity == march_diagnostics::Severity::Error)
+            .collect();
+        assert!(errs.is_empty(), "{errs:#?}");
+    }
+}
+
+/// Checks `src` (module `main`, mod id `m`, no game data) with the bundled
+/// pack and generates its files, as `march build` would.
+pub fn compile(src: &str) -> Compiled {
+    compile_with(src, march_gamepack::GameData::default(), Vec::new())
+}
+
+pub fn compile_with(src: &str, game: march_gamepack::GameData, icons: Vec<String>) -> Compiled {
+    use march_diagnostics::{FileId, Severity};
+    let pack = march_hoi4::Hoi4Pack::bundled().unwrap();
+    let (pack_lib, lib_diags) = march_sema::load_pack_lib(&pack, FileId(80));
+    assert!(lib_diags.is_empty(), "{lib_diags:#?}");
+    let (ast, syntax) = march_syntax::parse(FileId(0), src);
+    assert!(syntax.is_empty(), "{syntax:#?}");
+    let input = march_sema::CheckInput {
+        mod_id: "m".into(),
+        files: vec![march_sema::SourceInput {
+            path: "src/main.march".into(),
+            module: "main".into(),
+            file: FileId(0),
+            source: src.into(),
+            ast,
+            origin: march_project::naming::NameOrigin::Own,
+        }],
+        pack_lib,
+        libraries: Vec::new(),
+        variant: march_sema::Variant::default(),
+        game,
+        ids: march_project::ids::IdRegistry::default(),
+        icons,
+    };
+    let checked = march_sema::check(&input, &pack);
+    let mut diagnostics = checked.diagnostics.clone();
+    let mut files = std::collections::BTreeMap::new();
+    if !diagnostics.iter().any(|d| d.severity == Severity::Error) {
+        let output = march_codegen::generate(
+            &checked.codegen_input("m"),
+            &checked.construct_registry(),
+            &pack,
+        );
+        diagnostics.extend(output.diagnostics);
+        for f in output.files {
+            files.insert(f.path, String::from_utf8(f.bytes).unwrap());
+        }
+    }
+    Compiled { files, diagnostics }
+}

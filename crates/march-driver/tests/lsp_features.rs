@@ -290,6 +290,29 @@ fn completion_knows_trigger_and_effect_context() {
 }
 
 #[test]
+fn completion_in_a_modifier_block_offers_modifiers_only() {
+    let mut c = start();
+    let src = "spirit S {\n    name = \"S\"\n    modifiers {\n        \n    }\n}\n";
+    let (_tmp, uris) = open_project(&mut c, &[("spirits.march", src)]);
+    let p = pos(src, "        \n", 0, 8);
+    let labels = completion_labels(&mut c, &uris[0], p.line, p.character);
+    for want in [
+        "stability",
+        "politicalPowerGain",
+        "productionSpeedIndustrialComplex",
+    ] {
+        assert!(labels.iter().any(|l| l == want), "{want}: {labels:?}");
+    }
+    assert!(
+        !labels
+            .iter()
+            .any(|l| l == "addPoliticalPower" || l == "picture"),
+        "{labels:?}"
+    );
+    c.shutdown();
+}
+
+#[test]
 fn completion_named_args_enum_values_and_locals() {
     let mut c = start();
     let src = "event E for Country BEL {\n    title = \"E\"\n    when (hasGovernment())\n    option \"Go\" {\n        let n = 2\n        capital.addBuildingConstruction()\n    }\n}\n";

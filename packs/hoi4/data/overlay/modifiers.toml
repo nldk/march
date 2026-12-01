@@ -1,0 +1,380 @@
+# Modifiers (`block modifiers: modifier`, contract 2 §4.8): the ones vanilla
+# national spirits use most, typed, with labels and groups for editors.
+# `march pack sync` adds every modifier of the installed game's
+# documentation/modifiers_documentation.md under these. MARCH names follow
+# the generated rule (camelCase, a trailing `_factor` dropped unless a
+# modifier without it exists); an ignored test checks that they agree.
+# `_factor` modifiers are fractions shown as percentages (unit percent), as
+# are the few others marked below.
+
+# Politics
+[[modifier]]
+game_name = "stability_factor"
+march_name = "stability"
+unit = "percent"
+categories = ["country"]
+label = "Stability"
+group = "Politics"
+
+[[modifier]]
+game_name = "stability_weekly"
+march_name = "stabilityWeekly"
+unit = "percent"
+categories = ["country"]
+label = "Weekly stability"
+group = "Politics"
+
+[[modifier]]
+game_name = "war_support_factor"
+march_name = "warSupport"
+unit = "percent"
+categories = ["country"]
+label = "War support"
+group = "Politics"
+
+[[modifier]]
+game_name = "war_support_weekly"
+march_name = "warSupportWeekly"
+unit = "percent"
+categories = ["country"]
+label = "Weekly war support"
+group = "Politics"
+
+[[modifier]]
+game_name = "political_power_gain"
+march_name = "politicalPowerGain"
+categories = ["country"]
+label = "Daily political power"
+group = "Politics"
+
+[[modifier]]
+game_name = "political_power_factor"
+march_name = "politicalPower"
+unit = "percent"
+categories = ["country"]
+label = "Political power gain"
+group = "Politics"
+
+[[modifier]]
+game_name = "political_power_cost"
+march_name = "politicalPowerCost"
+categories = ["country"]
+label = "Daily political power cost"
+group = "Politics"
+
+[[modifier]]
+game_name = "communism_drift"
+march_name = "communismDrift"
+categories = ["politics"]
+label = "Communism support (daily)"
+group = "Politics"
+
+[[modifier]]
+game_name = "democratic_drift"
+march_name = "democraticDrift"
+categories = ["politics"]
+label = "Democratic support (daily)"
+group = "Politics"
+
+[[modifier]]
+game_name = "fascism_drift"
+march_name = "fascismDrift"
+categories = ["politics"]
+label = "Fascism support (daily)"
+group = "Politics"
+
+[[modifier]]
+game_name = "neutrality_drift"
+march_name = "neutralityDrift"
+categories = ["politics"]
+label = "Non-aligned support (daily)"
+group = "Politics"
+
+[[modifier]]
+game_name = "drift_defence_factor"
+march_name = "driftDefence"
+unit = "percent"
+categories = ["country"]
+label = "Ideology drift defence"
+group = "Politics"
+
+[[modifier]]
+game_name = "justify_war_goal_time"
+march_name = "justifyWarGoalTime"
+unit = "percent"
+categories = ["aggressive"]
+label = "Justify war goal time"
+group = "Politics"
+
+[[modifier]]
+game_name = "surrender_limit"
+march_name = "surrenderLimit"
+unit = "percent"
+categories = ["country"]
+label = "Surrender limit"
+group = "Politics"
+
+# Industry
+[[modifier]]
+game_name = "consumer_goods_factor"
+march_name = "consumerGoods"
+unit = "percent"
+categories = ["country"]
+label = "Consumer goods"
+group = "Industry"
+
+[[modifier]]
+game_name = "industrial_capacity_factory"
+march_name = "industrialCapacityFactory"
+unit = "percent"
+categories = ["country", "war_production"]
+label = "Factory output"
+group = "Industry"
+
+[[modifier]]
+game_name = "industrial_capacity_dockyard"
+march_name = "industrialCapacityDockyard"
+unit = "percent"
+categories = ["country", "war_production"]
+label = "Dockyard output"
+group = "Industry"
+
+[[modifier]]
+game_name = "production_speed_buildings_factor"
+march_name = "productionSpeedBuildings"
+unit = "percent"
+categories = ["country", "war_production"]
+label = "Construction speed"
+group = "Industry"
+
+[[modifier]]
+game_name = "production_speed_industrial_complex_factor"
+march_name = "productionSpeedIndustrialComplex"
+unit = "percent"
+categories = ["country"]
+label = "Civilian factory construction speed"
+group = "Industry"
+
+[[modifier]]
+game_name = "production_speed_arms_factory_factor"
+march_name = "productionSpeedArmsFactory"
+unit = "percent"
+categories = ["country"]
+label = "Military factory construction speed"
+group = "Industry"
+
+[[modifier]]
+game_name = "production_speed_dockyard_factor"
+march_name = "productionSpeedDockyard"
+unit = "percent"
+categories = ["country"]
+label = "Dockyard construction speed"
+group = "Industry"
+
+[[modifier]]
+game_name = "production_speed_infrastructure_factor"
+march_name = "productionSpeedInfrastructure"
+unit = "percent"
+categories = ["country"]
+label = "Infrastructure construction speed"
+group = "Industry"
+
+[[modifier]]
+game_name = "production_speed_bunker_factor"
+march_name = "productionSpeedBunker"
+unit = "percent"
+categories = ["country"]
+label = "Land fort construction speed"
+group = "Industry"
+
+[[modifier]]
+game_name = "production_factory_max_efficiency_factor"
+march_name = "productionFactoryMaxEfficiency"
+unit = "percent"
+categories = ["country", "war_production"]
+label = "Production efficiency cap"
+group = "Industry"
+
+[[modifier]]
+game_name = "production_factory_efficiency_gain_factor"
+march_name = "productionFactoryEfficiencyGain"
+unit = "percent"
+categories = ["country", "war_production"]
+label = "Production efficiency growth"
+group = "Industry"
+
+[[modifier]]
+game_name = "local_resources_factor"
+march_name = "localResourcesFactor"
+unit = "percent"
+categories = ["country", "state"]
+label = "Resource gain efficiency"
+group = "Industry"
+
+[[modifier]]
+game_name = "global_building_slots_factor"
+march_name = "globalBuildingSlotsFactor"
+unit = "percent"
+categories = ["country"]
+label = "Building slots"
+group = "Industry"
+
+[[modifier]]
+game_name = "research_speed_factor"
+march_name = "researchSpeed"
+unit = "percent"
+categories = ["country"]
+label = "Research speed"
+group = "Research"
+
+# Manpower
+[[modifier]]
+game_name = "conscription"
+march_name = "conscription"
+unit = "percent"
+categories = ["country"]
+label = "Recruitable population"
+group = "Manpower"
+
+[[modifier]]
+game_name = "conscription_factor"
+march_name = "conscriptionFactor"
+unit = "percent"
+categories = ["country"]
+label = "Recruitable population factor"
+group = "Manpower"
+
+[[modifier]]
+game_name = "monthly_population"
+march_name = "monthlyPopulation"
+unit = "percent"
+categories = ["country"]
+label = "Monthly population"
+group = "Manpower"
+
+[[modifier]]
+game_name = "weekly_manpower"
+march_name = "weeklyManpower"
+ty = "int"
+categories = ["country"]
+label = "Weekly manpower"
+group = "Manpower"
+
+[[modifier]]
+game_name = "training_time_factor"
+march_name = "trainingTime"
+unit = "percent"
+categories = ["army"]
+label = "Division training time"
+group = "Manpower"
+
+# Army
+[[modifier]]
+game_name = "army_attack_factor"
+march_name = "armyAttack"
+unit = "percent"
+categories = ["army", "aggressive"]
+label = "Division attack"
+group = "Army"
+
+[[modifier]]
+game_name = "army_defence_factor"
+march_name = "armyDefence"
+unit = "percent"
+categories = ["army", "defensive"]
+label = "Division defence"
+group = "Army"
+
+[[modifier]]
+game_name = "army_core_attack_factor"
+march_name = "armyCoreAttack"
+unit = "percent"
+categories = ["army", "aggressive"]
+label = "Division attack on core territory"
+group = "Army"
+
+[[modifier]]
+game_name = "army_core_defence_factor"
+march_name = "armyCoreDefence"
+unit = "percent"
+categories = ["army", "defensive"]
+label = "Division defence on core territory"
+group = "Army"
+
+[[modifier]]
+game_name = "army_org_factor"
+march_name = "armyOrgFactor"
+unit = "percent"
+categories = ["army"]
+label = "Division organisation"
+group = "Army"
+
+[[modifier]]
+game_name = "army_morale_factor"
+march_name = "armyMoraleFactor"
+unit = "percent"
+categories = ["army"]
+label = "Division recovery rate"
+group = "Army"
+
+[[modifier]]
+game_name = "army_speed_factor"
+march_name = "armySpeed"
+unit = "percent"
+categories = ["army"]
+label = "Division speed"
+group = "Army"
+
+[[modifier]]
+game_name = "supply_consumption_factor"
+march_name = "supplyConsumption"
+unit = "percent"
+categories = ["army"]
+label = "Supply consumption"
+group = "Army"
+
+[[modifier]]
+game_name = "mobilization_speed"
+march_name = "mobilizationSpeed"
+unit = "percent"
+categories = ["country"]
+label = "Mobilization speed"
+group = "Army"
+
+[[modifier]]
+game_name = "experience_gain_army"
+march_name = "experienceGainArmy"
+categories = ["country"]
+label = "Daily army experience"
+group = "Army"
+
+[[modifier]]
+game_name = "experience_gain_army_factor"
+march_name = "experienceGainArmyFactor"
+unit = "percent"
+categories = ["country"]
+label = "Army experience gain"
+group = "Army"
+
+[[modifier]]
+game_name = "command_power_gain_mult"
+march_name = "commandPowerGainMult"
+unit = "percent"
+categories = ["country"]
+label = "Command power gain"
+group = "Army"
+
+[[modifier]]
+game_name = "max_command_power"
+march_name = "maxCommandPower"
+categories = ["country"]
+label = "Maximum command power"
+group = "Army"
+
+[[modifier]]
+game_name = "disable_strategic_redeployment"
+march_name = "disableStrategicRedeployment"
+ty = "bool"
+categories = ["army"]
+label = "Strategic redeployment disabled"
+group = "Army"

@@ -1,0 +1,153 @@
+# Studio entries (contract 2 §4.8), group "Ideas & characters": national
+# spirits, dynamic modifiers, traits and leaders.
+# Chosen by usage count in vanilla 1.20 common/national_focus and events
+# (crates/march-hoi4/tests/ui_usage.rs); names, scopes and parameter keys
+# checked against the 1.20 effects/triggers documentation and vanilla usage
+# (crates/march-hoi4/tests/overlay.rs, ignored tests with an installed game).
+
+# ---- effects ---------------------------------------------------------------
+
+[[effect]]
+game_name = "add_dynamic_modifier"
+scopes = ["Country", "State", "Character"]
+params = [
+    { name = "modifier", ty = "ident", label = "Dynamic modifier" },
+    { name = "scope", ty = { scope = "Country" }, optional = true, label = "Only for country" },
+    { name = "days", ty = "int", unit = "days", optional = true, accepts_variable = true, label = "Duration" },
+]
+description = "Add a dynamic modifier, permanently or for a number of days."
+label = "Add dynamic modifier"
+group = "Ideas & characters"
+
+[[effect]]
+game_name = "remove_dynamic_modifier"
+scopes = ["Country", "State", "Character"]
+params = [
+    { name = "modifier", ty = "ident", label = "Dynamic modifier" },
+    { name = "scope", ty = { scope = "Country" }, optional = true, label = "Only for country" },
+]
+description = "Remove a dynamic modifier."
+label = "Remove dynamic modifier"
+group = "Ideas & characters"
+
+[[effect]]
+game_name = "add_trait"
+scopes = ["Country", "Character"]
+params = [
+    { name = "character", ty = "ident", optional = true, label = "Character" },
+    { name = "trait", ty = "ident", label = "Trait" },
+    { name = "slot", ty = "ident", optional = true, label = "Advisor slot" },
+    { name = "ideology", ty = "ident", optional = true, label = "Leader sub-ideology" },
+]
+description = "Add a trait to a character (`character` may be omitted in a character scope)."
+label = "Add character trait"
+group = "Ideas & characters"
+
+[[effect]]
+game_name = "remove_trait"
+scopes = ["Country", "Character"]
+params = [
+    { name = "character", ty = "ident", optional = true, label = "Character" },
+    { name = "trait", ty = "ident", label = "Trait" },
+    { name = "slot", ty = "ident", optional = true, label = "Advisor slot" },
+    { name = "ideology", ty = "ident", optional = true, label = "Leader sub-ideology" },
+]
+description = "Remove a trait from a character (`character` may be omitted in a character scope)."
+label = "Remove character trait"
+group = "Ideas & characters"
+
+[[effect]]
+game_name = "add_country_leader_trait"
+scopes = ["Country", "Character"]
+params = [{ name = "value", ty = "ident", label = "Trait" }]
+description = "Add a trait to the country leader (or the character in scope)."
+label = "Add country leader trait"
+group = "Ideas & characters"
+
+[[effect]]
+game_name = "add_unit_leader_trait"
+scopes = ["Character"]
+params = [{ name = "value", ty = "ident", label = "Trait" }]
+description = "Add a trait to the unit leader in scope."
+label = "Add unit leader trait"
+group = "Ideas & characters"
+
+[[effect]]
+game_name = "retire_country_leader"
+scopes = ["Country"]
+params = [{ name = "value", ty = "bool", label = "Retire" }]
+description = "Retire the country leader; the next in line takes over."
+label = "Retire country leader"
+group = "Ideas & characters"
+
+[[effect]]
+game_name = "promote_leader"
+scopes = ["Character"]
+params = [{ name = "value", ty = "bool", label = "Promote" }]
+description = "Promote the general in scope to field marshal."
+label = "Promote to field marshal"
+group = "Ideas & characters"
+
+[[effect]]
+game_name = "set_nationality"
+scopes = ["Character"]
+params = [{ name = "value", ty = { scope = "Country" }, label = "New country" }]
+description = "Move the character in scope to another country."
+label = "Set nationality"
+group = "Ideas & characters"
+
+# ---- triggers --------------------------------------------------------------
+
+[[trigger]]
+game_name = "has_dynamic_modifier"
+scopes = ["Country", "State", "Character"]
+params = [
+    { name = "modifier", ty = "ident", label = "Dynamic modifier" },
+    { name = "scope", ty = { scope = "Country" }, optional = true, label = "Only for country" },
+]
+description = "Has the scope this dynamic modifier."
+label = "Has dynamic modifier"
+group = "Ideas & characters"
+
+[[trigger]]
+game_name = "has_country_leader"
+scopes = ["Country"]
+params = [
+    { name = "character", ty = "ident", label = "Character" },
+    { name = "ruling_only", ty = "bool", optional = true, label = "Ruling party only" },
+]
+description = "Is the character a leader of the country (by default of the ruling party)."
+label = "Has country leader"
+group = "Ideas & characters"
+
+[[trigger]]
+game_name = "has_country_leader_with_trait"
+scopes = ["Country"]
+params = [{ name = "value", ty = "ident", label = "Trait" }]
+description = "Has the country leader this trait."
+label = "Country leader has trait"
+group = "Ideas & characters"
+
+[[trigger]]
+game_name = "has_trait"
+scopes = ["Character"]
+params = [{ name = "value", ty = "ident", label = "Trait" }]
+description = "Has the character this trait."
+label = "Has trait"
+group = "Ideas & characters"
+
+[[trigger]]
+game_name = "is_country_leader"
+scopes = ["Character"]
+params = [{ name = "value", ty = "bool", label = "Country leader" }]
+description = "Is the character a country leader."
+label = "Is country leader"
+group = "Ideas & characters"
+
+[[trigger]]
+game_name = "is_field_marshal"
+scopes = ["Character"]
+params = [{ name = "value", ty = "bool", label = "Field marshal" }]
+description = "Is the unit leader a field marshal."
+label = "Is field marshal"
+group = "Ideas & characters"

@@ -1,0 +1,292 @@
+# Studio entries (contract 2 §4.8), group "Diplomacy": opinion, factions,
+# guarantees, subjects and transfers of territory.
+# Chosen by usage count in vanilla 1.20 common/national_focus and events
+# (crates/march-hoi4/tests/ui_usage.rs); names, scopes and parameter keys
+# checked against the 1.20 effects/triggers documentation and vanilla usage
+# (crates/march-hoi4/tests/overlay.rs, ignored tests with an installed game).
+
+# ---- effects ---------------------------------------------------------------
+
+[[effect]]
+game_name = "add_opinion_modifier"
+scopes = ["Country"]
+params = [
+    { name = "target", ty = { scope = "Country" }, label = "Target country" },
+    { name = "modifier", ty = "ident", label = "Opinion modifier" },
+]
+description = "Give this country an opinion modifier towards the target."
+label = "Add opinion modifier"
+group = "Diplomacy"
+
+[[effect]]
+game_name = "reverse_add_opinion_modifier"
+scopes = ["Country"]
+params = [
+    { name = "target", ty = { scope = "Country" }, label = "Target country" },
+    { name = "modifier", ty = "ident", label = "Opinion modifier" },
+]
+description = "Give the target an opinion modifier towards this country."
+label = "Add opinion modifier (reverse)"
+group = "Diplomacy"
+
+[[effect]]
+game_name = "remove_opinion_modifier"
+scopes = ["Country"]
+params = [
+    { name = "target", ty = { scope = "Country" }, label = "Target country" },
+    { name = "modifier", ty = "ident", label = "Opinion modifier" },
+]
+description = "Remove an opinion modifier towards the target."
+label = "Remove opinion modifier"
+group = "Diplomacy"
+
+[[effect]]
+game_name = "add_ai_strategy"
+scopes = ["Country"]
+params = [
+    { name = "type", ty = "ident", label = "Strategy" },
+    { name = "id", ty = { scope = "Country" }, optional = true, label = "Target country" },
+    { name = "value", ty = "int", label = "Weight" },
+]
+description = "Add an AI strategy entry (alliance, befriend, antagonize, ...)."
+label = "Add AI strategy"
+group = "Diplomacy"
+
+[[effect]]
+game_name = "add_to_faction"
+scopes = ["Country"]
+params = [{ name = "value", ty = { scope = "Country" }, label = "Country" }]
+description = "Add a country to this country's faction."
+label = "Add to faction"
+group = "Diplomacy"
+
+[[effect]]
+game_name = "remove_from_faction"
+scopes = ["Country"]
+params = [{ name = "value", ty = { scope = "Country" }, label = "Country" }]
+description = "Remove a country from this country's faction."
+label = "Remove from faction"
+group = "Diplomacy"
+
+[[effect]]
+game_name = "leave_faction"
+scopes = ["Country"]
+params = [{ name = "value", ty = "bool", label = "Leave" }]
+description = "The country leaves its faction."
+label = "Leave faction"
+group = "Diplomacy"
+
+[[effect]]
+game_name = "create_faction_from_template"
+scopes = ["Country"]
+params = [
+    { name = "template", ty = "ident", label = "Faction template" },
+    { name = "name", ty = "ident", optional = true, label = "Name (loc key)" },
+    { name = "icon", ty = "ident", optional = true, label = "Icon" },
+]
+description = "Create a faction led by this country from a faction template."
+label = "Create faction"
+group = "Diplomacy"
+
+[[effect]]
+game_name = "give_guarantee"
+scopes = ["Country"]
+params = [{ name = "value", ty = { scope = "Country" }, label = "Country" }]
+description = "Guarantee the independence of a country."
+label = "Guarantee country"
+group = "Diplomacy"
+
+[[effect]]
+game_name = "diplomatic_relation"
+scopes = ["Country"]
+params = [
+    { name = "country", ty = { scope = "Country" }, label = "Country" },
+    { name = "relation", ty = "ident", label = "Relation" },
+    { name = "active", ty = "bool", optional = true, label = "Active" },
+]
+description = "Add or cancel a diplomatic relation (non_aggression_pact, guarantee, military_access, ...)."
+label = "Set diplomatic relation"
+group = "Diplomacy"
+
+[[effect]]
+game_name = "puppet"
+scopes = ["Country"]
+params = [{ name = "value", ty = { scope = "Country" }, label = "Country" }]
+description = "Make a country this country's puppet."
+label = "Puppet country"
+group = "Diplomacy"
+
+[[effect]]
+game_name = "release"
+scopes = ["Country"]
+params = [{ name = "value", ty = { scope = "Country" }, label = "Country" }]
+description = "Release a country as a puppet from this country's owned states."
+label = "Release country"
+group = "Diplomacy"
+
+[[effect]]
+game_name = "annex_country"
+scopes = ["Country"]
+params = [
+    { name = "target", ty = { scope = "Country" }, label = "Country" },
+    { name = "transfer_troops", ty = "bool", optional = true, label = "Transfer troops" },
+]
+description = "Annex a country."
+label = "Annex country"
+group = "Diplomacy"
+
+[[effect]]
+game_name = "set_autonomy"
+scopes = ["Country"]
+params = [
+    { name = "target", ty = { scope = "Country" }, label = "Subject" },
+    { name = "autonomy_state", ty = "ident", label = "Autonomy level" },
+    { name = "freedom_level", ty = "fixed", optional = true, label = "Freedom level (0 to 1)" },
+    { name = "end_wars", ty = "bool", optional = true, label = "End wars" },
+    { name = "end_civil_wars", ty = "bool", optional = true, label = "End civil wars" },
+    { name = "keep_subjects", ty = "bool", optional = true, label = "Keep its subjects" },
+]
+description = "Set the autonomy level of a subject (autonomy_free releases it)."
+label = "Set autonomy"
+group = "Diplomacy"
+
+[[effect]]
+game_name = "add_autonomy_score"
+scopes = ["Country"]
+params = [
+    { name = "value", ty = "int", label = "Freedom score" },
+    { name = "localization", ty = "string", label = "Reason (loc key)" },
+]
+description = "Add freedom score to the subject's autonomy."
+label = "Add autonomy score"
+group = "Diplomacy"
+
+[[effect]]
+game_name = "transfer_state"
+scopes = ["Country"]
+params = [{ name = "value", ty = { scope = "State" }, label = "State" }]
+description = "Make this country owner and controller of a state."
+label = "Take state"
+group = "Diplomacy"
+
+[[effect]]
+game_name = "transfer_state_to"
+scopes = ["State"]
+params = [{ name = "value", ty = { scope = "Country" }, label = "Country" }]
+description = "Give this state to a country (owner and controller)."
+label = "Give state to"
+group = "Diplomacy"
+
+# ---- triggers --------------------------------------------------------------
+
+[[trigger]]
+game_name = "is_in_faction"
+scopes = ["Country"]
+params = [{ name = "value", ty = "bool", label = "In a faction" }]
+description = "Is the country a member of any faction."
+label = "Is in a faction"
+group = "Diplomacy"
+
+[[trigger]]
+game_name = "is_in_faction_with"
+scopes = ["Country"]
+params = [{ name = "value", ty = { scope = "Country" }, label = "Country" }]
+description = "Is the country in the same faction as the given country."
+label = "In faction with"
+group = "Diplomacy"
+
+[[trigger]]
+game_name = "is_faction_leader"
+scopes = ["Country"]
+params = [{ name = "value", ty = "bool", label = "Faction leader" }]
+description = "Does the country lead a faction."
+label = "Is faction leader"
+group = "Diplomacy"
+
+[[trigger]]
+game_name = "is_ally_with"
+scopes = ["Country"]
+params = [{ name = "value", ty = { scope = "Country" }, label = "Country" }]
+description = "Same country, same faction, or subject/overlord of the given country."
+label = "Is allied with"
+group = "Diplomacy"
+
+[[trigger]]
+game_name = "is_subject"
+scopes = ["Country"]
+params = [{ name = "value", ty = "bool", label = "Subject" }]
+description = "Is the country a subject of any country."
+label = "Is a subject"
+group = "Diplomacy"
+
+[[trigger]]
+game_name = "is_subject_of"
+scopes = ["Country"]
+params = [{ name = "value", ty = { scope = "Country" }, label = "Overlord" }]
+description = "Is the country a subject of the given country."
+label = "Is subject of"
+group = "Diplomacy"
+
+[[trigger]]
+game_name = "has_subject"
+scopes = ["Country"]
+params = [{ name = "value", ty = { scope = "Country" }, label = "Subject" }]
+description = "Is the given country a subject of this country."
+label = "Has subject"
+group = "Diplomacy"
+
+[[trigger]]
+game_name = "is_puppet"
+scopes = ["Country"]
+params = [{ name = "value", ty = "bool", label = "Puppet" }]
+description = "Is the country a puppet of any country."
+label = "Is a puppet"
+group = "Diplomacy"
+
+[[trigger]]
+game_name = "is_puppet_of"
+scopes = ["Country"]
+params = [{ name = "value", ty = { scope = "Country" }, label = "Overlord" }]
+description = "Is the country a puppet of the given country."
+label = "Is puppet of"
+group = "Diplomacy"
+
+[[trigger]]
+game_name = "has_autonomy_state"
+scopes = ["Country"]
+params = [{ name = "value", ty = "ident", label = "Autonomy level" }]
+description = "Has the subject this autonomy level."
+label = "Has autonomy level"
+group = "Diplomacy"
+
+[[trigger]]
+game_name = "has_guaranteed"
+scopes = ["Country"]
+params = [{ name = "value", ty = { scope = "Country" }, label = "Country" }]
+description = "Has the country guaranteed the given country."
+label = "Has guaranteed"
+group = "Diplomacy"
+
+[[trigger]]
+game_name = "is_guaranteed_by"
+scopes = ["Country"]
+params = [{ name = "value", ty = { scope = "Country" }, label = "Guarantor" }]
+description = "Is the country guaranteed by the given country."
+label = "Is guaranteed by"
+group = "Diplomacy"
+
+[[trigger]]
+game_name = "has_non_aggression_pact_with"
+scopes = ["Country"]
+params = [{ name = "value", ty = { scope = "Country" }, label = "Country" }]
+description = "Has the country a non-aggression pact with the given country."
+label = "Has non-aggression pact with"
+group = "Diplomacy"
+
+[[trigger]]
+game_name = "is_neighbor_of"
+scopes = ["Country"]
+params = [{ name = "value", ty = { scope = "Country" }, label = "Country" }]
+description = "Does the country border the given country (controlled territory)."
+label = "Is neighbor of"
+group = "Diplomacy"

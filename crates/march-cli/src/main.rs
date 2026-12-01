@@ -139,6 +139,11 @@ enum Cmd {
         #[arg(long)]
         stdio: bool,
     },
+    /// Open MARCH Studio, the visual editor (installed next to `march`)
+    Studio {
+        /// Project folder to open (default: the Studio's welcome screen)
+        dir: Option<PathBuf>,
+    },
     /// Game pack data
     Pack {
         #[command(subcommand)]
@@ -535,6 +540,67 @@ fn cmd_lsp() -> Result<(), Failed> {
     })
 }
 
+/// The `march-studio` program: `$MARCH_STUDIO`, else next to this `march`,
+/// else on `PATH`. Also returns where it looked, for the error message.
+fn find_studio() -> (Option<PathBuf>, Vec<String>) {
+    let name = format!("march-studio{}", std::env::consts::EXE_SUFFIX);
+    let mut looked = Vec::new();
+    if let Some(path) = std::env::var_os("MARCH_STUDIO").filter(|p| !p.is_empty()) {
+        let path = PathBuf::from(path);
+        looked.push(format!("{} ($MARCH_STUDIO)", path.display()));
+        return (path.is_file().then_some(path), looked);
+    }
+    if let Some(dir) = std::env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(Path::to_owned))
+    {
+        let path = dir.join(&name);
+        looked.push(path.display().to_string());
+        if path.is_file() {
+            return (Some(path), looked);
+        }
+    }
+    looked.push(format!("`{name}` on PATH"));
+    let on_path = std::env::var_os("PATH")
+        .map(|p| {
+            std::env::split_paths(&p)
+                .map(|d| d.join(&name))
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default()
+        .into_iter()
+        .find(|p| p.is_file());
+    (on_path, looked)
+}
+
+/// `march studio [DIR]`: starts the Studio and returns.
+fn cmd_studio(dir: Option<&Path>) -> Result<(), Failed> {
+    let (program, looked) = find_studio();
+    let Some(program) = program else {
+        eprintln!(
+            "error: MARCH Studio (`march-studio`) is not installed; looked at {}",
+            looked.join(", ")
+        );
+        return Err(Failed);
+    };
+    let mut cmd = std::process::Command::new(&program);
+    if let Some(dir) = dir {
+        // The Studio's working folder may differ: pass an absolute path.
+        let dir = std::path::absolute(dir).unwrap_or_else(|_| dir.to_owned());
+        cmd.arg(dir);
+    }
+    match cmd.spawn() {
+        Ok(_) => {
+            println!("Started MARCH Studio");
+            Ok(())
+        }
+        Err(e) => {
+            eprintln!("error: cannot start {}: {e}", program.display());
+            Err(Failed)
+        }
+    }
+}
+
 fn cmd_pack_sync(game: Option<&str>, game_dir: Option<&Path>) -> Result<(), Failed> {
     // Default: the game of the project we are in, if any.
     let project_game = find_root(Path::new("."))
@@ -687,6 +753,7 @@ fn main() -> ExitCode {
         Cmd::Fmt { check, project } => cmd_fmt(*check, project.as_deref()),
         Cmd::Preview { build, out } => cmd_preview(build, out.as_deref()),
         Cmd::Lsp { .. } => cmd_lsp(),
+        Cmd::Studio { dir } => cmd_studio(dir.as_deref()),
         Cmd::Pack {
             command: PackCmd::Sync { game, game_dir },
         } => cmd_pack_sync(game.as_deref(), game_dir.as_deref()),

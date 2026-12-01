@@ -44,6 +44,65 @@ scopes = ["Country"]
 params = [{ name = "value", ty = { ref = "Idea" } }]
 description = "Remove a national spirit (idea) from the country."
 
+# `addTimedIdea(WarEconomy, days: 180 days)`; the game also takes
+# months/years, MARCH always writes days.
+[[effect]]
+game_name = "add_timed_idea"
+scopes = ["Country"]
+params = [
+    { name = "idea", ty = { ref = "Idea" } },
+    { name = "days", ty = "int", unit = "days", accepts_variable = true },
+]
+description = "Add a national spirit for a time."
+
+# `swapIdeas(remove: A, add: B)`
+[[effect]]
+game_name = "swap_ideas"
+scopes = ["Country"]
+params = [
+    { name = "remove_idea", march_name = "remove", ty = { ref = "Idea" } },
+    { name = "add_idea", march_name = "add", ty = { ref = "Idea" } },
+]
+description = "Replace one national spirit with another."
+
+# Characters (packs/hoi4/lib/character.march).
+[[effect]]
+game_name = "recruit_character"
+scopes = ["Country"]
+params = [{ name = "value", ty = { ref = "Character" } }]
+description = "Attach a character to the country."
+
+[[effect]]
+game_name = "retire_character"
+scopes = ["Country"]
+params = [{ name = "value", ty = { ref = "Character" } }]
+description = "Remove a character from the country and all its roles."
+
+[[effect]]
+game_name = "promote_character"
+scopes = ["Country"]
+params = [{ name = "value", ty = { ref = "Character" } }]
+description = "Make a character the leader of their party (the country leader if it rules)."
+
+# Decisions (packs/hoi4/lib/decision.march).
+[[effect]]
+game_name = "activate_decision"
+scopes = ["Country"]
+params = [{ name = "value", ty = { ref = "Decision" } }]
+description = "Activate a decision for the country."
+
+[[effect]]
+game_name = "activate_mission"
+scopes = ["Country"]
+params = [{ name = "value", ty = { ref = "Decision" } }]
+description = "Activate a mission, ignoring its activation conditions."
+
+[[effect]]
+game_name = "remove_mission"
+scopes = ["Country"]
+params = [{ name = "value", ty = { ref = "Decision" } }]
+description = "Remove a mission without running its effects."
+
 # `fire(E)`: one MARCH name, four game effects. The event's kind picks one
 # (`ref_match`, contract 2 §4.2), the same rule as the event hook
 # (crates/march-hoi4/src/event.rs). An `extern event` without `: Type`
@@ -118,6 +177,24 @@ game_name = "has_idea"
 scopes = ["Country"]
 params = [{ name = "value", ty = { ref = "Idea" } }]
 description = "Does the country have this national spirit."
+
+[[trigger]]
+game_name = "has_character"
+scopes = ["Country"]
+params = [{ name = "value", ty = { ref = "Character" } }]
+description = "Does the country have this character."
+
+[[trigger]]
+game_name = "has_decision"
+scopes = ["Country"]
+params = [{ name = "value", ty = { ref = "Decision" } }]
+description = "Is this decision active for the country."
+
+[[trigger]]
+game_name = "has_active_mission"
+scopes = ["Country"]
+params = [{ name = "value", ty = { ref = "Decision" } }]
+description = "Is this mission active for the country."
 
 [[trigger]]
 game_name = "has_war"
