@@ -208,12 +208,24 @@ impl Studio {
             .iter()
             .find(|r| r.id == game)
             .ok_or_else(|| format!("this Studio has no game pack `{game}` (mod.toml: game)"))?;
-        let pack: Arc<dyn GamePack> = Arc::from((registration.load)()?);
+        let mut pack: Box<dyn GamePack> = (registration.load)()?;
         let game_install = self
             .settings
             .game_dir
             .clone()
             .or_else(|| pack.detect_install());
+        // The same pack data as `march build`: with the installed game's
+        // synced effect and trigger list, when there is one.
+        let mut notes = Vec::new();
+        if let Some(install) = &game_install {
+            let cache = march_build::pack::pack_cache_dir(None, registration.id);
+            match march_build::session::with_generated_layer(&*pack, install, &cache, &mut notes) {
+                Ok(Some(loaded)) => pack = loaded,
+                Ok(None) => {}
+                Err(e) => notes.push(e.to_string()),
+            }
+        }
+        let pack: Arc<dyn GamePack> = Arc::from(pack);
         let default_mod_dir = pack.default_mod_dir(Os::current());
         let error_log = march_build::checks::error_log_path(&*pack);
         let mut ws = Workspace::open(&root, pack).map_err(|e| describe(&e))?;
@@ -232,6 +244,9 @@ impl Studio {
             LineKind::Info,
             format!("Opened {} ({})", name, root.display()),
         );
+        for note in notes {
+            console.push(LineKind::Info, format!("note: {note}"));
+        }
         let info = studio_info(&game);
         if game_install.is_none() {
             console.push(
@@ -849,18 +864,25 @@ impl Studio {
                     return;
                 };
                 p.selection = Selection::Decl(decl.clone());
-                let kind = if info.keyword == p.info.focus_tree_keyword {
+                // A nested declaration (a focus, an option) opens the
+                // editor of its top-level declaration, selected there.
+                let top = DeclPath {
+                    file: decl.file.clone(),
+                    segments: decl.segments[..1].to_vec(),
+                };
+                let top_keyword = top.segments.first().map_or("", |s| s.0.as_str());
+                let kind = if top_keyword == p.info.focus_tree_keyword {
                     Some(SceneKind::FocusTree)
-                } else if info.keyword == p.info.event_keyword {
+                } else if top_keyword == p.info.event_keyword {
                     Some(SceneKind::Event)
                 } else {
                     None
                 };
                 match kind {
-                    Some(kind) if decl.segments.len() == 1 => {
-                        layout::open_tab(&mut p.dock, Tab::Scene(SceneTab::decl_view(kind, &decl)));
+                    Some(kind) => {
+                        layout::open_tab(&mut p.dock, Tab::Scene(SceneTab::decl_view(kind, &top)));
                     }
-                    _ => go_to(p, &decl.file, info.span.start),
+                    None => go_to(p, &decl.file, info.span.start),
                 }
             }
             Action::GoTo { file, offset } => {
@@ -983,6 +1005,11 @@ impl ProjectState {
 
     pub fn job_running(&self) -> bool {
         self.job.is_some()
+    }
+
+    /// The Inspector and scene editors (tests reach into their state).
+    pub fn views(&self) -> &Views {
+        &self.views
     }
 }
 

@@ -141,6 +141,16 @@ impl Views {
         }
     }
 
+    /// The focus tree editor of an open tab (tests drive its canvas).
+    pub fn tree_view(&self, tree: &DeclPath) -> Option<&march_studio_focus::FocusTreeView> {
+        self.trees.get(tree)
+    }
+
+    /// The event editor of an open tab.
+    pub fn event_view(&self, event: &DeclPath) -> Option<&march_studio_event::EventView> {
+        self.events.get(event)
+    }
+
     /// Drops the view state of a closed tab (a failed view gets another
     /// try when reopened).
     pub fn forget(&mut self, decl: &DeclPath) {

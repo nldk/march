@@ -178,7 +178,10 @@ impl<'r> Session<'r> {
 
 /// The pack reloaded with its cached generated layer for the game at
 /// `install`, if the pack has one and it was synced; otherwise a note.
-fn with_generated_layer(
+/// `cache` is the pack's cache folder ([`pack_cache_dir`]). Hosts other
+/// than the build (MARCH Studio) use it so they check with the same pack
+/// data as `march build`.
+pub fn with_generated_layer(
     pack: &dyn GamePack,
     install: &Path,
     cache: &Path,

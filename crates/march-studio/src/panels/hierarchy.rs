@@ -121,6 +121,65 @@ pub fn group_decls(decls: &[DeclInfo], info: &StudioPackInfo, filter: &str) -> V
 pub struct HierarchyState {
     pub filter: String,
     collapsed: HashSet<String>,
+    /// Top-level declarations shown with their nested ones.
+    expanded: HashSet<DeclPath>,
+}
+
+/// Nested declarations by parent.
+type Children = HashMap<DeclPath, Vec<DeclInfo>>;
+
+/// "countryLeader" → "Country leader".
+pub fn singular(keyword: &str) -> String {
+    let mut out = String::new();
+    for (i, c) in keyword.chars().enumerate() {
+        if i == 0 {
+            out.extend(c.to_uppercase());
+        } else if c.is_uppercase() {
+            out.push(' ');
+            out.extend(c.to_lowercase());
+        } else if c == '_' {
+            out.push(' ');
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// How a nested declaration is shown: its name, or for unnamed ones
+/// (character roles) the construct ("Advisor", "Advisor 2").
+pub fn child_label(d: &DeclInfo) -> String {
+    let seg = d.path.segments.last().map_or("", |s| s.1.as_str());
+    if !d.name.is_empty() {
+        return match seg.rsplit_once('#') {
+            Some((_, n)) => format!("{} ({n})", d.name),
+            None => d.name.clone(),
+        };
+    }
+    match seg.strip_prefix('#') {
+        Some(n) => format!("{} {n}", singular(&d.keyword)),
+        None => singular(&d.keyword),
+    }
+}
+
+/// A nested declaration matches by name or by its label ("Advisor").
+fn child_matches(c: &DeclInfo, filter: &str) -> bool {
+    matches(c, filter) || child_label(c).to_lowercase().contains(&filter.to_lowercase())
+}
+
+/// The icon of a nested declaration.
+pub fn child_icon(keyword: &str) -> &'static str {
+    match keyword {
+        "focus" => icons::TARGET,
+        "option" => icons::LIST_DASHES,
+        "decision" => icons::GAVEL,
+        "countryLeader" => icons::CROWN,
+        "advisor" => icons::IDENTIFICATION_BADGE,
+        "corpsCommander" | "fieldMarshal" => icons::SHIELD_STAR,
+        "navyLeader" => icons::ANCHOR,
+        "expect" => icons::CHECK,
+        _ => icons::DOT,
+    }
 }
 
 fn new_decl_file(group: &HierarchyGroup, ws: &Workspace) -> PathBuf {
@@ -159,21 +218,33 @@ pub fn ui(
     ui.add_space(4.0);
     let all = ws.decls();
     // Top-level declarations of the project's own files go in the groups;
-    // nested ones (focuses, options) are counted on their parent; library
-    // declarations are listed read-only at the end.
-    let mut children: HashMap<DeclPath, usize> = HashMap::new();
+    // nested ones (focuses, options, roles) are listed under their parent
+    // (expandable); library declarations are listed read-only at the end.
+    let filter = st.filter.trim().to_owned();
+    let mut children = Children::new();
     for d in all.iter().filter(|d| d.path.segments.len() == 2) {
         let parent = DeclPath {
             file: d.path.file.clone(),
             segments: d.path.segments[..1].to_vec(),
         };
-        *children.entry(parent).or_default() += 1;
+        children.entry(parent).or_default().push(d.clone());
     }
     let (own, libs): (Vec<DeclInfo>, Vec<DeclInfo>) = all
         .into_iter()
         .filter(|d| d.path.segments.len() == 1)
         .partition(|d| ws.document(&d.path.file).is_some());
-    let mut groups = group_decls(&own, info, &st.filter);
+    // A filter also finds nested declarations: their parent is listed
+    // (expanded, with only the matches).
+    let own: Vec<DeclInfo> = own
+        .into_iter()
+        .filter(|d| {
+            matches(d, &filter)
+                || children
+                    .get(&d.path)
+                    .is_some_and(|k| k.iter().any(|c| child_matches(c, &filter)))
+        })
+        .collect();
+    let mut groups = group_decls(&own, info, "");
     let libs: Vec<DeclInfo> = libs
         .into_iter()
         .filter(|d| matches(d, st.filter.trim()))
@@ -233,7 +304,7 @@ fn group_ui(
     ws: &Workspace,
     selection: &Selection,
     group: &HierarchyGroup,
-    children: &HashMap<DeclPath, usize>,
+    children: &Children,
     actions: &mut Vec<Action>,
 ) {
     let resp = header(
@@ -292,15 +363,51 @@ fn group_ui(
         } else {
             &d.name
         };
+        let kids = children.get(&d.path).map_or(&[][..], Vec::as_slice);
+        let filter = st.filter.trim().to_owned();
+        let selected_inside = matches!(selection, Selection::Decl(s)
+            if s.file == d.path.file && s.segments.len() > 1 && s.segments[0] == d.path.segments[0]);
+        let open = !kids.is_empty()
+            && (st.expanded.contains(&d.path)
+                || selected_inside
+                || (!filter.is_empty() && !matches(d, &filter)));
         let r = kit::list_row(
             ui,
             18.0,
             selected,
             group.icon,
             name,
-            children.get(&d.path).map(|n| n.to_string()).as_deref(),
+            (!kids.is_empty())
+                .then(|| kids.len().to_string())
+                .as_deref(),
             file_dirty(ws, &d.path.file),
         );
+        // Expand caret in the indent, left of the icon.
+        let caret_rect = egui::Rect::from_center_size(
+            egui::pos2(r.rect.left() + 14.0, r.rect.center().y),
+            egui::vec2(18.0, r.rect.height()),
+        );
+        if !kids.is_empty() {
+            let colour = if caret_rect.contains(ui.ctx().pointer_hover_pos().unwrap_or_default()) {
+                ui.visuals().strong_text_color()
+            } else {
+                kit::weak(ui)
+            };
+            ui.painter().text(
+                caret_rect.center(),
+                egui::Align2::CENTER_CENTER,
+                if open {
+                    icons::CARET_DOWN
+                } else {
+                    icons::CARET_RIGHT
+                },
+                egui::FontId::proportional(11.0),
+                colour,
+            );
+        }
+        let on_caret = r
+            .interact_pointer_pos()
+            .is_some_and(|p| caret_rect.contains(p));
         let r = r.on_hover_text(format!(
             "{} {}\n{}{}",
             d.keyword,
@@ -312,11 +419,80 @@ fn group_ui(
                 ""
             }
         ));
-        if r.clicked() {
+        if r.clicked() && on_caret && !kids.is_empty() {
+            if open {
+                st.expanded.remove(&d.path);
+                if selected_inside {
+                    // Collapsing hides the selection: select the parent.
+                    actions.push(Action::Select(Selection::Decl(d.path.clone())));
+                }
+            } else {
+                st.expanded.insert(d.path.clone());
+            }
+        } else if r.clicked() {
             actions.push(Action::Select(Selection::Decl(d.path.clone())));
         }
-        if r.double_clicked() {
+        if r.double_clicked() && !on_caret {
             actions.push(Action::OpenDecl(d.path.clone()));
+        }
+        let decl_menu = |ui: &mut Ui, d: &DeclInfo, actions: &mut Vec<Action>| {
+            if ui
+                .button(format!("{}  Open", icons::ARROW_SQUARE_OUT))
+                .clicked()
+            {
+                actions.push(Action::OpenDecl(d.path.clone()));
+            }
+            if ui
+                .button(format!("{}  Show code", icons::FILE_CODE))
+                .clicked()
+            {
+                actions.push(Action::GoTo {
+                    file: d.path.file.clone(),
+                    offset: d.span.start,
+                });
+            }
+        };
+        if open {
+            for c in kids
+                .iter()
+                .filter(|c| filter.is_empty() || matches(d, &filter) || child_matches(c, &filter))
+            {
+                let r = kit::list_row(
+                    ui,
+                    40.0,
+                    *selection == Selection::Decl(c.path.clone()),
+                    child_icon(&c.keyword),
+                    &child_label(c),
+                    None,
+                    false,
+                );
+                let r = r.on_hover_text(format!(
+                    "{} {}",
+                    c.keyword,
+                    if c.name.is_empty() { "" } else { &c.name }
+                ));
+                if r.clicked() {
+                    actions.push(Action::Select(Selection::Decl(c.path.clone())));
+                }
+                if r.double_clicked() {
+                    actions.push(Action::OpenDecl(c.path.clone()));
+                }
+                r.context_menu(|ui| {
+                    decl_menu(ui, c, actions);
+                    ui.separator();
+                    if ui
+                        .add_enabled(
+                            !c.read_only,
+                            egui::Button::new(format!("{}  Delete", icons::X_CIRCLE)),
+                        )
+                        .clicked()
+                    {
+                        actions.push(Action::Edit(EditOp::RemoveDecl {
+                            decl: c.path.clone(),
+                        }));
+                    }
+                });
+            }
         }
         r.context_menu(|ui| {
             if ui
