@@ -17,7 +17,10 @@ use std::path::{Path, PathBuf};
 
 /// The bookmark the setup is read for: history entries dated on or before
 /// it are applied (1936.1.1, the first start date).
-const START_DATE: (i64, i64, i64) = (1936, 1, 1);
+const START_DATE: Date = (1936, 1, 1);
+
+/// Year, month, day.
+type Date = (i64, i64, i64);
 
 pub(crate) struct Hoi4Map;
 
@@ -263,7 +266,7 @@ fn int(value: &PdxValue) -> Option<i64> {
     }
 }
 
-fn date(key: &str) -> Option<(i64, i64, i64)> {
+fn date(key: &str) -> Option<Date> {
     let mut parts = key.split('.').map(|p| p.parse::<i64>().ok());
     let d = (parts.next()??, parts.next()??, parts.next()??);
     parts.next().is_none().then_some(d)
@@ -308,7 +311,7 @@ fn state(body: &[PdxNode]) -> Option<State> {
     }
     if let Some(PdxValue::Block(history)) = child(body, "history") {
         apply_history(&mut state, history);
-        let mut dated: Vec<((i64, i64, i64), &[PdxNode])> = history
+        let mut dated: Vec<(Date, &[PdxNode])> = history
             .iter()
             .filter_map(|n| match &n.value {
                 PdxValue::Block(b) => Some((date(&n.key)?, b.as_slice())),
@@ -360,7 +363,7 @@ fn apply_history(state: &mut State, entries: &[PdxNode]) {
             }
             ("victory_points", PdxValue::Block(items)) => {
                 let nums: Vec<f64> = items.iter().filter_map(|n| number(&n.value)).collect();
-                for pair in nums.chunks_exact(2) {
+                for pair in nums.as_chunks::<2>().0 {
                     state.victory_points.push((pair[0] as u32, pair[1]));
                 }
             }
