@@ -8,6 +8,7 @@ license.workspace = true
 egui.workspace = true
 image.workspace = true
 march-edit.workspace = true
+march-map.workspace = true
 march-diagnostics.workspace = true
 march-pdx.workspace = true
 march-syntax.workspace = true

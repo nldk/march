@@ -2577,6 +2577,7 @@ dependencies = [
  "march-assets",
  "march-diagnostics",
  "march-edit",
+ "march-map",
  "march-pdx",
  "march-syntax",
  "tempfile",
