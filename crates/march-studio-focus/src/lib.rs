@@ -1,5 +1,9 @@
 //! The visual focus tree editor (track 5).
 
+pub mod edits;
+pub mod model;
+pub mod refexpr;
+
 use march_edit::DeclPath;
 use march_studio_ui::StudioCtx;
 
