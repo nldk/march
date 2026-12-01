@@ -73,6 +73,8 @@ pub struct ProjectState {
     pub selection: Selection,
     theme: Theme,
     sprites: SpriteCache,
+    /// Pending map-picker request from a view (Studio part 2).
+    pub picker: march_studio_ui::Picker,
     views: Views,
     hierarchy: HierarchyState,
     pub console: Console,
@@ -256,6 +258,7 @@ impl Studio {
             selection: Selection::None,
             theme: Theme::get(self.settings.theme.kind()),
             sprites: SpriteCache::new(game_install.clone(), root.clone()),
+            picker: march_studio_ui::Picker::default(),
             views: Views::default(),
             hierarchy: HierarchyState::default(),
             console,
@@ -1064,7 +1067,9 @@ fn current_file(p: &mut ProjectState) -> Option<PathBuf> {
     match &p.selection {
         Selection::Decl(d) => Some(d.file.clone()),
         Selection::File(f) => Some(f.clone()),
-        Selection::None => layout::scene_tabs(&p.dock).last().map(|s| s.file.clone()),
+        Selection::None | Selection::State(_) | Selection::Province(_) | Selection::Country(_) => {
+            layout::scene_tabs(&p.dock).last().map(|s| s.file.clone())
+        }
     }
 }
 
@@ -1285,6 +1290,7 @@ fn project_ui(
                 theme: &p.theme,
                 sprites: &mut p.sprites,
                 toasts,
+                picker: &mut p.picker,
                 views: &mut p.views,
                 hierarchy: &mut p.hierarchy,
                 console: &mut p.console,

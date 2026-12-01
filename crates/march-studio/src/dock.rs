@@ -20,6 +20,7 @@ pub struct Viewer<'a> {
     pub theme: &'a Theme,
     pub sprites: &'a mut SpriteCache,
     pub toasts: &'a mut Toasts,
+    pub picker: &'a mut march_studio_ui::Picker,
     pub views: &'a mut Views,
     pub hierarchy: &'a mut HierarchyState,
     pub console: &'a mut Console,
@@ -43,6 +44,7 @@ macro_rules! view_cx {
             theme: $v.theme,
             sprites: &mut *$v.sprites,
             toasts: &mut *$v.toasts,
+            picker: &mut *$v.picker,
         }
     };
 }

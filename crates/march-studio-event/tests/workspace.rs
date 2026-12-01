@@ -98,12 +98,14 @@ fn studio_host_reports_missing_sprites() {
     let theme = march_studio_ui::Theme::get(march_studio_ui::ThemeKind::Wartime);
     let mut sprites = march_studio_ui::SpriteCache::new(None, tmp.path().to_owned());
     let mut toasts = march_studio_ui::Toasts::default();
+    let mut picker = march_studio_ui::Picker::default();
     let mut cx = march_studio_ui::StudioCtx {
         ws: &mut ws,
         selection: &mut selection,
         theme: &theme,
         sprites: &mut sprites,
         toasts: &mut toasts,
+        picker: &mut picker,
     };
     let ctx = egui::Context::default();
     assert!(cx.sprite(&ctx, "GFX_no_such_picture").is_none());

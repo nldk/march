@@ -32,6 +32,7 @@ pub struct ViewCx<'a> {
     pub theme: &'a Theme,
     pub sprites: &'a mut SpriteCache,
     pub toasts: &'a mut Toasts,
+    pub picker: &'a mut march_studio_ui::Picker,
 }
 
 impl ViewCx<'_> {
@@ -42,6 +43,7 @@ impl ViewCx<'_> {
             theme: self.theme,
             sprites: self.sprites,
             toasts: self.toasts,
+            picker: self.picker,
         }
     }
 }
