@@ -64,7 +64,7 @@ impl Parse {
 /// "line 3: expected `}`".
 pub(crate) fn describe(text: &str, d: &Diagnostic) -> String {
     let (line, _) = LineIndex::new(text).line_col(d.primary.span.start);
-    format!("line {}: {}", line + 1, d.message)
+    format!("line {line}: {}", d.message)
 }
 
 impl Document {
