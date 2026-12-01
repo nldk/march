@@ -185,7 +185,14 @@ bare_literal = true     # optional: objects are named by a bare identifier (`BEL
 list = "countries"      # optional: compile-time list of all objects (also GamePack::comptime_lists)
 equals_trigger = "tag"  # optional: trigger checking "this scope is X" (scope `==`, below)
 every_effect = "every_country"  # optional: effect over every object of this type, from any scope
+reference_only = true   # optional: objects are values only, never entered as a scope (HOI4 `Province`)
 ```
+
+`reference_only`: an object of this type is passed to parameters typed
+`{ scope = "<name>" }` (written as its id) but is no scope the game can
+enter: a member, method or effect on it (`Province(5).x`, also an effect
+valid in any scope) is E0301 ("a Province is a value, not a scope the game
+can enter"). Its compile-time props are readable.
 
 `every_effect` sets `extend` variables with a non-zero default when a game
 starts (contract 1 §9.2, `GamePack::startup_effects` §6).
@@ -195,8 +202,13 @@ data, unknown ids are E0201; without (degraded mode) they are accepted with
 W0301, and bare identifiers that look like tags (`BEL`: upper-case letters and
 digits) are taken as objects of the first `bare_literal` scope. A game object's
 prop `march_name` predeclares a bare name for it (`Brabant`). In compile-time
-code, object props are readable (`state.owner`, `state.name`, `state.id`):
-a prop value that is the id of another object becomes that object.
+code, object props are readable (`state.owner`, `state.name`, `state.id`).
+Their types: `name` is a `String`; `id` is an `Int` when it is a number
+(states, provinces) and a `String` otherwise (tags); a prop value that is
+the id of another object becomes that object (a tag always; a number only
+when the prop is named after that scope type, so `province.state` is a
+State but `state.manpower` stays a number); other numbers are `Int` or
+`Fixed`, `yes`/`no` are `Bool`, anything else an `Ident`.
 
 ### 4.2 `[[effect]]` / `[[trigger]]` — key: `game_name`
 ```toml
@@ -462,7 +474,8 @@ names map to `GameData::objects` kinds through `GamePack::comptime_lists()`
 | List | Kind | `id` | `name` | props |
 |---|---|---|---|---|
 | `countries: List<Country>` | `Country` | tag (`BEL`) from `common/country_tags/*.txt`; tags after `dynamic_tags = yes` skipped | English name (loc key = tag), else the tag | `file` (String) |
-| `states: List<State>` | `State` | state id (`6`) from `history/states/*.txt`, sorted by id | English name (loc key from `name`, e.g. `STATE_6`), else the key | `owner` (Country tag), `category` (Ident), `manpower` (Int), `march_name` (below) |
+| `states: List<State>` | `State` | state id (`6`) from `history/states/*.txt`, sorted by id | English name (loc key from `name`, e.g. `STATE_6`), else the key | `owner` (Country tag), `category` (Ident), `manpower` (Int), `coastal` (Bool: any of its land provinces is coastal), `continent` (Ident: continent of its first known province, `europe`), `march_name` (below) |
+| `provinces: List<Province>` | `Province` | land province id from `map/definition.csv` (the file `map/default.map` names), sorted | English victory point name (`VICTORY_POINTS_<id>`), else the id | `coastal` (Bool), `terrain` (Ident), `continent` (Ident, from `map/continent.txt`), `state` (the State listing it) |
 | — | `SubIdeology` | each key of an ideology's `types` in `common/ideologies/*.txt` (`conservatism`) | the id | — |
 | — | `LeaderTrait` | each key of `leader_traits` in `common/country_leader/*.txt` (country leader and advisor traits) | the id | — |
 | — | `UnitLeaderTrait` | each key of `leader_traits` in `common/unit_leader/*.txt` (army and navy leader traits; `leader_skills` files are not traits) | the id | — |
@@ -516,9 +529,16 @@ pub trait GamePack: Send + Sync {
     /// Descriptor `key=value` entries the launcher adds and `march install`
     /// keeps (HOI4: `remote_file_id`; contract 3 §6).
     fn descriptor_preserved_keys(&self) -> &[&str] { &[] }
-    /// Prefix of global variables (HOI4: `global.`): temporaries and
-    /// runtime function arguments are stored there, since the callee may
-    /// read them in another scope. `None`: kept on the caller's scope.
+    /// The game has temporary variables in effects (HOI4: yes, 1.20
+    /// documents `set_temp_variable` … as effects in any scope): effect-side
+    /// temporaries and runtime function arguments use them
+    /// (`IrEffect::SetTemp`/`TempOp`, written with `VariableSyntax::temp_*`)
+    /// and never reach save games.
+    fn effect_temporaries(&self) -> bool { false }
+    /// Prefix of global variables (HOI4: `global.`): without
+    /// `effect_temporaries`, temporaries and runtime function arguments are
+    /// stored there, since the callee may read them in another scope.
+    /// `None`: kept on the caller's scope.
     fn global_variable_prefix(&self) -> Option<&str> { None }
     /// Lint, conflict-checker, error.log and `march test` rules
     /// (HOI4: packs/hoi4/checks.toml).
@@ -581,8 +601,11 @@ pub trait LoweringHook: Send + Sync {
   `multiply_temp_variable`, `divide_temp_variable`, triggers that are always
   true). `IrArg::GameValue` is written `name` or `<scope keys>.name`
   (`IrArg::ScopedVar`, another scope's variable, `<scope keys>.name`), and
-  `IrTrigger::CompareGameValue` with the `check` trigger. Variable names may carry
-  `global_variable_prefix()` (`set_variable = { global.m__give_n = … }`,
+  `IrTrigger::CompareGameValue` with the `check` trigger. With
+  `effect_temporaries()` the same `temp_*` forms write effect-side
+  temporaries (`IrEffect::SetTemp`/`TempOp`: `set_temp_variable = {
+  m__give_n = … }`, read as `var:m__give_n`); otherwise variable names may
+  carry `global_variable_prefix()` (`set_variable = { global.m__give_n = … }`,
   read as `var:global.m__give_n`).
 
 - Packs are compiled into the `march` binary (spec §7.2); their `data/` and
@@ -693,7 +716,16 @@ pub trait LoweringHook: Send + Sync {
 ## 7. The HOI4 pack
 
 **Overlay** (`packs/hoi4/data/overlay/`): scopes Country/State/Character
-(equality triggers `tag`, `state`; none for Character);
+(equality triggers `tag`, `state`; none for Character) and the value-only
+`Province` (`provinces.toml`; 1.20 has no PROVINCE scope: `Province(516)`
+is written `516` in province parameters: `addBuildingConstruction(…,
+province:)`, `addVictoryPoints`/`setVictoryPoints(province:, value:)`,
+`controlsProvince(Province(516))`); iterators `allCountries`
+(`every_country`/`any_country`) and `allStates` (`every_state`/`any_state`)
+in every scope; `setFlag`/`clearFlag`/`hasFlag` take Country flags only
+(`ref_match = { scope = "Country" }`; a `flag X for State` goes to
+`setStateFlag`/`clrStateFlag`/`hasStateFlag`, `ui_flags.toml`); the `flag` construct (`packs/hoi4/lib/flag.march`, `name id
+prefixed`, `defines Flag`, nothing written);
 links `capital`, `owner`, `controller` (targets `CAPITAL`, `OWNER`,
 `CONTROLLER`; equality triggers `is_owned_by`, `is_controlled_by`); iterators `ownedStates`,
 `controlledStates`, `neighbors`, `neighborStates`; enums `Ideology` and

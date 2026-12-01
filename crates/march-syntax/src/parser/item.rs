@@ -301,6 +301,7 @@ impl Parser<'_> {
                 ));
                 return Err(());
             }
+            let public = p.eat(&TokenKind::Kw(Keyword::Pub));
             if p.eat(&TokenKind::Kw(Keyword::Var)) {
                 let name = p.ident()?;
                 p.expect(TokenKind::Colon)?;
@@ -312,6 +313,7 @@ impl Parser<'_> {
                 };
                 return Ok(ExtendEntry::Var {
                     attrs,
+                    public,
                     name,
                     ty,
                     default,
@@ -322,6 +324,7 @@ impl Parser<'_> {
                 let decl = p.function()?;
                 return Ok(ExtendEntry::Function {
                     attrs,
+                    public,
                     decl,
                     span: p.span_from(start),
                 });

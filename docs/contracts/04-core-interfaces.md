@@ -157,7 +157,8 @@ snippets) is track E/H's job; `LineIndex` maps offsets to line/column.
   variable (`stability`, `BEL.stability`); `ir::IrTrigger::CompareGameValue`
   compares one with the pack's `check` trigger; `ir::IrTrigger::SetTemp` /
   `TempOp` are trigger-side temporaries for arithmetic inside conditions
-  (`VariableSyntax::temp_*`). `march-check` records temporaries as variable
+  (`VariableSyntax::temp_*`); `ir::IrEffect::SetTemp` / `TempOp` the
+  effect-side ones (`GamePack::effect_temporaries`). `march-check` records temporaries as variable
   writes and never game values (contract 1 §5.3).
 - `ir::IrArg::ScopedVar { name, scope }` — another scope's variable read
   where the game reads variables (`BEL.m__readiness`); `march-check`
@@ -189,6 +190,8 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E0109 | code nested too deeply (more than 100 levels of expressions, statements, bodies or items); the rest of the file is not parsed | 1 |
 | E0201 | unknown name (also an `extern … : x` whose `x` is neither a type nor a `Bool` field of the kind's construct) | 1, 1 §9.3 |
 | W0201 | project module shadows a library name | 1 §3.1 |
+| W0202 | unused import (module alias or imported name nothing in the module looks up) | 1 §3.1 |
+| W0203 | a module defines a name it also imports (its own definition wins) | 1 §3.1 |
 | E0301 | effect/trigger/property not valid in this scope | 1 §7 |
 | E0302 | type mismatch | 1 §5 |
 | E0303 | unit mismatch (`stability += 5`) | 1 §5.2 |
@@ -237,7 +240,7 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | W1113 | another mod's `replace_path` covers a folder this mod writes to | 3 §6, `march-check` |
 | W1114 | a file of another mod could not be read and was skipped | 2 §8, `march-check` |
 | W1120 | `error.log` entry about one of this mod's files (`march log`), at its `.march` source | 3 §7, `march-check` |
-| W1130 | an ID existing saves use (event, focus, flag, variable, …; not compiler temporaries) is gone since the previous build of the same variant and kind (debug or not) | 3 §4, `march-check` |
+| W1130 | an ID existing saves use (event, focus, flag, variable, …; not compiler temporaries) is gone since the last *installed* build of the same variant and kind (debug or not; `<mod_id>[.debug].installed.ids.json`, written by `march install`); no warning before a first install | 3 §4, §6, `march-check` |
 | E1201 | recursion between functions reached code generation (guard; normally E0501) | 4 |
 | E1202 | effect function used as a condition, or trigger function as a statement | 4 |
 | E1203 | construct cannot be lowered (unknown, pack has no such hook, or comptime lowering output missing) | 2 §6 |
@@ -258,7 +261,7 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E1317 | HOI4 `decision`: `activation` or `timeout` without `missionDays` (only missions use them) | 2 §7 |
 | E1318 | HOI4 `character`: `recruitAtStart`/`promoteAtStart` without a `for` tag, or `promoteAtStart` without a `countryLeader` role | 2 §7 |
 | E0306 | `-=` (or `+=` with a negative constant) on an `add_only` property (track B) | 2 §4.3 |
-| E0202 | item is private to its module (`pub` missing) | 1 §3.1 |
+| E0202 | item, declaration, `extend` method or variable is private to its module (`pub` missing): "`x` is private to module `m`; mark it `pub`" | 1 §3.1 |
 | E0203 | name defined twice in one module (among items active in this build) | 1 §3 |
 | E0307 | bad call arguments: missing, unknown or duplicate named argument, too many | 1 §6 |
 | E0308 | cannot assign: not a `var`, property or variable, or the property lacks that operator | 1 §7 |

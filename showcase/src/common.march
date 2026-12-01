@@ -15,32 +15,32 @@ pub const ReformCost = 50
 pub const ReformsNeeded: Percent = 60%
 
 /// The four home provinces of Belgium, by their English game names.
-/// `src/tree/development.march` makes a branch for each one the game gives
-/// to Belgium; the Congo states are developed by one focus instead.
+/// `src/tree/branches.march` makes a branch for each one the game gives
+/// to Belgium; the coastal ones (the game's `coastal` state property) get
+/// a harbour as well. The Congo states are developed by one focus instead.
 pub const Homeland = ["Flanders", "Wallonia", "Antwerp", "Ardennes"]
 
-/// Homeland states with a coast: they also get a harbour focus.
-pub const Ports = ["Flanders", "Antwerp"]
-
 static assert(ReformCost <= 100, "reforms should stay affordable")
-static assert(len(Ports) < len(Homeland), "not every province is on the coast")
 
 /// Focus time for a step `n` of a long branch: 5, 7, 9 … weeks.
 pub comptime fn tier(n: Int) -> Days {
     return 35 days + n * 14 days
 }
 
-// ---- Things the base game defines -----------------------------------------
+// ---- Places ---------------------------------------------------------------
 
-pub extern idea BelgianEconomicRecovery = "BEL_economic_recovery_ns"
+/// Provinces (from the game's map) the fortification focuses build in.
+pub const Brussels = Province(516)
+pub const Liege = Province(11519)
+pub const FlemishCoast = Province(6446)
 
-// Country flags. MARCH has no declaration for a mod's own flags yet, so
-// they are `extern` with the mod id written by hand.
-pub extern flag DeManPlanAdopted = "showcase_belgium_de_man_plan": Country
-pub extern flag StrikesSettled = "showcase_belgium_strikes_settled": Country
-pub extern flag RexBanned = "showcase_belgium_rex_banned": Country
-pub extern flag GoldShipped = "showcase_belgium_gold_shipped": Country
-pub extern flag BeneluxAgreed = "showcase_belgium_benelux_agreed": Country
+// ---- Flags ----------------------------------------------------------------
+
+pub flag DeManPlanAdopted for Country
+pub flag StrikesSettled for Country
+pub flag RexBanned for Country
+pub flag GoldShipped for Country
+pub flag BeneluxAgreed for Country
 
 // ---- Variables stored on countries and states -----------------------------
 
@@ -52,32 +52,35 @@ pub extend Country {
     var rexistStrength: Percent = 10%
     /// Fortification projects finished along the borders.
     var fortificationsBuilt: Int = 0
+    /// The reserves have been called up (a yes/no variable: 1 or 0).
+    var mobilised: Bool = false
 
     /// Push the reforms forward by `steps`, paying political power.
     effect advanceReforms(steps: Int = 1) {
-        this.reformProgress += steps * 10%
-        this.politicalPower -= steps * ReformCost
+        reformProgress += steps * 10%
+        politicalPower -= steps * ReformCost
     }
 
     /// The Rexists gain ground; unrest follows them.
     effect rexistsGrow(amount: Percent) {
-        this.rexistStrength += amount
+        rexistStrength += amount
         addPopularity(ideology: Fascist, popularity: amount / 2)
-        this.stability -= 2%
+        stability -= 2%
     }
 
-    /// `industrialDividend()` for another country scope (`owner.dividend()`
-    /// in a state event): free functions run in the current scope only.
-    effect dividend() {
-        industrialDividend()
+    /// Buy the Rexists off: political power in proportion to their
+    /// strength (`.value`: the Percent as a plain number, 30% → 0.3).
+    effect appeaseRexists() {
+        politicalPower -= rexistStrength.value * 100
+        stability += 3%
     }
 
     trigger reformsDone() -> Bool {
-        return this.reformProgress >= ReformsNeeded
+        return reformProgress >= ReformsNeeded
     }
 
     trigger rexistsThreaten() -> Bool {
-        return this.rexistStrength > 30% && this.stability < 50%
+        return rexistStrength > 30% && stability < 50%
     }
 }
 
@@ -88,46 +91,38 @@ pub extend State {
     /// One development project: buildings plus the state's counter.
     effect develop(infrastructure: Int = 1, factories: Int = 0) {
         this.infrastructure += infrastructure
-        this.civilianFactories += factories
-        this.development += 1
+        civilianFactories += factories
+        development += 1
     }
 
-    /// Bunkers on the state's border provinces. Bunkers are built per
-    /// province; the pack's typed `addBuildingConstruction` has no
-    /// `province` parameter (and rejects a raw argument), so this is raw.
-    effect buildBorderBunkers(level: Int = 1) {
-        paradox {
-            add_building_construction = {
-                type = bunker
-                level = ${level}
-                instant_build = yes
-                province = { all_provinces = yes limit_to_border = yes }
-            }
-        }
+    /// Bunkers in one province of the state (bunkers are province
+    /// buildings).
+    effect buildBunkers(province: Province, level: Int = 1) {
+        addBuildingConstruction(type: bunker, level: level, province: province, instantBuild: true)
     }
 }
 
 // ---- Functions ------------------------------------------------------------
 
 /// Political power scaled with the country's industry: richer Belgium,
-/// bigger payout.
+/// bigger payout. Runs in any country: `owner.industrialDividend()` in a
+/// state event pays the state's owner.
 pub effect industrialDividend() {
     politicalPower += civilianFactories * 2
 }
 
-/// Fire a news event for every country in the world. The HOI4 pack has no
-/// "all countries" iterator, so the loop is raw.
+/// Fire a news event for every country in the world.
 pub effect announce(news: Event) {
-    paradox {
-        every_country = { news_event = { id = ${news} } }
+    for (c in allCountries) {
+        c.fire(news)
     }
 }
 
-/// Build fortifications in a border state and count them.
-pub effect fortify(state: State, level: Int = 1) {
+/// Build fortifications in a province of a border state and count them.
+pub effect fortify(state: State, province: Province, level: Int = 1) {
     state.infrastructure += level
     fortificationsBuilt += 1
-    state.buildBorderBunkers(level)
+    state.buildBunkers(province, level)
 }
 
 /// Can the government afford a costly programme right now?

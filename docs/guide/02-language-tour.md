@@ -144,6 +144,19 @@ is `Days`, `Percent + Percent` is `Percent`, but `Percent + Fixed` is an
 error. An `Int` may be used where a `Fixed` is expected, not the other way
 round.
 
+When you mean the plain number, say so with `.value`: `5%.value` is `0.05`
+and `(2 weeks).value` is `14`.
+
+```march
+extend Country {
+    var rexistStrength: Percent = 10%
+}
+
+effect payTheRexists() {
+    politicalPower -= rexistStrength.value * 100   // 10% → 10 political power
+}
+```
+
 ### Compile time and run time
 
 MARCH tracks whether a value is known while compiling (a literal, a `const`,
@@ -307,7 +320,34 @@ effect developCoast() {
 ```
 
 The HOI4 pack's iterators: `ownedStates`, `controlledStates`, `neighbors`
-(countries) and `neighborStates`.
+(countries) and `neighborStates`, and from anywhere `allCountries`
+(`every_country`) and `allStates` (`every_state`):
+
+```march
+effect announce(news: Event) {
+    for (c in allCountries) {
+        c.fire(news)
+    }
+}
+```
+
+### Provinces
+
+Provinces are named like states, `Province(516)`, and checked against the
+game's map. A province is not a scope in HOI4 — you cannot run effects
+"in" it — but province parameters take one:
+
+```march
+effect fortifyBrussels() {
+    State(6).addBuildingConstruction(type: bunker, level: 2, province: Province(516))
+    if (controlsProvince(Province(516))) {
+        setVictoryPoints(province: Province(516), value: 10)
+    }
+}
+```
+
+In compile-time code `provinces` lists them, with `p.coastal`,
+`p.terrain`, `p.continent` and `p.state`.
 
 ### Local values
 
@@ -326,7 +366,8 @@ effect locals() {
 
 Game values such as `stability`, `politicalPower` or a state's
 `civilianFactories` can be used in calculations. MARCH copies them into
-temporary Paradox variables and does the arithmetic there:
+the game's temporary variables (`set_temp_variable`, gone when the effect
+has run, never in a save game) and does the arithmetic there:
 
 ```march
 extend Country {
@@ -738,6 +779,10 @@ event StrongBelgium for Country BEL {
 Parameters have types; defaults (`amount: Int = 1`) make them optional;
 callers can name them (`amount: 2`).
 
+An `effect` or `trigger` runs in the scope it is called in. Put a scope in
+front to run it somewhere else: in a state event, `owner.industrialDividend()`
+runs `industrialDividend` for the state's owner (`owner = { … }`).
+
 Functions are an organising tool: MARCH decides what reaches the game files.
 A small function or one used once is pasted in place; a large one used in
 many places becomes one scripted effect or scripted trigger; an unused one
@@ -826,8 +871,29 @@ the variable existed, and countries that appear later in a game (released
 nations, civil wars), still start at 0. Characters cannot get a default
 (error E0311).
 
+Inside a country scope, methods are called like variables are read,
+without `this.`: `mobilize(2)` in a focus reward or in another `extend
+Country` method is `this.mobilize(2)`.
+
 Another country's variable reads like any value: `warReadiness +=
 GER.warReadiness / 2`.
+
+A `Bool` variable is a flag you can test directly. The game stores numbers
+only, so `true` is written 1 and `false` 0:
+
+```march
+extend Country {
+    var rexBanned: Bool = false
+}
+
+option "Ban Rex" when (!rexBanned) {
+    rexBanned = true            // set_variable = { m__rexBanned = 1 }
+}
+
+option "Lift the ban" when (rexBanned) {   // check_variable = { m__rexBanned > 0 }
+    rexBanned = false
+}
+```
 
 ## Compile-time code
 
@@ -862,6 +928,11 @@ This makes one focus per Belgian state of your game version. Each state
 has `id`, `name`, `owner`, `category` and `manpower`; each country has
 `id` (its tag) and `name`. States whose English name is unique can also be
 written by name (`Flanders` for `State(6)`), when the game pack knows them.
+
+Game objects in compile-time code have typed properties: `s.id` is an
+`Int` for states and provinces (`State(6).id + 1`), a `String` for country
+tags; `s.manpower` is a number, `s.coastal` a `Bool`, `s.owner` a country,
+`s.category` and `s.continent` identifiers.
 
 ### `static assert`
 
@@ -951,6 +1022,19 @@ another mod is declared with `: news`
 
 Mods listed in `[mods]` in `mod.toml` are read by MARCH, so their events,
 ideas and flags are usually known without `extern`.
+
+Your mod's own flags are declared, not `extern`: they get your mod's
+prefix like everything else, and `for` says where they live:
+
+```march
+flag RexBanned for Country        // showcase_belgium__RexBanned
+flag Fortified for State
+
+option "Ban Rex" {
+    setFlag(RexBanned)            // set_country_flag
+    capital.setStateFlag(Fortified)   // set_state_flag
+}
+```
 
 ## Build variants: `@if`
 
@@ -1042,7 +1126,21 @@ pub effect sharedBoost() {
 ```
 
 Events, focuses and other game content are always part of the mod, `pub`
-or not; `pub` only decides who can *refer* to them by name. The first part
+or not; `pub` only decides who can *refer* to them by name. Any of them can
+be imported by name:
+
+```march
+import events.politics.{DeManPlan}     // a `pub event`
+import tree.belgium.{RecoveryPlan}     // a focus of a `pub focusTree`
+```
+
+The focuses of a `pub focusTree` are public with it; in a private tree,
+mark single ones: `pub focus RecoveryPlan { … }`. In `extend`, either the
+whole block is `pub` or single members are (`pub var reformProgress: Percent`,
+`pub effect advanceReforms()`). Using something private from another file
+says so: "`advanceReforms` is private to module `common`; mark it `pub`".
+An import nothing uses is warning W0202, and defining a name you also
+import (the local one wins) is warning W0203. The first part
 of an import may also be a library from `mod.toml`
 (`focus-utils` is imported as `focus_utils`).
 

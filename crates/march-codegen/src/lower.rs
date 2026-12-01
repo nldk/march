@@ -291,6 +291,15 @@ fn effect(e: &IrEffect, ctx: &LowerCtx, out: &mut Vec<SNode>) {
         }
         IrEffect::CallScripted { name, span } => out.push(SNode::leaf(name, yes(), Some(*span))),
         IrEffect::Raw { text, span } => out.push(raw(text, *span)),
+        IrEffect::SetTemp { name, value, span } => {
+            out.push(var_effect(vars.temp_set, name, value, *span, ctx));
+        }
+        IrEffect::TempOp {
+            op,
+            name,
+            value,
+            span,
+        } => out.push(var_effect(temp_key(*op, vars), name, value, *span, ctx)),
     }
 }
 

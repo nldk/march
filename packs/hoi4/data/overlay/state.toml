@@ -7,8 +7,11 @@ params = [
     { name = "type", ty = "ident" },
     { name = "level", ty = "int", accepts_variable = true },
     { name = "instant_build", ty = "bool", optional = true },
+    # Province buildings (bunkers, naval bases): `province = 4135`
+    # (vanilla common/factions/goals/faction_goals_short_term.txt).
+    { name = "province", ty = { scope = "Province" }, optional = true },
 ]
-description = "Add building levels to a state."
+description = "Add building levels to a state (`province:` for province buildings such as bunkers)."
 
 [[trigger]]
 game_name = "is_coastal"

@@ -153,24 +153,24 @@ fn generated_script() {
     );
     has(
         &events,
-        "set_variable = { global.m__tmp_2 = stability }
-         multiply_variable = { global.m__tmp_2 = 2 }
-         add_war_support = var:global.m__tmp_2",
+        "set_temp_variable = { m__tmp_2 = stability }
+         multiply_temp_variable = { m__tmp_2 = 2 }
+         add_war_support = var:m__tmp_2",
     );
     has(
         &events,
-        "set_variable = { global.m__tmp_6 = BEL.political_power }",
+        "set_temp_variable = { m__tmp_6 = BEL.political_power }",
     );
     has(
         &events,
-        "set_variable = { global.m__boost_amount = stability }",
+        "set_temp_variable = { m__boost_amount = stability }",
     );
     has(
         &events,
         "every_owned_state = {
-             set_variable = { global.m__tmp_7 = industrial_complex_level }
-             multiply_variable = { global.m__tmp_7 = 0.01 }
-             PREV = { add_to_variable = { m__readiness = var:global.m__tmp_7 } }
+             set_temp_variable = { m__tmp_7 = industrial_complex_level }
+             multiply_temp_variable = { m__tmp_7 = 0.01 }
+             PREV = { add_to_variable = { m__readiness = var:m__tmp_7 } }
          }",
     );
     has(
@@ -196,9 +196,9 @@ fn generated_values_are_readable() {
     has(&events, "check_variable = { thing_count > tick }");
     has(
         &events,
-        "set_variable = { global.m__tmp_1 = thing_count }
-         multiply_variable = { global.m__tmp_1 = 2 }
-         add_political_power = var:global.m__tmp_1",
+        "set_temp_variable = { m__tmp_1 = thing_count }
+         multiply_temp_variable = { m__tmp_1 = 2 }
+         add_political_power = var:m__tmp_1",
     );
 }
 

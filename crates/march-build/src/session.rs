@@ -162,7 +162,18 @@ impl<'r> Session<'r> {
     ) -> Result<InstallReport, BuildError> {
         let mod_dir = self.mod_dir(override_dir)?;
         let manifest = descriptor_manifest(&self.project.manifest, &self.variant);
-        install_with(&report.mod_dir, &manifest, &*self.pack, &mod_dir, options)
+        let installed = install_with(&report.mod_dir, &manifest, &*self.pack, &mod_dir, options)?;
+        // Save compatibility (W1130) compares later builds with this one.
+        if let Some(out_dir) = report.mod_dir.parent() {
+            let mod_id = &self.project.manifest.r#mod.id;
+            let debug = self.variant.debug;
+            let record = out_dir.join(march_check::build_ids_file_name(mod_id, debug));
+            if record.is_file() {
+                let to = out_dir.join(march_check::installed_ids_file_name(mod_id, debug));
+                std::fs::copy(&record, &to).map_err(BuildError::io(&to))?;
+            }
+        }
+        Ok(installed)
     }
 
     /// Path-library roots, watched by `march watch`.

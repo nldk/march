@@ -114,6 +114,7 @@ fn lints_and_stale_ids_run_when_the_compiler_returns_the_program() {
 
 #[test]
 fn ids_json_written_and_removed_id_warns_next_build() {
+    // Without an installed build, nothing warns (development).
     let tmp = tempfile::tempdir().unwrap();
     let p = project(tmp.path(), &[("src/main.march", "x")]);
     let v = resolve_variant(&p.manifest, &VariantSpec::Default, false).unwrap();
@@ -132,6 +133,15 @@ fn ids_json_written_and_removed_id_warns_next_build() {
     assert!(saved.contains("widgets.2"), "{saved}");
 
     let one = compiler(program(vec![event("widgets.1", 0, vec![])]));
+    let dev = build(&p, &v, &pack(), &one, BuildMode::Check).unwrap();
+    assert!(dev.diagnostics.is_empty(), "{:?}", dev.diagnostics);
+    // `march install` keeps the installed build's record: from then on,
+    // IDs it had that are gone warn.
+    fs::copy(
+        &ids_file,
+        tmp.path().join("target/default/widgets.installed.ids.json"),
+    )
+    .unwrap();
     let check = build(&p, &v, &pack(), &one, BuildMode::Check).unwrap();
     assert_eq!(codes(&check.diagnostics), ["W1130"]);
     assert_eq!(check.diagnostics[0].primary.span, UNLOCATED);

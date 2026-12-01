@@ -16,7 +16,7 @@ pub event DeManPlan for Country BEL {
         aiChance = 60
         addIdeas(RecoveryPlanSpirit)
         setFlag(DeManPlanAdopted)
-        this.advanceReforms(1)
+        advanceReforms(1)
         State(34).fire(WalloonStrikes, delay: 30 days)
     }
 
@@ -59,13 +59,13 @@ pub event LanguageQuestion for Country BEL {
     option "Dutch in Flanders, French in Wallonia" {
         aiChance = 70
         addIdeas(LanguageCompromiseSpirit)
-        this.advanceReforms(1)
+        advanceReforms(1)
     }
 
     option "Keep French as the language of the state" {
         aiChance = 10
         stability -= 5%
-        this.rexistsGrow(5%)
+        rexistsGrow(5%)
     }
 
     option "Promise a commission" {
@@ -85,7 +85,7 @@ pub event RexistRally for Country {
 
     option "A dangerous man" {
         if (this == BEL) {
-            this.rexistsGrow(10%)
+            rexistsGrow(10%)
         }
     }
 }
@@ -105,7 +105,7 @@ pub event BrusselsByElection for Country BEL {
 
     option "Degrelle wins" when (rexistStrength > 40%) {
         aiChance = 5
-        this.rexistsGrow(15%)
+        rexistsGrow(15%)
         fire(RexistRally)
     }
 
@@ -120,7 +120,8 @@ pub event CabinetCrisis for Country BEL {
     desc = "Another coalition has fallen. The King summons the party leaders to the palace."
     picture = report_event_generic_parliament
     meanTimeToHappen = 120 days
-    when (!atWar && stability < 40% && !this.reformsDone())
+    // The de Man plan keeps the coalition together.
+    when (!atWar && stability < 40% && !reformsDone() && !hasFlag(DeManPlanAdopted))
 
     option "Form a new coalition" when (canAfford(ReformCost)) {
         politicalPower -= ReformCost
@@ -193,12 +194,12 @@ pub event RexEntersGovernment for Country BEL {
 
     option "Rex vaincra!" {
         addIdeas(NewOrderSpirit)
-        this.rexistsGrow(20%)
+        rexistsGrow(20%)
     }
 
     option "Only as a junior partner" when (rexistStrength < 30% && politicalPower > factories * 5) {
         aiChance = 30
-        this.rexistsGrow(5%)
+        rexistsGrow(5%)
         politicalPower -= 50
     }
 }

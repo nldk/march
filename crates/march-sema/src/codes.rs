@@ -2,6 +2,8 @@
 
 pub const UNKNOWN_NAME: &str = "E0201";
 pub const SHADOWED_LIBRARY: &str = "W0201";
+pub const UNUSED_IMPORT: &str = "W0202";
+pub const SHADOWED_IMPORT: &str = "W0203";
 pub const PRIVATE_ITEM: &str = "E0202";
 pub const DUPLICATE: &str = "E0203";
 

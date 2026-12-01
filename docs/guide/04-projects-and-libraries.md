@@ -251,9 +251,13 @@ next = 3
 Every build records the ids that saves depend on (events, focus trees,
 focuses, flags, variables — not the compiler's own temporary variables) in
 `target/<variant>/<mod id>.ids.json` (`<mod id>.debug.ids.json` for
-`--debug` builds, so debug-only events never count as lost). The next build
-of the same variant and kind compares: when an id disappears or is renamed,
-you get W1130:
+`--debug` builds, so debug-only events never count as lost). `march
+install` (and `march test`, `march watch`, which install too) keeps a copy
+of the installed build's record, `<mod id>.installed.ids.json`: only a
+game that ran an installed build can have saved its ids. Later builds of
+the same variant and kind compare with it: when an id the installed build
+had disappears or is renamed, you get W1130. Before the first install
+nothing warns, so renaming things while you develop is quiet:
 
 ```text
 warning[W1130]: focus `belgium_rework__Industry` was renamed to `belgium_rework__Industrialisation`; existing saves lose it
@@ -262,7 +266,8 @@ warning[W1130]: focus `belgium_rework__Industry` was renamed to `belgium_rework_
 ```
 
 Fix it with `@renamedFrom(Industry)` on the renamed declaration, or ignore
-it if you have not released the old version.
+it if no save of the installed version matters (installing the new build
+makes it the new reference and the warning goes away).
 
 ## Images: `icons/` and `flags/`
 

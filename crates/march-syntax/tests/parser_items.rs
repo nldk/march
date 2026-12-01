@@ -587,3 +587,46 @@ fn construct_modifier_block() {
         }
     ));
 }
+
+#[test]
+fn pub_nested_declaration_and_extend_members_parse() {
+    let (file, diags) = march_syntax::parse(
+        march_diagnostics::FileId(0),
+        "focusTree T for BEL {\n    pub focus A { }\n    focus B { }\n}\nextend Country {\n    pub var x: Int = 0\n    effect f() { }\n}\n",
+    );
+    assert!(diags.is_empty(), "{diags:#?}");
+    let march_syntax::ast::ItemKind::Declaration(tree) = &file.items[0].kind else {
+        panic!()
+    };
+    let publics: Vec<bool> = tree
+        .body
+        .as_ref()
+        .unwrap()
+        .iter()
+        .map(|e| match &e.kind {
+            march_syntax::ast::BodyEntryKind::Nested(g) => g.public,
+            _ => panic!(),
+        })
+        .collect();
+    assert_eq!(publics, [true, false]);
+    let march_syntax::ast::ItemKind::Extend(e) = &file.items[1].kind else {
+        panic!()
+    };
+    assert!(matches!(
+        e.entries[0],
+        march_syntax::ast::ExtendEntry::Var { public: true, .. }
+    ));
+    assert!(matches!(
+        e.entries[1],
+        march_syntax::ast::ExtendEntry::Function { public: false, .. }
+    ));
+}
+
+#[test]
+fn pub_without_declaration_is_an_error() {
+    let (_, diags) = march_syntax::parse(
+        march_diagnostics::FileId(0),
+        "focusTree T for BEL {\n    pub x = 1\n}\n",
+    );
+    assert!(diags.iter().any(|d| d.code == "E0102"), "{diags:#?}");
+}

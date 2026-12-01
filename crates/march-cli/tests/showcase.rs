@@ -117,9 +117,19 @@ fn showcase_builds_without_errors() {
     assert!(events.contains("news_event = {"));
     assert!(events.contains("state_event = {"));
 
+    // Province buildings, a loop over every country, a Bool variable and
+    // temporaries that stay out of save games.
+    assert!(tree.contains("province = 11519"), "bunkers at Liège");
+    assert!(tree.contains("every_country = {"));
+    assert!(events.contains("showcase_belgium__mobilised = 1"));
+    assert!(tree.contains("set_temp_variable = {"));
+    assert!(!tree.contains("global.") && !events.contains("global."));
+
     for file in [
         "common/ideas/showcase_belgium_ideas.txt",
         "common/decisions/showcase_belgium_decisions.txt",
+        "common/decisions/categories/showcase_belgium_decision_categories.txt",
+        "common/characters/showcase_belgium_BEL.txt",
         "interface/showcase_belgium_goals.gfx",
         "gfx/interface/goals/showcase_belgium/showcase_belgium__crown.dds",
         "localisation/english/showcase_belgium_l_english.yml",
@@ -127,11 +137,9 @@ fn showcase_builds_without_errors() {
     ] {
         assert!(mod_dir.join(file).is_file(), "missing {file}");
     }
-    // Raw localisation files keep the byte order mark the game needs.
-    let spirits =
-        fs::read(mod_dir.join("localisation/english/showcase_belgium_spirits_l_english.yml"))
-            .unwrap();
-    assert!(spirits.starts_with(b"\xEF\xBB\xBFl_english:"));
+    let ideas =
+        fs::read_to_string(mod_dir.join("common/ideas/showcase_belgium_ideas.txt")).unwrap();
+    assert_eq!(count(&ideas, "Spirit = {"), 7, "seven spirits");
     let french =
         fs::read_to_string(mod_dir.join("localisation/french/showcase_belgium_l_french.yml"))
             .unwrap();

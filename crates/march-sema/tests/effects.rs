@@ -201,10 +201,10 @@ fn while_at_runtime_is_e0403() {
 fn runtime_var_and_arithmetic_use_temps() {
     let e = effects_of("var x = 5\nx += 2\npoliticalPower += x");
     assert!(
-        matches!(&e[0], IrEffect::SetVar { value, .. } if *value == int(5)),
+        matches!(&e[0], IrEffect::SetTemp { value, .. } if *value == int(5)),
         "{e:?}"
     );
-    assert!(matches!(&e[1], IrEffect::VarOp { op: VarOp::Add, .. }));
+    assert!(matches!(&e[1], IrEffect::TempOp { op: VarOp::Add, .. }));
     let (_, args) = call(&e[2]);
     assert!(matches!(&args[0].1, IrArg::Var(_)));
 }

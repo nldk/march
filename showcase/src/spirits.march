@@ -1,95 +1,82 @@
 // National spirits of the Belgium Rework.
 //
-// MARCH has no `idea`/national spirit construct yet, so the spirits are a
-// raw `paradox { }` file plus `extern idea` declarations that make them
-// checkable references (`addIdeas(ArmedNeutrality)`). Their names carry the
-// mod id by hand. Their localisation is a raw `.yml` file; the build writes
-// raw files as they are, so the byte order mark the game needs is the
-// first character inside the block (U+FEFF, invisible in most editors).
-// Replace all of this with the spirit construct once the HOI4 pack has one.
+// `addIdeas(ArmedNeutralitySpirit)` and `hasIdea(…)` take them; their
+// modifiers are typed (`stability = 10%` is `stability_factor = 0.1`).
+// Pictures: `recovery_plan` and `neutrality` are the mod's own
+// (icons/ideas/*.png), the others the base game's Belgian spirits.
 
-pub extern idea RecoveryPlanSpirit = "showcase_belgium_recovery_plan"
-pub extern idea ArmedNeutralitySpirit = "showcase_belgium_armed_neutrality"
-pub extern idea NationalUnitySpirit = "showcase_belgium_national_unity"
-pub extern idea RoyalAuthoritySpirit = "showcase_belgium_royal_authority"
-pub extern idea NewOrderSpirit = "showcase_belgium_new_order"
-pub extern idea LanguageCompromiseSpirit = "showcase_belgium_language_compromise"
-pub extern idea FortressBelgiumSpirit = "showcase_belgium_fortress_belgium"
+import common.{RexBanned}
 
-@file("common/ideas/showcase_belgium_ideas.txt")
-paradox {
-    ideas = {
-        country = {
-            showcase_belgium_recovery_plan = {
-                picture = showcase_belgium__recovery_plan
-                modifier = {
-                    production_speed_buildings_factor = 0.1
-                    consumer_goods_factor = 0.05
-                }
-            }
-            showcase_belgium_armed_neutrality = {
-                picture = showcase_belgium__neutrality
-                modifier = {
-                    neutrality_drift = 0.03
-                    army_core_defence_factor = 0.1
-                    war_support_factor = -0.05
-                }
-            }
-            showcase_belgium_national_unity = {
-                picture = BEL_pax_belgica_ns
-                modifier = {
-                    stability_factor = 0.1
-                    democratic_drift = 0.02
-                }
-            }
-            showcase_belgium_royal_authority = {
-                picture = BEL_burgundian_heritage_ns
-                modifier = {
-                    political_power_factor = 0.15
-                    neutrality_drift = 0.02
-                }
-            }
-            showcase_belgium_new_order = {
-                picture = BEL_traditional_family_values
-                modifier = {
-                    war_support_factor = 0.1
-                    fascism_drift = 0.03
-                    stability_factor = -0.05
-                }
-            }
-            showcase_belgium_language_compromise = {
-                picture = BEL_language_barriers
-                modifier = {
-                    stability_factor = 0.05
-                    research_speed_factor = 0.03
-                }
-            }
-            showcase_belgium_fortress_belgium = {
-                picture = BEL_legacy_of_the_great_war
-                modifier = {
-                    army_core_defence_factor = 0.1
-                    production_speed_bunker_factor = 0.25
-                }
-            }
-        }
+pub spirit RecoveryPlanSpirit for BEL {
+    name = "The Plan du Travail"
+    desc = "Henri de Man's labour plan puts the state at the heart of Belgium's recovery."
+    picture = recovery_plan
+    modifiers {
+        productionSpeedBuildings = 10%
+        consumerGoods = 5%
     }
 }
 
-@file("localisation/english/showcase_belgium_spirits_l_english.yml")
-paradox {
-﻿l_english:
- showcase_belgium_recovery_plan:0 "The Plan du Travail"
- showcase_belgium_recovery_plan_desc:0 "Henri de Man's labour plan puts the state at the heart of Belgium's recovery."
- showcase_belgium_armed_neutrality:0 "Armed Neutrality"
- showcase_belgium_armed_neutrality_desc:0 "Belgium stands alone, and stands armed."
- showcase_belgium_national_unity:0 "Government of National Unity"
- showcase_belgium_national_unity_desc:0 "Catholics, Liberals and Socialists govern together against the extremes."
- showcase_belgium_royal_authority:0 "Royal Authority"
- showcase_belgium_royal_authority_desc:0 "The King's council, not the chamber, sets the course of the nation."
- showcase_belgium_new_order:0 "The New Order"
- showcase_belgium_new_order_desc:0 "Rex promises to sweep away the 'rotten' parties."
- showcase_belgium_language_compromise:0 "The Language Compromise"
- showcase_belgium_language_compromise_desc:0 "Dutch in Flanders, French in Wallonia, both in Brussels."
- showcase_belgium_fortress_belgium:0 "Fortress Belgium"
- showcase_belgium_fortress_belgium_desc:0 "From Eben-Emael to the KW line, every approach is guarded."
+pub spirit ArmedNeutralitySpirit for BEL {
+    name = "Armed Neutrality"
+    desc = "Belgium stands alone, and stands armed."
+    picture = neutrality
+    modifiers {
+        neutralityDrift = 0.03
+        armyCoreDefence = 10%
+        warSupport = -5%
+    }
+}
+
+pub spirit NationalUnitySpirit for BEL {
+    name = "Government of National Unity"
+    desc = "Catholics, Liberals and Socialists govern together against the extremes."
+    picture = BEL_pax_belgica_ns
+    modifiers {
+        stability = 10%
+        democraticDrift = 0.02
+    }
+}
+
+pub spirit RoyalAuthoritySpirit for BEL {
+    name = "Royal Authority"
+    desc = "The King's council, not the chamber, sets the course of the nation."
+    picture = BEL_burgundian_heritage_ns
+    modifiers {
+        politicalPower = 15%
+        neutralityDrift = 0.02
+    }
+}
+
+pub spirit NewOrderSpirit for BEL {
+    name = "The New Order"
+    desc = "Rex promises to sweep away the 'rotten' parties."
+    picture = BEL_traditional_family_values
+    modifiers {
+        warSupport = 10%
+        fascismDrift = 0.03
+        stability = -5%
+    }
+    // The ban on Rex ends the New Order.
+    cancelIf (hasFlag(RexBanned))
+}
+
+pub spirit LanguageCompromiseSpirit for BEL {
+    name = "The Language Compromise"
+    desc = "Dutch in Flanders, French in Wallonia, both in Brussels."
+    picture = BEL_language_barriers
+    modifiers {
+        stability = 5%
+        researchSpeed = 3%
+    }
+}
+
+pub spirit FortressBelgiumSpirit for BEL {
+    name = "Fortress Belgium"
+    desc = "From Eben-Emael to the KW line, every approach is guarded."
+    picture = BEL_legacy_of_the_great_war
+    modifiers {
+        armyCoreDefence = 10%
+        productionSpeedBunker = 25%
+    }
 }

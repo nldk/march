@@ -1,0 +1,41 @@
+// Provinces, the mod's own flags, all-country loops, Bool variables and
+// method calls without `this.`.
+
+flag FortsBuilt for Country
+flag Fortified for State
+
+extend Country {
+    pub var mobilised: Bool = false
+
+    pub effect fortify(state: State) {
+        // A province building goes to one province of the state.
+        state.addBuildingConstruction(type: bunker, level: 2, province: Province(516), instantBuild: true)
+        state.setStateFlag(Fortified)
+        setFlag(FortsBuilt)
+    }
+}
+
+effect warnEveryone() {
+    for (c in allCountries where (c.atWar)) {
+        c.warSupport += 1%
+    }
+}
+
+event Forts for Country BEL {
+    title = "Forts on the Border"
+    desc = "The engineers are ready."
+
+    option "Fortify Brussels" when (!hasFlag(FortsBuilt)) {
+        if (!mobilised) {
+            fortify(State(6))
+            mobilised = true
+        }
+        warnEveryone()
+    }
+
+    option "Not now" {
+        if (mobilised) {
+            capital.owner.politicalPower += 5
+        }
+    }
+}

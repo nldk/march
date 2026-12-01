@@ -125,8 +125,27 @@ path        = ident { "." ident } ;
   `mod.toml` (`focus-utils` → `focus_utils`). Project modules win over library
   names; a clash is warning W0201.
 - `import focus_utils.layout.{IndustryBranch, place}` — import specific names.
+- `{…}` names any item or named declaration of the module, of every
+  construct kind (`import events.politics.{DeManPlan}` for a `pub event`,
+  `import tree.belgium.{RecoveryPlan}` for a focus of a `pub focusTree`).
+  Declarations get their names after imports of other items are resolved,
+  so names a module does not have as an item are looked up again once
+  declarations are named; only then is an unknown name E0201.
 - Items are private to their module unless marked `pub`. Generated game content
   (events, focuses…) is always emitted, `pub` only controls name visibility.
+- **Nested declarations** (a `focus` of a `focusTree`, an `option`) are
+  public when their top-level declaration is. `pub` may also be written on
+  a nested declaration (`pub focus X { … }` inside a tree, also in class
+  bodies and `comptime` blocks), which makes that one public.
+- **`extend` members** are public when the `extend` is (`pub extend
+  Country { … }`), or each on its own: `pub var x: Int`, `pub effect f()`.
+- Using a private item, declaration, `extend` method or variable of another
+  module is **E0202** "`x` is private to module `m`; mark it `pub`".
+- An import (module alias or name) of the project's own code that nothing
+  in the module looks up is warning **W0202** "unused import `x`" (code
+  only checked in an inactive `@if` or a class that is never pasted does
+  not count). A name the module both imports and defines itself is
+  warning **W0203** at the local definition: the module's own wins.
 
 ### 3.2 Constants
 ```
@@ -195,6 +214,11 @@ Unknown attributes are error E0106.
   "did you mean `5%`?". `Int` → `Days` is also E0303 (write `70 days`).
 - `Percent * Int` and `Int * Percent` → `Percent`; `Days * Int` and `Int * Days` → `Days`; `Percent + Percent` →
   `Percent`; `Percent + Fixed` and `Percent * Percent` → E0303.
+- **`.value`** turns a `Percent` into a plain `Fixed` and `Days` into a
+  plain `Int`, same number (`5%.value` is `0.05`, `(2 weeks).value` is
+  `14`), at compile time and at runtime (`politicalPower +=
+  rexistStrength.value * 100`; nothing extra is generated). On other types
+  it is E0302.
 - The same rules hold for game values: `stability * 2` is `Percent`,
   `stability + 5` is E0303 (help "did you mean `5%`?"), `1 - stability`
   too (help names `100%`); write `100% - stability`.
@@ -209,7 +233,13 @@ and anything derived from them are runtime.
 - A runtime value where only const is allowed is **error E0401**: e.g. in an ID,
   a string interpolation used as an ID, `static assert`, `@if`, a comptime block,
   or an effect parameter the game pack marks `accepts_variable = false`.
-- Runtime arithmetic is lowered to temporary variables (spec §5.4).
+- Runtime arithmetic is lowered to temporary variables (spec §5.4). In
+  effects they are the game's temporary variables when the pack has them
+  there (`GamePack::effect_temporaries`; HOI4: `set_temp_variable = {
+  m__tmp_1 = stability }`, read as `var:m__tmp_1`), so nothing the compiler
+  makes up reaches save games; `var` locals and runtime arguments of
+  `effect` functions too. Otherwise they are persistent global variables
+  (`global_variable_prefix`). Either way they are never save IDs (W1130).
 
 **Game values.** A property linked to a game value (contract 2 §4.3
 `value`: `stability`, `politicalPower`, `capital.civilianFactories`) and a
@@ -286,6 +316,9 @@ block       = "{" { stmt } "}" ;
   grows exponentially.
 - Calls: `name(arg, arg, key: value)`. Named arguments after positional ones.
   Defaults from the parameter list.
+- `scope.f(…)` with a free `effect`/`trigger` `f` runs `f` in that scope
+  (`owner.industrialDividend()` → `owner = { <f> }`); methods of the
+  scope's type and then pack effects of the same name come first.
 - Emission rules (spec §5.4): small or single-use → inlined; large and
   multi-use → one scripted effect/trigger; unused → dropped; const result →
   result only. `@inline` / `@scriptedEffect` force it. "Small" threshold is
@@ -326,8 +359,8 @@ target      = expr ;                                (must be a property, variabl
 
 ### 8.1 Generic declaration syntax
 ```
-generic_decl = keyword [ decl_name ] [ for_clause ] { clause } "{" { body_entry } "}"
-             | keyword [ decl_name ] [ for_clause ] { clause } ;     (no body)
+generic_decl = [ "pub" ] keyword [ decl_name ] [ for_clause ] { clause } "{" { body_entry } "}"
+             | [ "pub" ] keyword [ decl_name ] [ for_clause ] { clause } ;     (no body)
 keyword      = ident ;                       (must name a construct, else E0601)
 decl_name    = ident | string ;
 for_clause   = "for" path [ expr ] ;
@@ -497,7 +530,7 @@ class_entry = function | const_decl | body_entry ;
 
 ### 9.2 `extend`
 ```
-extend      = "extend" type "{" { "var" ident ":" type [ "=" expr ] | function } "}" ;
+extend      = "extend" type "{" { [ "pub" ] ( "var" ident ":" type [ "=" expr ] | function ) } "}" ;
 ```
 - `var` declares a persistent Paradox variable stored on every scope of that
   type (name: `<mod_id>__<var>`). The game starts every variable at 0. A
@@ -513,8 +546,18 @@ extend      = "extend" type "{" { "var" ident ":" type [ "=" expr ] | function }
   released or civil-war countries); a game cannot tell a loaded save from
   a new one, and setting it later would overwrite values the mod set
   meanwhile.
+- A `Bool` variable is stored as a number: assigning `true`/`false`
+  writes `1`/`0` (`set_variable = { m__banned = 1 }`, also for `var`
+  locals), and the variable used as a condition (`when (banned)`,
+  `if (BEL.banned)`, `!banned`) is true when above 0
+  (`check_variable = { m__banned > 0 }`).
 - Functions inside `extend` are methods; `this` is the extended scope.
   `BEL.mobilize(2)`.
+- A bare call `mobilize(2)` in a scope of the extended type calls the
+  method on the current scope (`this.mobilize(2)`), like bare variables.
+  Lookup order of a bare call: locals, items and imports, builtins, scope
+  constructors, methods of the current scope type, pack effects/triggers.
+  A method of another scope type only is E0301.
 
 ### 9.3 Compile-time code
 ```
@@ -604,6 +647,13 @@ Primary: literal, string, path, `this`, `( expr )`, `[ list ]`, `raw_block`.
   a valid MARCH path (spec example wrote it bare).
 - `for` iterates with an optional `where (…)` filter, as in spec §5.7.
 - `static assert` failure code is E0402 (spec gave no code).
+- Provinces are referenced as `Province(516)` (HOI4 pack: a value-only
+  scope type, contract 2 §4.1 `reference_only`; checked against the
+  game's land provinces, W0301 without game data).
+- The mod's own flags are declared with the HOI4 pack's `flag` construct:
+  `flag RexBanned for Country` gets the prefixed name `<mod_id>__RexBanned`
+  (kind `Flag`); `flag X for State` is set with `setStateFlag` (the
+  country forms reject it, E0302).
 - States are referenced as `State(6)`; the game pack may additionally predeclare
   PascalCase names from the game's English state names when unique
   (`Brabant`). Spec examples used `Brabant`; both work if the pack provides it.

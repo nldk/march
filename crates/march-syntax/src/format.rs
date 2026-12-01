@@ -344,20 +344,30 @@ impl<'a> Formatter<'a> {
             Node::Extend(e) => match e {
                 ExtendEntry::Var {
                     attrs,
+                    public,
                     name,
                     ty,
                     default,
                     ..
                 } => {
-                    let mut s = format!("var {}: {}", name.text, self.ty(ty));
+                    let vis = if *public { "pub " } else { "" };
+                    let mut s = format!("{vis}var {}: {}", name.text, self.ty(ty));
                     if let Some(d) = default {
                         s.push_str(" = ");
                         s.push_str(&self.expr(d));
                     }
                     self.with_attrs(attrs, vec![s])
                 }
-                ExtendEntry::Function { attrs, decl, .. } => {
-                    let l = self.function(decl);
+                ExtendEntry::Function {
+                    attrs,
+                    public,
+                    decl,
+                    ..
+                } => {
+                    let mut l = self.function(decl);
+                    if *public && let Some(first) = l.first_mut() {
+                        first.insert_str(0, "pub ");
+                    }
                     self.with_attrs(attrs, l)
                 }
             },
@@ -594,7 +604,11 @@ impl<'a> Formatter<'a> {
     // --- declarations, entries, statements ---------------------------------
 
     fn decl(&mut self, d: &GenericDecl) -> Lines {
-        let mut h = d.keyword.text.clone();
+        let mut h = if d.public {
+            format!("pub {}", d.keyword.text)
+        } else {
+            d.keyword.text.clone()
+        };
         match &d.name {
             Some(DeclName::Ident(i)) => h.push_str(&format!(" {}", i.text)),
             Some(DeclName::Str(s)) => h.push_str(&format!(" {}", self.text(s.span))),

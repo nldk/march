@@ -151,6 +151,7 @@ fn item_symbols(item: &Item, text: &str, out: &mut Vec<Symbol>) {
                         attrs,
                         decl: f,
                         span,
+                        ..
                     } => children.push(function(f, text, after_attrs(attrs, span.start), *span)),
                 }
             }

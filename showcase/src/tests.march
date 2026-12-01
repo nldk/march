@@ -9,7 +9,7 @@ import spirits.{ArmedNeutralitySpirit}
 test "reforms advance and cost political power" for BEL {
     setup {
         politicalPower += 200
-        this.advanceReforms(2)
+        advanceReforms(2)
     }
     expect { reformProgress >= 20% }
     expect { politicalPower >= 100 }
@@ -18,16 +18,16 @@ test "reforms advance and cost political power" for BEL {
 test "reforms are done after six steps" for BEL {
     setup {
         politicalPower += 300
-        this.advanceReforms(6)
+        advanceReforms(6)
     }
-    expect { this.reformsDone() }
+    expect { reformsDone() }
     expect { reformProgress >= ReformsNeeded }
 }
 
 test "the Rexists grow and unsettle the country" for BEL {
     setup {
         stability += 20%
-        this.rexistsGrow(35%)
+        rexistsGrow(35%)
     }
     expect { rexistStrength > 30% }
 }
