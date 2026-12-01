@@ -6,13 +6,13 @@ use crate::BODY;
 use crate::env::InspectorEnv;
 use crate::model::edit;
 use crate::model::rows::{Item, print_block};
-use crate::model::source::{DeclView, Doc, SourceError};
+use crate::model::source::{DeclView, Doc, Node, SourceError};
 use march_edit::{DeclPath, EditOp};
 
 /// The document holding `decl` and its view.
 pub fn load(env: &dyn InspectorEnv, decl: &DeclPath) -> Result<(Doc, DeclView), SourceError> {
     let text = env.text(&decl.file).ok_or(SourceError::NotFound)?;
-    let doc = Doc::parse(&text)?;
+    let doc = Doc::parse_with(&text, &env.schemas())?;
     let view = doc.view(decl, &env.schemas())?;
     Ok((doc, view))
 }
@@ -23,7 +23,7 @@ pub fn refusal(env: &dyn InspectorEnv, decl: &DeclPath) -> Option<String> {
         return Some(why);
     }
     let text = env.text(&decl.file)?;
-    match Doc::parse(&text) {
+    match Doc::parse_with(&text, &env.schemas()) {
         Err(SourceError::Broken(m)) => Some(format!("Fix the syntax error first: {m}")),
         _ => None,
     }
@@ -38,7 +38,7 @@ pub fn apply(env: &mut dyn InspectorEnv, decl: &DeclPath, op: EditOp) -> bool {
     match env.apply(op) {
         Ok(()) => true,
         Err(e) => {
-            env.error(format!("Edit failed: {e:?}"));
+            env.error(e.to_string());
             false
         }
     }
@@ -88,12 +88,14 @@ pub fn set_statements(
         return false;
     };
     let schemas = env.schemas();
-    let op = Doc::parse(&text).and_then(|doc| {
-        let keyword = doc
-            .canon_node(decl)
-            .map(|n| n.keyword().to_owned())
-            .unwrap_or_default();
-        edit::set_body(&doc, decl, schemas.get(&keyword), stmts)
+    let op = Doc::parse_with(&text, &schemas).and_then(|doc| match doc.orig_node(decl) {
+        // `expect { … }`-style children are not declarations to march-edit:
+        // rewrite their text.
+        Some(node @ Node::Unnamed { .. }) => {
+            edit::set_body(&doc, decl, schemas.get(node.keyword()), stmts)
+        }
+        Some(_) => Ok(edit::set_block(decl, edit::BODY_BLOCK, stmts)),
+        None => Err(SourceError::NotFound),
     });
     match op {
         Ok(op) => apply(env, decl, op),
@@ -119,7 +121,9 @@ pub fn move_child(
     let Some(text) = env.text(&parent.file) else {
         return false;
     };
-    match Doc::parse(&text).and_then(|d| edit::move_child(&d, parent, keyword, index, up)) {
+    match Doc::parse_with(&text, &env.schemas())
+        .and_then(|d| edit::move_child(&d, parent, keyword, index, up))
+    {
         Ok(op) => apply(env, parent, op),
         Err(e) => {
             env.error(format!("Cannot move: {e:?}"));
@@ -132,7 +136,9 @@ pub fn replace_decl(env: &mut dyn InspectorEnv, decl: &DeclPath, new_text: &str)
     let Some(text) = env.text(&decl.file) else {
         return false;
     };
-    match Doc::parse(&text).and_then(|d| edit::replace_decl(&d, decl, new_text)) {
+    match Doc::parse_with(&text, &env.schemas())
+        .and_then(|d| edit::replace_decl(&d, decl, new_text))
+    {
         Ok(op) => apply(env, decl, op),
         Err(e) => {
             env.error(format!("Cannot replace: {e:?}"));
@@ -145,7 +151,9 @@ pub fn set_for_target(env: &mut dyn InspectorEnv, decl: &DeclPath, target: &str)
     let Some(text) = env.text(&decl.file) else {
         return false;
     };
-    match Doc::parse(&text).and_then(|d| edit::set_for_target(&d, decl, target)) {
+    match Doc::parse_with(&text, &env.schemas())
+        .and_then(|d| edit::set_for_target(&d, decl, target))
+    {
         Ok(op) => apply(env, decl, op),
         Err(e) => {
             env.error(format!("Cannot set the target: {e:?}"));

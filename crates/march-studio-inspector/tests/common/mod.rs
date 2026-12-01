@@ -123,3 +123,80 @@ impl InspectorEnv for FakeEnv {
         self.diagnostics.clone()
     }
 }
+
+/// The real `march_edit::Workspace` over a temp project, as an
+/// `InspectorEnv` (edits recorded too).
+pub struct WsEnv {
+    pub _dir: tempfile::TempDir,
+    pub ws: march_edit::Workspace,
+    pub ops: Vec<EditOp>,
+    pub errors: Vec<String>,
+    pub selection: Option<DeclPath>,
+}
+
+pub const MOD_TOML: &str = "[mod]\nname = \"Widgets\"\nid = \"widgets\"\nversion = \"1.0.0\"\ngame = \"hoi4\"\ngame_version = \"1.20.*\"\n";
+
+impl WsEnv {
+    /// A project with `src/<file>` = `text`.
+    pub fn new(file: &str, text: &str) -> WsEnv {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("mod.toml"), MOD_TOML).unwrap();
+        std::fs::create_dir_all(dir.path().join("src")).unwrap();
+        std::fs::write(dir.path().join("src").join(file), text).unwrap();
+        let pack: Arc<dyn GamePack> = Arc::new(march_hoi4::Hoi4Pack::bundled().unwrap());
+        let mut ws = march_edit::Workspace::open(dir.path(), pack).unwrap();
+        ws.set_game_source(march_driver::GameSource::Install(None));
+        WsEnv {
+            _dir: dir,
+            ws,
+            ops: Vec::new(),
+            errors: Vec::new(),
+            selection: None,
+        }
+    }
+
+    pub fn text(&self, file: &str) -> String {
+        self.ws.document(Path::new(file)).unwrap().text.clone()
+    }
+}
+
+impl InspectorEnv for WsEnv {
+    fn text(&self, file: &Path) -> Option<String> {
+        self.ws.document(file).map(|d| d.text.clone())
+    }
+    fn data(&self) -> &PackData {
+        self.ws.pack().data()
+    }
+    fn schemas(&self) -> Arc<Schemas> {
+        schemas()
+    }
+    fn read_only(&self, decl: &DeclPath) -> Option<String> {
+        self.ws
+            .decls()
+            .into_iter()
+            .find(|d| &d.path == decl && d.read_only)
+            .map(|_| "read-only".to_string())
+    }
+    fn refs_of_kind(&self, _kind: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn apply(&mut self, op: EditOp) -> Result<(), EditError> {
+        self.ops.push(op.clone());
+        self.ws.apply(op)
+    }
+    fn selection(&self) -> Option<DeclPath> {
+        self.selection.clone()
+    }
+    fn select(&mut self, decl: DeclPath) {
+        self.selection = Some(decl);
+    }
+    fn sprite(&mut self, _ctx: &egui::Context, _name: &str) -> Option<egui::TextureHandle> {
+        None
+    }
+    fn error(&mut self, msg: String) {
+        self.errors.push(msg);
+    }
+    fn diagnostics(&self, _file: &Path) -> Vec<Diagnostic> {
+        Vec::new()
+    }
+}

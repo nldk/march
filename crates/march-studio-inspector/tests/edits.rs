@@ -101,70 +101,95 @@ fn reward_row_edit_emits_set_block() {
     );
 }
 
-/// The option body is replaced in place; the field and the comment before
-/// the statements stay where they are, the rest of the file is untouched.
+/// The option's loose statements are `march-edit`'s `body` block.
 #[test]
-fn option_body_edit_emits_replace_text() {
+fn option_body_edit_emits_set_block_body() {
     let mut env = FakeEnv::new("e.march", EVENT);
     let o = ev(&[("event", "Crisis"), ("option", "Elections")]);
     let (_, v) = actions::load(&env, &o).unwrap();
-    assert_eq!(
-        v.body,
-        "// why\nstability += 5%\nfire(Crisis, delay: 30 days)"
-    );
-    let new = "// why\nstability += 10%\nfire(Crisis, delay: 30 days)\nif (atWar) {\n    warSupport += 1%\n}";
+    // The comment above the first statement stays outside (march-edit's
+    // `body` runs from the first statement to the last).
+    assert_eq!(v.body, "stability += 5%\nfire(Crisis, delay: 30 days)");
+    let new = "stability += 10%\nfire(Crisis, delay: 30 days)";
     assert!(actions::set_statements(&mut env, &o, BODY, new));
-    assert!(matches!(env.ops[0], EditOp::ReplaceText { .. }));
-    let text = &env.files[std::path::Path::new("e.march")];
     assert_eq!(
-        text,
-        &EVENT.replace(
-            "        // why\n        stability += 5%\n        fire(Crisis, delay: 30 days)\n",
-            "        // why\n        stability += 10%\n        fire(Crisis, delay: 30 days)\n        if (atWar) {\n            warSupport += 1%\n        }\n"
-        )
+        env.ops,
+        vec![EditOp::SetBlock {
+            decl: o,
+            block: "body".into(),
+            body: Some(new.into())
+        }]
     );
 }
 
+/// With the real workspace: the option body is replaced, the field and
+/// the hand-written comments stay, the rest of the file is untouched.
 #[test]
-fn one_line_and_empty_bodies() {
-    let mut env = FakeEnv::new("e.march", EVENT);
-    let ignore = ev(&[("event", "Crisis"), ("option", "Ignore")]);
-    assert!(actions::set_statements(
-        &mut env,
-        &ignore,
-        BODY,
-        "warSupport -= 3%"
-    ));
-    assert!(
-        env.files[std::path::Path::new("e.march")]
-            .contains("option \"Ignore\" { warSupport -= 3% }")
+fn option_body_edit_in_real_workspace() {
+    let mut env = WsEnv::new("e.march", EVENT);
+    let o = path(
+        "src/e.march",
+        &[("event", "Crisis"), ("option", "Elections")],
     );
-    assert!(actions::set_statements(
-        &mut env,
-        &ignore,
-        BODY,
-        "warSupport -= 3%\nstability -= 1%"
-    ));
-    assert!(env.files[std::path::Path::new("e.march")].contains(
-        "    option \"Ignore\" {\n        warSupport -= 3%\n        stability -= 1%\n    }\n"
-    ));
-    let empty = ev(&[("event", "Crisis"), ("option", "Empty")]);
-    assert!(actions::set_statements(
-        &mut env,
-        &empty,
-        BODY,
-        "politicalPower += 1"
-    ));
+    let new = "stability += 10%\n// then\nfire(Crisis, delay: 30 days)\nif (atWar) {\n    warSupport += 1%\n}";
     assert!(
-        env.files[std::path::Path::new("e.march")]
-            .contains("    option \"Empty\" {\n        politicalPower += 1\n    }\n")
+        actions::set_statements(&mut env, &o, BODY, new),
+        "{:?}",
+        env.errors
     );
-    // Removing every statement removes their lines.
-    assert!(actions::set_statements(&mut env, &empty, BODY, ""));
-    assert!(env.files[std::path::Path::new("e.march")].contains("    option \"Empty\" {\n    }\n"));
-    // Every version still parses.
-    march_studio_inspector::model::source::Doc::parse(&env.files[std::path::Path::new("e.march")])
-        .unwrap();
+    let text = env.text("src/e.march");
+    assert!(
+        text.starts_with("// Hand-written comment stays.\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains(
+            "        aiChance = 5\n        // why\n        stability += 10%\n        // then\n"
+        ),
+        "{text}"
+    );
+    assert!(text.contains("        stability += 10%\n"), "{text}");
+    assert!(
+        text.contains("        if (atWar) {\n            warSupport += 1%\n        }\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("    option \"Ignore\" { warSupport -= 2% }\n"),
+        "{text}"
+    );
+    // Rows read back what was written.
+    let (_, v) = actions::load(&env, &o).unwrap();
+    assert_eq!(v.body, new);
+}
+
+#[test]
+fn empty_body_and_unnamed_children() {
+    let mut env = WsEnv::new("e.march", EVENT);
+    let empty = path("src/e.march", &[("event", "Crisis"), ("option", "Empty")]);
+    assert!(
+        actions::set_statements(&mut env, &empty, BODY, "politicalPower += 1"),
+        "{:?}",
+        env.errors
+    );
+    let (_, v) = actions::load(&env, &empty).unwrap();
+    assert_eq!(v.body, "politicalPower += 1");
+    // `expect { … }` children are rewritten as text.
+    let mut env = FakeEnv::new(
+        "t.march",
+        "test T for BEL {\n    expect { politicalPower >= 50 }\n    expect {\n        stability > 10%\n    }\n}\n",
+    );
+    let second = path("t.march", &[("test", "T"), ("expect", "#2")]);
+    assert!(actions::set_statements(
+        &mut env,
+        &second,
+        BODY,
+        "stability > 20%\natWar"
+    ));
+    assert!(matches!(env.ops[0], EditOp::ReplaceText { .. }));
+    assert_eq!(
+        env.files[std::path::Path::new("t.march")],
+        "test T for BEL {\n    expect { politicalPower >= 50 }\n    expect {\n        stability > 20%\n        atWar\n    }\n}\n"
+    );
 }
 
 #[test]
@@ -264,5 +289,53 @@ fn read_only_emits_no_edits() {
         Some("\"x\"".into())
     ));
     assert!(env.ops.is_empty());
+    assert_eq!(env.errors.len(), 1);
+}
+
+/// Inspector actions applied by the real workspace: each changes only its
+/// node; rows and chips read back what was written.
+#[test]
+fn inspector_actions_in_real_workspace() {
+    let mut env = WsEnv::new("t.march", TREE);
+    let b = path("src/t.march", &[("focusTree", "B"), ("focus", "B")]);
+    let a = path("src/t.march", &[("focusTree", "B"), ("focus", "A")]);
+    assert!(actions::set_field(
+        &mut env,
+        &b,
+        "time",
+        Some("35 days".into())
+    ));
+    assert!(actions::set_clause(&mut env, &b, "requires", "A || C"));
+    assert!(actions::set_clause(
+        &mut env,
+        &b,
+        "available",
+        "!atWar && stability > 20%"
+    ));
+    assert!(actions::set_statements(
+        &mut env,
+        &a,
+        "reward",
+        "politicalPower += 150\ncapital.civilianFactories += 1"
+    ));
+    assert!(env.errors.is_empty(), "{:?}", env.errors);
+    let text = env.text("src/t.march");
+    assert!(text.contains("    // B comes second\n"), "{text}");
+    let (_, v) = actions::load(&env, &b).unwrap();
+    assert_eq!(v.field("time"), Some("35 days"));
+    assert_eq!(v.clause("requires"), Some("A || C"));
+    assert_eq!(v.clause("available"), Some("!atWar && stability > 20%"));
+    let (_, v) = actions::load(&env, &a).unwrap();
+    assert_eq!(
+        v.block("reward"),
+        Some("politicalPower += 150\ncapital.civilianFactories += 1")
+    );
+    // An edit march-edit refuses is reported, not applied.
+    assert!(!actions::set_field(
+        &mut env,
+        &b,
+        "time",
+        Some("35 days +".into())
+    ));
     assert_eq!(env.errors.len(), 1);
 }

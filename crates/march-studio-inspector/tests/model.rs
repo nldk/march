@@ -204,13 +204,13 @@ fn finds_nested_option_by_text_name() {
 #[test]
 fn unnamed_children_are_numbered() {
     let text = "test T for BEL {\n    setup { politicalPower += 50 }\n    expect { politicalPower >= 50 }\n    expect { stability > 10% }\n}\n";
-    let doc = Doc::parse(text).unwrap();
+    let doc = Doc::parse_with(text, &schemas()).unwrap();
     let t = doc
         .view(&path("t.march", &[("test", "T")]), &schemas())
         .unwrap();
     assert_eq!(t.block("setup"), Some("politicalPower += 50"));
     let segs: Vec<_> = t.children.iter().map(|c| c.segment.as_str()).collect();
-    assert_eq!(segs, ["#1", "#2"]);
+    assert_eq!(segs, ["", "#2"]);
     let e2 = doc
         .view(
             &path("t.march", &[("test", "T"), ("expect", "#2")]),

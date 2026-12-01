@@ -24,6 +24,8 @@ pub struct Doc {
     pub canon: String,
     orig_ast: SourceFile,
     canon_ast: SourceFile,
+    /// Keywords of `name none` child constructs (see [`walk`]).
+    child_keywords: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -155,67 +157,87 @@ impl Doc {
             canon,
             orig_ast,
             canon_ast,
+            child_keywords: Vec::new(),
         })
+    }
+
+    /// [`Doc::parse`] knowing the construct schemas: `keyword { … }`
+    /// blocks of `name none` child constructs are declarations too.
+    pub fn parse_with(text: &str, schemas: &Schemas) -> Result<Doc, SourceError> {
+        let mut d = Doc::parse(text)?;
+        d.child_keywords = schemas
+            .values()
+            .filter(|s| s.name == march_ir::construct::NameKind::None)
+            .map(|s| s.keyword.clone())
+            .collect();
+        Ok(d)
     }
 
     /// The node in the original text.
     pub fn orig_node(&self, path: &DeclPath) -> Option<Node<'_>> {
-        find(&self.orig_ast, path)
+        find(&self.orig, &self.orig_ast, &self.child_keywords, path)
     }
 
     /// The node in the canonical text.
     pub fn canon_node(&self, path: &DeclPath) -> Option<Node<'_>> {
-        find(&self.canon_ast, path)
+        find(&self.canon, &self.canon_ast, &self.child_keywords, path)
     }
 
     /// Every top-level declaration (keyword, segment name).
     pub fn top_level(&self) -> Vec<(String, String)> {
-        let mut out = Vec::new();
-        let mut counts = HashMap::new();
-        fn walk(
-            items: &[Item],
-            out: &mut Vec<(String, String)>,
-            counts: &mut HashMap<String, usize>,
-        ) {
-            for it in items {
-                match &it.kind {
-                    ItemKind::Declaration(d) => {
-                        let n = counts.entry(d.keyword.text.clone()).or_insert(0);
-                        *n += 1;
-                        out.push((d.keyword.text.clone(), segment_name(d, *n)));
-                    }
-                    ItemKind::CondGroup(g) => walk(&g.contents, out, counts),
-                    _ => {}
-                }
-            }
-        }
-        walk(&self.canon_ast.items, &mut out, &mut counts);
-        out
+        walk(&self.canon, &self.canon_ast, &self.child_keywords)
+            .into_iter()
+            .filter(|f| f.segments.len() == 1)
+            .map(|f| f.segments[0].clone())
+            .collect()
     }
 
     /// Describes the declaration at `path`.
     pub fn view(&self, path: &DeclPath, schemas: &Schemas) -> Result<DeclView, SourceError> {
         let node = self.canon_node(path).ok_or(SourceError::NotFound)?;
-        Ok(describe(&self.canon, node, schemas))
+        let mut v = describe(&self.canon, node, schemas);
+        v.children = walk(&self.canon, &self.canon_ast, &self.child_keywords)
+            .into_iter()
+            .filter(|f| {
+                f.segments.len() == path.segments.len() + 1
+                    && f.segments.starts_with(&path.segments)
+            })
+            .map(|f| {
+                let (keyword, segment) = f.segments.last().cloned().unwrap_or_default();
+                let display = if f.name.is_empty() {
+                    let n = segment
+                        .trim_start_matches('#')
+                        .parse::<usize>()
+                        .unwrap_or(1);
+                    format!("{keyword} {n}")
+                } else {
+                    f.name.clone()
+                };
+                ChildView {
+                    keyword,
+                    segment,
+                    display,
+                }
+            })
+            .collect();
+        Ok(v)
     }
 }
 
-fn str_plain(s: &StrLit) -> String {
-    s.parts
-        .iter()
-        .map(|p| match p {
-            StrPart::Text(t) => t.clone(),
-            StrPart::Interp(_) => "${…}".into(),
-        })
-        .collect()
-}
-
-fn segment_name(d: &GenericDecl, nth: usize) -> String {
-    match &d.name {
-        Some(DeclName::Ident(i)) => i.text.clone(),
-        Some(DeclName::Str(s)) => str_plain(s),
-        None => format!("#{nth}"),
+/// A string name as `march-edit` names it: its text, or the raw source
+/// between the quotes when it interpolates.
+fn str_name(text: &str, lit: &StrLit) -> String {
+    let mut out = String::new();
+    for p in &lit.parts {
+        match p {
+            StrPart::Text(t) => out.push_str(t),
+            StrPart::Interp(_) => {
+                let (s, e) = (lit.span.start as usize + 1, lit.span.end as usize - 1);
+                return text.get(s..e.max(s)).unwrap_or_default().to_owned();
+            }
+        }
     }
+    out
 }
 
 /// Entries of a body with `@if` groups flattened.
@@ -230,70 +252,195 @@ fn flat_entries(entries: &[BodyEntry]) -> Vec<&BodyEntry> {
     out
 }
 
-fn find<'a>(file: &'a SourceFile, path: &DeclPath) -> Option<Node<'a>> {
-    let (first, rest) = path.segments.split_first()?;
-    let mut node = find_item(&file.items, first, &mut 0)?;
-    for seg in rest {
-        node = find_child(node, seg)?;
-    }
-    Some(node)
+/// One declaration found in a file.
+pub struct Found<'a> {
+    pub segments: Vec<(String, String)>,
+    /// Its name (`""` when unnamed).
+    pub name: String,
+    pub node: Node<'a>,
 }
 
-fn find_item<'a>(items: &'a [Item], seg: &(String, String), nth: &mut usize) -> Option<Node<'a>> {
-    for it in items {
+struct Walker<'t, 'a, 'k> {
+    text: &'t str,
+    kids: &'k [String],
+    out: Vec<Found<'a>>,
+    seen: HashMap<(Option<usize>, String, String), usize>,
+}
+
+impl<'a> Walker<'_, 'a, '_> {
+    fn push(
+        &mut self,
+        keyword: String,
+        name: String,
+        node: Node<'a>,
+        parent: Option<usize>,
+    ) -> usize {
+        let n = self
+            .seen
+            .entry((parent, keyword.clone(), name.clone()))
+            .or_insert(0);
+        *n += 1;
+        let seg = if *n > 1 {
+            format!("{name}#{n}")
+        } else {
+            name.clone()
+        };
+        let mut segments = parent.map_or(Vec::new(), |p| self.out[p].segments.clone());
+        segments.push((keyword, seg));
+        self.out.push(Found {
+            segments,
+            name,
+            node,
+        });
+        self.out.len() - 1
+    }
+
+    fn generic(
+        &mut self,
+        d: &'a GenericDecl,
+        attrs: &'a [Attribute],
+        span: Span,
+        parent: Option<usize>,
+    ) {
+        let name = match &d.name {
+            Some(DeclName::Ident(i)) => i.text.clone(),
+            Some(DeclName::Str(s)) => str_name(self.text, s),
+            None => String::new(),
+        };
+        let node = Node::Decl {
+            attrs,
+            decl: d,
+            span,
+        };
+        let i = self.push(d.keyword.text.clone(), name, node, parent);
+        for e in d.body.iter().flatten() {
+            self.entry(e, Some(i));
+        }
+    }
+
+    fn item(&mut self, it: &'a Item, parent: Option<usize>) {
         match &it.kind {
-            ItemKind::Declaration(d) if d.keyword.text == seg.0 => {
-                *nth += 1;
-                if segment_name(d, *nth) == seg.1 {
-                    return Some(Node::Decl {
-                        attrs: &it.attrs,
-                        decl: d,
-                        span: it.span,
-                    });
+            ItemKind::Declaration(d) => self.generic(d, &it.attrs, it.span, parent),
+            ItemKind::Class(c) => {
+                for e in &c.entries {
+                    if let ClassEntry::Body(e) = e {
+                        self.entry(e, parent);
+                    }
                 }
             }
+            ItemKind::Comptime(b) => self.stmts(&b.stmts, parent),
             ItemKind::CondGroup(g) => {
-                if let Some(n) = find_item(&g.contents, seg, nth) {
-                    return Some(n);
+                for it in &g.contents {
+                    self.item(it, parent);
                 }
             }
             _ => {}
         }
     }
-    None
+
+    fn entry(&mut self, e: &'a BodyEntry, parent: Option<usize>) {
+        match &e.kind {
+            BodyEntryKind::Nested(d) => self.generic(d, &e.attrs, e.span, parent),
+            BodyEntryKind::Block { name, stmts }
+                if parent.is_some() && self.kids.contains(&name.text) =>
+            {
+                let node = Node::Unnamed {
+                    attrs: &e.attrs,
+                    keyword: name,
+                    stmts,
+                    span: e.span,
+                };
+                self.push(name.text.clone(), String::new(), node, parent);
+            }
+            BodyEntryKind::CondGroup(g) => {
+                for e in &g.contents {
+                    self.entry(e, parent);
+                }
+            }
+            BodyEntryKind::Comptime(b) => self.stmts(&b.stmts, parent),
+            BodyEntryKind::Stmt(s) => self.stmt(s, parent),
+            _ => {}
+        }
+    }
+
+    fn stmts(&mut self, stmts: &'a [Stmt], parent: Option<usize>) {
+        for s in stmts {
+            self.stmt(s, parent);
+        }
+    }
+
+    fn stmt(&mut self, s: &'a Stmt, parent: Option<usize>) {
+        match &s.kind {
+            StmtKind::Decl(d) => self.generic(d, &s.attrs, s.span, parent),
+            StmtKind::If { branches, els } => {
+                for (_, b) in branches {
+                    self.stmts(&b.stmts, parent);
+                }
+                if let Some(b) = els {
+                    self.stmts(&b.stmts, parent);
+                }
+            }
+            StmtKind::For { body, .. } | StmtKind::While { body, .. } => {
+                self.stmts(&body.stmts, parent)
+            }
+            StmtKind::Comptime(b) => self.stmts(&b.stmts, parent),
+            StmtKind::CondGroup(g) => self.stmts(&g.contents, parent),
+            _ => {}
+        }
+    }
 }
 
-/// Child nodes of a declaration (nested declarations and unnamed blocks
-/// whose keyword is in `child_keywords`; all nested declarations when
-/// `None`).
+/// Every generic declaration of a file, named like `march-edit` names them
+/// (`Workspace::decls`): through `@if` groups, `comptime` code and class
+/// bodies; unnamed ones are `""`, and the n-th repeat of a (keyword, name)
+/// under one parent is `name#n`. `child_keywords`: keywords of `name none`
+/// child constructs, whose `keyword { … }` blocks are children too
+/// (`expect`; an addition of the Inspector).
+pub fn walk<'a>(text: &str, file: &'a SourceFile, child_keywords: &[String]) -> Vec<Found<'a>> {
+    let mut w = Walker {
+        text,
+        kids: child_keywords,
+        out: Vec::new(),
+        seen: HashMap::new(),
+    };
+    for it in &file.items {
+        w.item(it, None);
+    }
+    w.out
+}
+
+fn find<'a>(
+    text: &str,
+    file: &'a SourceFile,
+    kids: &[String],
+    path: &DeclPath,
+) -> Option<Node<'a>> {
+    walk(text, file, kids)
+        .into_iter()
+        .find(|f| f.segments == path.segments)
+        .map(|f| f.node)
+}
+
+/// Direct child declarations of `node` in source order with their keyword
+/// (nested declarations and `keyword { … }` blocks of `child_keywords`).
 pub fn children<'a>(node: Node<'a>, child_keywords: Option<&[String]>) -> Vec<(Node<'a>, String)> {
     let Node::Decl { decl, .. } = node else {
         return Vec::new();
     };
-    let Some(body) = &decl.body else {
-        return Vec::new();
-    };
     let mut out = Vec::new();
-    let mut counts: HashMap<&str, usize> = HashMap::new();
-    for e in flat_entries(body) {
+    for e in flat_entries(decl.body.as_deref().unwrap_or_default()) {
         match &e.kind {
-            BodyEntryKind::Nested(d) => {
-                let n = counts.entry(&d.keyword.text).or_insert(0);
-                *n += 1;
-                out.push((
-                    Node::Decl {
-                        attrs: &e.attrs,
-                        decl: d,
-                        span: e.span,
-                    },
-                    segment_name(d, *n),
-                ));
-            }
+            BodyEntryKind::Nested(d) => out.push((
+                Node::Decl {
+                    attrs: &e.attrs,
+                    decl: d,
+                    span: e.span,
+                },
+                d.keyword.text.clone(),
+            )),
             BodyEntryKind::Block { name, stmts }
                 if child_keywords.is_some_and(|k| k.contains(&name.text)) =>
             {
-                let n = counts.entry(&name.text).or_insert(0);
-                *n += 1;
                 out.push((
                     Node::Unnamed {
                         attrs: &e.attrs,
@@ -301,22 +448,13 @@ pub fn children<'a>(node: Node<'a>, child_keywords: Option<&[String]>) -> Vec<(N
                         stmts,
                         span: e.span,
                     },
-                    format!("#{n}"),
-                ));
+                    name.text.clone(),
+                ))
             }
             _ => {}
         }
     }
     out
-}
-
-fn find_child<'a>(node: Node<'a>, seg: &(String, String)) -> Option<Node<'a>> {
-    // Unnamed children are matched by keyword whatever the schema says.
-    let kw = [seg.0.clone()];
-    children(node, Some(&kw))
-        .into_iter()
-        .find(|(n, name)| n.keyword() == seg.0 && name == &seg.1)
-        .map(|(n, _)| n)
 }
 
 /// Kind of one body entry for a schema.
@@ -398,7 +536,7 @@ fn describe(text: &str, node: Node, schemas: &Schemas) -> DeclView {
             match &decl.name {
                 Some(DeclName::Ident(i)) => v.name = i.text.clone(),
                 Some(DeclName::Str(s)) => {
-                    v.name = str_plain(s);
+                    v.name = str_name(text, s);
                     v.name_is_str = true;
                 }
                 None => {}
@@ -410,20 +548,6 @@ fn describe(text: &str, node: Node, schemas: &Schemas) -> DeclView {
             for c in &decl.clauses {
                 v.clauses
                     .push((c.name.text.clone(), slice(text, c.value.span).to_owned()));
-            }
-            let keywords: Vec<String> = schema
-                .map(|s| s.children.iter().map(|c| c.keyword.clone()).collect())
-                .unwrap_or_default();
-            for (child, seg) in children(node, Some(&keywords)) {
-                let display = match child {
-                    Node::Unnamed { .. } => format!("{} {seg}", child.keyword()),
-                    _ => seg.clone(),
-                };
-                v.children.push(ChildView {
-                    keyword: child.keyword().to_owned(),
-                    segment: seg,
-                    display,
-                });
             }
             if let Some(body) = &decl.body {
                 for e in flat_entries(body) {
@@ -454,8 +578,8 @@ fn describe(text: &str, node: Node, schemas: &Schemas) -> DeclView {
 /// e.g. an event option's effects).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct LooseRegion {
-    /// Byte range covering every loose statement and the comment lines
-    /// right before the first one (`start == end` when there are none).
+    /// Byte range from the first loose statement to the last (as
+    /// `march-edit`'s `body` block; `start == end` when there are none).
     pub start: usize,
     pub end: usize,
     /// The statements text, dedented; blank lines and comments kept.
@@ -502,13 +626,16 @@ pub fn loose_region(text: &str, node: Node, schema: Option<&ConstructSchema>) ->
     let Some(body) = &decl.body else {
         return LooseRegion::default();
     };
-    let entries = flat_entries(body);
+    // Like march-edit's `body` block: entries that are statements (an
+    // `@if` group counts as one), from the first to the last.
+    let loose = |e: &BodyEntry| match &e.kind {
+        BodyEntryKind::CondGroup(_) => true,
+        BodyEntryKind::Comptime(_) => false,
+        _ => entry_role(e, schema) == EntryRole::Loose,
+    };
     let close = decl.span.end as usize - 1;
-    let loose: Vec<&&BodyEntry> = entries
-        .iter()
-        .filter(|e| entry_role(e, schema) == EntryRole::Loose)
-        .collect();
-    let (Some(first), Some(last)) = (loose.first(), loose.last()) else {
+    let idx: Vec<usize> = (0..body.len()).filter(|&i| loose(&body[i])).collect();
+    let (Some(&first), Some(&last)) = (idx.first(), idx.last()) else {
         let one_line = !text[decl.span.start as usize..close].contains('\n')
             || text[line_start(text, close)..close].trim() != "";
         return LooseRegion {
@@ -516,46 +643,15 @@ pub fn loose_region(text: &str, node: Node, schema: Option<&ConstructSchema>) ->
             ..LooseRegion::default()
         };
     };
-    let comments = super::text::comments(text);
-    // Comment lines directly above the first statement belong to it.
-    let prev_end = entries
-        .iter()
-        .take_while(|e| e.span.start < first.span.start)
-        .map(|e| e.span.end as usize)
-        .last()
-        .unwrap_or(decl.span.start as usize);
-    let mut start = first.span.start as usize;
-    for c in comments.iter().rev() {
-        let (cs, ce) = (c.start as usize, c.end as usize);
-        if ce <= start && cs >= prev_end && text[ce..start].trim().is_empty() {
-            let own_line = text[line_start(text, cs)..cs].trim().is_empty();
-            if own_line {
-                start = cs;
-                continue;
-            }
-        }
-        if ce <= start {
-            break;
-        }
-    }
-    // A comment on the last statement's line trails it.
-    let mut end = last.span.end as usize;
-    if let Some(c) = comments.iter().find(|c| {
-        c.start as usize >= end && text[end..c.start as usize].trim().is_empty() && {
-            !text[end..c.start as usize].contains('\n')
-        }
-    }) {
-        end = c.end as usize;
-    }
-    // Cut the lines of other entries out of the range.
+    let (start, end) = (
+        body[first].span.start as usize,
+        body[last].span.end as usize,
+    );
+    // Other entries between them (march-edit refuses to edit these bodies).
     let mut others = Vec::new();
     let mut kept = String::new();
     let mut pos = start;
-    for e in entries.iter().filter(|e| {
-        entry_role(e, schema) != EntryRole::Loose
-            && e.span.start as usize > start
-            && (e.span.end as usize) < end
-    }) {
+    for e in body[first..=last].iter().filter(|e| !loose(e)) {
         let (ls, le) = (
             line_start(text, e.span.start as usize),
             line_end(text, e.span.end as usize),

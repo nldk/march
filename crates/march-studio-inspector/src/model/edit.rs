@@ -13,6 +13,9 @@ use march_edit::{DeclPath, EditOp};
 use march_ir::construct::ConstructSchema;
 use march_syntax::ast::BodyEntryKind;
 
+/// The block name `march-edit` uses for a declaration's loose body statements.
+pub const BODY_BLOCK: &str = "body";
+
 pub fn set_field(decl: &DeclPath, field: &str, value: Option<String>) -> EditOp {
     EditOp::SetField {
         decl: decl.clone(),

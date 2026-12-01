@@ -2479,6 +2479,7 @@ dependencies = [
  "egui_kittest",
  "image",
  "march-diagnostics",
+ "march-driver",
  "march-edit",
  "march-gamepack",
  "march-hoi4",
@@ -2486,6 +2487,7 @@ dependencies = [
  "march-sema",
  "march-studio-ui",
  "march-syntax",
+ "tempfile",
 ]
 
 [[package]]
