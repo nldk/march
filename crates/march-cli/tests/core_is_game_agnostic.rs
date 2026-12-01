@@ -6,7 +6,7 @@ const GAME_PACK_CRATES: &[&str] = &["march-hoi4"];
 const FORBIDDEN: &str = "hoi4";
 /// The CLI's game pack registry: the one place that links pack crates into
 /// the binary (paths relative to `crates/`).
-const REGISTRY_FILES: &[&str] = &["march-cli/src/packs.rs"];
+const REGISTRY_FILES: &[&str] = &["march-cli/src/packs.rs", "march-studio/src/packs.rs"];
 
 fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(dir).unwrap() {
