@@ -325,9 +325,12 @@ game's map. A province is not a scope in HOI4 — you cannot run effects
 "in" it — but province parameters take one:
 
 ```march
-State(6).addBuildingConstruction(type: bunker, level: 2, province: Province(516))
-setVictoryPoints(province: Province(516), value: 10)
-if (controlsProvince(Province(516))) { … }
+effect fortifyAntwerp() {
+    State(6).addBuildingConstruction(type: bunker, level: 2, province: Province(516))
+    if (controlsProvince(Province(516))) {
+        setVictoryPoints(province: Province(516), value: 10)
+    }
+}
 ```
 
 In compile-time code `provinces` lists them, with `p.coastal`,
