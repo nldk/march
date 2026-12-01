@@ -5,8 +5,9 @@ mod common;
 use egui::{Rect, pos2, vec2};
 use march_map::{ColorMode, Map, MapInput, ProvinceKind};
 use march_studio_map::labels::{self, LabelKind};
+use march_studio_map::pick::{pick, pick_drawn};
 use march_studio_map::scene::{FLAG_SELECTED, FLAG_WATER, table_dims};
-use march_studio_map::{MapCamera, MapMode, Scene, modes, pick::pick};
+use march_studio_map::{MapCamera, MapMode, Scene, modes, smooth};
 use std::sync::Arc;
 
 #[test]
@@ -87,6 +88,34 @@ fn tiny_island_is_pickable() {
     // Land that is not tiny on screen is never "snapped" to from the sea
     // (province B is 2 points from the cursor here).
     assert_eq!(pick(&map, [5.5, 2.5], 4.0), Some(6));
+}
+
+#[test]
+fn pick_drawn_follows_smoothed_shapes() {
+    let map = common::map();
+    let id_at = |x: i32, y: i32| {
+        map.province_at(x.rem_euclid(12) as u32, y.clamp(0, 5) as u32)
+            .unwrap_or(0)
+    };
+    let mut differs = 0;
+    for j in 0..48 {
+        for i in 0..96 {
+            let at = [i as f32 / 8.0 + 0.0625, j as f32 / 8.0 + 0.0625];
+            let drawn = smooth::province_at(&id_at, at);
+            // Zoomed in (10 points × 1.5 pixels): the smoothed province.
+            assert_eq!(pick_drawn(&map, at, 10.0, 1.5), Some(drawn), "{at:?}");
+            // Zoomed out (1 point per map pixel): the raster as it is.
+            assert_eq!(
+                pick_drawn(&map, at, 1.0, 1.0),
+                pick(&map, at, 1.0),
+                "{at:?}"
+            );
+            if Some(drawn) != map.province_at(at[0] as u32, at[1] as u32) {
+                differs += 1;
+            }
+        }
+    }
+    assert!(differs > 0, "smoothing rounds some corners");
 }
 
 #[test]

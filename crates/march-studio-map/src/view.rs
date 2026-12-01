@@ -8,7 +8,7 @@ use crate::labels::{self, LabelKind, Placed};
 use crate::load::{Loaded, Loading, MapSpec, Unavailable};
 use crate::look::LookImages;
 use crate::modes::{self, Legend, MapMode, MarkerKind, Overlay};
-use crate::pick::pick;
+use crate::pick::pick_drawn;
 use crate::scene::{MapSelection, Scene, TABLE_WIDTH, Tables};
 use crate::style::{MapStyle, vec4};
 use egui::text::{LayoutJob, TextFormat};
@@ -402,10 +402,11 @@ impl MapView {
 
         // ---- hover and click ----------------------------------------------
         let scene = self.scene.as_ref().expect("ready");
+        let ppp = ui.ctx().pixels_per_point();
         self.hovered = pointer
             .filter(|_| !resp.dragged())
             .and_then(|p| self.camera.to_map(rect, p))
-            .and_then(|w| pick(&scene.map, [w.x, w.y], self.camera.zoom));
+            .and_then(|w| pick_drawn(&scene.map, [w.x, w.y], self.camera.zoom, ppp));
         if resp.clicked() {
             self.selection = self.hovered.map(|p| scene.select(p));
         }
@@ -570,7 +571,12 @@ impl MapView {
                 (1.1 + zoom * 0.15).clamp(1.2, 2.0) * ppp,
             ],
             shading: [0.85, smooth(0.9, 2.0, zoom), 1.0, self.mode.sea_tint()],
-            extra: [look.map_or(0.37, |l| l.sea_level), 0.0, 0.0, 0.0],
+            extra: [
+                look.map_or(0.37, |l| l.sea_level),
+                crate::smooth::SMOOTH_ZOOM,
+                0.0,
+                0.0,
+            ],
         }
     }
 

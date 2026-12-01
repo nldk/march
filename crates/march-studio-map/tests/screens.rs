@@ -182,3 +182,42 @@ fn frame_time() {
         "CPU side of a frame {cpu:?}"
     );
 }
+
+/// Track F review shots: high-zoom borders, country labels and the hover
+/// card's flag, named `f_<what>_<theme>_<MARCH_SHOT_TAG or "after">.png`.
+#[test]
+#[ignore = "needs a GPU adapter and the installed game; writes target/studio-screens"]
+fn polish_screens() {
+    let suffix = std::env::var("MARCH_SHOT_TAG").unwrap_or_else(|_| "after".into());
+    for (theme, tag) in [(ThemeKind::Wartime, "wartime"), (ThemeKind::Slate, "slate")] {
+        // Borders close up: the Scheldt estuary and the Dutch coast.
+        for (zoom, game_look) in [(6.0, false), (14.0, false), (14.0, true)] {
+            let mut h = harness(theme, view());
+            h.state_mut().game_look = game_look;
+            let center = state_center(h.state(), 6) + vec2(-6.0, -22.0);
+            place(&mut h, Shot { center, zoom });
+            let look = if game_look { "_game" } else { "" };
+            shoot(
+                &mut h,
+                &format!("f_borders_z{zoom}{look}_{tag}_{suffix}.png"),
+            );
+        }
+        // Country labels over Europe, North Africa and the Middle East.
+        let mut h = harness(theme, view());
+        let center = state_center(h.state(), 6) + vec2(250.0, 320.0);
+        place(&mut h, Shot { center, zoom: 0.55 });
+        shoot(&mut h, &format!("f_labels_{tag}_{suffix}.png"));
+        let mut h = harness(theme, view());
+        h.run_steps(2);
+        shoot(&mut h, &format!("f_labels_world_{tag}_{suffix}.png"));
+        // The hover card (owner's flag) over Germany.
+        let mut h = harness(theme, view());
+        let shot = europe(h.state());
+        place(&mut h, shot);
+        let berlin = h.state().map().unwrap().state(64).unwrap().provinces[0];
+        if let Some(p) = h.state().province_on_screen(berlin) {
+            h.hover_at(p);
+        }
+        shoot(&mut h, &format!("f_card_{tag}_{suffix}.png"));
+    }
+}

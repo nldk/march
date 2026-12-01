@@ -11,6 +11,7 @@ pub mod look;
 pub mod modes;
 pub mod pick;
 pub mod scene;
+pub mod smooth;
 pub mod style;
 mod view;
 
