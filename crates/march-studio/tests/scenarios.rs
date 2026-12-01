@@ -195,6 +195,20 @@ fn focus_rect(h: &Harness<'_, Studio>, tree: &DeclPath, name: &str) -> egui::Rec
     c.camera.rect_to_screen(c.view, cell_rect(n.x, n.y))
 }
 
+/// Opens the tree's editor and waits for its model (built from a check).
+fn open_tree(h: &mut Harness<'_, Studio>, tree: &DeclPath) {
+    h.state_mut().queue(Action::OpenDecl(tree.clone()));
+    h.run_steps(2);
+    step_until(h, 60, |s| {
+        s.project()
+            .unwrap()
+            .views()
+            .tree_view(tree)
+            .is_some_and(|v| v.model().is_some())
+    });
+    h.run_steps(4);
+}
+
 fn focus_cell(h: &Harness<'_, Studio>, tree: &DeclPath, name: &str) -> (i32, i32) {
     let view = project(h).views().tree_view(tree).unwrap();
     let n = view
@@ -337,8 +351,7 @@ fn focus_inspector_canvas_save_build() {
     );
 
     let mut h = open(&root);
-    h.state_mut().queue(Action::OpenDecl(tree.clone()));
-    h.run_steps(6);
+    open_tree(&mut h, &tree);
     // Select on the canvas.
     let r = focus_rect(&h, &tree, "Industry");
     click_at(&mut h, r.center());
@@ -639,8 +652,8 @@ fn hierarchy_lists_nested_declarations_and_roles() {
     h.state_mut()
         .queue(Action::Select(Selection::Decl(role.clone())));
     h.run_steps(3);
-    h.get_by_label("Country leader");
-    h.get_by_label("Corps commander");
+    h.get_by_role_and_label(egui::accesskit::Role::TreeItem, "Country leader");
+    h.get_by_role_and_label(egui::accesskit::Role::TreeItem, "Corps commander");
     // The Inspector edits the role.
     h.get_by_label_contains("COUNTRY LEADER");
     // A filter finds nested declarations by name and shows their parent.
@@ -707,16 +720,7 @@ fn showcase_drag_focus_save_build() {
         .collect();
     assert!(errors.is_empty(), "{errors:#?}");
 
-    h.state_mut().queue(Action::OpenDecl(tree.clone()));
-    h.run_steps(6);
-    step_until(&mut h, 60, |s| {
-        s.project()
-            .unwrap()
-            .views()
-            .tree_view(&tree)
-            .is_some_and(|v| v.model().is_some())
-    });
-    h.run_steps(4);
+    open_tree(&mut h, &tree);
     let start = focus_cell(&h, &tree, "AlbertCanal");
     let r = focus_rect(&h, &tree, "AlbertCanal");
     let zoom = project(&h)
