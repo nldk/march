@@ -281,13 +281,10 @@ pub fn decl_at(text: &str, file: &Path, offset: u32) -> Option<DeclPath> {
     let mut level = Vec::new();
     item_decls(&parsed.items, &mut level);
     let mut segments = Vec::new();
-    loop {
-        let Some(d) = level
-            .into_iter()
-            .find(|d| d.span.start <= offset && offset < d.span.end)
-        else {
-            break;
-        };
+    while let Some(d) = level
+        .into_iter()
+        .find(|d| d.span.start <= offset && offset < d.span.end)
+    {
         let Some(name) = decl_name(d, text) else {
             break;
         };

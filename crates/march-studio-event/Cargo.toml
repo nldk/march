@@ -14,6 +14,7 @@ march-syntax.workspace = true
 march-sema.workspace = true
 march-ir.workspace = true
 march-gamepack.workspace = true
+egui-phosphor.workspace = true
 
 [lints]
 workspace = true
