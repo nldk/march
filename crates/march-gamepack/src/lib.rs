@@ -3,6 +3,7 @@
 
 pub mod checks;
 pub mod data;
+pub mod platform;
 pub mod visuals;
 
 use checks::CheckRules;

@@ -121,7 +121,8 @@ fn lsp_serves_a_session_over_stdio() {
     let tmp = tempfile::tempdir().unwrap();
     assert!(march(tmp.path(), &["new", "m"]).status.success());
     let main = fs::canonicalize(tmp.path().join("m/src/main.march")).unwrap();
-    let uri = format!("file://{}", main.display());
+    // `file:///C:/…` on Windows, which a plain `file://` + path is not.
+    let uri = lsp_types::Url::from_file_path(&main).unwrap();
     let mut child = Command::new(env!("CARGO_BIN_EXE_march"))
         .arg("lsp")
         .current_dir(tmp.path().join("m"))

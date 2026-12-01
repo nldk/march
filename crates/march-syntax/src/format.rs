@@ -49,6 +49,73 @@ pub fn format(text: &str) -> Result<String, Vec<Diagnostic>> {
     Ok(out)
 }
 
+/// Print one node, or consecutive sibling nodes, of `text` with the
+/// formatter's rules: the items, body entries, statements or class /
+/// `extend` / schema entries lying inside `start..end`, with the comments in
+/// that range. Indentation is relative to the first node (nested lines get
+/// four spaces per level); lines are joined with `\n`, without a trailing
+/// newline. For editors that rewrite one node and keep the rest of the file
+/// byte-identical.
+///
+/// `None` when the range is out of bounds, holds no node, cuts through a
+/// node, or contains a parse error (errors elsewhere in `text` are fine).
+pub fn format_node(text: &str, start: u32, end: u32) -> Option<String> {
+    if start > end || end as usize > text.len() {
+        return None;
+    }
+    let parsed = parse_full(FileId(0), text);
+    let broken = parsed.diags.iter().any(|d| {
+        d.severity == Severity::Error
+            && d.primary.span.start < end
+            && d.primary.span.end.max(d.primary.span.start + 1) > start
+    });
+    if broken {
+        return None;
+    }
+    let top: Vec<Node> = parsed.file.items.iter().map(Node::Item).collect();
+    let nodes = find_list(vec![top], start, end)?;
+    let mut f = Formatter {
+        src: text,
+        comments: parsed.comments.into_iter().map(|s| (s, false)).collect(),
+        parens: parsed.parens,
+        brace_open: parsed.brace_open,
+    };
+    let (lines, _) = f.list(start, end, &nodes, false);
+    let lines: Vec<&str> = lines
+        .iter()
+        .map(|l| l.trim_end_matches([' ', '\t']))
+        .collect();
+    Some(lines.join("\n"))
+}
+
+/// The nodes of one list (among `lists`, descending into the node that
+/// contains the range) lying inside `start..end`.
+fn find_list<'a>(lists: Vec<Vec<Node<'a>>>, start: u32, end: u32) -> Option<Vec<Node<'a>>> {
+    for nodes in lists {
+        let inside: Vec<Node> = nodes
+            .iter()
+            .copied()
+            .filter(|n| n.span().start >= start && n.span().end <= end)
+            .collect();
+        if !inside.is_empty() {
+            let cut = nodes.iter().any(|n| {
+                let s = n.span();
+                let overlaps = s.start < end && s.end > start;
+                let within = s.start >= start && s.end <= end;
+                overlaps && !within
+            });
+            return if cut { None } else { Some(inside) };
+        }
+        if let Some(n) = nodes
+            .iter()
+            .find(|n| n.span().start <= start && end <= n.span().end)
+        {
+            return find_list(n.children(), start, end);
+        }
+    }
+    None
+}
+
 type Lines = Vec<String>;
 
 #[derive(Clone, Copy)]
@@ -61,7 +128,7 @@ enum Node<'a> {
     Schema(&'a SchemaEntry),
 }
 
-impl Node<'_> {
+impl<'a> Node<'a> {
     fn span(&self) -> Span {
         match self {
             Node::Item(i) => i.span,
@@ -75,6 +142,63 @@ impl Node<'_> {
                 *span
             }
             Node::Schema(s) => s.span,
+        }
+    }
+
+    /// The node lists directly inside this node.
+    fn children(&self) -> Vec<Vec<Node<'a>>> {
+        fn stmts(b: &Block) -> Vec<Node<'_>> {
+            b.stmts.iter().map(Node::Stmt).collect()
+        }
+        fn decl(d: &GenericDecl) -> Vec<Vec<Node<'_>>> {
+            d.body
+                .iter()
+                .map(|b| b.iter().map(Node::Entry).collect())
+                .collect()
+        }
+        fn entry(e: &BodyEntry) -> Vec<Vec<Node<'_>>> {
+            match &e.kind {
+                BodyEntryKind::Block { stmts, .. } => vec![stmts.iter().map(Node::Stmt).collect()],
+                BodyEntryKind::Nested(d) => decl(d),
+                BodyEntryKind::Comptime(b) => vec![stmts(b)],
+                BodyEntryKind::CondGroup(g) => vec![g.contents.iter().map(Node::Entry).collect()],
+                BodyEntryKind::Stmt(s) => stmt(s),
+                BodyEntryKind::Field { .. } | BodyEntryKind::ClauseOrCall { .. } => Vec::new(),
+            }
+        }
+        fn stmt(s: &Stmt) -> Vec<Vec<Node<'_>>> {
+            match &s.kind {
+                StmtKind::If { branches, els } => branches
+                    .iter()
+                    .map(|(_, b)| stmts(b))
+                    .chain(els.iter().map(stmts))
+                    .collect(),
+                StmtKind::For { body, .. } | StmtKind::While { body, .. } => vec![stmts(body)],
+                StmtKind::Decl(d) => decl(d),
+                StmtKind::Comptime(b) => vec![stmts(b)],
+                StmtKind::CondGroup(g) => vec![g.contents.iter().map(Node::Stmt).collect()],
+                _ => Vec::new(),
+            }
+        }
+        match *self {
+            Node::Item(it) => match &it.kind {
+                ItemKind::Function(f) => vec![stmts(&f.body)],
+                ItemKind::Class(c) => vec![c.entries.iter().map(Node::Class).collect()],
+                ItemKind::Extend(e) => vec![e.entries.iter().map(Node::Extend).collect()],
+                ItemKind::Construct(c) => vec![c.entries.iter().map(Node::Schema).collect()],
+                ItemKind::Comptime(b) => vec![stmts(b)],
+                ItemKind::Declaration(d) => decl(d),
+                ItemKind::CondGroup(g) => vec![g.contents.iter().map(Node::Item).collect()],
+                _ => Vec::new(),
+            },
+            Node::Stmt(s) => stmt(s),
+            Node::Entry(e) => entry(e),
+            Node::Class(ClassEntry::Function { decl, .. })
+            | Node::Extend(ExtendEntry::Function { decl, .. }) => vec![stmts(&decl.body)],
+            Node::Class(ClassEntry::Body(e)) => entry(e),
+            Node::Class(ClassEntry::Const { .. })
+            | Node::Extend(ExtendEntry::Var { .. })
+            | Node::Schema(_) => Vec::new(),
         }
     }
 }
