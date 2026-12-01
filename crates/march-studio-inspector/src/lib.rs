@@ -12,6 +12,7 @@
 //! - The `*_env` variants take an [`InspectorEnv`] instead of the shell's
 //!   `StudioCtx` (tests, screenshots, other hosts).
 
+pub mod actions;
 pub mod env;
 pub mod model;
 pub mod ui;
