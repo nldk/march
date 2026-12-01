@@ -226,3 +226,77 @@ fn property_value_link() {
     );
     assert_eq!(d.property("Country", "pp").unwrap().value, None);
 }
+
+/// Editor labels (contract 2 §4.8): on the entry itself, or from a
+/// `[[label]]` entry in another file, merged in any order; the entry's own
+/// label wins.
+#[test]
+fn labels_fill_entries_from_any_file() {
+    let entries = PackData::from_toml(
+        r#"
+[[effect]]
+game_name = "add_stability"
+scopes = ["Country"]
+params = [{ name = "value", ty = "fixed", unit = "percent" }]
+
+[[effect]]
+game_name = "add_war_support"
+scopes = ["Country"]
+label = "Own label"
+params = [{ name = "value", ty = "fixed", label = "Own param" }]
+
+[[property]]
+name = "stability"
+scope = "Country"
+trigger = "has_stability"
+kinds = ["compare"]
+
+[[link]]
+march_name = "capital"
+game_name = "capital_scope"
+from_scope = "Country"
+to_scope = "State"
+"#,
+    )
+    .unwrap();
+    let labels = PackData::from_toml(
+        r#"
+[[label]]
+effect = "add_stability"
+label = "Add stability"
+group = "Stability & war support"
+params = { value = "Amount" }
+
+[[label]]
+effect = "add_war_support"
+label = "Ignored"
+group = "Stability & war support"
+params = { value = "Ignored" }
+
+[[label]]
+property = "stability"
+label = "Stability"
+
+[[label]]
+link = "capital"
+label = "Capital state"
+"#,
+    )
+    .unwrap();
+    for data in [
+        entries.clone().overlay(labels.clone()),
+        labels.overlay(entries),
+    ] {
+        let s = data.effect("add_stability").unwrap();
+        assert_eq!(s.label.as_deref(), Some("Add stability"));
+        assert_eq!(s.group.as_deref(), Some("Stability & war support"));
+        assert_eq!(s.params[0].label.as_deref(), Some("Amount"));
+        let w = data.effect("add_war_support").unwrap();
+        assert_eq!(w.label.as_deref(), Some("Own label"));
+        assert_eq!(w.group.as_deref(), Some("Stability & war support"));
+        assert_eq!(w.params[0].label.as_deref(), Some("Own param"));
+        let p = data.property("Country", "stability").unwrap();
+        assert_eq!(p.label.as_deref(), Some("Stability"));
+        assert_eq!(data.links[0].label.as_deref(), Some("Capital state"));
+    }
+}

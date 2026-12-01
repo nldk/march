@@ -350,6 +350,44 @@ In MARCH it is a member of its scopes, looked up after links, properties,
 Assigning to it is E0308. The generated layer lists every documented value
 (§3); overlay entries type them.
 
+### 4.8 Editor labels and groups (MARCH Studio) — optional
+Only the Studio's visual condition/effect lists read these; the compiler
+ignores them. All are optional and additive.
+
+| Where | Key | Meaning |
+|---|---|---|
+| `[[effect]]`, `[[trigger]]`, `[[property]]` | `label` | Human-readable name of a row ("Add political power") |
+| `[[effect]]`, `[[trigger]]`, `[[property]]` | `group` | Group in the "+ add" menu; missing → "Other" |
+| `params = [{ … }]` | `label` | Label of the parameter's input ("Days", "Target country") |
+| `[[link]]`, `[[iterator]]` | `label` | Name of a scope-change / loop row ("Capital state") |
+
+The HOI4 groups are: Politics, Stability & war support, Industry &
+buildings, Military, Diplomacy, Ideas & characters, Flags & variables,
+Events & flow. A pack may use any names.
+
+`[[label]]` gives the editor text of an entry defined in another file
+(another overlay file or the generated layer) without redefining it. Key:
+the entry it names, exactly one of `effect` / `trigger` (game name),
+`property` (MARCH name; every scope, or only `scope` when given), `link` or
+`iterator` (MARCH name, every `from_scope`). It fills `label`, `group` and
+parameter labels (`params`, by game key) where the entry has none of its
+own; it applies whatever order the files are merged in.
+
+```toml
+[[label]]
+effect = "add_political_power"
+label = "Add political power"
+group = "Politics"
+params = { value = "Amount" }
+```
+
+HOI4: entries the Studio's lists show first live in
+`packs/hoi4/data/overlay/ui_*.toml` (fully typed, labelled; chosen by usage
+count in vanilla 1.20 `common/national_focus` and `events`, counted by the
+ignored test `crates/march-hoi4/tests/ui_usage.rs`); labels for entries in
+the other overlay files are in `labels.toml`. An entry is defined in one
+overlay file only (test `ui_entries_are_defined_once`).
+
 ## 5. MARCH code (`lib/`)
 
 `construct` declarations as in contract 1 §8.4, plus helper `comptime fn`s

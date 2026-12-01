@@ -75,6 +75,9 @@ pub struct ParamDef {
     /// its `for` scope type, other keys = its `Bool` fields as `yes`/`no`).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub ref_match: BTreeMap<String, String>,
+    /// Editor label of the parameter ("Days", "Target country"); §4.8.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
 }
 
 impl ParamDef {
@@ -98,6 +101,12 @@ pub struct CallDef {
     pub params: Vec<ParamDef>,
     #[serde(default)]
     pub description: String,
+    /// Editor label ("Add political power"); §4.8. Optional.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// Editor group in the "+ add" menu ("Politics"); §4.8. Optional.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
 }
 
 pub type EffectDef = CallDef;
@@ -151,6 +160,12 @@ pub struct PropertyDef {
     /// arithmetic (E0309).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<String>,
+    /// Editor label ("Stability"); §4.8. Optional.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// Editor group ("Stability & war support"); §4.8. Optional.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
 }
 
 /// A value the game computes and lets script read like a variable
@@ -192,6 +207,9 @@ pub struct LinkDef {
     /// changing scope (`is_owned_by` for `owner`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub equals_trigger: Option<String>,
+    /// Editor label ("Capital state"); §4.8. Optional.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -205,6 +223,9 @@ pub struct IteratorDef {
     /// `any_owned_state`
     #[serde(default)]
     pub trigger_form: Option<String>,
+    /// Editor label ("Owned states"); §4.8. Optional.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -213,6 +234,62 @@ pub struct EnumDef {
     pub name: String,
     /// (MARCH name, game name)
     pub values: Vec<(String, String)>,
+}
+
+/// Editor text for an entry defined elsewhere (contract 2 §4.8): `[[label]]`.
+/// Names exactly one entry with one of `effect` / `trigger` (game name),
+/// `property` (MARCH name, every scope unless `scope` is given), `link` or
+/// `iterator` (MARCH name, every `from_scope`). Fills the entry's `label`,
+/// `group` and parameter labels where the entry has none of its own.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LabelDef {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effect: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trigger: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub property: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub iterator: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    /// Parameter labels by parameter `name` (the game key).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub params: BTreeMap<String, String>,
+}
+
+impl LabelDef {
+    fn key(&self) -> [Option<String>; 6] {
+        [
+            self.effect.clone(),
+            self.trigger.clone(),
+            self.property.clone(),
+            self.scope.clone(),
+            self.link.clone(),
+            self.iterator.clone(),
+        ]
+    }
+}
+
+fn fill(slot: &mut Option<String>, value: &Option<String>) {
+    if slot.is_none() {
+        slot.clone_from(value);
+    }
+}
+
+fn fill_params(params: &mut [ParamDef], labels: &BTreeMap<String, String>) {
+    for p in params {
+        if p.label.is_none() {
+            p.label = labels.get(&p.name).cloned();
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -234,6 +311,9 @@ pub struct PackData {
     pub enums: Vec<EnumDef>,
     #[serde(default, rename = "value")]
     pub values: Vec<ValueDef>,
+    /// Editor labels for entries defined in other files (§4.8).
+    #[serde(default, rename = "label", skip_serializing_if = "Vec::is_empty")]
+    pub labels: Vec<LabelDef>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -291,6 +371,7 @@ impl PackData {
                 v.march_name = camel_case(&v.game_name);
             }
         }
+        data.apply_labels();
         Ok(data)
     }
 
@@ -321,7 +402,7 @@ impl PackData {
 
     /// `over` wins for entries with the same key; everything else is kept.
     pub fn overlay(self, over: PackData) -> PackData {
-        PackData {
+        let mut out = PackData {
             scopes: merge(self.scopes, over.scopes, |s| s.name.clone()),
             effects: merge(self.effects, over.effects, |e| e.game_name.clone()),
             triggers: merge(self.triggers, over.triggers, |t| t.game_name.clone()),
@@ -336,6 +417,49 @@ impl PackData {
             }),
             enums: merge(self.enums, over.enums, |e| e.name.clone()),
             values: merge(self.values, over.values, |v| v.game_name.clone()),
+            labels: merge(self.labels, over.labels, LabelDef::key),
+        };
+        out.apply_labels();
+        out
+    }
+
+    /// Copies `[[label]]` entries into the entries they name, where those
+    /// have no label/group of their own (§4.8). Run after every merge.
+    pub fn apply_labels(&mut self) {
+        for l in &self.labels {
+            let calls = l
+                .effect
+                .as_ref()
+                .map(|n| (&mut self.effects, n))
+                .into_iter()
+                .chain(l.trigger.as_ref().map(|n| (&mut self.triggers, n)));
+            for (list, name) in calls {
+                for c in list.iter_mut().filter(|c| &c.game_name == name) {
+                    fill(&mut c.label, &l.label);
+                    fill(&mut c.group, &l.group);
+                    fill_params(&mut c.params, &l.params);
+                }
+            }
+            if let Some(name) = &l.property {
+                for p in self
+                    .properties
+                    .iter_mut()
+                    .filter(|p| &p.name == name && l.scope.as_ref().is_none_or(|s| s == &p.scope))
+                {
+                    fill(&mut p.label, &l.label);
+                    fill(&mut p.group, &l.group);
+                }
+            }
+            if let Some(name) = &l.link {
+                for x in self.links.iter_mut().filter(|x| &x.march_name == name) {
+                    fill(&mut x.label, &l.label);
+                }
+            }
+            if let Some(name) = &l.iterator {
+                for x in self.iterators.iter_mut().filter(|x| &x.march_name == name) {
+                    fill(&mut x.label, &l.label);
+                }
+            }
         }
     }
 
