@@ -71,6 +71,19 @@ fn fixture(name: &str) -> std::path::PathBuf {
                 "leader_traits = {\n\tbold = { type = land }\n\tsea_dog = { type = navy }\n}\n",
             ),
             (
+                "map/definition.csv",
+                "0;0;0;0;land;false;unknown;0\n516;1;2;3;land;true;urban;1\n3576;4;5;6;land;false;forest;1\n\
+                 9000;7;8;9;sea;true;ocean;0\n",
+            ),
+            (
+                "map/continent.txt",
+                "continents = {\n\teurope\n\tnorth_america\n}\n",
+            ),
+            (
+                "localisation/english/victory_points_l_english.yml",
+                "\u{feff}l_english:\n VICTORY_POINTS_516: \"Antwerpen\"\n",
+            ),
+            (
                 "common/unit_leader/00_skills.txt",
                 "leader_skills = {\n\tnot_a_trait = { }\n}\n",
             ),
@@ -117,6 +130,25 @@ fn reads_tags_and_states() {
     // No localisation: the key is the name, nothing predeclared.
     assert_eq!(find(&data, "State", "10").name, "STATE_10");
     assert!(!find(&data, "State", "10").props.contains_key("march_name"));
+}
+
+#[test]
+fn reads_land_provinces_and_state_geography() {
+    let pack = Hoi4Pack::bundled().unwrap();
+    let data = pack.load_game(Some(&fixture("game-provinces"))).unwrap();
+    assert_eq!(ids(&data, "Province"), vec!["516", "3576"]);
+    let antwerp = find(&data, "Province", "516");
+    assert_eq!(antwerp.name, "Antwerpen");
+    assert_eq!(antwerp.props["coastal"], "yes");
+    assert_eq!(antwerp.props["terrain"], "urban");
+    assert_eq!(antwerp.props["continent"], "europe");
+    assert_eq!(antwerp.props["state"], "6");
+    assert_eq!(find(&data, "Province", "3576").name, "3576");
+    let flanders = find(&data, "State", "6");
+    assert_eq!(flanders.props["coastal"], "yes");
+    assert_eq!(flanders.props["continent"], "europe");
+    // No provinces listed: no geography.
+    assert!(!find(&data, "State", "7").props.contains_key("coastal"));
 }
 
 #[test]
@@ -199,6 +231,13 @@ fn real_install_game_data() {
     assert!(ids(&data, "LeaderTrait").contains(&"captain_of_industry".to_string()));
     assert!(ids(&data, "UnitLeaderTrait").contains(&"career_officer".to_string()));
     assert!(data.objects["LeaderTrait"].len() > 500);
+    // Provinces: land only; Antwerp's port province (vanilla 6-Flanders.txt
+    // lists 516) is coastal and in Europe.
+    assert!(data.objects["Province"].len() > 9000);
+    let p = find(&data, "Province", "516");
+    assert_eq!(p.props["state"], "6");
+    assert_eq!(p.props["continent"], "europe");
+    assert_eq!(s6.props["coastal"], "yes");
 }
 
 #[test]

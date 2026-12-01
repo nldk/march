@@ -227,6 +227,11 @@ impl<'a> Checker<'a> {
             _ => None,
         };
         if let Some(sv) = scope {
+            if self.is_reference_only(sv.ty.as_deref()) {
+                let ty = sv.ty.clone().unwrap_or_default();
+                self.not_a_scope(&ty, name.span);
+                return TExpr::error(span);
+            }
             if let Some(fid) = self.find_method(sv.ty.as_deref(), n, cx.module) {
                 return self.call_fn(cx, fid, Some(sv), None, args, span);
             }

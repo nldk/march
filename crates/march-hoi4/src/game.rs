@@ -110,7 +110,81 @@ pub(crate) fn pascal_name(display: &str) -> Option<String> {
         .then_some(name)
 }
 
-fn states(install: &Path, loc: &HashMap<String, String>, tags: &HashSet<&str>) -> Vec<GameObject> {
+/// A land province of `map/definition.csv`.
+struct LandProvince {
+    coastal: bool,
+    terrain: String,
+    continent: Option<String>,
+}
+
+/// Land provinces by id (sea and lake provinces have no buildings or
+/// victory points).
+fn land_provinces(install: &Path) -> BTreeMap<u32, LandProvince> {
+    let names = crate::map::map_files(install);
+    let map = install.join("map");
+    let continents = crate::map::read_continents(&map.join(&names.continent));
+    let mut warnings = Vec::new();
+    crate::map::read_definitions(&map.join(&names.definitions), &mut warnings)
+        .into_iter()
+        .filter(|d| d.id > 0 && d.kind == march_map::ProvinceKind::Land)
+        .map(|d| {
+            let continent = (d.continent as usize)
+                .checked_sub(1)
+                .and_then(|i| continents.get(i).cloned());
+            (
+                d.id,
+                LandProvince {
+                    coastal: d.coastal.unwrap_or(false),
+                    terrain: d.terrain,
+                    continent,
+                },
+            )
+        })
+        .collect()
+}
+
+fn yes_no(b: bool) -> String {
+    if b { "yes" } else { "no" }.to_string()
+}
+
+/// Provinces (land provinces of `map/definition.csv`): id, the English
+/// victory point name (`VICTORY_POINTS_<id>`) or the id, props `coastal`
+/// (`yes`/`no`), `terrain`, `continent` and `state` (the state it is in).
+fn provinces(
+    land: &BTreeMap<u32, LandProvince>,
+    loc: &HashMap<String, String>,
+    state_of: &HashMap<u32, String>,
+) -> Vec<GameObject> {
+    land.iter()
+        .map(|(id, p)| {
+            let mut props = BTreeMap::new();
+            props.insert("coastal".to_string(), yes_no(p.coastal));
+            props.insert("terrain".to_string(), p.terrain.clone());
+            if let Some(c) = &p.continent {
+                props.insert("continent".to_string(), c.clone());
+            }
+            if let Some(s) = state_of.get(id) {
+                props.insert("state".to_string(), s.clone());
+            }
+            GameObject {
+                id: id.to_string(),
+                name: loc
+                    .get(&format!("VICTORY_POINTS_{id}"))
+                    .cloned()
+                    .unwrap_or_else(|| id.to_string()),
+                props,
+            }
+        })
+        .collect()
+}
+
+fn states(
+    install: &Path,
+    loc: &HashMap<String, String>,
+    tags: &HashSet<&str>,
+    land: &BTreeMap<u32, LandProvince>,
+    state_of: &mut HashMap<u32, String>,
+) -> Vec<GameObject> {
     let mut out: Vec<(i64, GameObject)> = Vec::new();
     for path in files(&install.join("history/states"), "txt") {
         for node in script(&path) {
@@ -140,6 +214,30 @@ fn states(install: &Path, loc: &HashMap<String, String>, tags: &HashSet<&str>) -
             }
             if let Some(m) = child(body, "manpower").and_then(scalar) {
                 props.insert("manpower".to_string(), m);
+            }
+            // From the state's provinces: `coastal` when any is, the
+            // `continent` of the first.
+            if let Some(PdxValue::Block(items)) = child(body, "provinces") {
+                let ids: Vec<u32> = items
+                    .iter()
+                    .filter_map(|n| match n.value {
+                        PdxValue::Int(p) => u32::try_from(p).ok(),
+                        _ => None,
+                    })
+                    .collect();
+                for p in &ids {
+                    state_of.entry(*p).or_insert_with(|| id.to_string());
+                }
+                let known: Vec<&LandProvince> = ids.iter().filter_map(|p| land.get(p)).collect();
+                if !known.is_empty() {
+                    props.insert(
+                        "coastal".to_string(),
+                        yes_no(known.iter().any(|p| p.coastal)),
+                    );
+                    if let Some(c) = known.iter().find_map(|p| p.continent.clone()) {
+                        props.insert("continent".to_string(), c);
+                    }
+                }
             }
             out.push((
                 *id,
@@ -188,10 +286,16 @@ pub(crate) fn load(install: &Path) -> Result<GameData, PackError> {
     let loc = english_loc(install);
     let countries = countries(install, &loc);
     let tags: HashSet<&str> = countries.iter().map(|c| c.id.as_str()).collect();
-    let states = states(install, &loc, &tags);
+    let land = land_provinces(install);
+    let mut state_of = HashMap::new();
+    let states = states(install, &loc, &tags, &land, &mut state_of);
+    let provinces = provinces(&land, &loc, &state_of);
     let mut objects = BTreeMap::new();
     objects.insert("Country".to_string(), countries);
     objects.insert("State".to_string(), states);
+    if !provinces.is_empty() {
+        objects.insert("Province".to_string(), provinces);
+    }
     crate::game_enums::load(install, &mut objects);
     Ok(GameData { version, objects })
 }

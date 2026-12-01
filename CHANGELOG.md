@@ -75,8 +75,19 @@ stop with E0906.
 - `extend` methods can be called without `this.` in their scope
   (`advanceReforms()`), and a free `effect`/`trigger` can run in another
   scope: `owner.industrialDividend()`.
+- The mod's own flags: `flag RexBanned for Country` (prefixed name, typed;
+  `flag X for State` uses the state flag effects). `extern flag` stays for
+  flags of the game and other mods.
 
 ### HOI4 game pack
+
+- `Province(516)` and the compile-time list `provinces` (land provinces of
+  `map/definition.csv`, with `coastal`, `terrain`, `continent`, `state`);
+  province parameters typed: `addBuildingConstruction(…, province:)`,
+  `addVictoryPoints`/`setVictoryPoints`, `controlsProvince`. States gain the
+  compile-time props `coastal` and `continent`.
+- Iterators `allCountries` (`every_country`) and `allStates` (`every_state`)
+  in every scope.
 
 - Constructs `event` (country, news, state and unit leader events; options,
   `immediate`, `after`, mean time to happen) and `focusTree`/`focus`

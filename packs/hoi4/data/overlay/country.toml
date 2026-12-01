@@ -155,21 +155,21 @@ description = "Fire a unit leader event (`event … for Character`) for this cha
 game_name = "set_country_flag"
 march_name = "setFlag"
 scopes = ["Country"]
-params = [{ name = "value", ty = { ref = "Flag" } }]
+params = [{ name = "value", ty = { ref = "Flag" }, ref_match = { scope = "Country" } }]
 description = "Set a country flag."
 
 [[effect]]
 game_name = "clr_country_flag"
 march_name = "clearFlag"
 scopes = ["Country"]
-params = [{ name = "value", ty = { ref = "Flag" } }]
+params = [{ name = "value", ty = { ref = "Flag" }, ref_match = { scope = "Country" } }]
 description = "Clear a country flag."
 
 [[trigger]]
 game_name = "has_country_flag"
 march_name = "hasFlag"
 scopes = ["Country"]
-params = [{ name = "value", ty = { ref = "Flag" } }]
+params = [{ name = "value", ty = { ref = "Flag" }, ref_match = { scope = "Country" } }]
 description = "Is this country flag set."
 
 [[trigger]]

@@ -1,0 +1,15 @@
+// The mod's own flags. A flag gets a prefixed name (`<mod_id>__Name`) and
+// lives on the scope type after `for`:
+//
+//     flag RexBanned for Country      // setFlag(RexBanned), hasFlag(RexBanned)
+//     flag Fortified for State        // set_state_flag / has_state_flag
+//
+// Flags of the base game or other mods are `extern flag X = "name": Country`.
+// Nothing is written for the declaration itself: the game creates a flag
+// when it is first set.
+construct flag for scope {
+    name id prefixed
+    defines Flag
+    body: none
+    lower with hook "flag"
+}

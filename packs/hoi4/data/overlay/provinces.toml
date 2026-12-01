@@ -1,0 +1,111 @@
+# Provinces, iterators over every country/state and state flags.
+# Names checked against the HOI4 1.20 documentation
+# (crates/march-hoi4/tests/overlay.rs, ignored test with an installed game).
+
+# A province is not a scope in HOI4 (no effect or trigger lists PROVINCE):
+# `Province(4135)` is a value passed to province parameters
+# (`add_building_construction = { province = 4135 }`, vanilla
+# common/factions/goals/faction_goals_short_term.txt). Ids and props come
+# from map/definition.csv (land provinces).
+[[scope]]
+name = "Province"
+game_name = "PROVINCE"
+list = "provinces"
+reference_only = true
+
+# `every_country` / `any_country`, `every_state` / `any_state`: supported in
+# any scope (1.20 effects/triggers documentation). Iterators have one
+# `from_scope`, so each is declared for every scope type.
+[[iterator]]
+march_name = "allCountries"
+from_scope = "Country"
+to_scope = "Country"
+effect_form = "every_country"
+trigger_form = "any_country"
+
+[[iterator]]
+march_name = "allCountries"
+from_scope = "State"
+to_scope = "Country"
+effect_form = "every_country"
+trigger_form = "any_country"
+
+[[iterator]]
+march_name = "allCountries"
+from_scope = "Character"
+to_scope = "Country"
+effect_form = "every_country"
+trigger_form = "any_country"
+
+[[iterator]]
+march_name = "allStates"
+from_scope = "Country"
+to_scope = "State"
+effect_form = "every_state"
+trigger_form = "any_state"
+
+[[iterator]]
+march_name = "allStates"
+from_scope = "State"
+to_scope = "State"
+effect_form = "every_state"
+trigger_form = "any_state"
+
+[[iterator]]
+march_name = "allStates"
+from_scope = "Character"
+to_scope = "State"
+effect_form = "every_state"
+trigger_form = "any_state"
+
+# Province parameters (1.20 documentation; vanilla writes `province = 4345`
+# in set_victory_points and `controls_province = 516`).
+
+[[effect]]
+game_name = "add_victory_points"
+scopes = []
+params = [
+    { name = "province", ty = { scope = "Province" } },
+    { name = "value", ty = "int", accepts_variable = true },
+]
+description = "Add victory points to a province: `addVictoryPoints(province: Province(4345), value: 5)`."
+
+[[effect]]
+game_name = "set_victory_points"
+scopes = []
+params = [
+    { name = "province", ty = { scope = "Province" } },
+    { name = "value", ty = "int", accepts_variable = true },
+]
+description = "Set the victory points of a province."
+
+[[trigger]]
+game_name = "controls_province"
+scopes = ["Country"]
+params = [{ name = "value", ty = { scope = "Province" } }]
+description = "Does the country control this province."
+
+# State flags: `flag X for State` declarations (packs/hoi4/lib/flag.march).
+# `setFlag`/`clearFlag`/`hasFlag` pick the state form for a flag declared
+# for State (`ref_match`); the country forms are in country.toml.
+
+[[effect]]
+game_name = "set_state_flag"
+march_name = "setFlag"
+scopes = ["State"]
+params = [{ name = "value", ty = { ref = "Flag" }, ref_match = { scope = "State" } }]
+description = "Set a state flag."
+
+[[effect]]
+game_name = "clr_state_flag"
+march_name = "clearFlag"
+scopes = ["State"]
+params = [{ name = "value", ty = { ref = "Flag" }, ref_match = { scope = "State" } }]
+description = "Clear a state flag."
+
+[[trigger]]
+game_name = "has_state_flag"
+march_name = "hasFlag"
+scopes = ["State"]
+params = [{ name = "value", ty = { ref = "Flag" }, ref_match = { scope = "State" } }]
+description = "Is this state flag set."

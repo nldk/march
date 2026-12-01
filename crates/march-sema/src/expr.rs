@@ -636,6 +636,15 @@ impl<'a> Checker<'a> {
         {
             return Some(v);
         }
+        if self.is_reference_only(ty.as_deref()) {
+            if let Some((t, id)) = &literal
+                && let Some(v) = self.game_prop(t, id, name, span)
+            {
+                return Some(v);
+            }
+            self.not_a_scope(ty.as_deref().unwrap_or_default(), span);
+            return Some(TExpr::error(span));
+        }
         let d = self.data;
         if let Some(l) = d
             .links

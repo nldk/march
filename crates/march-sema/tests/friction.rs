@@ -242,3 +242,140 @@ fn free_effect_runs_in_another_scope() {
     };
     assert!(matches!(t, IrTrigger::Scoped { .. }), "{t:?}");
 }
+
+// ---- pack data: all countries, provinces, own flags -------------------------
+
+#[test]
+fn all_countries_iterator() {
+    let out = run(&in_option(
+        "for (c in allCountries where (c.stability < 50%)) { c.politicalPower += 1 }\nfor (s in allStates) { s.infrastructure += 1 }",
+    ));
+    assert_clean(&out);
+    let e = option_effects(&out, "m.1");
+    assert!(
+        matches!(&e[0], IrEffect::Iterate { effect_form, .. } if effect_form == "every_country"),
+        "{e:?}"
+    );
+    assert!(
+        matches!(&e[1], IrEffect::Iterate { effect_form, .. } if effect_form == "every_state"),
+        "{e:?}"
+    );
+}
+
+fn province_game() -> march_gamepack::GameData {
+    let mut g = game_data();
+    let mut props = std::collections::BTreeMap::new();
+    props.insert("state".to_string(), "6".to_string());
+    props.insert("coastal".to_string(), "yes".to_string());
+    g.objects.insert(
+        "Province".into(),
+        vec![march_gamepack::GameObject {
+            id: "4135".into(),
+            name: "Antwerp".into(),
+            props,
+        }],
+    );
+    g
+}
+
+#[test]
+fn building_in_one_province() {
+    let mut inp = input(&[(
+        "main",
+        &in_option(
+            "State(6).addBuildingConstruction(type: bunker, level: 2, province: Province(4135), instantBuild: true)",
+        ),
+    )]);
+    inp.game = province_game();
+    let out = check(&inp);
+    assert_clean(&out);
+    let e = option_effects(&out, "m.1");
+    let IrEffect::Scoped { body, .. } = &e[0] else {
+        panic!("{e:?}")
+    };
+    let IrEffect::Call {
+        game_name, args, ..
+    } = &body[0]
+    else {
+        panic!("{body:?}")
+    };
+    assert_eq!(game_name, "add_building_construction");
+    let province = args.iter().find(|(k, _)| k == "province").unwrap();
+    assert_eq!(province.1, IrArg::Const(PdxValue::Ident("4135".into())));
+}
+
+#[test]
+fn unknown_province_is_e0201_with_game_data() {
+    let mut inp = input(&[("main", "const P = Province(99999)\n")]);
+    inp.game = province_game();
+    assert_eq!(
+        diag(&check(&inp), "E0201").message,
+        "the game has no Province `99999`"
+    );
+}
+
+#[test]
+fn province_without_game_data_is_w0301() {
+    let out = run("const P = Province(4135)\n");
+    assert_clean(&out);
+    assert_code(&out, "W0301");
+}
+
+#[test]
+fn a_province_is_not_a_scope_to_enter() {
+    let out = run(&in_option("Province(4135).politicalPower += 1"));
+    assert_code(&out, "E0301");
+    // An effect valid in any scope still needs a scope the game can enter.
+    let out = run(&in_option(
+        "Province(4135).setVictoryPoints(province: Province(4135), value: 5)",
+    ));
+    assert_eq!(
+        diag(&out, "E0301").message,
+        "a Province is a value, not a scope the game can enter; pass it to a parameter instead"
+    );
+}
+
+#[test]
+fn controls_province_trigger() {
+    let out = run(
+        "event E for Country BEL {\n    title = \"T\"\n    desc = \"D\"\n    option \"O\" when (controlsProvince(Province(4135))) { }\n}\n",
+    );
+    assert_clean(&out);
+}
+
+#[test]
+fn own_flag_declaration() {
+    let out = run(&format!(
+        "flag RexBanned for Country\nflag Fortified for State\n{}",
+        in_option("setFlag(RexBanned)\ncapital.setFlag(Fortified)")
+    ));
+    assert_clean(&out);
+    let e = option_effects(&out, "m.1");
+    let IrEffect::Call {
+        game_name, args, ..
+    } = &e[0]
+    else {
+        panic!("{e:?}")
+    };
+    assert_eq!(game_name, "set_country_flag");
+    assert_eq!(
+        args[0].1,
+        IrArg::Const(PdxValue::Ident("m__RexBanned".into()))
+    );
+    let IrEffect::Scoped { body, .. } = &e[1] else {
+        panic!("{e:?}")
+    };
+    assert!(
+        matches!(&body[0], IrEffect::Call { game_name, .. } if game_name == "set_state_flag"),
+        "{body:?}"
+    );
+}
+
+#[test]
+fn state_flag_in_a_country_scope_is_e0301() {
+    let out = run(&format!(
+        "flag Fortified for State\n{}",
+        in_option("setFlag(Fortified)")
+    ));
+    assert_code(&out, "E0301");
+}

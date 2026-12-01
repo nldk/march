@@ -162,7 +162,7 @@ impl GamePack for Hoi4Pack {
             "spirit" => Some(&spirit::SpiritHook),
             "decisionCategory" => Some(&decision::DecisionCategoryHook),
             "character" => Some(&character::CharacterHook),
-            "option" | "focus" | "test" | "expect" | "decision" | "characterRole" => {
+            "option" | "focus" | "test" | "expect" | "decision" | "characterRole" | "flag" => {
                 Some(&event::ChildHook)
             }
             _ => None,

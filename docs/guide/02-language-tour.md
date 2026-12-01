@@ -307,7 +307,31 @@ effect developCoast() {
 ```
 
 The HOI4 pack's iterators: `ownedStates`, `controlledStates`, `neighbors`
-(countries) and `neighborStates`.
+(countries) and `neighborStates`, and from anywhere `allCountries`
+(`every_country`) and `allStates` (`every_state`):
+
+```march
+effect announce(news: Event) {
+    for (c in allCountries) {
+        c.fire(news)
+    }
+}
+```
+
+### Provinces
+
+Provinces are named like states, `Province(516)`, and checked against the
+game's map. A province is not a scope in HOI4 — you cannot run effects
+"in" it — but province parameters take one:
+
+```march
+State(6).addBuildingConstruction(type: bunker, level: 2, province: Province(516))
+setVictoryPoints(province: Province(516), value: 10)
+if (controlsProvince(Province(516))) { … }
+```
+
+In compile-time code `provinces` lists them, with `p.coastal`,
+`p.terrain`, `p.continent` and `p.state`.
 
 ### Local values
 
@@ -976,6 +1000,19 @@ another mod is declared with `: news`
 
 Mods listed in `[mods]` in `mod.toml` are read by MARCH, so their events,
 ideas and flags are usually known without `extern`.
+
+Your mod's own flags are declared, not `extern`: they get your mod's
+prefix like everything else, and `for` says where they live:
+
+```march
+flag RexBanned for Country        // showcase_belgium__RexBanned
+flag Fortified for State
+
+option "Ban Rex" {
+    setFlag(RexBanned)            // set_country_flag
+    capital.setFlag(Fortified)    // set_state_flag
+}
+```
 
 ## Build variants: `@if`
 

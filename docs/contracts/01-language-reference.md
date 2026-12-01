@@ -631,6 +631,13 @@ Primary: literal, string, path, `this`, `( expr )`, `[ list ]`, `raw_block`.
   a valid MARCH path (spec example wrote it bare).
 - `for` iterates with an optional `where (…)` filter, as in spec §5.7.
 - `static assert` failure code is E0402 (spec gave no code).
+- Provinces are referenced as `Province(516)` (HOI4 pack: a value-only
+  scope type, contract 2 §4.1 `reference_only`; checked against the
+  game's land provinces, W0301 without game data).
+- The mod's own flags are declared with the HOI4 pack's `flag` construct:
+  `flag RexBanned for Country` gets the prefixed name `<mod_id>__RexBanned`
+  (kind `Flag`); `flag X for State` makes `setFlag`/`hasFlag` write the
+  state forms.
 - States are referenced as `State(6)`; the game pack may additionally predeclare
   PascalCase names from the game's English state names when unique
   (`Brabant`). Spec examples used `Brabant`; both work if the pack provides it.

@@ -185,7 +185,14 @@ bare_literal = true     # optional: objects are named by a bare identifier (`BEL
 list = "countries"      # optional: compile-time list of all objects (also GamePack::comptime_lists)
 equals_trigger = "tag"  # optional: trigger checking "this scope is X" (scope `==`, below)
 every_effect = "every_country"  # optional: effect over every object of this type, from any scope
+reference_only = true   # optional: objects are values only, never entered as a scope (HOI4 `Province`)
 ```
+
+`reference_only`: an object of this type is passed to parameters typed
+`{ scope = "<name>" }` (written as its id) but is no scope the game can
+enter: a member, method or effect on it (`Province(5).x`, also an effect
+valid in any scope) is E0301 ("a Province is a value, not a scope the game
+can enter"). Its compile-time props are readable.
 
 `every_effect` sets `extend` variables with a non-zero default when a game
 starts (contract 1 §9.2, `GamePack::startup_effects` §6).
@@ -424,7 +431,8 @@ names map to `GameData::objects` kinds through `GamePack::comptime_lists()`
 | List | Kind | `id` | `name` | props |
 |---|---|---|---|---|
 | `countries: List<Country>` | `Country` | tag (`BEL`) from `common/country_tags/*.txt`; tags after `dynamic_tags = yes` skipped | English name (loc key = tag), else the tag | `file` (String) |
-| `states: List<State>` | `State` | state id (`6`) from `history/states/*.txt`, sorted by id | English name (loc key from `name`, e.g. `STATE_6`), else the key | `owner` (Country tag), `category` (Ident), `manpower` (Int), `march_name` (below) |
+| `states: List<State>` | `State` | state id (`6`) from `history/states/*.txt`, sorted by id | English name (loc key from `name`, e.g. `STATE_6`), else the key | `owner` (Country tag), `category` (Ident), `manpower` (Int), `coastal` (Bool: any of its land provinces is coastal), `continent` (Ident: continent of its first known province, `europe`), `march_name` (below) |
+| `provinces: List<Province>` | `Province` | land province id from `map/definition.csv` (the file `map/default.map` names), sorted | English victory point name (`VICTORY_POINTS_<id>`), else the id | `coastal` (Bool), `terrain` (Ident), `continent` (Ident, from `map/continent.txt`), `state` (the State listing it) |
 | — | `SubIdeology` | each key of an ideology's `types` in `common/ideologies/*.txt` (`conservatism`) | the id | — |
 | — | `LeaderTrait` | each key of `leader_traits` in `common/country_leader/*.txt` (country leader and advisor traits) | the id | — |
 | — | `UnitLeaderTrait` | each key of `leader_traits` in `common/unit_leader/*.txt` (army and navy leader traits; `leader_skills` files are not traits) | the id | — |
@@ -655,7 +663,17 @@ pub trait LoweringHook: Send + Sync {
 ## 7. The HOI4 pack
 
 **Overlay** (`packs/hoi4/data/overlay/`): scopes Country/State/Character
-(equality triggers `tag`, `state`; none for Character);
+(equality triggers `tag`, `state`; none for Character) and the value-only
+`Province` (`provinces.toml`; 1.20 has no PROVINCE scope: `Province(516)`
+is written `516` in province parameters: `addBuildingConstruction(…,
+province:)`, `addVictoryPoints`/`setVictoryPoints(province:, value:)`,
+`controlsProvince(Province(516))`); iterators `allCountries`
+(`every_country`/`any_country`) and `allStates` (`every_state`/`any_state`)
+in every scope; `setFlag`/`clearFlag`/`hasFlag` overloads by the flag's
+scope (`ref_match`: `set_country_flag` … for Country flags,
+`set_state_flag`/`clr_state_flag`/`has_state_flag` for `flag X for
+State`); the `flag` construct (`packs/hoi4/lib/flag.march`, `name id
+prefixed`, `defines Flag`, nothing written);
 links `capital`, `owner`, `controller` (targets `CAPITAL`, `OWNER`,
 `CONTROLLER`; equality triggers `is_owned_by`, `is_controlled_by`); iterators `ownedStates`,
 `controlledStates`, `neighbors`, `neighborStates`; enums `Ideology` and

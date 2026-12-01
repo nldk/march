@@ -25,14 +25,14 @@ type Date = (i64, i64, i64);
 pub(crate) struct Hoi4Map;
 
 /// File names from `map/default.map`.
-struct MapFiles {
-    definitions: String,
+pub(crate) struct MapFiles {
+    pub(crate) definitions: String,
     provinces: String,
     adjacencies: String,
-    continent: String,
+    pub(crate) continent: String,
 }
 
-fn map_files(install: &Path) -> MapFiles {
+pub(crate) fn map_files(install: &Path) -> MapFiles {
     let nodes = read_text(&install.join("map/default.map"))
         .map(|t| read_script(&t, FileId(0)).0)
         .unwrap_or_default();
@@ -144,7 +144,7 @@ fn source_warning(path: &Path, message: impl Into<String>) -> MapWarning {
 }
 
 /// `definition.csv`: `id;r;g;b;type;coastal;terrain;continent`.
-fn read_definitions(path: &Path, warnings: &mut Vec<MapWarning>) -> Vec<ProvinceDef> {
+pub(crate) fn read_definitions(path: &Path, warnings: &mut Vec<MapWarning>) -> Vec<ProvinceDef> {
     let Some(text) = read_text(path) else {
         warnings.push(source_warning(path, "cannot be read"));
         return Vec::new();
@@ -227,7 +227,7 @@ fn read_adjacencies(path: &Path, warnings: &mut Vec<MapWarning>) -> Vec<Adjacenc
 }
 
 /// `continent.txt`: `continents = { europe … }`.
-fn read_continents(path: &Path) -> Vec<String> {
+pub(crate) fn read_continents(path: &Path) -> Vec<String> {
     let nodes = read_text(path)
         .map(|t| read_script(&t, FileId(0)).0)
         .unwrap_or_default();

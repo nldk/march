@@ -112,6 +112,7 @@ fn parse_calls(text: &str, scopes: &mut Vec<ScopeDef>) -> Vec<CallDef> {
                     list: None,
                     equals_trigger: None,
                     every_effect: None,
+                    reference_only: false,
                 });
             }
             call_scopes.push(march);
@@ -372,6 +373,7 @@ fn value_scope(game: &str, data: &mut PackData) -> String {
         list: None,
         equals_trigger: None,
         every_effect: None,
+        reference_only: false,
     });
     name
 }

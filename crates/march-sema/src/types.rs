@@ -152,6 +152,27 @@ impl<'a> Checker<'a> {
         self.data.scopes.iter().any(|s| s.name == name)
     }
 
+    /// A scope type whose objects are values only (`ScopeDef::reference_only`).
+    pub fn is_reference_only(&self, name: Option<&str>) -> bool {
+        name.is_some_and(|n| {
+            self.data
+                .scopes
+                .iter()
+                .any(|s| s.name == n && s.reference_only)
+        })
+    }
+
+    /// E0301 for using a value-only object (a Province) as a scope.
+    pub fn not_a_scope(&mut self, ty: &str, span: march_diagnostics::Span) {
+        self.error(
+            crate::codes::WRONG_SCOPE,
+            format!(
+                "a {ty} is a value, not a scope the game can enter; pass it to a parameter instead"
+            ),
+            span,
+        );
+    }
+
     pub fn is_enum_type(&self, name: &str) -> bool {
         self.data.enums.iter().any(|e| e.name == name)
     }
