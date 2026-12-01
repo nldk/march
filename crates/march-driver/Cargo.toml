@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+dunce.workspace = true
 march-diagnostics.workspace = true
 march-syntax.workspace = true
 march-ir.workspace = true
@@ -18,6 +19,9 @@ march-build.workspace = true
 march-lsp.workspace = true
 
 [dev-dependencies]
+lsp-server.workspace = true
+lsp-types.workspace = true
+serde_json.workspace = true
 march-hoi4.workspace = true
 tempfile.workspace = true
 

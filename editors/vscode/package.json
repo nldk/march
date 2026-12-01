@@ -1,7 +1,7 @@
 {
   "name": "march",
   "displayName": "MARCH",
-  "description": "MARCH language support: syntax highlighting and the `march lsp` language server (errors as you type, completion, hover, go to definition, outline, formatting).",
+  "description": "MARCH language support: syntax highlighting and the type-aware `march lsp` language server (errors and quick fixes as you type, scope-aware completion, signature help, hover with types and generated IDs, go to definition, find references, rename, inlay hints, outline, formatting).",
   "version": "0.1.0",
   "license": "MIT OR Apache-2.0",
   "publisher": "march-lang",
@@ -37,6 +37,16 @@
           "type": "string",
           "default": "march",
           "description": "The `march` executable the language server runs as (`<serverPath> lsp`). A bare name is looked up on PATH."
+        },
+        "march.inlayHints.generatedIds": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the generated game ID after declaration names (`event Crisis` → `belgium_rework.3`)."
+        },
+        "march.inlayHints.parameterNames": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show parameter names before positional arguments of calls (`give(state: capital)`)."
         },
         "march.trace.server": {
           "type": "string",

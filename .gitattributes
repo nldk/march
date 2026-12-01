@@ -1,1 +1,13 @@
+# LF everywhere, also in Windows checkouts (core.autocrlf=true would turn
+# sources, snapshots and test fixtures into CRLF and break byte-exact tests).
+* text=auto eol=lf
+
+# This example must keep its CRLF line endings and BOM.
 examples/valid/crlf_bom.march -text
+
+*.png binary
+*.dds binary
+*.tga binary
+*.ico binary
+*.ttf binary
+*.otf binary

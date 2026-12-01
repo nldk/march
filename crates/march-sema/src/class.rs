@@ -232,7 +232,7 @@ impl<'a> Checker<'a> {
             cx.module = self.items[level.class].module;
             cx.push_frame();
             for (n, v) in &level.bindings {
-                cx.bind(n, v.clone(), false);
+                crate::symbols::bind_class_value(cx, decl, n, v.clone());
             }
             for e in &decl.entries {
                 if let ClassEntry::Body(b) = e {
@@ -248,7 +248,7 @@ impl<'a> Checker<'a> {
             cx.module = self.items[level.class].module;
             cx.push_frame();
             for (n, v) in &level.bindings {
-                cx.bind(n, v.clone(), false);
+                crate::symbols::bind_class_value(cx, decl, n, v.clone());
             }
             for e in &decl.entries {
                 if let ClassEntry::Body(b) = e {

@@ -10,11 +10,26 @@ it, install it, and edit it with live feedback in VS Code.
 
 ## Install `march`
 
-MARCH is written in Rust. You need the Rust toolchain once; after that
-`march` is a single program.
+MARCH is written in Rust and runs on Linux, Windows (10 and later) and
+macOS. You need the Rust toolchain and Git once; after that `march` is a
+single program.
 
-1. Install Rust from <https://rustup.rs> (on Linux:
-   `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`).
+1. Install Rust and Git:
+
+   - **Linux:** `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`,
+     and Git from your distribution (`sudo apt install git`,
+     `sudo pacman -S git`, …).
+   - **Windows:** download and run `rustup-init.exe` from
+     <https://rustup.rs>. Accept its offer to install the Visual Studio
+     Build Tools ("Desktop development with C++"): Rust needs their linker.
+     Install Git from <https://git-scm.com/download/win>. Then open a new
+     terminal (PowerShell or Windows Terminal) so the `PATH` changes apply.
+   - **macOS:** run `xcode-select --install` (Apple's command line tools:
+     the linker and Git), then
+     `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`.
+
+   The repository pins its Rust version (`rust-toolchain.toml`); rustup
+   downloads it on the first build.
 2. Get the MARCH source and install the `march` command:
 
    ```sh
@@ -34,7 +49,9 @@ MARCH is written in Rust. You need the Rust toolchain once; after that
 The HOI4 game pack (the data that tells MARCH which effects, triggers and
 scopes exist) is compiled into the `march` binary, so nothing else needs to
 be copied. The first time `march` runs it unpacks that data into its cache
-folder (`~/.cache/march/bundled-packs/` on Linux). If you want to edit the
+folder (`~/.cache/march/bundled-packs/` on Linux,
+`~/Library/Caches/march/bundled-packs/` on macOS,
+`%LOCALAPPDATA%\march\bundled-packs\` on Windows). If you want to edit the
 pack data without rebuilding `march`, point `MARCH_PACKS_DIR` at a folder
 that contains `hoi4/` (see [How it works](06-how-it-works.md#where-march-finds-a-game-pack)).
 
@@ -43,9 +60,11 @@ command again.
 
 ### Tell MARCH about your game (optional but recommended)
 
-MARCH finds a Steam install of HOI4 by itself (all Steam library folders
-are searched). If yours is somewhere else, pass `--game-dir <folder>` or set
-`MARCH_GAME_DIR`.
+MARCH finds a Steam install of HOI4 by itself: it looks up Steam (Windows:
+the registry, then `Program Files`; macOS:
+`~/Library/Application Support/Steam`; Linux: the native, Flatpak and Snap
+Steam folders) and searches all its library folders. If yours is somewhere
+else, pass `--game-dir <folder>` or set `MARCH_GAME_DIR`.
 
 Then run once, and again after each game update:
 
@@ -192,6 +211,11 @@ mod folder together with `belgium_rework.mod`:
 | Windows | `Documents\Paradox Interactive\Hearts of Iron IV\mod` |
 | macOS | `~/Documents/Paradox Interactive/Hearts of Iron IV/mod` |
 
+On Windows "Documents" is your real Documents folder, wherever it is: if
+OneDrive (or a company policy) moved it, for example to
+`C:\Users\you\OneDrive\Documents`, MARCH installs there, just like the
+game.
+
 (`--mod-dir <folder>` installs somewhere else.) `march install` only ever
 touches `belgium_rework/` and `belgium_rework.mod` in that folder; other
 mods are left alone.
@@ -233,9 +257,21 @@ that does nothing. Use `--no-install` to only rebuild.
 ## Editor support (VS Code)
 
 The VS Code extension in `editors/vscode` gives you syntax highlighting and
-runs `march lsp` for errors as you type, completion of effects, triggers,
-properties and your own names, hover documentation, go to definition, an
-outline and formatting on save.
+runs `march lsp`, which type-checks your project as you type:
+
+- errors, warnings and lints as you type, with quick fixes (`5` → `5%`,
+  camelCase names, `AND` → `&&`, `@allow(…)`, missing imports,
+  `@renamedFrom` for renamed IDs);
+- completion that knows the scope (`capital.` offers `State` members) and
+  whether you are writing a condition or an effect, named arguments, enum
+  values, tags and states, and snippets for events, focus trees and focuses;
+- signature help, and hover showing types with units, scopes, generated
+  game IDs (`belgium_rework.3`) and localisation text;
+- go to definition, find references and rename across files — renaming an
+  event or focus adds `@renamedFrom(OldName)` so old saves keep working;
+- inlay hints with generated IDs and parameter names (settings
+  `march.inlayHints.generatedIds` / `march.inlayHints.parameterNames`),
+  workspace symbols, folding, an outline and formatting on save.
 
 ```sh
 cd editors/vscode
@@ -248,7 +284,8 @@ code --install-extension march-0.1.0.vsix
 The extension starts `march` from your `PATH`. If VS Code cannot find it
 (common on Windows or when VS Code was started from a desktop icon), set
 **MARCH: Server Path** (`march.serverPath`) to the full path, for example
-`/home/you/.cargo/bin/march`. Details: `editors/vscode/README.md`.
+`/home/you/.cargo/bin/march` (Windows: `C:\Users\you\.cargo\bin\march.exe`,
+macOS: `/Users/you/.cargo/bin/march`). Details: `editors/vscode/README.md`.
 
 Other editors that speak the Language Server Protocol can run `march lsp`
 on stdin/stdout.

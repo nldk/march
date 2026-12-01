@@ -3,6 +3,7 @@
 
 pub mod checks;
 pub mod data;
+pub mod platform;
 
 use checks::CheckRules;
 use data::PackData;
@@ -216,6 +217,13 @@ pub trait GamePack: Send + Sync {
     /// there (in every object of the variable's scope type, through
     /// `[[scope]] every_effect`). `None` (default): such defaults are E0311.
     fn startup_effects(&self, _mod_id: &str) -> Option<StartupEffects> {
+        None
+    }
+
+    /// How to read the game's map (province bitmap, provinces, states,
+    /// countries) for the Studio's map view: `march_map::load_cached(source,
+    /// install, cache)`. `None` → this game has no map support.
+    fn map_source(&self) -> Option<&dyn march_map::MapSource> {
         None
     }
 }

@@ -216,6 +216,15 @@ pub fn param_type_text(p: &ParamDef) -> String {
     }
 }
 
+/// The name a pack parameter is written with in MARCH: its `march_name`,
+/// else its game name in camelCase (`instant_build` → `instantBuild`).
+pub fn param_name(p: &ParamDef) -> String {
+    match &p.march_name {
+        Some(n) => n.clone(),
+        None => march_gamepack::data::camel_case(&p.name),
+    }
+}
+
 /// `addPoliticalPower(value: Int)`.
 pub fn call_signature(c: &CallDef) -> String {
     let params: Vec<String> = c
@@ -223,7 +232,7 @@ pub fn call_signature(c: &CallDef) -> String {
         .iter()
         .map(|p| {
             let opt = if p.optional { "?" } else { "" };
-            format!("{}{opt}: {}", p.march_name(), param_type_text(p))
+            format!("{}{opt}: {}", param_name(p), param_type_text(p))
         })
         .collect();
     format!("{}({})", c.march_name, params.join(", "))

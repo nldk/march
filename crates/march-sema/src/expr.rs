@@ -101,7 +101,7 @@ pub(crate) fn assignable(from: &Type, to: &Type) -> bool {
 }
 
 impl<'a> Checker<'a> {
-    pub fn expr(&mut self, cx: &mut Ctx, e: &Expr, expect: Option<&Type>) -> TExpr {
+    pub(crate) fn expr_raw(&mut self, cx: &mut Ctx, e: &Expr, expect: Option<&Type>) -> TExpr {
         let span = e.span;
         if cx.mode == Mode::Comptime && !self.comptime_step(span) {
             return TExpr::error(span);
@@ -240,7 +240,7 @@ impl<'a> Checker<'a> {
 
     /// Resolves the first segment of a path; returns the value and how many
     /// segments it consumed (module aliases and enum types take two).
-    fn name_value(
+    pub(crate) fn name_value_raw(
         &mut self,
         cx: &mut Ctx,
         name: &Ident,
@@ -683,7 +683,7 @@ impl<'a> Checker<'a> {
     }
 
     /// `base.field`.
-    pub fn member(&mut self, cx: &mut Ctx, base: TExpr, field: &Ident) -> TExpr {
+    pub(crate) fn member_raw(&mut self, cx: &mut Ctx, base: TExpr, field: &Ident) -> TExpr {
         let span = base.span.join_or(field.span);
         let name = field.text.as_str();
         match &base.kind {

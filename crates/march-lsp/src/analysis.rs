@@ -9,7 +9,8 @@ use crate::workspace;
 use lsp_types::CompletionItemKind;
 use march_build::session::PackRegistration;
 use march_diagnostics::{Diagnostic, FileId, Span};
-use march_gamepack::GamePack;
+use march_gamepack::{GameData, GamePack};
+use march_sema::SymbolTable;
 use march_syntax::ast;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -50,6 +51,25 @@ pub trait Semantics: Send {
     fn hover(&self, _file: FileId, _offset: u32) -> Option<String> {
         None
     }
+
+    /// The resolution table of the last [`Semantics::check`] (same files):
+    /// what names resolve to, expression types, block scopes, generated
+    /// IDs. Type-aware hover, navigation, rename and completion use it.
+    fn symbols(&self) -> Option<Arc<SymbolTable>> {
+        None
+    }
+
+    /// The game's objects (tags, states…) for pack `pack`, once loaded.
+    fn game(&self, _pack: &str) -> Option<Arc<GameData>> {
+        None
+    }
+}
+
+/// One check of a group of files.
+#[derive(Default)]
+pub struct Checked {
+    pub diags: Vec<Diagnostic>,
+    pub symbols: Option<Arc<SymbolTable>>,
 }
 
 /// No semantic analysis: parse diagnostics and syntactic features only.
@@ -110,10 +130,12 @@ pub struct Analysis {
     by_path: HashMap<PathBuf, FileId>,
     /// Loaded projects: root folder → `mod.game`.
     projects: HashMap<PathBuf, Option<String>>,
+    /// Loaded projects: root folder → `mod.id`.
+    mod_ids: HashMap<PathBuf, String>,
     semantics: Box<dyn Semantics>,
     /// [`Semantics::check`] results by checked file group; cleared on
     /// every change.
-    semantic_diags: HashMap<Vec<FileId>, Vec<Diagnostic>>,
+    semantic: HashMap<Vec<FileId>, Checked>,
     packs: &'static [PackRegistration],
     /// Packs by id, loaded on first use; `None` = failed to load.
     loaded: HashMap<&'static str, Option<Arc<PackInfo>>>,
@@ -123,12 +145,11 @@ pub struct Analysis {
 
 /// The key a path is stored under: canonical when it exists (or its folder does).
 pub fn normalize(path: &Path) -> PathBuf {
-    if let Ok(p) = path.canonicalize() {
+    if let Ok(p) = dunce::canonicalize(path) {
         return p;
     }
     match (path.parent(), path.file_name()) {
-        (Some(dir), Some(name)) => dir
-            .canonicalize()
+        (Some(dir), Some(name)) => dunce::canonicalize(dir)
             .map(|d| d.join(name))
             .unwrap_or_else(|_| path.to_owned()),
         _ => path.to_owned(),
@@ -141,8 +162,9 @@ impl Analysis {
             files: Vec::new(),
             by_path: HashMap::new(),
             projects: HashMap::new(),
+            mod_ids: HashMap::new(),
             semantics,
-            semantic_diags: HashMap::new(),
+            semantic: HashMap::new(),
             packs,
             loaded: HashMap::new(),
             pack_errors: Vec::new(),
@@ -204,7 +226,7 @@ impl Analysis {
     /// Adds or replaces the text of `path` (keeping its `open` flag); returns its id.
     fn put(&mut self, path: &Path, text: String, origin: Origin) -> FileId {
         let path = normalize(path);
-        self.semantic_diags.clear();
+        self.semantic.clear();
         match self.by_path.get(&path) {
             Some(&id) => {
                 let open = self.files[id.0 as usize].open;
@@ -236,6 +258,9 @@ impl Analysis {
         if !self.projects.contains_key(&root) {
             let project = workspace::load(&root);
             self.projects.insert(root.clone(), project.game);
+            if let Some(m) = project.mod_id {
+                self.mod_ids.insert(root.clone(), m);
+            }
             for (file, text) in project.files {
                 let open = self.file_of(&file).is_some_and(|id| self.doc(id).open);
                 if open {
@@ -266,7 +291,7 @@ impl Analysis {
     /// file leaves the analysis. Returns the file's id.
     pub fn close(&mut self, path: &Path) -> Option<FileId> {
         let id = *self.by_path.get(&normalize(path))?;
-        self.semantic_diags.clear();
+        self.semantic.clear();
         let doc = &self.files[id.0 as usize];
         let disk = match doc.origin {
             Origin::Loose => None,
@@ -295,6 +320,14 @@ impl Analysis {
             .collect()
     }
 
+    /// The project root and `mod.id` of `id`'s project.
+    pub fn project_of(&self, id: FileId) -> Option<(PathBuf, Option<String>)> {
+        match &self.doc(id).origin {
+            Origin::Project(root) => Some((root.clone(), self.mod_ids.get(root).cloned())),
+            _ => None,
+        }
+    }
+
     /// Live files.
     pub fn files(&self) -> impl Iterator<Item = (FileId, &Document)> {
         self.files
@@ -307,7 +340,7 @@ impl Analysis {
     /// Parse diagnostics plus the semantic layer's diagnostics for `id`.
     /// The files checked together with `id`: its project (or itself when
     /// outside one) and the `lib/` files of its pack.
-    fn check_group(&mut self, id: FileId) -> Vec<FileId> {
+    pub(crate) fn group_of(&mut self, id: FileId) -> Vec<FileId> {
         let pack = self.pack_for(id).map(|p| p.id.clone());
         let origin = self.doc(id).origin.clone();
         let mut group: Vec<FileId> = self
@@ -328,8 +361,35 @@ impl Analysis {
 
     /// Parse diagnostics plus the semantic layer's diagnostics for `id`.
     pub fn diagnostics(&mut self, id: FileId) -> Vec<Diagnostic> {
-        let group = self.check_group(id);
-        if !self.semantic_diags.contains_key(&group) {
+        let group = self.checked_group(id);
+        let mut out = self.doc(id).parse_diags.clone();
+        out.extend(
+            self.semantic[&group]
+                .diags
+                .iter()
+                .filter(|d| d.primary.span.file == id)
+                .cloned(),
+        );
+        out
+    }
+
+    /// The resolution table covering `id` (checked now if an edit made the
+    /// last one stale).
+    pub fn table(&mut self, id: FileId) -> Option<Arc<SymbolTable>> {
+        let group = self.checked_group(id);
+        self.semantic[&group].symbols.clone()
+    }
+
+    /// Game objects for the pack of `id`, when the semantic layer loaded them.
+    pub fn game(&mut self, id: FileId) -> Option<Arc<GameData>> {
+        let pack = self.pack_id_for(id)?;
+        self.semantics.game(pack)
+    }
+
+    /// The group of `id`, checked.
+    fn checked_group(&mut self, id: FileId) -> Vec<FileId> {
+        let group = self.group_of(id);
+        if !self.semantic.contains_key(&group) {
             let pack = self.pack_for(id);
             let parsed: Vec<ParsedFile> = group
                 .iter()
@@ -347,16 +407,11 @@ impl Analysis {
             let diags = self
                 .semantics
                 .check(&parsed, pack.as_ref().map(|p| p.pack.as_ref()));
-            self.semantic_diags.insert(group.clone(), diags);
+            let symbols = self.semantics.symbols();
+            self.semantic
+                .insert(group.clone(), Checked { diags, symbols });
         }
-        let mut out = self.doc(id).parse_diags.clone();
-        out.extend(
-            self.semantic_diags[&group]
-                .iter()
-                .filter(|d| d.primary.span.file == id)
-                .cloned(),
-        );
-        out
+        group
     }
 
     /// Formatted text, or `None` when the file has syntax errors.
@@ -380,14 +435,24 @@ impl Analysis {
                 names.push((sym.name.clone(), kind, sym.detail.clone()));
             }
         }
-        let scope = self.semantics.scope_at(id, offset);
-        crate::completion::complete(
-            self.doc(id),
-            pack.as_deref(),
-            &names,
-            offset,
-            scope.as_deref(),
-        )
+        let scope_hint = self.semantics.scope_at(id, offset);
+        let table = self.table(id);
+        let call = crate::calls::call_at(&self.doc(id).text, offset).map(|site| {
+            let sig = self.signature_of(id, &site);
+            (site, sig)
+        });
+        let game = self.game(id);
+        let env = crate::completion::Env {
+            doc: self.doc(id),
+            file: id,
+            pack: pack.as_deref(),
+            project: &names,
+            table: table.as_deref(),
+            game: game.as_deref(),
+            scope_hint,
+            call,
+        };
+        crate::completion::complete(&env, offset)
     }
 
     /// Referable symbols named `name` in live files, those of `from` first.
@@ -405,6 +470,15 @@ impl Analysis {
     pub fn hover(&mut self, id: FileId, offset: u32) -> Option<(String, u32, u32)> {
         let pack = self.pack_for(id);
         let word = crate::hover::word_at(&self.doc(id).text, offset)?;
+        if !word.attribute
+            && let Some((md, start, end)) = self.typed_hover(id, offset)
+        {
+            let md = match self.semantics.hover(id, offset) {
+                Some(extra) => format!("{extra}\n\n---\n\n{md}"),
+                None => md,
+            };
+            return Some((md, start, end));
+        }
         let project = || {
             let (_, sym) = *self.symbols_named(id, &word.text).first()?;
             Some(symbol_markdown(sym))
@@ -437,6 +511,9 @@ impl Analysis {
         if let Some(span) = self.semantics.definition(id, offset) {
             return vec![(span.file, span)];
         }
+        if let Some(spans) = self.typed_definition(id, offset) {
+            return spans.into_iter().map(|s| (s.file, s)).collect();
+        }
         let Some(word) = crate::hover::word_at(&self.doc(id).text, offset) else {
             return Vec::new();
         };
@@ -461,7 +538,14 @@ impl Analysis {
                 }
             }
         }
-        crate::semantic::tokens(self.doc(id), pack.as_deref(), &project)
+        let table = self.table(id);
+        crate::semantic::tokens(
+            self.doc(id),
+            id,
+            pack.as_deref(),
+            &project,
+            table.as_deref(),
+        )
     }
 }
 
@@ -482,8 +566,11 @@ impl Analysis {
             if let Some(root) = key.parent()
                 && self.projects.contains_key(root)
             {
-                let game = workspace::load(root).game;
-                self.projects.insert(root.to_owned(), game);
+                let project = workspace::load(root);
+                self.projects.insert(root.to_owned(), project.game);
+                if let Some(m) = project.mod_id {
+                    self.mod_ids.insert(root.to_owned(), m);
+                }
             }
             return;
         }
@@ -502,7 +589,7 @@ impl Analysis {
             }
             Err(_) => {
                 if let Some(id) = known {
-                    self.semantic_diags.clear();
+                    self.semantic.clear();
                     self.files[id.0 as usize].live = false;
                 }
             }

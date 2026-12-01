@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+dunce.workspace = true
 lsp-server.workspace = true
 lsp-types.workspace = true
 serde.workspace = true
@@ -14,6 +15,7 @@ march-syntax.workspace = true
 march-gamepack.workspace = true
 march-build.workspace = true
 march-project.workspace = true
+march-sema.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

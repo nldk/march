@@ -69,6 +69,14 @@ stop with E0906.
 - Game data for compile-time code: states (owner, category, manpower, name)
   and country tags from the installed game.
 
+- Map data for MARCH Studio (`march-map`, through `GamePack::map_source`):
+  the province bitmap as a GPU-ready id raster, provinces (neighbours,
+  coast, terrain, label positions), 1936 states (owner, controller, cores,
+  claims, buildings, victory points), country colours and names, strategic
+  regions, border segments by kind, a binary cache (warm load 0.14 s) and
+  an edit model with undo. `cargo run -p march-map --example render` draws
+  the political map.
+
 ### Tool
 
 - `march new`, `build`, `check`, `install`, `watch` (with in-game reload
@@ -96,12 +104,22 @@ stop with E0906.
 - The HOI4 pack is compiled into the binary: `cargo install --path
   crates/march-cli` gives a self-contained `march`; `MARCH_PACKS_DIR` or a
   `packs/` folder next to the binary override it.
+- Linux, Windows and macOS: on Windows the mod folder follows the
+  Documents folder wherever it is (also when OneDrive moved it), Steam is
+  found through the registry, and coloured output works in the classic
+  console; on macOS the mod folder is `~/Documents/Paradox Interactive/…`
+  and Steam is found in `~/Library/Application Support/Steam`.
+  `scripts/cross-check.sh` checks that everything compiles for both.
 
 ### Editor
 
-- Language server: diagnostics as you type, completion, hover with game
-  pack documentation, go to definition, outline, formatting, semantic
-  highlighting.
+- Type-aware language server: diagnostics and lints as you type with quick
+  fixes, scope- and context-aware completion with snippets, signature help,
+  hover with types, scopes, generated IDs and localisation, go to
+  definition/type definition, references, highlights, rename (adds
+  `@renamedFrom` for declarations with generated IDs), inlay hints,
+  workspace symbols, folding, document links, outline, formatting,
+  semantic highlighting. It never fetches libraries.
 - VS Code extension (`editors/vscode`) with a TextMate grammar.
 
 ### Not yet

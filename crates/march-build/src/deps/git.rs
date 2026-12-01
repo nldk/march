@@ -18,6 +18,8 @@ pub struct GitCache {
     root: PathBuf,
     /// URLs already fetched in this run (fetch at most once).
     fetched: RefCell<HashSet<String>>,
+    /// Never touch the network: `update` fails instead.
+    offline: bool,
 }
 
 fn git<I, S>(args: I) -> Result<String, String>
@@ -56,7 +58,14 @@ impl GitCache {
         GitCache {
             root: cache_dir.join("git"),
             fetched: RefCell::default(),
+            offline: false,
         }
+    }
+
+    /// The same cache, without network access when `offline`.
+    pub fn offline(mut self, offline: bool) -> GitCache {
+        self.offline = offline;
+        self
     }
 
     /// Folder name for a URL: last path segment + hash, so different URLs
@@ -96,6 +105,11 @@ impl GitCache {
     pub fn update(&self, url: &str) -> Result<(), String> {
         if self.fetched.borrow().contains(url) {
             return Ok(());
+        }
+        if self.offline {
+            return Err(format!(
+                "{url} is not in the library cache (offline: run `march build` to fetch it)"
+            ));
         }
         let db = self.db(url);
         if db.is_dir() {
