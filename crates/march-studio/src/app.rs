@@ -28,6 +28,7 @@ use egui::{Key, KeyboardShortcut, Modifiers};
 use egui_dock::{DockArea, DockState};
 use march_build::variant::{DEFAULT_VARIANT, VariantSpec};
 use march_diagnostics::LineIndex;
+use march_driver::GameSource;
 use march_edit::{DeclPath, EditError, EditOp, ExternalChange};
 use march_gamepack::{GamePack, Os};
 use march_project::Manifest;
@@ -92,6 +93,8 @@ pub struct ProjectState {
     game_install: Option<PathBuf>,
     default_mod_dir: Option<PathBuf>,
     error_log: Option<PathBuf>,
+    notify_set: bool,
+    checked_variant: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -119,18 +122,8 @@ pub struct Studio {
     queued: Vec<Action>,
 }
 
-pub fn describe(e: &EditError) -> String {
-    match e {
-        EditError::NotFound(d) => format!(
-            "{} was not found in {}",
-            d.segments
-                .last()
-                .map_or("the declaration", |s| s.1.as_str()),
-            d.file.display()
-        ),
-        EditError::Broken { file, message } => format!("{}: {message}", file.display()),
-        EditError::Invalid(m) | EditError::Io(m) => m.clone(),
-    }
+fn describe(e: &EditError) -> String {
+    e.to_string()
 }
 
 /// Sum of document versions and count: changes whenever any text changes.
@@ -221,7 +214,8 @@ impl Studio {
             .or_else(|| pack.detect_install());
         let default_mod_dir = pack.default_mod_dir(Os::current());
         let error_log = march_build::checks::error_log_path(&*pack);
-        let ws = Workspace::open(&root, pack).map_err(|e| describe(&e))?;
+        let mut ws = Workspace::open(&root, pack).map_err(|e| describe(&e))?;
+        ws.set_game_source(GameSource::Install(game_install.clone()));
         let mut variants = vec![DEFAULT_VARIANT.to_owned()];
         variants.extend(
             manifest
@@ -276,6 +270,8 @@ impl Studio {
             game_install,
             default_mod_dir,
             error_log,
+            notify_set: false,
+            checked_variant: DEFAULT_VARIANT.to_owned(),
             ws,
             root: root.clone(),
             name: name.clone(),
@@ -425,10 +421,35 @@ impl Studio {
             p.job = None;
         }
 
-        // Files changed on disk.
-        if now.duration_since(p.last_poll) >= POLL_EVERY {
+        // A finished background check repaints, so its results show at once.
+        if !p.notify_set {
+            let ctx = ctx.clone();
+            p.ws.set_check_notify(Arc::new(move || ctx.request_repaint()));
+            p.notify_set = true;
+        }
+        // The variant to check is the one selected in the toolbar.
+        if p.checked_variant != p.variant {
+            p.ws.set_variant(variant_spec(&p.variant), false);
+            p.checked_variant = p.variant.clone();
+            p.checked_version = None;
+        }
+
+        // Files changed on disk: the watcher's events every second, a full
+        // rescan when the window gets the focus back (it may have missed
+        // something while another program had it).
+        let regained = ctx.input(|i| {
+            i.events
+                .iter()
+                .any(|e| matches!(e, egui::Event::WindowFocused(true)))
+        });
+        if regained || now.duration_since(p.last_poll) >= POLL_EVERY {
             p.last_poll = now;
-            for change in p.ws.poll_external() {
+            let changes = if regained {
+                p.ws.rescan()
+            } else {
+                p.ws.poll_external()
+            };
+            for change in changes {
                 match change {
                     ExternalChange::Reloaded(f) => {
                         p.console.push(
@@ -655,16 +676,20 @@ impl Studio {
 
         // External change while dirty.
         if let Some(file) = p.conflicts.front().map(Path::to_owned) {
+            let Some(disk) = p.ws.conflict_text(&file).map(|d| d.map(str::to_owned)) else {
+                // Resolved meanwhile (e.g. the file went back to our text).
+                p.conflicts.pop();
+                return;
+            };
             let mine =
                 p.ws.document(&file)
                     .map(|d| d.text.clone())
                     .unwrap_or_default();
-            let disk = std::fs::read_to_string(p.root.join(&file)).unwrap_or_default();
             match dialogs::conflict(
                 ctx,
                 &file,
                 &mine,
-                &disk,
+                disk.as_deref(),
                 p.conflicts.show_diff,
                 p.conflicts.len() - 1,
             ) {
@@ -981,12 +1006,16 @@ fn live_diag(ws: &Workspace, file: &Path, d: &march_diagnostics::Diagnostic) -> 
     }
 }
 
-fn start(kind: JobKind, p: &mut ProjectState, settings: &Settings, tc: &Toolchain) -> RunningJob {
-    let variant = if p.variant == DEFAULT_VARIANT {
+fn variant_spec(name: &str) -> VariantSpec {
+    if name == DEFAULT_VARIANT {
         VariantSpec::Default
     } else {
-        VariantSpec::Named(p.variant.clone())
-    };
+        VariantSpec::Named(name.to_owned())
+    }
+}
+
+fn start(kind: JobKind, p: &mut ProjectState, settings: &Settings, tc: &Toolchain) -> RunningJob {
+    let variant = variant_spec(&p.variant);
     let req = JobRequest {
         kind: kind.clone(),
         project: p.root.clone(),
@@ -1117,6 +1146,9 @@ fn project_ui(
     actions: &mut Vec<Action>,
 ) {
     let dirty = dirty_files(&p.ws).len();
+    let current = current_file(p);
+    let can_undo = current.as_deref().is_some_and(|f| p.ws.can_undo(f));
+    let can_redo = current.as_deref().is_some_and(|f| p.ws.can_redo(f));
     let bar_fill = ui.visuals().faint_bg_color;
     egui::Panel::top("toolbar")
         .frame(
@@ -1139,12 +1171,14 @@ fn project_ui(
                     running,
                     watching: p.watch.is_some(),
                     dirty_files: dirty,
+                    can_undo,
+                    can_redo,
                 },
                 actions,
             );
         });
     let (errors, warnings) = p.console.counts();
-    let current = current_file(p).map(|f| f.to_string_lossy().replace('\\', "/"));
+    let current = current.map(|f| f.to_string_lossy().replace('\\', "/"));
     egui::Panel::bottom("status")
         .frame(
             egui::Frame::new()

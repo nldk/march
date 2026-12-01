@@ -17,6 +17,9 @@ pub struct ToolbarState<'a> {
     /// The game was started and its log is being watched.
     pub watching: bool,
     pub dirty_files: usize,
+    /// Undo and redo are possible in the current file.
+    pub can_undo: bool,
+    pub can_redo: bool,
 }
 
 fn job_label(kind: &JobKind) -> &'static str {
@@ -212,10 +215,10 @@ pub fn toolbar(ui: &mut Ui, s: ToolbarState<'_>, actions: &mut Vec<Action>) {
             .on_hover_text("Variant to build and play ([variants] in mod.toml)");
         ui.add_space(4.0);
         ui.separator();
-        if kit::icon_button(ui, icons::ARROW_U_UP_LEFT, "Undo (Ctrl+Z)", true).clicked() {
+        if kit::icon_button(ui, icons::ARROW_U_UP_LEFT, "Undo (Ctrl+Z)", s.can_undo).clicked() {
             actions.push(Action::Undo);
         }
-        if kit::icon_button(ui, icons::ARROW_U_UP_RIGHT, "Redo (Ctrl+Y)", true).clicked() {
+        if kit::icon_button(ui, icons::ARROW_U_UP_RIGHT, "Redo (Ctrl+Y)", s.can_redo).clicked() {
             actions.push(Action::Redo);
         }
         if kit::icon_button(

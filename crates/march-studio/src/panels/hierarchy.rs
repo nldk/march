@@ -8,9 +8,9 @@ use crate::kit;
 use crate::packs::StudioPackInfo;
 use crate::seams::Workspace;
 use egui::{RichText, Ui};
-use march_edit::{DeclInfo, EditOp};
+use march_edit::{DeclInfo, DeclPath, EditOp};
 use march_studio_ui::Selection;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 /// Keywords shown under "Functions & classes".
@@ -157,14 +157,42 @@ pub fn ui(
         );
     });
     ui.add_space(4.0);
-    let decls = ws.decls();
-    let groups = group_decls(&decls, info, &st.filter);
+    let all = ws.decls();
+    // Top-level declarations of the project's own files go in the groups;
+    // nested ones (focuses, options) are counted on their parent; library
+    // declarations are listed read-only at the end.
+    let mut children: HashMap<DeclPath, usize> = HashMap::new();
+    for d in all.iter().filter(|d| d.path.segments.len() == 2) {
+        let parent = DeclPath {
+            file: d.path.file.clone(),
+            segments: d.path.segments[..1].to_vec(),
+        };
+        *children.entry(parent).or_default() += 1;
+    }
+    let (own, libs): (Vec<DeclInfo>, Vec<DeclInfo>) = all
+        .into_iter()
+        .filter(|d| d.path.segments.len() == 1)
+        .partition(|d| ws.document(&d.path.file).is_some());
+    let mut groups = group_decls(&own, info, &st.filter);
+    let libs: Vec<DeclInfo> = libs
+        .into_iter()
+        .filter(|d| matches(d, st.filter.trim()))
+        .collect();
+    if !libs.is_empty() {
+        groups.push(HierarchyGroup {
+            id: "#libraries".into(),
+            label: "Libraries".into(),
+            icon: icons::PACKAGE,
+            items: libs,
+            new: None,
+        });
+    }
     egui::ScrollArea::vertical()
         .auto_shrink([false, false])
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 1.0;
             for group in &groups {
-                group_ui(ui, st, ws, selection, group, actions);
+                group_ui(ui, st, ws, selection, group, &children, actions);
             }
             files_ui(ui, st, ws, selection, actions);
         });
@@ -205,6 +233,7 @@ fn group_ui(
     ws: &Workspace,
     selection: &Selection,
     group: &HierarchyGroup,
+    children: &HashMap<DeclPath, usize>,
     actions: &mut Vec<Action>,
 ) {
     let resp = header(
@@ -266,7 +295,7 @@ fn group_ui(
             selected,
             group.icon,
             name,
-            None,
+            children.get(&d.path).map(|n| n.to_string()).as_deref(),
             file_dirty(ws, &d.path.file),
         );
         let r = r.on_hover_text(format!(

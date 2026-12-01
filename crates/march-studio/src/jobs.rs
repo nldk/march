@@ -99,8 +99,9 @@ pub trait Launcher: Send + Sync {
     fn open(&self, path: &Path) -> Result<(), String>;
 }
 
-/// The real launcher: `steam -applaunch <id>` (Linux; falls back to the
-/// `steam://` URL), the `steam://` URL elsewhere.
+/// The real launcher: the game through Steam
+/// (`march_gamepack::platform::launch_game`), files with the system's
+/// default program.
 pub struct SystemLauncher;
 
 fn spawn(program: &str, args: &[&str]) -> Result<(), String> {
@@ -125,12 +126,7 @@ fn open_url(url: &str) -> Result<(), String> {
 impl Launcher for SystemLauncher {
     fn launch(&self, app_id: Option<u64>) -> Result<(), String> {
         let id = app_id.ok_or("the game pack has no Steam app id; start the game yourself")?;
-        let url = format!("steam://rungameid/{id}");
-        if cfg!(target_os = "linux") {
-            spawn("steam", &["-applaunch", &id.to_string()]).or_else(|_| open_url(&url))
-        } else {
-            open_url(&url)
-        }
+        march_gamepack::platform::launch_game(id).map_err(|e| format!("could not start Steam: {e}"))
     }
     fn open(&self, path: &Path) -> Result<(), String> {
         open_url(&path.to_string_lossy())

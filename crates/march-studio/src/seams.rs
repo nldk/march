@@ -10,18 +10,10 @@ use crate::layout::SceneKind;
 use march_edit::DeclPath;
 use march_studio_ui::{Selection, SpriteCache, Theme, ThemeKind};
 
-#[cfg(all(
-    not(feature = "stub-views"),
-    any(feature = "stub-edit", feature = "stub-ui")
-))]
-compile_error!(
-    "the real views take the real StudioCtx: turn off `stub-edit` and `stub-ui` with `stub-views`"
-);
+#[cfg(all(not(feature = "stub-views"), feature = "stub-ui"))]
+compile_error!("the real views take the real StudioCtx: turn off `stub-ui` with `stub-views`");
 
-/// The document model (Studio track 1).
-#[cfg(feature = "stub-edit")]
-pub use crate::stub::edit::Workspace;
-#[cfg(not(feature = "stub-edit"))]
+/// The document model (Studio track 1, merged).
 pub use march_edit::Workspace;
 
 /// Toasts (Studio track 2).

@@ -75,6 +75,15 @@ fn shell_survives_broken_file() {
     h.run_steps(6);
     // The parser's recovery still lists what it could; other files are fine.
     h.get_by_label_contains("Other");
+    h.get_by_label_contains("Fine");
+    // The live check (on a worker thread) puts the parse error in the Console.
+    step_until(&mut h, |s| {
+        !s.project()
+            .unwrap()
+            .console
+            .diags(DiagSource::Live)
+            .is_empty()
+    });
     let live = h
         .state()
         .project()
@@ -82,25 +91,28 @@ fn shell_survives_broken_file() {
         .console
         .diags(DiagSource::Live)
         .to_vec();
-    assert!(!live.is_empty(), "the parse error is in the Console");
-    assert_eq!(live[0].file.as_deref(), Some(Path::new("src/main.march")));
-    // Editing the broken file is refused with a message, not a panic.
-    let decl = h
+    assert!(
+        live.iter()
+            .any(|d| d.file.as_deref() == Some(Path::new("src/main.march"))),
+        "{live:#?}"
+    );
+    // Editing the broken declaration is refused with a message, not a panic.
+    let broken = h
         .state()
         .project()
         .unwrap()
         .ws
         .decls()
         .into_iter()
-        .find(|d| d.path.file == Path::new("src/main.march"));
-    if let Some(d) = decl {
+        .find(|d| d.name == "Broken");
+    if let Some(d) = broken {
         let res = h
             .state_mut()
             .project_mut()
             .unwrap()
             .ws
             .apply(EditOp::RemoveDecl { decl: d.path });
-        assert!(res.is_err());
+        assert!(d.read_only || res.is_err(), "{res:?}");
     }
     // Opening the broken file's code tab and selecting things keeps working.
     let file = std::path::PathBuf::from("src/main.march");

@@ -439,7 +439,8 @@ pub fn conflict(
     ctx: &egui::Context,
     file: &Path,
     mine: &str,
-    disk: &str,
+    // `None`: the file was deleted on disk.
+    disk: Option<&str>,
     show_diff: bool,
     more: usize,
 ) -> Option<ConflictAnswer> {
@@ -450,8 +451,9 @@ pub fn conflict(
         |ui| {
             title(ui, icons::WARNING, "Changed on disk");
             ui.label(format!(
-                "{} was changed outside the Studio, and you have unsaved changes to it here.",
-                file.display()
+                "{} was {} outside the Studio, and you have unsaved changes to it here.",
+                file.display(),
+                if disk.is_some() { "changed" } else { "deleted" }
             ));
             if more > 0 {
                 ui.label(
@@ -466,7 +468,7 @@ pub fn conflict(
                     .inner_margin(6)
                     .show(ui, |ui| {
                         egui::ScrollArea::both().max_height(360.0).show(ui, |ui| {
-                            for line in line_diff(mine, disk) {
+                            for line in line_diff(mine, disk.unwrap_or("")) {
                                 let (sign, colour) = match line.tag {
                                     DiffTag::Same => (" ", kit::weak(ui)),
                                     DiffTag::Mine => ("+", Color32::from_rgb(0x8f, 0xc0, 0x7a)),

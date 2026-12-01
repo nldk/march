@@ -14,12 +14,11 @@ path = "src/main.rs"
 
 [features]
 # Local stand-ins for the crates other Studio tracks are still building
-# (`src/stub/`). Track 7 turns them off as the real crates land; with all
-# three off the shell uses march-edit, march-studio-ui and the real views.
-# `stub-views` must stay on while either other stub is on (the real views
-# take the real `StudioCtx`).
-default = ["stub-edit", "stub-ui", "stub-views"]
-stub-edit = []
+# (`src/stub/`). Track 7 turns them off as the real crates land; with both
+# off the shell uses march-studio-ui and the real views (march-edit is
+# always the real one). `stub-views` must stay on while `stub-ui` is on
+# (the real views take the real `StudioCtx`).
+default = ["stub-ui", "stub-views"]
 stub-ui = []
 stub-views = []
 
