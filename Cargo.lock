@@ -909,6 +909,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "dirs"
+version = "6.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c3e8aa94d75141228480295a7d0e7feb620b1a5ad9f12bc40be62411e38cce4e"
+dependencies = [
+ "dirs-sys",
+]
+
+[[package]]
+name = "dirs-sys"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e01a3366d27ee9890022452ee61b2b63a67e6f13f58900b651ff5665f0bb1fab"
+dependencies = [
+ "libc",
+ "option-ext",
+ "redox_users",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "dispatch"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -964,6 +985,12 @@ name = "dpi"
 version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
+
+[[package]]
+name = "dunce"
+version = "1.0.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
 
 [[package]]
 name = "duplicate"
@@ -2163,6 +2190,7 @@ dependencies = [
 name = "march-build"
 version = "0.1.0"
 dependencies = [
+ "dunce",
  "image",
  "insta",
  "march-assets",
@@ -2202,9 +2230,11 @@ dependencies = [
 name = "march-cli"
 version = "0.1.0"
 dependencies = [
+ "anstyle-query",
  "clap",
  "image",
  "insta",
+ "lsp-types",
  "march-assets",
  "march-build",
  "march-codegen",
@@ -2244,6 +2274,7 @@ dependencies = [
 name = "march-driver"
 version = "0.1.0"
 dependencies = [
+ "dunce",
  "lsp-server",
  "lsp-types",
  "march-build",
@@ -2266,25 +2297,33 @@ dependencies = [
 name = "march-edit"
 version = "0.1.0"
 dependencies = [
+ "march-build",
  "march-diagnostics",
+ "march-driver",
  "march-gamepack",
+ "march-hoi4",
  "march-sema",
  "march-syntax",
+ "notify",
+ "tempfile",
 ]
 
 [[package]]
 name = "march-gamepack"
 version = "0.1.0"
 dependencies = [
+ "dirs",
  "march-assets",
  "march-diagnostics",
  "march-ir",
+ "march-map",
  "march-pdx",
  "march-preview",
  "march-project",
  "serde",
  "thiserror 2.0.21",
  "toml 0.8.23",
+ "windows-registry",
 ]
 
 [[package]]
@@ -2297,6 +2336,7 @@ dependencies = [
  "march-diagnostics",
  "march-gamepack",
  "march-ir",
+ "march-map",
  "march-pdx",
  "march-preview",
  "march-project",
@@ -2319,6 +2359,7 @@ dependencies = [
 name = "march-lsp"
 version = "0.1.0"
 dependencies = [
+ "dunce",
  "lsp-server",
  "lsp-types",
  "march-build",
@@ -2332,6 +2373,17 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "march-map"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "march-gamepack",
+ "march-hoi4",
+ "sha2",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -3003,6 +3055,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "option-ext"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
+
+[[package]]
 name = "orbclient"
 version = "0.3.55"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3422,6 +3480,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "580c875845b41ecb1564ad1ae4703044cef774145e3d7a94dc2b3fa7c97868fd"
 dependencies = [
  "bitflags 2.13.2",
+]
+
+[[package]]
+name = "redox_users"
+version = "0.5.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "60dc65c0ff1a7ae1294b0c67b9f14baf70b644404010370171787bfac1038fc0"
+dependencies = [
+ "libredox",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -4661,6 +4729,17 @@ checksum = "6e2e40844ac143cdb44aead537bbf727de9b044e107a0f1220392177d15b0f26"
 dependencies = [
  "windows-core",
  "windows-link",
+]
+
+[[package]]
+name = "windows-registry"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "02752bf7fbdcce7f2a27a742f798510f3e5ad88dbe84871e5168e2120c3d5720"
+dependencies = [
+ "windows-link",
+ "windows-result",
+ "windows-strings",
 ]
 
 [[package]]

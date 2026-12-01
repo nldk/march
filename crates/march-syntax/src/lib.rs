@@ -12,5 +12,5 @@ mod format;
 pub mod lexer;
 mod parser;
 
-pub use format::format;
+pub use format::{format, format_node};
 pub use parser::{MAX_NESTING, parse};

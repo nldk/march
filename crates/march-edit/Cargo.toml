@@ -9,6 +9,13 @@ march-diagnostics.workspace = true
 march-syntax.workspace = true
 march-sema.workspace = true
 march-gamepack.workspace = true
+march-build.workspace = true
+march-driver.workspace = true
+notify.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+march-hoi4.workspace = true
 
 [lints]
 workspace = true
