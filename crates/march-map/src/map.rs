@@ -5,7 +5,8 @@ use crate::borders::Edge;
 use crate::build;
 use crate::edit::Edited;
 use crate::input::{
-    Adjacency, Country, MapInput, ProvinceDef, ProvinceId, ProvinceKind, Region, State, StateId,
+    Adjacency, Country, MapInput, ProvinceDef, ProvinceId, ProvinceKind, Railway, Region, State,
+    StateId,
 };
 use std::collections::BTreeMap;
 
@@ -92,6 +93,8 @@ pub(crate) struct Parts {
     pub regions: Vec<Region>,
     pub continents: Vec<String>,
     pub wrap_x: bool,
+    pub supply_nodes: Vec<ProvinceId>,
+    pub railways: Vec<Railway>,
     pub warnings: Vec<MapWarning>,
 }
 
@@ -109,6 +112,8 @@ impl Parts {
             regions: input.regions,
             continents: input.continents,
             wrap_x: input.wrap_x,
+            supply_nodes: input.supply_nodes,
+            railways: input.railways,
             warnings,
         }
     }
@@ -131,6 +136,8 @@ pub struct Map {
     pub(crate) continents: Vec<String>,
     pub(crate) edges: Vec<Edge>,
     pub(crate) wrap_x: bool,
+    pub(crate) supply_nodes: Vec<ProvinceId>,
+    pub(crate) railways: Vec<Railway>,
     pub(crate) warnings: Vec<MapWarning>,
     pub(crate) edited: Edited,
 }
@@ -152,6 +159,8 @@ impl Map {
             regions,
             continents,
             wrap_x,
+            supply_nodes,
+            railways,
             mut warnings,
         } = parts;
         let derived = build::derive(&raster, &defs, &adjacencies, wrap_x, &mut warnings);
@@ -214,6 +223,8 @@ impl Map {
             continents,
             edges: derived.edges,
             wrap_x,
+            supply_nodes,
+            railways,
             warnings,
             edited: Edited::default(),
         }
@@ -337,6 +348,16 @@ impl Map {
 
     pub fn continents(&self) -> &[String] {
         &self.continents
+    }
+
+    /// Provinces with a supply hub.
+    pub fn supply_nodes(&self) -> &[ProvinceId] {
+        &self.supply_nodes
+    }
+
+    /// Railways between supply hubs.
+    pub fn railways(&self) -> &[Railway] {
+        &self.railways
     }
 
     /// A pixel inside the state near its centre, for its label.

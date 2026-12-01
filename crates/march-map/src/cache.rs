@@ -10,7 +10,7 @@
 
 use crate::bin::{Codec, Reader, Writer, record};
 use crate::input::{
-    Adjacency, AdjacencyKind, Country, MapInput, ProvinceDef, ProvinceKind, Region, State,
+    Adjacency, AdjacencyKind, Country, MapInput, ProvinceDef, ProvinceKind, Railway, Region, State,
 };
 use crate::map::{Map, Parts, ProvinceRaster};
 use crate::{MapError, MapWarning};
@@ -43,7 +43,7 @@ pub enum CacheStatus {
 
 const MAGIC: &[u8; 8] = b"MARCHMAP";
 /// Bump when the encoding or `Parts` change.
-const FORMAT: u32 = 1;
+const FORMAT: u32 = 2;
 
 /// The game version as a folder name: characters outside `[A-Za-z0-9._-]`
 /// become `_`.
@@ -245,7 +245,9 @@ record!(State {
     province_buildings,
     victory_points,
     impassable,
+    resources,
 });
+record!(Railway { level, provinces });
 record!(Country { tag, name, color });
 record!(Region {
     id,
@@ -262,6 +264,8 @@ record!(Parts {
     regions,
     continents,
     wrap_x,
+    supply_nodes,
+    railways,
     warnings,
 });
 

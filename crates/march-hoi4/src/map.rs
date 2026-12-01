@@ -8,7 +8,7 @@ use crate::game::{child, countries, english_loc, files, read_text, scalar};
 use march_diagnostics::FileId;
 use march_map::{
     Adjacency, AdjacencyKind, Country, MapError, MapInput, MapSource, MapWarning, ProvinceDef,
-    ProvinceKind, Region, State, read_bmp,
+    ProvinceKind, Railway, Region, State, read_bmp,
 };
 use march_pdx::reader::read_script;
 use march_pdx::{PdxNode, PdxValue};
@@ -65,6 +65,8 @@ impl MapSource for Hoi4Map {
             map.join(f.adjacencies),
             map.join(f.continent),
             map.join("strategicregions"),
+            map.join("supply_nodes.txt"),
+            map.join("railways.txt"),
             install.join("history/states"),
             install.join("common/country_tags"),
             install.join("common/countries"),
@@ -92,6 +94,8 @@ impl MapSource for Hoi4Map {
             let provinces = read_definitions(&map.join(&f.definitions), &mut warnings);
             let adjacencies = read_adjacencies(&map.join(&f.adjacencies), &mut warnings);
             let continents = read_continents(&map.join(&f.continent));
+            let supply_nodes = read_supply_nodes(&map.join("supply_nodes.txt"));
+            let railways = read_railways(&map.join("railways.txt"));
 
             let loc = loc.join().expect("localisation thread");
             let (mut states, state_warnings) = states.join().expect("states thread");
@@ -120,6 +124,8 @@ impl MapSource for Hoi4Map {
                 regions,
                 continents,
                 wrap_x: true,
+                supply_nodes,
+                railways,
                 warnings,
             })
         })
@@ -226,6 +232,32 @@ fn read_adjacencies(path: &Path, warnings: &mut Vec<MapWarning>) -> Vec<Adjacenc
     out
 }
 
+/// `supply_nodes.txt`: one hub per line, `<level> <province>`.
+fn read_supply_nodes(path: &Path) -> Vec<u32> {
+    let text = read_text(path).unwrap_or_default();
+    text.lines()
+        .filter_map(|l| {
+            let mut it = l.split_whitespace();
+            let _level = it.next()?;
+            it.next()?.parse().ok()
+        })
+        .collect()
+}
+
+/// `railways.txt`: one railway per line, `<level> <count> <province>…`.
+fn read_railways(path: &Path) -> Vec<Railway> {
+    let text = read_text(path).unwrap_or_default();
+    text.lines()
+        .filter_map(|l| {
+            let nums: Vec<u32> = l.split_whitespace().map_while(|w| w.parse().ok()).collect();
+            let (&level, rest) = nums.split_first()?;
+            let (&count, provinces) = rest.split_first()?;
+            let provinces: Vec<u32> = provinces.iter().copied().take(count as usize).collect();
+            (provinces.len() >= 2).then_some(Railway { level, provinces })
+        })
+        .collect()
+}
+
 /// `continent.txt`: `continents = { europe … }`.
 fn read_continents(path: &Path) -> Vec<String> {
     let nodes = read_text(path)
@@ -308,6 +340,13 @@ fn state(body: &[PdxNode]) -> Option<State> {
             .filter(|&p| p > 0)
             .map(|p| p as u32)
             .collect();
+    }
+    if let Some(PdxValue::Block(items)) = child(body, "resources") {
+        for r in items {
+            if let Some(n) = number(&r.value) {
+                state.resources.insert(r.key.clone(), n);
+            }
+        }
     }
     if let Some(PdxValue::Block(history)) = child(body, "history") {
         apply_history(&mut state, history);
