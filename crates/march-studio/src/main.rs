@@ -1,9 +1,7 @@
-//! MARCH Studio: a Unity-style visual editor for MARCH mods (track 3).
-
-mod packs;
+//! MARCH Studio: a Unity-style visual editor for MARCH mods.
 
 fn main() -> eframe::Result {
-    let _ = packs::packs;
+    let _ = march_studio::packs::registrations();
     eframe::run_native(
         "MARCH Studio",
         eframe::NativeOptions::default(),

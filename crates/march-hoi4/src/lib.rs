@@ -14,6 +14,7 @@ mod install;
 pub mod layout;
 mod manifest;
 pub mod preview;
+pub mod templates;
 mod testing;
 mod util;
 

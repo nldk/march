@@ -84,7 +84,8 @@ Belgium Rework/
 ├── mod.toml         the project file
 ├── src/main.march   your first event
 ├── icons/           PNG images for focus icons, ideas, … (converted for you)
-└── .gitignore       ignores target/ (the build output)
+└── .gitignore       ignores target/ (the build output) and .march-studio/
+                     (MARCH Studio's panel layout)
 ```
 
 `mod.toml` describes the mod:

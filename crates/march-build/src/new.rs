@@ -54,7 +54,8 @@ fn toml_string(s: &str) -> String {
     toml::Value::String(s.to_owned()).to_string()
 }
 
-const GITIGNORE: &str = "target/\n";
+/// `.march-studio/` holds MARCH Studio's panel layout (UI state, not mod content).
+const GITIGNORE: &str = "target/\n.march-studio/\n";
 
 /// Creates the project folder. Refuses an existing non-empty folder; nothing
 /// is written when the options are invalid.

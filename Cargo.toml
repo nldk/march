@@ -43,6 +43,8 @@ eframe = { version = "0.37", default-features = false, features = ["wgpu", "defa
 egui = "0.37"
 egui_dock = "0.22"
 egui-phosphor = "0.14"
+egui_kittest = { version = "0.37", features = ["wgpu", "snapshot"] }
+similar = "2"
 march-edit = { path = "crates/march-edit" }
 march-studio-ui = { path = "crates/march-studio-ui" }
 march-studio-inspector = { path = "crates/march-studio-inspector" }

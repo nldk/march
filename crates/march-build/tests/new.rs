@@ -38,11 +38,11 @@ fn new_creates_a_valid_project() {
         "// hello\n"
     );
     assert!(dir.join("icons").is_dir());
+    let ignored = fs::read_to_string(dir.join(".gitignore")).unwrap();
+    assert!(ignored.lines().any(|l| l == "target/"), "{ignored}");
     assert!(
-        fs::read_to_string(dir.join(".gitignore"))
-            .unwrap()
-            .lines()
-            .any(|l| l == "target/")
+        ignored.lines().any(|l| l == ".march-studio/"),
+        "Studio UI state is not committed: {ignored}"
     );
 
     let (project, diags) = Project::load(&dir, &LoadOptions::default()).unwrap();
