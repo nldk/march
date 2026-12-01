@@ -139,4 +139,8 @@ impl GamePack for TestPack {
     fn compare_ops(&self) -> &[PdxOp] {
         &OPS
     }
+    /// `db/` files wrap their entries two levels deep (`ideas = { country = { … } }`).
+    fn merge_depth(&self, path: &str) -> usize {
+        if path.starts_with("db/") { 2 } else { 0 }
+    }
 }

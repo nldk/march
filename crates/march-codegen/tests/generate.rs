@@ -548,3 +548,61 @@ fn bad_output_path_is_rejected() {
     assert_eq!(codes(&out), vec!["E1204"; 6]);
     assert_eq!(paths(&out), vec!["fine/ok.txt", "loc/english/m.yml"]);
 }
+
+fn block(key: &str, nodes: Vec<PdxNode>) -> PdxNode {
+    PdxNode::new(key, PdxValue::Block(nodes))
+}
+
+fn lowered(path: &str, nodes: Vec<PdxNode>, span: Span) -> Item {
+    Item::Lowered {
+        output: LoweringOutput {
+            files: vec![OutputFile {
+                path: path.into(),
+                nodes,
+            }],
+            loc: vec![],
+        },
+        loc: vec![],
+        span,
+    }
+}
+
+fn entry_of(key: &str, n: i64) -> PdxNode {
+    let wrapped = block(key, vec![PdxNode::new("v", PdxValue::Int(n))]);
+    block("ideas", vec![block("country", vec![wrapped])])
+}
+
+/// `GamePack::merge_depth`: wrapper blocks of one file are merged, so the
+/// file has one `ideas = { country = { … } }`; source map lines stay exact.
+#[test]
+fn container_blocks_are_merged_to_the_pack_depth() {
+    let other = block("other", vec![PdxNode::new("z", PdxValue::Int(3))]);
+    let out = run(&input(vec![
+        lowered("db/m.txt", vec![entry_of("A", 1)], sp(10, 20)),
+        lowered("db/m.txt", vec![entry_of("B", 2), other], sp(30, 40)),
+        lowered("db/m.txt", vec![entry_of("C", 4)], sp(50, 60)),
+    ]));
+    assert_eq!(
+        file(&out, "db/m.txt"),
+        "ideas = {\n\tcountry = {\n\t\tA = {\n\t\t\tv = 1\n\t\t}\n\t\tB = {\n\t\t\tv = 2\n\t\t}\n\t\tC = {\n\t\t\tv = 4\n\t\t}\n\t}\n}\nother = {\n\tz = 3\n}\n"
+    );
+    let map: Vec<(u32, u32)> = out
+        .source_map
+        .entries
+        .iter()
+        .filter(|e| e.out_file == "db/m.txt")
+        .map(|e| (e.out_line, e.src_start))
+        .collect();
+    for want in [(1, 10), (6, 30), (9, 50), (14, 30)] {
+        assert!(map.contains(&want), "{want:?} not in {map:?}");
+    }
+}
+
+#[test]
+fn files_without_merge_depth_keep_repeated_blocks() {
+    let out = run(&input(vec![
+        lowered("other/m.txt", vec![entry_of("A", 1)], sp(10, 20)),
+        lowered("other/m.txt", vec![entry_of("B", 2)], sp(30, 40)),
+    ]));
+    assert_eq!(file(&out, "other/m.txt").matches("ideas = {").count(), 2);
+}

@@ -51,7 +51,7 @@ pub fn generate(
                 if !replaces_loc {
                     loc.extend(decl_loc, &mut diags);
                 }
-                add_output(&mut files, output, decl.span, &mut loc, &mut diags);
+                add_output(&mut files, output, decl.span, pack, &mut loc, &mut diags);
             }
             Item::Lowered {
                 output,
@@ -59,7 +59,14 @@ pub fn generate(
                 span,
             } => {
                 loc.extend(item_loc, &mut diags);
-                add_output(&mut files, output.clone(), *span, &mut loc, &mut diags);
+                add_output(
+                    &mut files,
+                    output.clone(),
+                    *span,
+                    pack,
+                    &mut loc,
+                    &mut diags,
+                );
             }
             Item::Raw { path, text, span } => {
                 if check_path(path, *span, &mut diags) {
@@ -214,6 +221,7 @@ fn add_output(
     files: &mut BTreeMap<String, FileAcc>,
     output: LoweringOutput,
     span: Span,
+    pack: &dyn GamePack,
     loc: &mut LocAcc,
     diags: &mut Vec<Diagnostic>,
 ) {
@@ -221,6 +229,7 @@ fn add_output(
         if !check_path(&path, span, diags) {
             continue;
         }
+        let depth = pack.merge_depth(&path);
         let acc = files.entry(path).or_default();
         for node in nodes {
             // A file-level setting every lowering repeats (an event
@@ -233,7 +242,7 @@ fn add_output(
                 }
                 acc.scalars.push(node.clone());
             }
-            acc.push_plain(node, Some(span));
+            acc.push_merged(node, span, depth);
         }
     }
     loc.extend(&output.loc, diags);
@@ -284,12 +293,92 @@ impl FileAcc {
         self.nodes.push(node);
     }
 
+    /// Pushes `node`, or merges it into the last top-level block with the
+    /// same key when `depth > 0` (see `GamePack::merge_depth`). Map lines of
+    /// everything after an insertion move down with it.
+    fn push_merged(&mut self, node: PdxNode, span: Span, depth: usize) {
+        let target = (depth > 0 && matches!(node.value, PdxValue::Block(_)))
+            .then(|| {
+                self.nodes
+                    .iter()
+                    .rposition(|n| n.key == node.key && matches!(n.value, PdxValue::Block(_)))
+            })
+            .flatten();
+        let Some(i) = target else {
+            self.push_plain(node, Some(span));
+            return;
+        };
+        let start = 1 + self.nodes[..i].iter().map(line_count).sum::<usize>();
+        let PdxValue::Block(children) = node.value else {
+            unreachable!("checked above")
+        };
+        let added = merge_into(
+            &mut self.nodes[i],
+            children,
+            depth,
+            start,
+            span,
+            &mut self.map,
+        );
+        self.next_line = self.line() + added;
+    }
+
     fn push_spanned(&mut self, node: &SNode) {
         let line = self.line();
         let node = node.finish(line, &mut self.map);
         self.next_line = line + line_count(&node);
         self.nodes.push(node);
     }
+}
+
+/// Appends `children` to the block `into` (which starts on line `start`),
+/// merging child blocks with a key already there while `depth > 1`.
+/// Records `span` at each inserted node's line and moves later map lines
+/// down. Returns the number of lines added.
+fn merge_into(
+    into: &mut PdxNode,
+    children: Vec<PdxNode>,
+    depth: usize,
+    start: usize,
+    span: Span,
+    map: &mut Vec<(usize, Span)>,
+) -> usize {
+    let mut added = 0;
+    for child in children {
+        let total = line_count(into);
+        let PdxValue::Block(kids) = &mut into.value else {
+            unreachable!("merge target is a block")
+        };
+        let existing = (depth > 1 && matches!(child.value, PdxValue::Block(_)))
+            .then(|| {
+                kids.iter()
+                    .rposition(|k| k.key == child.key && matches!(k.value, PdxValue::Block(_)))
+            })
+            .flatten();
+        if let Some(j) = existing {
+            let child_start = start + 1 + kids[..j].iter().map(line_count).sum::<usize>();
+            let PdxValue::Block(grand) = child.value else {
+                unreachable!("checked above")
+            };
+            added += merge_into(&mut kids[j], grand, depth - 1, child_start, span, map);
+            continue;
+        }
+        // An empty block is one line (`key = { }`); it opens up around the child.
+        let (line, lines) = if kids.is_empty() {
+            (start + 1, line_count(&child) + 1)
+        } else {
+            (start + total - 1, line_count(&child))
+        };
+        for (l, _) in map.iter_mut() {
+            if *l >= line {
+                *l += lines;
+            }
+        }
+        map.push((line, span));
+        kids.push(child);
+        added += lines;
+    }
+    added
 }
 
 #[derive(Default)]
