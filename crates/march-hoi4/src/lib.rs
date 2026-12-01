@@ -13,6 +13,7 @@ mod game;
 mod install;
 pub mod layout;
 mod manifest;
+mod map;
 pub mod preview;
 pub mod templates;
 mod testing;
@@ -167,7 +168,10 @@ impl GamePack for Hoi4Pack {
             Os::Windows => &dirs.windows,
             Os::MacOs => &dirs.macos,
         };
-        Some(install::home()?.join(rel))
+        // On Windows `Documents/…` follows the Documents known folder (it
+        // may be redirected, e.g. into OneDrive), as the game does.
+        let user = march_gamepack::platform::UserDirs::current();
+        march_gamepack::platform::resolve_user_path(rel, &user)
     }
 
     fn detect_install(&self) -> Option<PathBuf> {
@@ -259,6 +263,11 @@ impl GamePack for Hoi4Pack {
 
     fn asset_spec(&self) -> Option<march_assets::AssetSpec> {
         Some(assets::spec())
+    }
+
+    /// The 1936 map: `map/`, `history/states`, country tags and colours.
+    fn map_source(&self) -> Option<&dyn march_map::MapSource> {
+        Some(&map::Hoi4Map)
     }
 }
 

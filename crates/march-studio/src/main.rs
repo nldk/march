@@ -3,6 +3,10 @@
 //! `march-studio [DIR]` opens the project in DIR (or the folder above it
 //! with a mod.toml); without DIR it shows the welcome screen.
 
+// Windows: a release build is a GUI program, without a console window next
+// to it (debug builds keep the console for logs).
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 use march_studio::Studio;
 use march_studio::jobs::{SystemLauncher, Toolchain, driver_compiler};
 use march_studio::settings::{RECENT_KEY, RecentProjects, SETTINGS_KEY, Settings};

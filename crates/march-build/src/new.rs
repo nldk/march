@@ -71,7 +71,7 @@ pub fn new_project(opts: &NewOptions) -> Result<(), BuildError> {
             return Err(BuildError::NotEmpty(path.clone()));
         }
     }
-    let name = fs::canonicalize(path)
+    let name = dunce::canonicalize(path)
         .unwrap_or_else(|_| path.clone())
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())

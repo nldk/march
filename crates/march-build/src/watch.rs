@@ -45,10 +45,10 @@ pub fn watch(
     let to_err = |e: notify::Error| BuildError::Invalid(format!("cannot watch files: {e}"));
     let mut watcher = notify::recommended_watcher(tx).map_err(to_err)?;
     // Canonical paths, because events report them that way on some systems.
-    let root = root.canonicalize().map_err(BuildError::io(root))?;
+    let root = dunce::canonicalize(root).map_err(BuildError::io(root))?;
     let extra: Vec<PathBuf> = extra
         .iter()
-        .map(|p| p.canonicalize().unwrap_or_else(|_| p.clone()))
+        .map(|p| dunce::canonicalize(p).unwrap_or_else(|_| p.clone()))
         .collect();
     watcher
         .watch(&root, RecursiveMode::Recursive)
