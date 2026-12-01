@@ -16,6 +16,7 @@ march-preview.workspace = true
 march-codegen.workspace = true
 
 [dev-dependencies]
+egui = { workspace = true, features = ["default_fonts"] }
 march-hoi4.workspace = true
 march-syntax.workspace = true
 march-project.workspace = true

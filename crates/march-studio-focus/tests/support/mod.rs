@@ -3,6 +3,8 @@
 //! lands), and read the positions the `focusTree` hook writes.
 #![allow(dead_code)]
 
+pub mod fake;
+
 use march_codegen::Item;
 use march_diagnostics::{FileId, Severity};
 use march_edit::{DeclInfo, DeclPath, EditOp};
