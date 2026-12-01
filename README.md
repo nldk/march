@@ -55,8 +55,8 @@ to the binary (or in `<prefix>/share/march/packs/`).
 | OS | Status | Needs (to build from source) |
 |---|---|---|
 | Linux | developed and tested here | Rust (rustup), Git |
-| Windows 10/11 | compiles; platform logic unit-tested | Rust (rustup, MSVC toolchain + Visual Studio Build Tools), Git |
-| macOS (Apple silicon, Intel) | compiles; platform logic unit-tested | Rust (rustup), `xcode-select --install` |
+| Windows 10/11 | compiles; the whole test suite passes (x86_64-pc-windows-gnu under wine) | Rust (rustup, MSVC toolchain + Visual Studio Build Tools), Git |
+| macOS (Apple silicon, Intel) | compiles (`cargo check`); platform logic unit-tested on Linux | Rust (rustup), `xcode-select --install` |
 
 Per-OS steps: [Getting started](docs/guide/01-getting-started.md#install-march).
 On Windows the mod folder follows the real Documents folder (also when
