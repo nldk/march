@@ -215,3 +215,9 @@ fn flags_from_the_schema_write_fields() {
         ]
     );
 }
+
+#[test]
+fn view_is_send() {
+    fn send<T: Send + 'static>() {}
+    send::<EventView>();
+}

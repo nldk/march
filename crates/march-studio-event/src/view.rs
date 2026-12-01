@@ -59,7 +59,7 @@ struct Out {
 
 /// Fired-by list for one check result.
 struct FiredCache {
-    check: *const CheckOutput,
+    check: Arc<CheckOutput>,
     event: DeclPath,
     list: Vec<FiredBy>,
 }
@@ -1442,15 +1442,15 @@ impl EventView {
                 checking(ui);
                 return;
             };
-            let ptr = Arc::as_ptr(check);
+
             let fresh = self
                 .fired
                 .as_ref()
-                .is_some_and(|f| f.check == ptr && f.event == self.event);
+                .is_some_and(|f| Arc::ptr_eq(&f.check, check) && f.event == self.event);
             if !fresh {
                 let list = fired_by(check, &self.event, &|p| host.source(p).map(str::to_owned));
                 self.fired = Some(FiredCache {
-                    check: ptr,
+                    check: check.clone(),
                     event: self.event.clone(),
                     list,
                 });

@@ -208,3 +208,14 @@ impl EventView { pub fn ui_with(&mut self, ui: &mut egui::Ui, host: &mut dyn Eve
   `fired_by_click_selects`.
 - [ ] Screenshot test on `examples/valid/event_conditions.march`, both themes; look at them.
 - [ ] Final: merge main, workspace test/clippy/fmt.
+
+## Notes from execution
+
+- `EventWindowTemplate` also got `hidden_field` (hidden events show a banner).
+- `fired_by` takes a `source(file)` closure: the checker's output has no
+  source text, and option names are only in the text (`decl_at`).
+- Phosphor code points are local constants (`src/icons.rs`): egui-phosphor
+  0.14 depends on egui 0.36, so linking it pulls in a second egui.
+- `import events.{Target}` of a `pub event` fails with E0201 ("module has no
+  item"); `import events` + `events.Target` works. Noted for the language
+  owner, not changed here.
