@@ -107,6 +107,21 @@ pub enum IrEffect {
         text: String,
         span: Span,
     },
+    /// Sets a temporary variable in an effect (the pack's temporary
+    /// syntax, `GamePack::effect_temporaries`): it lives until the effect
+    /// has run and is never saved.
+    SetTemp {
+        name: String,
+        value: IrArg,
+        span: Span,
+    },
+    /// Arithmetic on a temporary variable in an effect.
+    TempOp {
+        op: VarOp,
+        name: String,
+        value: IrArg,
+        span: Span,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

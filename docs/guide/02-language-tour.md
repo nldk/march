@@ -366,7 +366,8 @@ effect locals() {
 
 Game values such as `stability`, `politicalPower` or a state's
 `civilianFactories` can be used in calculations. MARCH copies them into
-temporary Paradox variables and does the arithmetic there:
+the game's temporary variables (`set_temp_variable`, gone when the effect
+has run, never in a save game) and does the arithmetic there:
 
 ```march
 extend Country {

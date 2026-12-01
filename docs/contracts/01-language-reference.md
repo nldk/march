@@ -228,7 +228,13 @@ and anything derived from them are runtime.
 - A runtime value where only const is allowed is **error E0401**: e.g. in an ID,
   a string interpolation used as an ID, `static assert`, `@if`, a comptime block,
   or an effect parameter the game pack marks `accepts_variable = false`.
-- Runtime arithmetic is lowered to temporary variables (spec §5.4).
+- Runtime arithmetic is lowered to temporary variables (spec §5.4). In
+  effects they are the game's temporary variables when the pack has them
+  there (`GamePack::effect_temporaries`; HOI4: `set_temp_variable = {
+  m__tmp_1 = stability }`, read as `var:m__tmp_1`), so nothing the compiler
+  makes up reaches save games; `var` locals and runtime arguments of
+  `effect` functions too. Otherwise they are persistent global variables
+  (`global_variable_prefix`). Either way they are never save IDs (W1130).
 
 **Game values.** A property linked to a game value (contract 2 §4.3
 `value`: `stability`, `politicalPower`, `capital.civilianFactories`) and a

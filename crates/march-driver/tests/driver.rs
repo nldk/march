@@ -261,16 +261,16 @@ fn runtime_arguments_are_read_in_the_callee_scope() {
     };
     let events = text("events/widgets_events.txt");
     assert!(
-        events.contains("global.widgets__grow_amount = var:widgets__r"),
+        events.contains("set_temp_variable = {\n\t\t\twidgets__grow_amount = var:widgets__r"),
         "{events}"
     );
     assert!(
-        events.contains("capital_scope = {\n\t\t\tadd_building_construction = {\n\t\t\t\tlevel = var:global.widgets__State_boost_n"),
+        events.contains("capital_scope = {\n\t\t\tadd_building_construction = {\n\t\t\t\tlevel = var:widgets__State_boost_n"),
         "{events}"
     );
     let effects = text("common/scripted_effects/widgets_effects.txt");
     assert!(
-        effects.contains("level = var:global.widgets__grow_amount"),
+        effects.contains("level = var:widgets__grow_amount"),
         "{effects}"
     );
 }

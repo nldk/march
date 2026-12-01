@@ -1108,10 +1108,14 @@ impl<'a> Checker<'a> {
                     ncx.bind(&n, v, false);
                 }
                 for (n, ty, _) in &runtime {
+                    // Known as a temporary before the body reads it (it
+                    // needs no copy when the body changes scope).
+                    let arg_var = self.persistent_or_temp(&format!("{name}_{n}"));
+                    self.temporaries.insert(arg_var.clone());
                     let var = TExpr {
                         ty: ty.clone(),
                         kind: TKind::Var {
-                            name: self.global_var(&format!("{name}_{n}")),
+                            name: arg_var,
                             scope: None,
                         },
                         span,
@@ -1141,13 +1145,10 @@ impl<'a> Checker<'a> {
             }
         };
         for (n, _, arg) in runtime {
-            let var = self.global_var(&format!("{name}_{n}"));
+            let var = self.persistent_or_temp(&format!("{name}_{n}"));
             self.temporaries.insert(var.clone());
-            cx.pre.push(IrEffect::SetVar {
-                name: var,
-                value: arg,
-                span,
-            });
+            let set = self.effect_set(var, arg, span);
+            cx.pre.push(set);
         }
         if is_trigger {
             let t = wrap_trigger(&chain, IrTrigger::CallScripted { name, span }, span);

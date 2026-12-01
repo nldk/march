@@ -285,6 +285,16 @@ impl GamePack for Hoi4Pack {
         &["remote_file_id"]
     }
 
+    /// 1.20 documents `set_temp_variable`, `add_to_temp_variable`, … as
+    /// effects too (effects_documentation.md, "Supported Scopes: any"), and
+    /// vanilla reads a temporary set in a country inside
+    /// `every_controlled_state` (common/scripted_effects/
+    /// ROM_scripted_effects.txt, `unit_count_target`): temporaries live
+    /// for the whole effect, across scopes, and are never saved.
+    fn effect_temporaries(&self) -> bool {
+        true
+    }
+
     /// `set_variable = { global.x = 1 }`, read as `var:global.x` (used this
     /// way throughout the 1.20 game files).
     fn global_variable_prefix(&self) -> Option<&str> {

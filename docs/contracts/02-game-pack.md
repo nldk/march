@@ -491,9 +491,16 @@ pub trait GamePack: Send + Sync {
     /// Descriptor `key=value` entries the launcher adds and `march install`
     /// keeps (HOI4: `remote_file_id`; contract 3 §6).
     fn descriptor_preserved_keys(&self) -> &[&str] { &[] }
-    /// Prefix of global variables (HOI4: `global.`): temporaries and
-    /// runtime function arguments are stored there, since the callee may
-    /// read them in another scope. `None`: kept on the caller's scope.
+    /// The game has temporary variables in effects (HOI4: yes, 1.20
+    /// documents `set_temp_variable` … as effects in any scope): effect-side
+    /// temporaries and runtime function arguments use them
+    /// (`IrEffect::SetTemp`/`TempOp`, written with `VariableSyntax::temp_*`)
+    /// and never reach save games.
+    fn effect_temporaries(&self) -> bool { false }
+    /// Prefix of global variables (HOI4: `global.`): without
+    /// `effect_temporaries`, temporaries and runtime function arguments are
+    /// stored there, since the callee may read them in another scope.
+    /// `None`: kept on the caller's scope.
     fn global_variable_prefix(&self) -> Option<&str> { None }
     /// Lint, conflict-checker, error.log and `march test` rules
     /// (HOI4: packs/hoi4/checks.toml).
@@ -556,8 +563,11 @@ pub trait LoweringHook: Send + Sync {
   `multiply_temp_variable`, `divide_temp_variable`, triggers that are always
   true). `IrArg::GameValue` is written `name` or `<scope keys>.name`
   (`IrArg::ScopedVar`, another scope's variable, `<scope keys>.name`), and
-  `IrTrigger::CompareGameValue` with the `check` trigger. Variable names may carry
-  `global_variable_prefix()` (`set_variable = { global.m__give_n = … }`,
+  `IrTrigger::CompareGameValue` with the `check` trigger. With
+  `effect_temporaries()` the same `temp_*` forms write effect-side
+  temporaries (`IrEffect::SetTemp`/`TempOp`: `set_temp_variable = {
+  m__give_n = … }`, read as `var:m__give_n`); otherwise variable names may
+  carry `global_variable_prefix()` (`set_variable = { global.m__give_n = … }`,
   read as `var:global.m__give_n`).
 
 - Packs are compiled into the `march` binary (spec §7.2); their `data/` and

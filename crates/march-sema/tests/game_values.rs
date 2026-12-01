@@ -65,9 +65,9 @@ fn arithmetic_on_a_game_value() {
     assert_eq!(
         s,
         flat(
-            "set_variable = { global.m__tmp_1 = stability }
-             multiply_variable = { global.m__tmp_1 = 2 }
-             add_war_support = var:global.m__tmp_1"
+            "set_temp_variable = { m__tmp_1 = stability }
+             multiply_temp_variable = { m__tmp_1 = 2 }
+             add_war_support = var:m__tmp_1"
         )
     );
 }
@@ -80,16 +80,16 @@ fn game_value_into_a_variable_and_a_property() {
     );
     has(
         &opt("this.readiness += stability / 2"),
-        "set_variable = { global.m__tmp_1 = stability }
-         divide_variable = { global.m__tmp_1 = 2 }
-         add_to_variable = { m__readiness = var:global.m__tmp_1 }",
+        "set_temp_variable = { m__tmp_1 = stability }
+         divide_temp_variable = { m__tmp_1 = 2 }
+         add_to_variable = { m__readiness = var:m__tmp_1 }",
     );
     // A parameter gets a variable: the value is copied first.
     assert_eq!(
         opt("warSupport += stability"),
         flat(
-            "set_variable = { global.m__tmp_1 = stability }
-             add_war_support = var:global.m__tmp_1"
+            "set_temp_variable = { m__tmp_1 = stability }
+             add_war_support = var:m__tmp_1"
         )
     );
 }
@@ -97,31 +97,28 @@ fn game_value_into_a_variable_and_a_property() {
 #[test]
 fn percent_arithmetic_keeps_units() {
     let s = opt("warSupport += (100% - stability) / 10");
-    has(
-        &s,
-        "subtract_from_variable = { global.m__tmp_1 = stability }",
-    );
-    has(&s, "divide_variable = { global.m__tmp_2 = 10 }");
-    has(&s, "add_war_support = var:global.m__tmp_2");
+    has(&s, "subtract_from_temp_variable = { m__tmp_1 = stability }");
+    has(&s, "divide_temp_variable = { m__tmp_2 = 10 }");
+    has(&s, "add_war_support = var:m__tmp_2");
 }
 
 #[test]
 fn other_scopes_are_read_there() {
     has(
         &opt("warSupport += BEL.stability * 2"),
-        "set_variable = { global.m__tmp_1 = BEL.stability }",
+        "set_temp_variable = { m__tmp_1 = BEL.stability }",
     );
     has(
         &opt("politicalPower += root.politicalPower / 10"),
-        "set_variable = { global.m__tmp_1 = ROOT.political_power }",
+        "set_temp_variable = { m__tmp_1 = ROOT.political_power }",
     );
     // A scope link nests the read; the copy is reused for the arithmetic.
     assert_eq!(
         opt("politicalPower += capital.civilianFactories * 10"),
         flat(
-            "capital_scope = { set_variable = { global.m__tmp_1 = industrial_complex_level } }
-             multiply_variable = { global.m__tmp_1 = 10 }
-             add_political_power = var:global.m__tmp_1"
+            "capital_scope = { set_temp_variable = { m__tmp_1 = industrial_complex_level } }
+             multiply_temp_variable = { m__tmp_1 = 10 }
+             add_political_power = var:m__tmp_1"
         )
     );
 }
@@ -134,8 +131,8 @@ fn loop_variable_and_outer_scope_variable() {
     has(
         &s,
         "every_owned_state = {
-             set_variable = { global.m__tmp_1 = industrial_complex_level }
-             PREV = { add_to_variable = { m__r = var:global.m__tmp_1 } }
+             set_temp_variable = { m__tmp_1 = industrial_complex_level }
+             PREV = { add_to_variable = { m__r = var:m__tmp_1 } }
          }",
     );
 }
@@ -145,9 +142,9 @@ fn let_snapshots_a_game_value() {
     assert_eq!(
         opt("let s = stability\nstability += 10%\nwarSupport += s"),
         flat(
-            "set_variable = { global.m__tmp_1 = stability }
+            "set_temp_variable = { m__tmp_1 = stability }
              add_stability = 0.1
-             add_war_support = var:global.m__tmp_1"
+             add_war_support = var:m__tmp_1"
         )
     );
 }
@@ -156,7 +153,7 @@ fn let_snapshots_a_game_value() {
 fn var_from_a_game_value() {
     has(
         &opt("var v = politicalPower\nv *= 2\npoliticalPower += v"),
-        "set_variable = { global.m__tmp_1_v = political_power }",
+        "set_temp_variable = { m__tmp_1_v = political_power }",
     );
 }
 
@@ -164,8 +161,8 @@ fn var_from_a_game_value() {
 fn values_without_a_property() {
     has(
         &opt("politicalPower += armyExperience + navalFactories"),
-        "set_variable = { global.m__tmp_1 = army_experience }
-         add_to_variable = { global.m__tmp_1 = num_of_naval_factories }",
+        "set_temp_variable = { m__tmp_1 = army_experience }
+         add_to_temp_variable = { m__tmp_1 = num_of_naval_factories }",
     );
 }
 
@@ -178,7 +175,7 @@ fn effect_function_takes_a_game_value() {
     assert_clean(&out);
     has(
         &effects_script(option_effects(&out, "m.1")),
-        "set_variable = { global.m__boost_x = stability }",
+        "set_temp_variable = { m__boost_x = stability }",
     );
 }
 
@@ -308,7 +305,7 @@ fn temporaries_are_registered() {
         out.temporaries
     );
     assert!(
-        out.temporaries.contains("global.m__tmp_2"),
+        out.temporaries.contains("m__tmp_2"),
         "{:?}",
         out.temporaries
     );
@@ -326,9 +323,9 @@ fn other_scope_variable_in_arithmetic() {
     assert_eq!(
         opt("readiness += BEL.readiness * 2"),
         flat(
-            "set_variable = { global.m__tmp_1 = BEL.m__readiness }
-             multiply_variable = { global.m__tmp_1 = 2 }
-             add_to_variable = { m__readiness = var:global.m__tmp_1 }"
+            "set_temp_variable = { m__tmp_1 = BEL.m__readiness }
+             multiply_temp_variable = { m__tmp_1 = 2 }
+             add_to_variable = { m__readiness = var:m__tmp_1 }"
         )
     );
     assert_eq!(
@@ -343,8 +340,8 @@ fn other_scope_variable_as_an_effect_parameter() {
     assert_eq!(
         opt("warSupport += BEL.readiness"),
         flat(
-            "set_variable = { global.m__tmp_1 = BEL.m__readiness }
-             add_war_support = var:global.m__tmp_1"
+            "set_temp_variable = { m__tmp_1 = BEL.m__readiness }
+             add_war_support = var:m__tmp_1"
         )
     );
 }
@@ -359,9 +356,9 @@ fn other_scope_variable_through_a_link() {
     assert_eq!(
         effects_script(option_effects(&out, "m.1")),
         flat(
-            "capital_scope = { set_variable = { global.m__tmp_1 = var:m__supply } }
-             multiply_variable = { global.m__tmp_1 = 10 }
-             add_political_power = var:global.m__tmp_1"
+            "capital_scope = { set_temp_variable = { m__tmp_1 = var:m__supply } }
+             multiply_temp_variable = { m__tmp_1 = 10 }
+             add_political_power = var:m__tmp_1"
         )
     );
 }

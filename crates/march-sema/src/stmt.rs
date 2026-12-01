@@ -160,11 +160,7 @@ impl<'a> Checker<'a> {
                                     other => other,
                                 };
                                 flush(cx, out);
-                                out.push(IrEffect::SetVar {
-                                    name: var.clone(),
-                                    value: arg,
-                                    span: s.span,
-                                });
+                                out.push(self.effect_set(var.clone(), arg, s.span));
                                 TExpr {
                                     ty: var_ty,
                                     kind: TKind::Var {
@@ -578,17 +574,15 @@ impl<'a> Checker<'a> {
             return None;
         }
         let tmp = self.temp();
-        cx.pre.push(IrEffect::SetVar {
-            name: tmp.clone(),
-            value: arg,
+        let set = self.effect_set(tmp.clone(), arg, span);
+        cx.pre.push(set);
+        let neg = self.effect_op(
+            VarOp::Mul,
+            tmp.clone(),
+            IrArg::Const(PdxValue::Int(-1)),
             span,
-        });
-        cx.pre.push(IrEffect::VarOp {
-            op: VarOp::Mul,
-            name: tmp.clone(),
-            value: IrArg::Const(PdxValue::Int(-1)),
-            span,
-        });
+        );
+        cx.pre.push(neg);
         Some(IrArg::Var(tmp))
     }
 
@@ -648,22 +642,18 @@ impl<'a> Checker<'a> {
         }
         let name = name.to_owned();
         let eff = match op {
-            AssignOp::Assign => IrEffect::SetVar {
-                name,
-                value: arg,
-                span,
-            },
-            other => IrEffect::VarOp {
-                op: match other {
+            AssignOp::Assign => self.effect_set(name, arg, span),
+            other => self.effect_op(
+                match other {
                     AssignOp::AddAssign => VarOp::Add,
                     AssignOp::SubAssign => VarOp::Sub,
                     AssignOp::MulAssign => VarOp::Mul,
                     _ => VarOp::Div,
                 },
                 name,
-                value: arg,
+                arg,
                 span,
-            },
+            ),
         };
         cx.pre.extend(wrap_effects(&chain, vec![eff], span));
     }

@@ -252,7 +252,9 @@ fn effect_span(e: &IrEffect) -> Span {
         | IrEffect::SetVar { span, .. }
         | IrEffect::VarOp { span, .. }
         | IrEffect::CallScripted { span, .. }
-        | IrEffect::Raw { span, .. } => *span,
+        | IrEffect::Raw { span, .. }
+        | IrEffect::SetTemp { span, .. }
+        | IrEffect::TempOp { span, .. } => *span,
     }
 }
 

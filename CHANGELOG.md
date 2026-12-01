@@ -83,6 +83,11 @@ stop with E0906.
 
 ### HOI4 game pack
 
+- Effect-side temporaries (calculations, `var` locals, runtime arguments of
+  `effect` functions) are temporary variables (`set_temp_variable = {
+  m__tmp_1 = … }`), not persistent `global.m__tmp_1` variables, so they
+  stay out of save games (`GamePack::effect_temporaries`).
+
 - `Province(516)` and the compile-time list `provinces` (land provinces of
   `map/definition.csv`, with `coastal`, `terrain`, `continent`, `state`);
   province parameters typed: `addBuildingConstruction(…, province:)`,

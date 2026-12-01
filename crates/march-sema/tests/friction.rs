@@ -454,3 +454,36 @@ fn value_of_a_plain_number_is_an_error() {
     let out = run("const X = (5).value\n");
     assert_code(&out, "E0302");
 }
+
+// ---- effect-side temporaries ------------------------------------------------
+
+#[test]
+fn effect_temporaries_are_temp_variables() {
+    let text = "extend Country {\n    var r: Fixed = 0\n}\neffect give(n: Fixed) {\n    politicalPower += n\n}\nevent E for Country BEL {\n    title = \"T\"\n    desc = \"D\"\n    option \"O\" {\n        var x = stability\n        x += 1%\n        r += capital.civilianFactories * 2\n        give(r)\n    }\n}\n";
+    let out = run(text);
+    assert_clean(&out);
+    fn walk(e: &[IrEffect], sets: &mut Vec<String>, temps: &mut Vec<String>) {
+        for x in e {
+            match x {
+                IrEffect::SetVar { name, .. } | IrEffect::VarOp { name, .. } => {
+                    sets.push(name.clone())
+                }
+                IrEffect::SetTemp { name, .. } | IrEffect::TempOp { name, .. } => {
+                    temps.push(name.clone())
+                }
+                IrEffect::Scoped { body, .. } => walk(body, sets, temps),
+                _ => {}
+            }
+        }
+    }
+    let (mut sets, mut temps) = (Vec::new(), Vec::new());
+    walk(option_effects(&out, "m.1"), &mut sets, &mut temps);
+    // Only the `extend` variable is persistent.
+    assert!(sets.iter().all(|s| s == "m__r"), "{sets:?}");
+    assert!(!temps.is_empty());
+    assert!(temps.iter().all(|t| !t.starts_with("global.")), "{temps:?}");
+    assert!(
+        temps.iter().all(|t| out.temporaries.contains(t)),
+        "{temps:?}"
+    );
+}

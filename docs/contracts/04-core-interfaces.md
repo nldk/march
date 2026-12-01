@@ -157,7 +157,8 @@ snippets) is track E/H's job; `LineIndex` maps offsets to line/column.
   variable (`stability`, `BEL.stability`); `ir::IrTrigger::CompareGameValue`
   compares one with the pack's `check` trigger; `ir::IrTrigger::SetTemp` /
   `TempOp` are trigger-side temporaries for arithmetic inside conditions
-  (`VariableSyntax::temp_*`). `march-check` records temporaries as variable
+  (`VariableSyntax::temp_*`); `ir::IrEffect::SetTemp` / `TempOp` the
+  effect-side ones (`GamePack::effect_temporaries`). `march-check` records temporaries as variable
   writes and never game values (contract 1 §5.3).
 - `ir::IrArg::ScopedVar { name, scope }` — another scope's variable read
   where the game reads variables (`BEL.m__readiness`); `march-check`
