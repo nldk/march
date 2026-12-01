@@ -123,6 +123,15 @@ impl Client {
         last
     }
 
+    /// Removes and returns the received notifications with `method`.
+    pub fn notifications(&mut self, method: &str) -> Vec<Notification> {
+        let (found, rest): (VecDeque<_>, VecDeque<_>) = std::mem::take(&mut self.inbox)
+            .into_iter()
+            .partition(|n| n.method == method);
+        self.inbox = rest;
+        found.into()
+    }
+
     pub fn notify<N: lsp_types::notification::Notification>(&mut self, params: N::Params) {
         let n = Notification::new(N::METHOD.to_owned(), params);
         self.conn.sender.send(Message::Notification(n)).unwrap();

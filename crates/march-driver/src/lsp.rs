@@ -36,9 +36,14 @@ struct ProjectInfo {
 
 /// `march_lsp::Semantics` backed by `march_sema`.
 pub struct SemaSemantics {
+    /// Where game data comes from until the server names the install a
+    /// pack was set up for ([`Semantics::set_game`]).
     game: GameSource,
+    /// The install per pack, from [`Semantics::set_game`].
+    installs: HashMap<String, GameSource>,
+    /// Game data per pack, with the source it was read from.
+    games: HashMap<String, (GameSource, Arc<GameData>)>,
     projects: HashMap<PathBuf, ProjectInfo>,
-    games: HashMap<String, Arc<GameData>>,
     /// The resolution table of the last check.
     last: Option<Arc<SymbolTable>>,
 }
@@ -54,6 +59,7 @@ impl SemaSemantics {
         SemaSemantics {
             game,
             projects: HashMap::new(),
+            installs: HashMap::new(),
             games: HashMap::new(),
             last: None,
         }
@@ -94,13 +100,18 @@ impl SemaSemantics {
         })
     }
 
+    /// Game data for `pack`, read once per install.
     fn game_data(&mut self, pack: &dyn GamePack) -> GameData {
-        let game = &self.game;
-        self.games
-            .entry(pack.id().to_owned())
-            .or_insert_with(|| Arc::new(load_game_data(pack, game).0))
-            .as_ref()
-            .clone()
+        let source = self.installs.get(pack.id()).unwrap_or(&self.game).clone();
+        match self.games.get(pack.id()) {
+            Some((s, data)) if *s == source => data.as_ref().clone(),
+            _ => {
+                let data = load_game_data(pack, &source).0;
+                self.games
+                    .insert(pack.id().to_owned(), (source, Arc::new(data.clone())));
+                data
+            }
+        }
     }
 }
 
@@ -120,6 +131,13 @@ fn stem(path: &Path) -> String {
 }
 
 impl Semantics for SemaSemantics {
+    fn set_game(&mut self, pack: &str, install: Option<&Path>) {
+        self.installs.insert(
+            pack.to_owned(),
+            GameSource::Install(install.map(Path::to_owned)),
+        );
+    }
+
     fn check(&mut self, files: &[ParsedFile<'_>], pack: Option<&dyn GamePack>) -> Vec<Diagnostic> {
         let Some(pack) = pack else {
             return Vec::new();
@@ -236,6 +254,6 @@ impl Semantics for SemaSemantics {
     }
 
     fn game(&self, pack: &str) -> Option<Arc<GameData>> {
-        self.games.get(pack).cloned()
+        self.games.get(pack).map(|(_, data)| data.clone())
     }
 }

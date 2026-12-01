@@ -2,6 +2,7 @@
 //! project files, their syntax trees, and the semantic layer behind
 //! [`Semantics`]. The LSP protocol lives in `server.rs`.
 
+use crate::checks::{CheckResult, Checks, GroupKey, Job, JobFile};
 use crate::pack::PackInfo;
 use crate::position::LineMap;
 use crate::symbols::{SymKind, Symbol, flatten};
@@ -12,7 +13,7 @@ use march_diagnostics::{Diagnostic, FileId, Span};
 use march_gamepack::{GameData, GamePack};
 use march_sema::SymbolTable;
 use march_syntax::ast;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -30,11 +31,16 @@ pub struct ParsedFile<'a> {
 /// it ([`SyntaxOnly`]); a checker adds semantic diagnostics, precise
 /// definitions, scope-aware completion and type hovers.
 pub trait Semantics: Send {
-    /// Runs after edits (debounced) over one project: its own and library
-    /// files plus the pack's `lib/` files (a file outside any project is
-    /// checked alone with the pack's files). Returned diagnostics carry the
-    /// `FileId`s they point into.
+    /// Runs after edits (debounced, on a worker thread) over one project:
+    /// its own and library files plus the pack's `lib/` files (a file
+    /// outside any project is checked alone with the pack's files).
+    /// Returned diagnostics carry the `FileId`s they point into.
     fn check(&mut self, files: &[ParsedFile<'_>], pack: Option<&dyn GamePack>) -> Vec<Diagnostic>;
+
+    /// The game install pack `pack` was set up for (`--game-dir`,
+    /// `MARCH_GAME_DIR` or detected, like `march build`); called before
+    /// each [`Semantics::check`]. Game data should come from there.
+    fn set_game(&mut self, _pack: &str, _install: Option<&Path>) {}
 
     /// Where the name at `offset` is defined, when resolved precisely.
     fn definition(&self, _file: FileId, _offset: u32) -> Option<Span> {
@@ -63,13 +69,6 @@ pub trait Semantics: Send {
     fn game(&self, _pack: &str) -> Option<Arc<GameData>> {
         None
     }
-}
-
-/// One check of a group of files.
-#[derive(Default)]
-pub struct Checked {
-    pub diags: Vec<Diagnostic>,
-    pub symbols: Option<Arc<SymbolTable>>,
 }
 
 /// No semantic analysis: parse diagnostics and syntactic features only.
@@ -106,6 +105,8 @@ pub struct Document {
     pub open: bool,
     /// Still part of the analysis (a closed loose file is not).
     pub live: bool,
+    /// Bumped on every text change (unique across files).
+    pub version: u64,
 }
 
 impl Document {
@@ -121,6 +122,7 @@ impl Document {
             origin,
             open: false,
             live: true,
+            version: 0,
         }
     }
 }
@@ -132,15 +134,30 @@ pub struct Analysis {
     projects: HashMap<PathBuf, Option<String>>,
     /// Loaded projects: root folder → `mod.id`.
     mod_ids: HashMap<PathBuf, String>,
-    semantics: Box<dyn Semantics>,
-    /// [`Semantics::check`] results by checked file group; cleared on
-    /// every change.
-    semantic: HashMap<Vec<FileId>, Checked>,
+    /// The semantic layer on its worker thread, and its results.
+    checks: Checks,
+    /// Groups changed since they were last handed to [`Analysis::take_touched`].
+    touched: BTreeSet<GroupKey>,
+    /// Groups whose results came in while a request waited for one.
+    arrived: Vec<GroupKey>,
+    /// Requests may use a result older than the file's text (completion).
+    stale_ok: bool,
+    next_version: u64,
     packs: &'static [PackRegistration],
     /// Packs by id, loaded on first use; `None` = failed to load.
     loaded: HashMap<&'static str, Option<Arc<PackInfo>>>,
+    /// The game install each loaded pack was set up for.
+    installs: HashMap<&'static str, Option<PathBuf>>,
+    /// Game objects by pack id, from the latest check.
+    games: HashMap<String, Arc<GameData>>,
+    /// `--game-dir` for pack loading (`None`: the pack detects the install).
+    game_dir: Option<PathBuf>,
+    /// The cache the generated pack layers are in (`None`: the default).
+    cache_dir: Option<PathBuf>,
     /// Pack load failures not yet shown to the user.
     pub pack_errors: Vec<String>,
+    /// Hints from loading packs (run `march pack sync`), not yet shown.
+    pub pack_notes: Vec<String>,
 }
 
 /// The key a path is stored under: canonical when it exists (or its folder does).
@@ -163,12 +180,28 @@ impl Analysis {
             by_path: HashMap::new(),
             projects: HashMap::new(),
             mod_ids: HashMap::new(),
-            semantics,
-            semantic: HashMap::new(),
+            checks: Checks::new(semantics),
+            touched: BTreeSet::new(),
+            arrived: Vec::new(),
+            stale_ok: false,
+            next_version: 0,
             packs,
             loaded: HashMap::new(),
+            installs: HashMap::new(),
+            games: HashMap::new(),
+            game_dir: None,
+            cache_dir: None,
             pack_errors: Vec::new(),
+            pack_notes: Vec::new(),
         }
+    }
+
+    /// The game install and pack cache packs are set up with, like
+    /// `march build --game-dir` with `MARCH_CACHE_DIR` (call before the
+    /// first file is opened).
+    pub fn set_game_dirs(&mut self, game_dir: Option<PathBuf>, cache_dir: Option<PathBuf>) {
+        self.game_dir = game_dir;
+        self.cache_dir = cache_dir;
     }
 
     /// The pack `file` is analysed with: `mod.game` of its project, else
@@ -197,8 +230,15 @@ impl Analysis {
             return p.clone();
         }
         let reg = self.packs.iter().find(|r| r.id == id)?;
-        let info = match (reg.load)() {
-            Ok(pack) => Some(Arc::new(PackInfo::load(pack))),
+        // Set up like `march build`: generated layer, install, notes.
+        let setup =
+            march_build::session::open_game(reg, self.game_dir.clone(), self.cache_dir.as_deref());
+        let info = match setup {
+            Ok(setup) => {
+                self.pack_notes.extend(setup.notes);
+                self.installs.insert(id, setup.game_install);
+                Some(Arc::new(PackInfo::load(setup.pack)))
+            }
             Err(e) => {
                 self.pack_errors
                     .push(format!("game pack `{id}` failed to load: {e}"));
@@ -226,8 +266,8 @@ impl Analysis {
     /// Adds or replaces the text of `path` (keeping its `open` flag); returns its id.
     fn put(&mut self, path: &Path, text: String, origin: Origin) -> FileId {
         let path = normalize(path);
-        self.semantic.clear();
-        match self.by_path.get(&path) {
+        self.next_version += 1;
+        let id = match self.by_path.get(&path) {
             Some(&id) => {
                 let open = self.files[id.0 as usize].open;
                 let mut doc = Document::new(id, path, text, origin);
@@ -242,7 +282,34 @@ impl Analysis {
                 self.by_path.insert(path, id);
                 id
             }
+        };
+        self.files[id.0 as usize].version = self.next_version;
+        self.touch(id);
+        id
+    }
+
+    /// The group `id` is checked in.
+    pub fn key_of(&self, id: FileId) -> GroupKey {
+        match &self.doc(id).origin {
+            Origin::Project(root) => GroupKey::Project(root.clone()),
+            Origin::Loose => GroupKey::Loose(id),
+            Origin::PackLib(p) => GroupKey::Pack(p),
         }
+    }
+
+    fn touch(&mut self, id: FileId) {
+        let key = self.key_of(id);
+        self.touched.insert(key);
+    }
+
+    /// Groups changed since the last call.
+    pub fn take_touched(&mut self) -> BTreeSet<GroupKey> {
+        std::mem::take(&mut self.touched)
+    }
+
+    /// Groups whose results came in while a request waited.
+    pub fn take_arrived(&mut self) -> Vec<GroupKey> {
+        std::mem::take(&mut self.arrived)
     }
 
     /// The origin `path` gets: its project (loaded on first sight) or loose.
@@ -266,6 +333,7 @@ impl Analysis {
                 if open {
                     let id = self.by_path[&normalize(&file)];
                     self.files[id.0 as usize].origin = Origin::Project(root.clone());
+                    self.touch(id);
                 } else {
                     self.put(&file, text, Origin::Project(root.clone()));
                 }
@@ -291,7 +359,7 @@ impl Analysis {
     /// file leaves the analysis. Returns the file's id.
     pub fn close(&mut self, path: &Path) -> Option<FileId> {
         let id = *self.by_path.get(&normalize(path))?;
-        self.semantic.clear();
+        self.touch(id);
         let doc = &self.files[id.0 as usize];
         let disk = match doc.origin {
             Origin::Loose => None,
@@ -359,59 +427,134 @@ impl Analysis {
         group
     }
 
-    /// Parse diagnostics plus the semantic layer's diagnostics for `id`.
+    /// Parse diagnostics plus the semantic layer's diagnostics for `id`,
+    /// checked now if its text changed since the last check.
     pub fn diagnostics(&mut self, id: FileId) -> Vec<Diagnostic> {
-        let group = self.checked_group(id);
-        let mut out = self.doc(id).parse_diags.clone();
+        self.result(id);
+        self.published_diagnostics(id).unwrap_or_default()
+    }
+
+    /// Parse diagnostics plus the semantic diagnostics of the latest check
+    /// of `id`'s group, if that check saw `id`'s current text (else `None`:
+    /// the next check will).
+    pub fn published_diagnostics(&self, id: FileId) -> Option<Vec<Diagnostic>> {
+        let doc = self.doc(id);
+        let result = self.checks.done.get(&self.key_of(id))?;
+        if result.version_of(id) != Some(doc.version) {
+            return None;
+        }
+        let mut out = doc.parse_diags.clone();
         out.extend(
-            self.semantic[&group]
+            result
                 .diags
                 .iter()
                 .filter(|d| d.primary.span.file == id)
                 .cloned(),
         );
-        out
+        Some(out)
     }
 
     /// The resolution table covering `id` (checked now if an edit made the
-    /// last one stale).
+    /// last one stale; during completion the last one is used as it is).
     pub fn table(&mut self, id: FileId) -> Option<Arc<SymbolTable>> {
-        let group = self.checked_group(id);
-        self.semantic[&group].symbols.clone()
+        self.result(id)?.symbols.clone()
     }
 
     /// Game objects for the pack of `id`, when the semantic layer loaded them.
     pub fn game(&mut self, id: FileId) -> Option<Arc<GameData>> {
         let pack = self.pack_id_for(id)?;
-        self.semantics.game(pack)
+        self.games.get(pack).cloned()
     }
 
-    /// The group of `id`, checked.
-    fn checked_group(&mut self, id: FileId) -> Vec<FileId> {
-        let group = self.group_of(id);
-        if !self.semantic.contains_key(&group) {
-            let pack = self.pack_for(id);
-            let parsed: Vec<ParsedFile> = group
-                .iter()
-                .map(|&f| {
-                    let d = &self.files[f.0 as usize];
-                    ParsedFile {
-                        id: f,
-                        origin: &d.origin,
-                        path: &d.path,
-                        text: &d.text,
-                        ast: &d.ast,
-                    }
-                })
-                .collect();
-            let diags = self
-                .semantics
-                .check(&parsed, pack.as_ref().map(|p| p.pack.as_ref()));
-            let symbols = self.semantics.symbols();
-            self.semantic
-                .insert(group.clone(), Checked { diags, symbols });
+    /// The latest check of `id`'s group. When it did not see `id`'s current
+    /// text (or there is none), checks now and waits, unless completion
+    /// accepts any result there is.
+    fn result(&mut self, id: FileId) -> Option<&CheckResult> {
+        let key = self.key_of(id);
+        let version = self.doc(id).version;
+        let stale_ok = self.stale_ok;
+        let usable = |r: &CheckResult| stale_ok || r.version_of(id) == Some(version);
+        if !self.checks.done.get(&key).is_some_and(usable) {
+            self.dispatch_for(id);
+            loop {
+                let Ok(result) = self.checks.results.recv() else {
+                    return None;
+                };
+                let k = result.key.clone();
+                let done = k == key && usable(&result);
+                self.accept(result);
+                self.arrived.push(k);
+                if done {
+                    break;
+                }
+            }
         }
-        group
+        self.checks.done.get(&key)
+    }
+
+    /// Takes a finished check in.
+    pub fn accept(&mut self, result: CheckResult) {
+        if let Some((pack, game)) = &result.game {
+            self.games.insert(pack.clone(), game.clone());
+        }
+        self.checks.store(result);
+    }
+
+    /// Finished checks, for the server's loop.
+    pub fn results(&self) -> crossbeam_channel::Receiver<CheckResult> {
+        self.checks.results.clone()
+    }
+
+    /// Groups with a check running.
+    pub fn checking(&self) -> usize {
+        self.checks.in_flight.len()
+    }
+
+    /// Checks `key` on the worker thread, if any of its files is open.
+    pub fn dispatch(&mut self, key: &GroupKey) {
+        let file = self
+            .files()
+            .find(|(id, d)| d.open && self.key_of(*id) == *key)
+            .map(|(id, _)| id);
+        if let Some(id) = file {
+            self.dispatch_for(id);
+        }
+    }
+
+    /// Checks the group of `id` on the worker thread (unless a check of
+    /// the same texts runs or ran).
+    fn dispatch_for(&mut self, id: FileId) {
+        let group = self.group_of(id);
+        let pack = self.pack_for(id);
+        let install = pack
+            .as_ref()
+            .and_then(|p| self.installs.get(p.id.as_str()).cloned().flatten());
+        let files = group
+            .iter()
+            .map(|&f| {
+                let d = self.doc(f);
+                JobFile {
+                    id: f,
+                    origin: d.origin.clone(),
+                    path: d.path.clone(),
+                    text: d.text.clone(),
+                    ast: d.ast.clone(),
+                }
+            })
+            .collect();
+        let job = Job {
+            key: self.key_of(id),
+            versions: group.iter().map(|&f| (f, self.doc(f).version)).collect(),
+            files,
+            pack,
+            install,
+        };
+        self.checks.send(job);
+    }
+
+    /// Runs `f` on the semantic layer, unless it is busy checking.
+    fn semantics<T>(&self, f: impl FnOnce(&dyn Semantics) -> Option<T>) -> Option<T> {
+        self.checks.try_semantics(f)
     }
 
     /// Formatted text, or `None` when the file has syntax errors.
@@ -435,12 +578,16 @@ impl Analysis {
                 names.push((sym.name.clone(), kind, sym.detail.clone()));
             }
         }
-        let scope_hint = self.semantics.scope_at(id, offset);
+        let scope_hint = self.semantics(|s| s.scope_at(id, offset));
+        // Completion answers at once from the last check, even if it is
+        // older than the text being typed.
+        self.stale_ok = true;
         let table = self.table(id);
         let call = crate::calls::call_at(&self.doc(id).text, offset).map(|site| {
             let sig = self.signature_of(id, &site);
             (site, sig)
         });
+        self.stale_ok = false;
         let game = self.game(id);
         let env = crate::completion::Env {
             doc: self.doc(id),
@@ -473,7 +620,7 @@ impl Analysis {
         if !word.attribute
             && let Some((md, start, end)) = self.typed_hover(id, offset)
         {
-            let md = match self.semantics.hover(id, offset) {
+            let md = match self.semantics(|s| s.hover(id, offset)) {
                 Some(extra) => format!("{extra}\n\n---\n\n{md}"),
                 None => md,
             };
@@ -484,7 +631,7 @@ impl Analysis {
             Some(symbol_markdown(sym))
         };
         let described = crate::hover::describe(&word, pack.as_deref()).or_else(project);
-        let parts: Vec<String> = [self.semantics.hover(id, offset), described]
+        let parts: Vec<String> = [self.semantics(|s| s.hover(id, offset)), described]
             .into_iter()
             .flatten()
             .collect();
@@ -508,7 +655,7 @@ impl Analysis {
     /// first) in the project, its libraries and the pack's `lib/`.
     pub fn definition(&mut self, id: FileId, offset: u32) -> Vec<(FileId, Span)> {
         self.pack_for(id);
-        if let Some(span) = self.semantics.definition(id, offset) {
+        if let Some(span) = self.semantics(|s| s.definition(id, offset)) {
             return vec![(span.file, span)];
         }
         if let Some(spans) = self.typed_definition(id, offset) {
@@ -589,8 +736,11 @@ impl Analysis {
             }
             Err(_) => {
                 if let Some(id) = known {
-                    self.semantic.clear();
-                    self.files[id.0 as usize].live = false;
+                    self.touch(id);
+                    self.next_version += 1;
+                    let doc = &mut self.files[id.0 as usize];
+                    doc.live = false;
+                    doc.version = self.next_version;
                 }
             }
         }

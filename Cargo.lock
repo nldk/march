@@ -2460,6 +2460,7 @@ dependencies = [
 name = "march-lsp"
 version = "0.1.0"
 dependencies = [
+ "crossbeam-channel",
  "dunce",
  "lsp-server",
  "lsp-types",

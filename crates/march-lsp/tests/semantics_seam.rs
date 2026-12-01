@@ -77,8 +77,10 @@ fn semantic_diagnostics_are_republished_when_another_file_changes() {
     };
     assert_eq!(diags.len(), 1, "{diags:?}");
     assert_eq!(diags[0].code, Some(NumberOrString::String("W9999".into())));
+    // A file outside the project is checked on its own: the change in the
+    // project does not touch it (nothing new, or nothing wrong, published).
     assert!(
-        c.wait_diagnostics(&loose).diagnostics.is_empty(),
+        c.wait_diagnostics_now(&loose).is_empty(),
         "a file outside the project is checked on its own"
     );
     c.shutdown();
