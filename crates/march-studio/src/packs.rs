@@ -4,8 +4,10 @@
 
 use crate::icons;
 use march_build::session::{PackRegistration, locate_pack_dir};
+use march_embedded_packs as embedded;
 use march_gamepack::GamePack;
 use march_hoi4::{Hoi4Pack, templates};
+use std::path::PathBuf;
 
 /// What the Studio shows per game, beyond what the pack itself knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,10 +107,41 @@ pub fn studio_info(game: &str) -> &'static StudioPackInfo {
 }
 
 fn load_hoi4() -> Result<Box<dyn GamePack>, String> {
-    let pack = match locate_pack_dir("hoi4") {
+    load_hoi4_from(locate_pack_dir("hoi4"), || embedded::extract("hoi4"))
+}
+
+/// The pack from `found` (`$MARCH_PACKS_DIR`, next to the binary), else
+/// from the copy embedded in the binary (extracted by `embedded`), else
+/// from this source tree — the same order as `march`.
+fn load_hoi4_from(
+    found: Option<PathBuf>,
+    embedded: impl FnOnce() -> Option<PathBuf>,
+) -> Result<Box<dyn GamePack>, String> {
+    let pack = match found.or_else(embedded) {
         Some(dir) => Hoi4Pack::from_dir(&dir),
         None => Hoi4Pack::bundled(),
     };
     pack.map(|p| Box::new(p) as Box<dyn GamePack>)
         .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use march_embedded_packs as embedded;
+
+    /// An installed Studio (no `$MARCH_PACKS_DIR`, no `packs/` next to it)
+    /// loads the copy embedded in the binary, not the source tree.
+    #[test]
+    fn load_falls_back_to_the_embedded_copy() {
+        let base = tempfile::tempdir().unwrap();
+        let pack =
+            super::load_hoi4_from(None, || embedded::extract_to("hoi4", base.path()).ok()).unwrap();
+        assert!(
+            pack.lib_dir()
+                .starts_with(base.path().join("bundled-packs")),
+            "{}",
+            pack.lib_dir().display()
+        );
+        assert!(!pack.data().effects.is_empty());
+    }
 }

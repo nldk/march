@@ -32,6 +32,7 @@ march-assets = { path = "crates/march-assets" }
 march-codegen = { path = "crates/march-codegen" }
 march-sema = { path = "crates/march-sema" }
 march-build = { path = "crates/march-build" }
+march-embedded-packs = { path = "crates/march-embedded-packs" }
 march-check = { path = "crates/march-check" }
 march-preview = { path = "crates/march-preview" }
 sha2 = "0.10"

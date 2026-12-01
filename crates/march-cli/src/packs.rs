@@ -2,8 +2,8 @@
 //! the CLI that names a specific game; `tests/core_is_game_agnostic.rs`
 //! allow-lists it. Adding a game = one more entry here.
 
-use crate::embedded;
 use march_build::session::{PackRegistration, locate_pack_dir};
+use march_embedded_packs as embedded;
 use march_gamepack::GamePack;
 use march_hoi4::{Hoi4Pack, templates};
 use std::path::PathBuf;
@@ -82,6 +82,7 @@ fn hoi4_reload_hint(changed: &[String]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::hoi4_reload_hint;
+    use march_embedded_packs as embedded;
     use march_gamepack::GamePack;
     use march_hoi4::Hoi4Pack;
 
@@ -89,7 +90,7 @@ mod tests {
     #[test]
     fn embedded_pack_matches_bundled() {
         let base = tempfile::tempdir().unwrap();
-        let dir = crate::embedded::extract_to("hoi4", base.path()).unwrap();
+        let dir = embedded::extract_to("hoi4", base.path()).unwrap();
         let embedded = Hoi4Pack::from_dir(&dir).unwrap();
         let bundled = Hoi4Pack::bundled().unwrap();
         assert!(!bundled.data().effects.is_empty());
@@ -116,7 +117,7 @@ mod tests {
     #[test]
     fn load_falls_back_to_the_embedded_copy() {
         let base = tempfile::tempdir().unwrap();
-        let embedded = || crate::embedded::extract_to("hoi4", base.path()).ok();
+        let embedded = || embedded::extract_to("hoi4", base.path()).ok();
         let pack = super::load_hoi4_from(None, embedded).unwrap();
         assert!(
             pack.lib_dir()
@@ -125,7 +126,7 @@ mod tests {
             pack.lib_dir().display()
         );
         let found = tempfile::tempdir().unwrap();
-        let dir = crate::embedded::extract_to("hoi4", found.path()).unwrap();
+        let dir = embedded::extract_to("hoi4", found.path()).unwrap();
         let pack = super::load_hoi4_from(Some(dir.clone()), || unreachable!()).unwrap();
         assert_eq!(pack.lib_dir(), dir.join("lib"));
     }

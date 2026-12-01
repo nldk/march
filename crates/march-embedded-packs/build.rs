@@ -1,5 +1,5 @@
-//! Embeds the game packs (`packs/<id>/`) into the `march` binary; see
-//! `src/embedded.rs`. Only `pack.toml`, `checks.toml`, `data/**` and
+//! Embeds the game packs (`packs/<id>/`) into binaries that depend on this
+//! crate; see `src/lib.rs`. Only `pack.toml`, `checks.toml`, `data/**` and
 //! `lib/**` are embedded. Writes `$OUT_DIR/embedded_packs.rs`:
 //! `static EMBEDDED: &[(&str, &str, &[u8])]` = (pack id, path, contents).
 

@@ -2249,6 +2249,7 @@ dependencies = [
  "march-codegen",
  "march-diagnostics",
  "march-driver",
+ "march-embedded-packs",
  "march-gamepack",
  "march-hoi4",
  "march-ir",
@@ -2314,6 +2315,14 @@ dependencies = [
  "march-sema",
  "march-syntax",
  "notify",
+ "tempfile",
+]
+
+[[package]]
+name = "march-embedded-packs"
+version = "0.1.0"
+dependencies = [
+ "march-build",
  "tempfile",
 ]
 
@@ -2453,6 +2462,7 @@ dependencies = [
  "march-diagnostics",
  "march-driver",
  "march-edit",
+ "march-embedded-packs",
  "march-gamepack",
  "march-hoi4",
  "march-pdx",
