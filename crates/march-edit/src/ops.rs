@@ -416,6 +416,11 @@ impl<'a> Ctx<'a> {
 
     /// End of `d`'s header (keyword, name, `for`, clauses).
     fn header_end(d: &GenericDecl) -> u32 {
+        Self::header_end_before(d, d.clauses.len())
+    }
+
+    /// End of `d`'s header up to (without) its clause `n`.
+    fn header_end_before(d: &GenericDecl, n: usize) -> u32 {
         let mut end = d.keyword.span.end;
         match &d.name {
             Some(march_syntax::ast::DeclName::Ident(i)) => end = end.max(i.span.end),
@@ -425,7 +430,7 @@ impl<'a> Ctx<'a> {
         if let Some(fc) = &d.for_clause {
             end = end.max(fc.span.end);
         }
-        d.clauses.iter().fold(end, |e, c| e.max(c.span.end))
+        d.clauses[..n].iter().fold(end, |e, c| e.max(c.span.end))
     }
 
     fn set_clause(&self, f: &Found, clause: &str, expr: Option<&str>) -> Result<String, EditError> {
@@ -455,9 +460,7 @@ impl<'a> Ctx<'a> {
             }
             (Some(i), _, None) => {
                 let c = &d.clauses[i];
-                let mut prev = d.clone();
-                prev.clauses.truncate(i);
-                let from = Self::header_end(&prev).min(c.span.start) as usize;
+                let from = Self::header_end_before(d, i).min(c.span.start) as usize;
                 Ok(splice(t, from, c.span.end as usize, ""))
             }
             (None, Some(e), Some(x)) => {
