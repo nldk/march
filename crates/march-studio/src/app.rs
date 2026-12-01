@@ -115,6 +115,8 @@ pub struct Studio {
     settings_open: bool,
     /// Settings or recent projects changed since `take_persist`.
     persist: bool,
+    /// Actions to apply on the next frame (`Studio::queue`).
+    queued: Vec<Action>,
 }
 
 pub fn describe(e: &EditError) -> String {
@@ -161,6 +163,7 @@ impl Studio {
             new_project: None,
             settings_open: false,
             persist: false,
+            queued: Vec::new(),
         }
     }
 
@@ -178,6 +181,11 @@ impl Studio {
 
     pub fn project_mut(&mut self) -> Option<&mut ProjectState> {
         self.project.as_deref_mut()
+    }
+
+    /// Applies `action` on the next frame, as if a panel had asked.
+    pub fn queue(&mut self, action: Action) {
+        self.queued.push(action);
     }
 
     pub fn is_dirty(&self) -> bool {
@@ -316,7 +324,7 @@ impl Studio {
                 p.theme = Theme::get(self.settings.theme.kind());
             }
         }
-        let mut actions = Vec::new();
+        let mut actions = std::mem::take(&mut self.queued);
         self.handle_close_request(&ctx);
         if self.project.is_some() {
             self.tick(&ctx);
@@ -937,6 +945,17 @@ impl Studio {
             },
             _ => {}
         }
+    }
+}
+
+impl ProjectState {
+    /// The docked layout (tests and tools open tabs through it).
+    pub fn dock_mut(&mut self) -> &mut DockState<Tab> {
+        &mut self.dock
+    }
+
+    pub fn job_running(&self) -> bool {
+        self.job.is_some()
     }
 }
 
