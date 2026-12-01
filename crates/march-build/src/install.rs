@@ -89,6 +89,20 @@ fn keep_entries(bytes: Vec<u8>, old: &Path, keys: &[&str]) -> Vec<u8> {
     out.into_bytes()
 }
 
+/// What installing mod `id` into `mod_dir` would replace although MARCH did
+/// not install it (no marker): the existing `<id>/` and `<id>.mod`, which
+/// only `--force` replaces. Empty when installing is safe.
+pub fn foreign_paths(mod_dir: &Path, id: &str) -> Vec<PathBuf> {
+    let folder = mod_dir.join(id);
+    if folder.join(MARKER).is_file() {
+        return Vec::new();
+    }
+    [folder, mod_dir.join(format!("{id}.mod"))]
+        .into_iter()
+        .filter(|p| fs::symlink_metadata(p).is_ok())
+        .collect()
+}
+
 /// [`install_with`] without `--force`.
 pub fn install(
     built: &Path,
@@ -138,11 +152,9 @@ pub fn install_with(
     }
 
     let launcher_path = mod_dir.join(&launcher_name);
-    let ours = folder.join(MARKER).is_file();
-    if !ours && !options.force {
-        let foreign: Vec<String> = [&folder, &launcher_path]
-            .into_iter()
-            .filter(|p| fs::symlink_metadata(p).is_ok())
+    if !options.force {
+        let foreign: Vec<String> = foreign_paths(mod_dir, id)
+            .iter()
             .map(|p| p.display().to_string())
             .collect();
         if !foreign.is_empty() {

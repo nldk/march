@@ -27,6 +27,7 @@
 //!    save-compatibility checks run on it).
 
 pub mod lsp;
+pub mod program;
 
 use march_build::compiler::{BuiltAssets, CompileResult, Compiler, GeneratedFile};
 use march_build::project::Project;

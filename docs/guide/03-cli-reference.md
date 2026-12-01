@@ -16,6 +16,7 @@ march <COMMAND>
   fmt      Format the project's .march files
   preview  Render the mod's trees (e.g. focus trees) to one HTML page
   lsp      Run the language server on stdin/stdout
+  studio   Open MARCH Studio, the visual editor (installed next to `march`)
   pack     Game pack data
   loc      Translations: loc/translations.csv
   help     Print this message or the help of the given subcommand(s)
@@ -228,6 +229,29 @@ provides:
 |---|---|
 | `--stdio` | Use stdin/stdout (the default and only transport). Accepted because editors pass it; for other editors configure the server command as `march lsp --stdio` or `march lsp`. |
 
+## `march studio`
+
+```text
+march studio [DIR]
+```
+
+Starts MARCH Studio, the visual editor, and returns. With `DIR` it opens
+that project (or the project folder above it); without, it shows the
+Studio's welcome screen with your recent projects. The Studio is the
+`march-studio` program installed next to `march`; `march studio` looks
+for it there, then on `PATH` (`$MARCH_STUDIO` overrides both) and says
+where it looked if it is not installed.
+
+In the Studio, ▶ Play (F5) saves all files, builds the selected variant,
+installs it like `march install` (it asks before replacing a mod folder
+MARCH did not install, as `--force` would) and starts the game through
+Steam; afterwards the Console shows the game's error log at its `.march`
+source, like `march log`. Build and Preview do what `march build` and
+`march preview` do. Edits are saved to the `.march` files (Ctrl+S, Ctrl+Shift+S,
+autosave every 2 minutes and when the window loses focus); the panel layout
+is kept in `.march-studio/layout.json` in the project, which `march new`
+lists in `.gitignore`.
+
 ## `march pack sync`
 
 ```text
@@ -335,5 +359,6 @@ build is kept in `target/<variant>/<mod_id>.tests.json`.
 |---|---|
 | `MARCH_GAME_DIR` | The game install folder (same as `--game-dir`). |
 | `MARCH_PACKS_DIR` | A folder with game packs (`<dir>/hoi4/pack.toml`, …) used instead of the pack compiled into `march`. |
+| `MARCH_STUDIO` | The `march-studio` program `march studio` starts, instead of the one next to `march` or on `PATH`. |
 | `MARCH_CACHE_DIR` | MARCH's cache folder (synced game data, git libraries, the unpacked built-in pack). Default: `~/.cache/march` on Linux (`$XDG_CACHE_HOME/march` if set), `~/Library/Caches/march` on macOS, `%LOCALAPPDATA%\march` on Windows. |
 | `NO_COLOR` | Set to anything to print diagnostics without colours. Colours are also off when output is not a terminal. |
