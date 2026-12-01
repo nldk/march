@@ -1,0 +1,270 @@
+# Studio entries (contract 2 §4.8), group "Military": experience, doctrines,
+# equipment, war and territorial control.
+# Chosen by usage count in vanilla 1.20 common/national_focus and events
+# (crates/march-hoi4/tests/ui_usage.rs); names, scopes and parameter keys
+# checked against the 1.20 effects/triggers documentation and vanilla usage
+# (crates/march-hoi4/tests/overlay.rs, ignored tests with an installed game).
+
+# ---- effects ---------------------------------------------------------------
+
+[[effect]]
+game_name = "army_experience"
+scopes = ["Country"]
+params = [{ name = "value", ty = "fixed", label = "Amount" }]
+description = "Add army experience."
+label = "Add army experience"
+group = "Military"
+
+[[effect]]
+game_name = "navy_experience"
+scopes = ["Country"]
+params = [{ name = "value", ty = "fixed", label = "Amount" }]
+description = "Add navy experience."
+label = "Add navy experience"
+group = "Military"
+
+[[effect]]
+game_name = "air_experience"
+scopes = ["Country"]
+params = [{ name = "value", ty = "fixed", label = "Amount" }]
+description = "Add air experience."
+label = "Add air experience"
+group = "Military"
+
+[[effect]]
+game_name = "add_doctrine_cost_reduction"
+scopes = ["Country"]
+params = [
+    { name = "name", ty = "ident", optional = true, label = "Name (loc key)" },
+    { name = "cost_reduction", ty = "fixed", unit = "percent", label = "Cost reduction" },
+    { name = "uses", ty = "int", optional = true, label = "Uses" },
+    { name = "category", ty = "ident", optional = true, label = "Doctrine category" },
+]
+description = "Add a limited-use cost reduction for doctrines (0.5 = 50%)."
+label = "Add doctrine cost reduction"
+group = "Military"
+
+[[effect]]
+game_name = "add_mastery_bonus"
+scopes = ["Country"]
+params = [
+    { name = "name", ty = "ident", label = "Name (loc key)" },
+    { name = "bonus", ty = "fixed", unit = "percent", label = "Mastery bonus" },
+    { name = "days", ty = "int", unit = "days", label = "Duration" },
+    { name = "folder", ty = "ident", optional = true, label = "Doctrine folder" },
+    { name = "grand_doctrine", ty = "ident", optional = true, label = "Grand doctrine" },
+    { name = "sub_doctrine", ty = "ident", optional = true, label = "Subdoctrine" },
+    { name = "track", ty = "ident", optional = true, label = "Track" },
+]
+description = "Bonus to doctrine mastery gain for a time, optionally filtered by folder, doctrine or track."
+label = "Add mastery bonus"
+group = "Military"
+
+[[effect]]
+game_name = "add_equipment_to_stockpile"
+scopes = ["Country"]
+params = [
+    { name = "type", ty = "ident", label = "Equipment" },
+    { name = "amount", ty = "int", accepts_variable = true, label = "Amount" },
+    { name = "producer", ty = { scope = "Country" }, optional = true, label = "Producer" },
+    { name = "variant_name", ty = "string", optional = true, label = "Variant name" },
+]
+description = "Add (or remove, with a negative amount) equipment to the stockpile."
+label = "Add equipment"
+group = "Military"
+
+[[effect]]
+game_name = "delete_unit_template_and_units"
+scopes = ["Country"]
+params = [
+    { name = "division_template", ty = "string", label = "Template name" },
+    { name = "disband", ty = "bool", optional = true, label = "Refund equipment and manpower" },
+]
+description = "Delete a division template and all its units."
+label = "Delete division template and units"
+group = "Military"
+
+[[effect]]
+game_name = "declare_war_on"
+scopes = ["Country"]
+params = [
+    { name = "target", ty = { scope = "Country" }, label = "Target country" },
+    { name = "type", ty = "ident", label = "War goal" },
+]
+description = "Declare war on a country with a war goal type."
+label = "Declare war"
+group = "Military"
+
+[[effect]]
+game_name = "create_wargoal"
+scopes = ["Country"]
+params = [
+    { name = "type", ty = "ident", label = "War goal" },
+    { name = "target", ty = { scope = "Country" }, label = "Target country" },
+    { name = "expire", ty = "int", unit = "days", optional = true, label = "Expires after" },
+]
+description = "Give the country a war goal against a target (expire 0 = never)."
+label = "Create war goal"
+group = "Military"
+
+[[effect]]
+game_name = "add_to_war"
+scopes = ["Country"]
+params = [
+    { name = "targeted_alliance", ty = { scope = "Country" }, label = "Join the side of" },
+    { name = "enemy", ty = { scope = "Country" }, label = "Enemy" },
+    { name = "hostility_reason", ty = "ident", optional = true, label = "Reason" },
+    { name = "single_target_only", ty = "bool", optional = true, label = "Only against this enemy" },
+]
+description = "Add the country to a war on the side of another country."
+label = "Join war"
+group = "Military"
+
+[[effect]]
+game_name = "add_named_threat"
+scopes = ["Country"]
+params = [
+    { name = "threat", ty = "fixed", label = "Threat" },
+    { name = "name", ty = "ident", label = "Reason (loc key)" },
+]
+description = "Add world tension with a named reason."
+label = "Add world tension"
+group = "Military"
+
+[[effect]]
+game_name = "set_state_controller"
+scopes = ["Country"]
+params = [{ name = "value", ty = { scope = "State" }, label = "State" }]
+description = "Make this country the controller of a state."
+label = "Take control of state"
+group = "Military"
+
+# ---- triggers --------------------------------------------------------------
+
+[[trigger]]
+game_name = "has_war_with"
+scopes = ["Country"]
+params = [{ name = "value", ty = { scope = "Country" }, label = "Country" }]
+description = "Is the country at war with the given country."
+label = "At war with"
+group = "Military"
+
+[[trigger]]
+game_name = "has_war_with_major"
+scopes = ["Country"]
+params = [{ name = "value", ty = "bool", label = "At war with a major" }]
+description = "Is the country at war with a major power."
+label = "At war with a major"
+group = "Military"
+
+[[trigger]]
+game_name = "has_war_together_with"
+scopes = ["Country"]
+params = [{ name = "value", ty = { scope = "Country" }, label = "Country" }]
+description = "Are the two countries fighting on the same side of a war."
+label = "Fighting together with"
+group = "Military"
+
+[[trigger]]
+game_name = "has_capitulated"
+scopes = ["Country"]
+params = [{ name = "value", ty = "bool", label = "Capitulated" }]
+description = "Has the country capitulated."
+label = "Has capitulated"
+group = "Military"
+
+[[trigger]]
+game_name = "surrender_progress"
+scopes = ["Country"]
+params = [{ name = "value", ty = "fixed", unit = "percent", label = "Surrender progress" }]
+description = "Compare the country's surrender progress (0.5 = 50%)."
+label = "Surrender progress"
+group = "Military"
+
+[[trigger]]
+game_name = "has_wargoal_against"
+scopes = ["Country"]
+params = [{ name = "value", ty = { scope = "Country" }, label = "Target country" }]
+description = "Has the country a war goal against the target."
+label = "Has war goal against"
+group = "Military"
+
+[[trigger]]
+game_name = "is_justifying_wargoal_against"
+scopes = ["Country"]
+params = [{ name = "value", ty = { scope = "Country" }, label = "Target country" }]
+description = "Is the country justifying a war goal against the target."
+label = "Justifying war goal against"
+group = "Military"
+
+[[trigger]]
+game_name = "has_intelligence_agency"
+scopes = ["Country"]
+params = [{ name = "value", ty = "bool", label = "Has agency" }]
+description = "Has the country created an intelligence agency."
+label = "Has intelligence agency"
+group = "Military"
+
+[[trigger]]
+game_name = "controls_state"
+scopes = ["Country"]
+params = [{ name = "value", ty = { scope = "State" }, label = "State" }]
+description = "Does the country control the state."
+label = "Controls state"
+group = "Military"
+
+[[trigger]]
+game_name = "has_full_control_of_state"
+scopes = ["Country"]
+params = [{ name = "value", ty = { scope = "State" }, label = "State" }]
+description = "Does the country control every province of the state."
+label = "Fully controls state"
+group = "Military"
+
+[[trigger]]
+game_name = "is_controlled_by"
+scopes = ["State"]
+params = [{ name = "value", ty = { scope = "Country" }, label = "Country" }]
+description = "Is this state controlled by the country."
+label = "Is controlled by"
+group = "Military"
+
+[[trigger]]
+game_name = "is_fully_controlled_by"
+scopes = ["State"]
+params = [{ name = "value", ty = { scope = "Country" }, label = "Country" }]
+description = "Is every province of this state controlled by the country."
+label = "Is fully controlled by"
+group = "Military"
+
+[[trigger]]
+game_name = "is_owned_and_controlled_by"
+scopes = ["State"]
+params = [{ name = "value", ty = { scope = "Country" }, label = "Country" }]
+description = "Is this state owned and controlled by the country."
+label = "Is owned and controlled by"
+group = "Military"
+
+[[trigger]]
+game_name = "is_on_continent"
+scopes = ["State"]
+params = [{ name = "value", ty = "ident", label = "Continent" }]
+description = "Is the state on this continent (europe, asia, ...)."
+label = "Is on continent"
+group = "Military"
+
+[[trigger]]
+game_name = "region"
+scopes = ["State"]
+params = [{ name = "value", ty = "int", label = "Strategic region id" }]
+description = "Is the state in this strategic region."
+label = "Is in strategic region"
+group = "Military"
+
+[[trigger]]
+game_name = "is_in_home_area"
+scopes = ["State"]
+params = [{ name = "value", ty = "bool", label = "In home area" }]
+description = "Is the state connected by land to its owner's capital."
+label = "Is in home area"
+group = "Military"

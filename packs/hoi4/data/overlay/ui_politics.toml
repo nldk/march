@@ -1,0 +1,236 @@
+# Studio entries (contract 2 §4.8), group "Politics": ideology, parties,
+# cosmetic tags, cores, claims and the country's identity.
+# Chosen by usage count in vanilla 1.20 common/national_focus and events
+# (crates/march-hoi4/tests/ui_usage.rs); names, scopes and parameter keys
+# checked against the 1.20 effects/triggers documentation and vanilla usage
+# (crates/march-hoi4/tests/overlay.rs, ignored tests with an installed game).
+
+# ---- effects ---------------------------------------------------------------
+
+[[effect]]
+game_name = "add_popularity"
+scopes = ["Country"]
+params = [
+    { name = "ideology", ty = { enum = "Ideology" }, label = "Ideology" },
+    { name = "popularity", ty = "fixed", unit = "percent", label = "Popularity" },
+]
+description = "Add popularity to an ideology (0.05 = 5%; negative removes)."
+label = "Add party popularity"
+group = "Politics"
+
+[[effect]]
+game_name = "set_politics"
+scopes = ["Country"]
+params = [
+    { name = "ruling_party", ty = { enum = "Ideology" }, label = "Ruling party" },
+    { name = "elections_allowed", ty = "bool", optional = true, label = "Elections allowed" },
+    { name = "election_frequency", ty = "int", optional = true, label = "Election frequency (months)" },
+    { name = "last_election", ty = "string", optional = true, label = "Last election date" },
+    { name = "name", ty = "ident", optional = true, label = "Party name (loc key)" },
+    { name = "long_name", ty = "ident", optional = true, label = "Party long name (loc key)" },
+]
+description = "Set the ruling party and election rules."
+label = "Set ruling party"
+group = "Politics"
+
+[[effect]]
+game_name = "set_party_name"
+scopes = ["Country"]
+params = [
+    { name = "ideology", ty = { enum = "Ideology" }, label = "Ideology" },
+    { name = "name", ty = "ident", label = "Name (loc key)" },
+    { name = "long_name", ty = "ident", label = "Long name (loc key)" },
+]
+description = "Rename the party of an ideology."
+label = "Set party name"
+group = "Politics"
+
+[[effect]]
+game_name = "set_cosmetic_tag"
+scopes = ["Country"]
+params = [{ name = "value", ty = "ident", label = "Cosmetic tag" }]
+description = "Set the country's cosmetic tag (name, flag and colour)."
+label = "Set cosmetic tag"
+group = "Politics"
+
+[[effect]]
+game_name = "drop_cosmetic_tag"
+scopes = ["Country"]
+params = [{ name = "value", ty = "bool", label = "Drop" }]
+description = "Remove the country's cosmetic tag."
+label = "Drop cosmetic tag"
+group = "Politics"
+
+[[effect]]
+game_name = "start_civil_war"
+scopes = ["Country"]
+params = [
+    { name = "ideology", ty = { enum = "Ideology" }, label = "Revolting ideology" },
+    { name = "ruling_party", ty = { enum = "Ideology" }, optional = true, label = "Revolter's ruling party" },
+    { name = "size", ty = "fixed", optional = true, accepts_variable = true, label = "Size (0 to 1)" },
+    { name = "army_ratio", ty = "fixed", optional = true, accepts_variable = true, label = "Army share (0 to 1)" },
+    { name = "navy_ratio", ty = "fixed", optional = true, accepts_variable = true, label = "Navy share (0 to 1)" },
+    { name = "air_ratio", ty = "fixed", optional = true, accepts_variable = true, label = "Air share (0 to 1)" },
+    { name = "capital", ty = { scope = "State" }, optional = true, accepts_variable = true, label = "Revolter capital" },
+    { name = "keep_all_characters", ty = "bool", optional = true, label = "Keep all characters" },
+]
+description = "Start a civil war of the given ideology against this country."
+label = "Start civil war"
+group = "Politics"
+
+[[effect]]
+game_name = "add_state_core"
+scopes = ["Country"]
+params = [{ name = "value", ty = { scope = "State" }, label = "State" }]
+description = "Make a state a core of this country."
+label = "Add core on state"
+group = "Politics"
+
+[[effect]]
+game_name = "add_state_claim"
+scopes = ["Country"]
+params = [{ name = "value", ty = { scope = "State" }, label = "State" }]
+description = "Add a claim on a state for this country."
+label = "Add claim on state"
+group = "Politics"
+
+[[effect]]
+game_name = "add_core_of"
+scopes = ["State"]
+params = [{ name = "value", ty = { scope = "Country" }, label = "Country" }]
+description = "Make this state a core of a country."
+label = "Add core of country"
+group = "Politics"
+
+[[effect]]
+game_name = "add_claim_by"
+scopes = ["State"]
+params = [{ name = "value", ty = { scope = "Country" }, label = "Country" }]
+description = "Add a claim on this state for a country."
+label = "Add claim by country"
+group = "Politics"
+
+[[effect]]
+game_name = "remove_core_of"
+scopes = ["State"]
+params = [{ name = "value", ty = { scope = "Country" }, label = "Country" }]
+description = "Remove this state as a core of a country."
+label = "Remove core of country"
+group = "Politics"
+
+[[effect]]
+game_name = "set_capital"
+scopes = ["Country"]
+params = [
+    { name = "state", ty = { scope = "State" }, label = "State" },
+    { name = "remember_old_capital", ty = "bool", optional = true, label = "Remember old capital" },
+]
+description = "Move the capital to a state."
+label = "Move capital"
+group = "Politics"
+
+[[effect]]
+game_name = "set_state_name"
+scopes = ["State"]
+params = [{ name = "value", ty = "string", label = "Name" }]
+description = "Rename this state."
+label = "Rename state"
+group = "Politics"
+
+# ---- triggers --------------------------------------------------------------
+
+[[trigger]]
+game_name = "original_tag"
+scopes = ["Country"]
+params = [{ name = "value", ty = { scope = "Country" }, label = "Tag" }]
+description = "Is the country's original tag this one (also true for its civil-war splits)."
+label = "Original tag is"
+group = "Politics"
+
+[[trigger]]
+game_name = "exists"
+scopes = ["Country"]
+params = [{ name = "value", ty = "bool", label = "Exists" }]
+description = "Does the country in scope exist."
+label = "Exists"
+group = "Politics"
+
+[[trigger]]
+game_name = "country_exists"
+scopes = []
+params = [{ name = "value", ty = { scope = "Country" }, label = "Country" }]
+description = "Does the given country exist."
+label = "Country exists"
+group = "Politics"
+
+[[trigger]]
+game_name = "is_ai"
+scopes = ["Country"]
+params = [{ name = "value", ty = "bool", label = "AI controlled" }]
+description = "Is the country controlled by the AI."
+label = "Is AI"
+group = "Politics"
+
+[[trigger]]
+game_name = "is_major"
+scopes = ["Country"]
+params = [{ name = "value", ty = "bool", label = "Major" }]
+description = "Is the country a major power."
+label = "Is major"
+group = "Politics"
+
+[[trigger]]
+game_name = "has_civil_war"
+scopes = ["Country"]
+params = [{ name = "value", ty = "bool", label = "In civil war" }]
+description = "Is the country in a civil war (as revolter or target)."
+label = "Has civil war"
+group = "Politics"
+
+[[trigger]]
+game_name = "has_cosmetic_tag"
+scopes = ["Country"]
+params = [{ name = "value", ty = "ident", label = "Cosmetic tag" }]
+description = "Has the country this cosmetic tag set."
+label = "Has cosmetic tag"
+group = "Politics"
+
+[[trigger]]
+game_name = "is_government_in_exile"
+scopes = ["Country"]
+params = [{ name = "value", ty = "bool", label = "In exile" }]
+description = "Is the country a government in exile."
+label = "Is government in exile"
+group = "Politics"
+
+[[trigger]]
+game_name = "owns_state"
+scopes = ["Country"]
+params = [{ name = "value", ty = { scope = "State" }, label = "State" }]
+description = "Does the country own the state."
+label = "Owns state"
+group = "Politics"
+
+[[trigger]]
+game_name = "is_core_of"
+scopes = ["State"]
+params = [{ name = "value", ty = { scope = "Country" }, label = "Country" }]
+description = "Is this state a core of the country."
+label = "Is core of"
+group = "Politics"
+
+[[trigger]]
+game_name = "is_claimed_by"
+scopes = ["State"]
+params = [{ name = "value", ty = { scope = "Country" }, label = "Country" }]
+description = "Is this state claimed by the country."
+label = "Is claimed by"
+group = "Politics"
+
+[[trigger]]
+game_name = "is_capital"
+scopes = ["State"]
+params = [{ name = "value", ty = "bool", label = "Capital" }]
+description = "Is this state a capital."
+label = "Is capital"
+group = "Politics"

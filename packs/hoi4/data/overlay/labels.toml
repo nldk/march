@@ -1,0 +1,267 @@
+# Editor labels and groups (contract 2 §4.8) for the entries defined in
+# country.toml, state.toml and scopes.toml. Only MARCH Studio reads them; the
+# compiler ignores them. The Studio-first entries carry their own labels in
+# ui_*.toml. Test: crates/march-hoi4/tests/overlay.rs `ui_entries_are_defined_once`.
+
+# ---- effects ---------------------------------------------------------------
+
+[[label]]
+effect = "add_political_power"
+label = "Add political power"
+group = "Politics"
+params = { value = "Amount" }
+
+[[label]]
+effect = "add_stability"
+label = "Add stability"
+group = "Stability & war support"
+params = { value = "Amount" }
+
+[[label]]
+effect = "add_war_support"
+label = "Add war support"
+group = "Stability & war support"
+params = { value = "Amount" }
+
+[[label]]
+effect = "add_manpower"
+label = "Add manpower"
+group = "Military"
+params = { value = "Amount" }
+
+[[label]]
+effect = "add_command_power"
+label = "Add command power"
+group = "Military"
+params = { value = "Amount" }
+
+[[label]]
+effect = "add_ideas"
+label = "Add national spirit"
+group = "Ideas & characters"
+params = { value = "Idea" }
+
+[[label]]
+effect = "remove_ideas"
+label = "Remove national spirit"
+group = "Ideas & characters"
+params = { value = "Idea" }
+
+[[label]]
+effect = "country_event"
+label = "Fire country event"
+group = "Events & flow"
+params = { id = "Event", days = "Delay" }
+
+[[label]]
+effect = "news_event"
+label = "Fire news event"
+group = "Events & flow"
+params = { id = "Event", days = "Delay" }
+
+[[label]]
+effect = "state_event"
+label = "Fire state event"
+group = "Events & flow"
+params = { id = "Event", days = "Delay" }
+
+[[label]]
+effect = "unit_leader_event"
+label = "Fire character event"
+group = "Events & flow"
+params = { id = "Event", days = "Delay" }
+
+[[label]]
+effect = "set_country_flag"
+label = "Set country flag"
+group = "Flags & variables"
+params = { value = "Flag" }
+
+[[label]]
+effect = "clr_country_flag"
+label = "Clear country flag"
+group = "Flags & variables"
+params = { value = "Flag" }
+
+[[label]]
+effect = "add_building_construction"
+label = "Add building"
+group = "Industry & buildings"
+params = { type = "Building", level = "Levels", instant_build = "Build instantly" }
+
+# ---- triggers --------------------------------------------------------------
+
+[[label]]
+trigger = "has_country_flag"
+label = "Has country flag"
+group = "Flags & variables"
+params = { value = "Flag" }
+
+[[label]]
+trigger = "has_idea"
+label = "Has national spirit"
+group = "Ideas & characters"
+params = { value = "Idea" }
+
+[[label]]
+trigger = "has_war"
+label = "At war"
+group = "Military"
+params = { value = "At war" }
+
+[[label]]
+trigger = "has_government"
+label = "Ruling ideology is"
+group = "Politics"
+params = { value = "Ideology" }
+
+[[label]]
+trigger = "has_stability"
+label = "Stability"
+group = "Stability & war support"
+params = { value = "Stability" }
+
+[[label]]
+trigger = "has_war_support"
+label = "War support"
+group = "Stability & war support"
+params = { value = "War support" }
+
+[[label]]
+trigger = "has_political_power"
+label = "Political power"
+group = "Politics"
+params = { value = "Political power" }
+
+[[label]]
+trigger = "num_of_factories"
+label = "Number of factories"
+group = "Industry & buildings"
+params = { value = "Factories" }
+
+[[label]]
+trigger = "num_of_civilian_factories"
+label = "Number of civilian factories"
+group = "Industry & buildings"
+params = { value = "Civilian factories" }
+
+[[label]]
+trigger = "num_of_military_factories"
+label = "Number of military factories"
+group = "Industry & buildings"
+params = { value = "Military factories" }
+
+[[label]]
+trigger = "tag"
+label = "Country is"
+group = "Politics"
+params = { value = "Tag" }
+
+[[label]]
+trigger = "is_coastal"
+label = "Is coastal"
+group = "Military"
+params = { value = "Coastal" }
+
+[[label]]
+trigger = "is_owned_by"
+label = "Is owned by"
+group = "Politics"
+params = { value = "Country" }
+
+# ---- properties (both scopes where the name exists in both) -----------------
+
+[[label]]
+property = "politicalPower"
+label = "Political power"
+group = "Politics"
+
+[[label]]
+property = "stability"
+label = "Stability"
+group = "Stability & war support"
+
+[[label]]
+property = "warSupport"
+label = "War support"
+group = "Stability & war support"
+
+[[label]]
+property = "manpower"
+label = "Manpower"
+group = "Military"
+
+[[label]]
+property = "commandPower"
+label = "Command power"
+group = "Military"
+
+[[label]]
+property = "atWar"
+label = "At war"
+group = "Military"
+
+[[label]]
+property = "government"
+label = "Ruling ideology"
+group = "Politics"
+
+[[label]]
+property = "factories"
+label = "Factories"
+group = "Industry & buildings"
+
+[[label]]
+property = "civilianFactories"
+label = "Civilian factories"
+group = "Industry & buildings"
+
+[[label]]
+property = "militaryFactories"
+label = "Military factories"
+group = "Industry & buildings"
+
+[[label]]
+property = "dockyards"
+label = "Dockyards"
+group = "Industry & buildings"
+
+[[label]]
+property = "infrastructure"
+label = "Infrastructure"
+group = "Industry & buildings"
+
+[[label]]
+property = "isCoastal"
+label = "Coastal"
+group = "Military"
+
+# ---- links and iterators ---------------------------------------------------
+
+[[label]]
+link = "capital"
+label = "Capital state"
+
+[[label]]
+link = "owner"
+label = "Owner"
+
+[[label]]
+link = "controller"
+label = "Controller"
+
+[[label]]
+iterator = "ownedStates"
+label = "Owned states"
+
+[[label]]
+iterator = "controlledStates"
+label = "Controlled states"
+
+[[label]]
+iterator = "neighbors"
+label = "Neighboring countries"
+
+[[label]]
+iterator = "neighborStates"
+label = "Neighboring states"

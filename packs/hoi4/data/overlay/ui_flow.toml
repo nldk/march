@@ -1,0 +1,89 @@
+# Studio entries (contract 2 §4.8), group "Events & flow": focuses,
+# missions, decisions, DLC and game rules (events are in country.toml,
+# labelled in labels.toml; if/else/random are MARCH syntax).
+# Chosen by usage count in vanilla 1.20 common/national_focus and events
+# (crates/march-hoi4/tests/ui_usage.rs); names, scopes and parameter keys
+# checked against the 1.20 effects/triggers documentation and vanilla usage
+# (crates/march-hoi4/tests/overlay.rs, ignored tests with an installed game).
+
+# ---- effects ---------------------------------------------------------------
+
+[[effect]]
+game_name = "complete_national_focus"
+scopes = ["Country"]
+params = [{ name = "value", ty = { ref = "Focus" }, label = "Focus" }]
+description = "Complete a national focus (its reward runs)."
+label = "Complete focus"
+group = "Events & flow"
+
+[[effect]]
+game_name = "unlock_national_focus"
+scopes = ["Country"]
+params = [{ name = "value", ty = { ref = "Focus" }, label = "Focus" }]
+description = "Mark a national focus as done without its reward."
+label = "Unlock focus"
+group = "Events & flow"
+
+[[effect]]
+game_name = "activate_mission"
+scopes = ["Country"]
+params = [{ name = "value", ty = "ident", label = "Mission" }]
+description = "Activate a mission, ignoring its trigger."
+label = "Activate mission"
+group = "Events & flow"
+
+[[effect]]
+game_name = "activate_targeted_decision"
+scopes = ["Country", "State"]
+params = [
+    { name = "target", ty = { scope = "Country" }, label = "Target country" },
+    { name = "decision", ty = "ident", label = "Decision" },
+]
+description = "Activate a targeted decision or mission, ignoring its conditions and cooldown."
+label = "Activate targeted decision"
+group = "Events & flow"
+
+# ---- triggers --------------------------------------------------------------
+
+[[trigger]]
+game_name = "has_completed_focus"
+scopes = ["Country"]
+params = [{ name = "value", ty = { ref = "Focus" }, label = "Focus" }]
+description = "Has the country completed this focus."
+label = "Has completed focus"
+group = "Events & flow"
+
+[[trigger]]
+game_name = "has_active_mission"
+scopes = ["Country"]
+params = [{ name = "value", ty = "ident", label = "Mission" }]
+description = "Has the country this mission active."
+label = "Has active mission"
+group = "Events & flow"
+
+[[trigger]]
+game_name = "has_dlc"
+scopes = []
+params = [{ name = "value", ty = "string", label = "DLC name" }]
+description = "Does the player own this DLC (its full name, e.g. \"La Resistance\")."
+label = "Has DLC"
+group = "Events & flow"
+
+[[trigger]]
+game_name = "has_game_rule"
+scopes = []
+params = [
+    { name = "rule", ty = "ident", label = "Rule" },
+    { name = "option", ty = "ident", label = "Option" },
+]
+description = "Is a game rule set to this option."
+label = "Game rule is"
+group = "Events & flow"
+
+[[trigger]]
+game_name = "is_historical_focus_on"
+scopes = []
+params = [{ name = "value", ty = "bool", label = "Historical focus" }]
+description = "Is the historical AI focus game option on."
+label = "Historical focus is on"
+group = "Events & flow"
