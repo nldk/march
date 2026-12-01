@@ -1,5 +1,6 @@
 //! The visual event editor (track 6).
 
+pub mod fired_by;
 pub mod model;
 pub mod ops;
 

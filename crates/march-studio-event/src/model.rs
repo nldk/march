@@ -10,6 +10,7 @@ use march_syntax::ast::{
     BodyEntry, BodyEntryKind, DeclName, ExprKind, GenericDecl, Item, ItemKind, StrLit, StrPart,
 };
 use std::collections::BTreeMap;
+use std::path::Path;
 
 /// The value of a text field as the editor can edit it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -271,6 +272,40 @@ impl EventModel {
     pub fn field_source(&self, name: &str) -> Option<&str> {
         self.fields.get(name).map(|(s, _)| s.as_str())
     }
+}
+
+/// The innermost named declaration of `text` containing byte `offset`, as a
+/// path (the same naming as [`EventModel::read`] uses).
+pub fn decl_at(text: &str, file: &Path, offset: u32) -> Option<DeclPath> {
+    let (parsed, _) = march_syntax::parse(FileId(0), text);
+    let mut level = Vec::new();
+    item_decls(&parsed.items, &mut level);
+    let mut segments = Vec::new();
+    loop {
+        let Some(d) = level
+            .into_iter()
+            .find(|d| d.span.start <= offset && offset < d.span.end)
+        else {
+            break;
+        };
+        let Some(name) = decl_name(d, text) else {
+            break;
+        };
+        segments.push((d.keyword.text.clone(), name));
+        let mut es = Vec::new();
+        entries(d.body.as_deref().unwrap_or(&[]), &mut es);
+        level = es
+            .into_iter()
+            .filter_map(|e| match &e.kind {
+                BodyEntryKind::Nested(n) => Some(n),
+                _ => None,
+            })
+            .collect();
+    }
+    (!segments.is_empty()).then(|| DeclPath {
+        file: file.to_owned(),
+        segments,
+    })
 }
 
 /// `text` as a MARCH string literal. `"`, `\`, newlines and tabs are
