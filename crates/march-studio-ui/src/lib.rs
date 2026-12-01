@@ -8,12 +8,16 @@ pub mod fonts;
 pub mod gallery;
 pub mod highlight;
 pub mod icons;
+pub mod map_highlight;
+pub mod pick;
 pub mod sprites;
 mod theme;
 mod toasts;
 pub mod widgets;
 
 pub use fonts::install_fonts;
+pub use map_highlight::{Highlight, MapHighlight};
+pub use pick::{PickNames, PickedItem};
 pub use sprites::SpriteCache;
 pub use theme::{Metrics, Palette, Theme, ThemeKind, contrast, luminance};
 pub use toasts::{ToastKind, Toasts};
@@ -97,4 +101,7 @@ pub struct StudioCtx<'a> {
     pub toasts: &'a mut Toasts,
     /// Opens the map picker for a field (Studio part 2).
     pub picker: &'a mut Picker,
+    /// Objects to highlight on the Map tab, and "Show on map" (Studio
+    /// part 2, filter preview; see [`map_highlight`]).
+    pub highlight: &'a mut MapHighlight,
 }
