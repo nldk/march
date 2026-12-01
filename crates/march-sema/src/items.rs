@@ -1007,21 +1007,27 @@ impl<'a> Checker<'a> {
 
     /// Evaluates a compile-time `Bool` (false after an error).
     pub fn const_bool(&mut self, cx: &mut Ctx, e: &Expr, what: &str) -> bool {
+        self.const_bool_known(cx, e, what).unwrap_or(false)
+    }
+
+    /// [`Checker::const_bool`], but `None` when the value is unknown here
+    /// (an error, or opaque in a generic check) instead of `false`.
+    pub fn const_bool_known(&mut self, cx: &mut Ctx, e: &Expr, what: &str) -> Option<bool> {
         let v = self.expr(cx, e, Some(&Type::Bool));
         match &v.kind {
-            TKind::Const(Value::Bool(b)) => *b,
-            TKind::Error | TKind::Opaque => false,
+            TKind::Const(Value::Bool(b)) => Some(*b),
+            TKind::Error | TKind::Opaque => None,
             TKind::Const(_) => {
                 self.error(
                     codes::TYPE_MISMATCH,
                     format!("{what} must be a Bool, found {}", v.ty),
                     e.span,
                 );
-                false
+                None
             }
             _ => {
                 self.not_const(what, e.span);
-                false
+                None
             }
         }
     }

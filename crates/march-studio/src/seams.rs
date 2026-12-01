@@ -33,6 +33,7 @@ pub struct ViewCx<'a> {
     pub sprites: &'a mut SpriteCache,
     pub toasts: &'a mut Toasts,
     pub picker: &'a mut march_studio_ui::Picker,
+    pub highlight: &'a mut march_studio_ui::MapHighlight,
 }
 
 impl ViewCx<'_> {
@@ -44,6 +45,7 @@ impl ViewCx<'_> {
             sprites: self.sprites,
             toasts: self.toasts,
             picker: self.picker,
+            highlight: self.highlight,
         }
     }
 }

@@ -75,6 +75,8 @@ pub struct ProjectState {
     sprites: SpriteCache,
     /// Pending map-picker request from a view (Studio part 2).
     pub picker: march_studio_ui::Picker,
+    /// What the Map tab highlights (filter preview, Studio part 2).
+    pub highlight: march_studio_ui::MapHighlight,
     views: Views,
     hierarchy: HierarchyState,
     pub console: Console,
@@ -259,6 +261,7 @@ impl Studio {
             theme: Theme::get(self.settings.theme.kind()),
             sprites: SpriteCache::new(game_install.clone(), root.clone()),
             picker: march_studio_ui::Picker::default(),
+            highlight: march_studio_ui::MapHighlight::default(),
             views: Views::default(),
             hierarchy: HierarchyState::default(),
             console,
@@ -1291,6 +1294,7 @@ fn project_ui(
                 sprites: &mut p.sprites,
                 toasts,
                 picker: &mut p.picker,
+                highlight: &mut p.highlight,
                 views: &mut p.views,
                 hierarchy: &mut p.hierarchy,
                 console: &mut p.console,
