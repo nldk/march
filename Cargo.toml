@@ -39,6 +39,7 @@ lsp-server = "0.7"
 lsp-types = "0.95"
 march-lsp = { path = "crates/march-lsp" }
 march-driver = { path = "crates/march-driver" }
+march-map = { path = "crates/march-map" }
 eframe = { version = "0.37", default-features = false, features = ["wgpu", "default_fonts", "persistence", "x11", "wayland", "accesskit"] }
 egui = "0.37"
 egui_dock = "0.22"
@@ -52,3 +53,8 @@ march-studio-event = { path = "crates/march-studio-event" }
 [workspace.lints.clippy]
 # Diagnostics are returned on the error path everywhere; boxing them adds noise.
 result_large_err = "allow"
+
+# The map library loops over every pixel of the province map (millions);
+# unoptimised it takes seconds, so dev builds (tests, the Studio) optimise it.
+[profile.dev.package.march-map]
+opt-level = 3
