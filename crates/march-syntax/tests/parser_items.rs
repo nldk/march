@@ -571,3 +571,19 @@ fn unterminated_raw_block_reports_e0101() {
     let c = codes("effect broken() {\n paradox {\n set_country_flag = \"oops}\"\n");
     assert!(c.contains(&"E0101"), "{c:?}");
 }
+
+#[test]
+fn construct_modifier_block() {
+    let it = item0("construct spirit {\n block modifiers: modifier\n}");
+    let ItemKind::Construct(c) = it.kind else {
+        panic!()
+    };
+    assert!(matches!(
+        &c.entries[0].kind,
+        SchemaEntryKind::Block {
+            ctx: Context::Modifier,
+            scope: None,
+            ..
+        }
+    ));
+}

@@ -63,7 +63,9 @@ mod lower;
 
 pub use assemble::generate;
 pub use functions::{Emission, EmitHint, FnBody, FnDef, FnPlan, INLINE_MAX_SIZE, ir_size};
-pub use lower::{LowerCtx, lower_arg, lower_effects, lower_trigger, negate_arg, scope_keys};
+pub use lower::{
+    LowerCtx, lower_arg, lower_effects, lower_modifiers, lower_trigger, negate_arg, scope_keys,
+};
 
 use march_diagnostics::{Diagnostic, FileId, Span};
 use march_ir::LoweringOutput;

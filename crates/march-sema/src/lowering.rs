@@ -119,6 +119,7 @@ impl<'a> Checker<'a> {
                         self.mark_external_trigger(t);
                         write_script(&lower_trigger(t, &ctx))
                     }
+                    Some(IrBlock::Modifiers(m)) => write_script(&march_codegen::lower_modifiers(m)),
                     None => String::new(),
                 };
                 str_val(text.trim_end().to_owned(), span)

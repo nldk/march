@@ -212,7 +212,41 @@ pub struct IteratorDef {
 pub struct EnumDef {
     pub name: String,
     /// (MARCH name, game name)
+    #[serde(default)]
     pub values: Vec<(String, String)>,
+    /// Values also come from the installed game: every `GameData::objects`
+    /// entry of this kind is a value whose MARCH name is its game name
+    /// (`career_officer`). Without game data for the kind (degraded mode)
+    /// any identifier is accepted with W0301.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub objects: Option<String>,
+}
+
+/// One modifier the game knows (`stability_factor = -0.05` in a modifier
+/// block). Key: `game_name`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModifierDef {
+    pub game_name: String,
+    /// Defaults to `camel_case(game_name)`.
+    #[serde(default)]
+    pub march_name: String,
+    /// `int`, `fixed` or `bool`; `None` reads as `fixed`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ty: Option<ParamType>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit: Option<ParamUnit>,
+    /// The game's categories (`country`, `army`, …), for grouping.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub categories: Vec<String>,
+    /// Display name for editors (`Stability`).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label: String,
+    /// Editor group (`Politics`).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub group: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub description: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -234,6 +268,8 @@ pub struct PackData {
     pub enums: Vec<EnumDef>,
     #[serde(default, rename = "value")]
     pub values: Vec<ValueDef>,
+    #[serde(default, rename = "modifier", skip_serializing_if = "Vec::is_empty")]
+    pub modifiers: Vec<ModifierDef>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -291,6 +327,11 @@ impl PackData {
                 v.march_name = camel_case(&v.game_name);
             }
         }
+        for m in &mut data.modifiers {
+            if m.march_name.is_empty() {
+                m.march_name = camel_case(&m.game_name);
+            }
+        }
         Ok(data)
     }
 
@@ -336,6 +377,7 @@ impl PackData {
             }),
             enums: merge(self.enums, over.enums, |e| e.name.clone()),
             values: merge(self.values, over.values, |v| v.game_name.clone()),
+            modifiers: merge(self.modifiers, over.modifiers, |m| m.game_name.clone()),
         }
     }
 
@@ -345,6 +387,10 @@ impl PackData {
 
     pub fn trigger(&self, game_name: &str) -> Option<&TriggerDef> {
         self.triggers.iter().find(|t| t.game_name == game_name)
+    }
+
+    pub fn modifier(&self, game_name: &str) -> Option<&ModifierDef> {
+        self.modifiers.iter().find(|m| m.game_name == game_name)
     }
 
     pub fn value(&self, game_name: &str) -> Option<&ValueDef> {

@@ -221,6 +221,7 @@ impl<'a> Checker<'a> {
                         ctx: match ctx {
                             Context::Effect => BlockCtx::Effect,
                             Context::Trigger => BlockCtx::Trigger,
+                            Context::Modifier => BlockCtx::Modifier,
                         },
                         scope,
                     });

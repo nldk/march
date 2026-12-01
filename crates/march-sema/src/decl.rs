@@ -864,6 +864,17 @@ impl<'a> Checker<'a> {
                 };
                 acc.decl.blocks.insert(name.to_owned(), IrBlock::Trigger(t));
             }
+            BlockCtx::Modifier => {
+                let mods = self.modifier_block(cx, stmts);
+                match acc.decl.blocks.get_mut(name) {
+                    Some(IrBlock::Modifiers(v)) => v.extend(mods),
+                    _ => {
+                        acc.decl
+                            .blocks
+                            .insert(name.to_owned(), IrBlock::Modifiers(mods));
+                    }
+                }
+            }
         }
     }
 

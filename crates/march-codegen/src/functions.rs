@@ -166,6 +166,7 @@ fn decl_sites(decl: &IrDecl, out: &mut Vec<Site>) {
         match block {
             IrBlock::Effect(e) => effect_sites(e, out),
             IrBlock::Trigger(t) => trigger_sites(t, out),
+            IrBlock::Modifiers(_) => {}
         }
     }
     for child in &decl.children {
@@ -474,6 +475,7 @@ impl FnPlan {
             *block = match block {
                 IrBlock::Effect(e) => IrBlock::Effect(self.inline_effects(e)),
                 IrBlock::Trigger(t) => IrBlock::Trigger(self.inline_trigger(t)),
+                IrBlock::Modifiers(m) => IrBlock::Modifiers(m.clone()),
             };
         }
         out.children = decl.children.iter().map(|c| self.inline_decl(c)).collect();

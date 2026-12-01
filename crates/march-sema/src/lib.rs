@@ -50,6 +50,7 @@ mod gamevalue;
 mod ids;
 mod items;
 mod lowering;
+mod modifier;
 mod recursion;
 mod schema;
 mod stmt;

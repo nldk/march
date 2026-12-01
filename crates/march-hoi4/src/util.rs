@@ -89,6 +89,7 @@ pub(crate) fn block_nodes(decl: &IrDecl, name: &str) -> Option<Vec<PdxNode>> {
     match decl.blocks.get(name)? {
         IrBlock::Effect(e) => Some(lower_effects(e, &ctx())),
         IrBlock::Trigger(t) => Some(lower_trigger(t, &ctx())),
+        IrBlock::Modifiers(m) => Some(march_codegen::lower_modifiers(m)),
     }
 }
 
