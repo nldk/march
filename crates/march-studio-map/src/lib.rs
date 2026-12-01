@@ -2,6 +2,8 @@
 //! with a custom wgpu pipeline inside egui. Plan:
 //! docs/superpowers/plans/2026-12-01-march-studio-part2.md.
 
+pub mod camera;
+
 use march_studio_ui::StudioCtx;
 
 /// The map scene tab.
