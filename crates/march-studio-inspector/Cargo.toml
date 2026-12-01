@@ -7,6 +7,7 @@ license.workspace = true
 [dependencies]
 egui.workspace = true
 march-edit.workspace = true
+march-map.workspace = true
 march-studio-ui.workspace = true
 march-syntax.workspace = true
 march-sema.workspace = true
@@ -20,6 +21,7 @@ egui_kittest = { version = "0.37", features = ["wgpu"] }
 image.workspace = true
 tempfile.workspace = true
 march-project.workspace = true
+march-map.workspace = true
 march-driver.workspace = true
 egui = { workspace = true, features = ["default_fonts"] }
 

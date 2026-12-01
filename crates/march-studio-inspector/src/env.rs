@@ -31,6 +31,28 @@ pub trait InspectorEnv {
     fn error(&mut self, msg: String);
     /// Diagnostics of the last check in `file` with spans in its text.
     fn diagnostics(&self, file: &Path) -> Vec<Diagnostic>;
+
+    /// The whole selection, map selections included (Studio part 2).
+    /// Default: the selected declaration.
+    fn selected(&self) -> Selection {
+        self.selection().map_or(Selection::None, Selection::Decl)
+    }
+    /// Selects anything (a state from a country's card…). Default: only
+    /// declarations.
+    fn select_any(&mut self, selection: Selection) {
+        if let Selection::Decl(d) = selection {
+            self.select(d);
+        }
+    }
+    /// The latest check's output ("Used in"). Default: none.
+    fn check_output(&self) -> Option<Arc<march_sema::CheckOutput>> {
+        None
+    }
+    /// The sprite of a country's flag (the pack's `Visuals`). Default: none.
+    fn flag_sprite(&self, tag: &str) -> Option<String> {
+        let _ = tag;
+        None
+    }
 }
 
 /// Construct schemas of a pack, read from its `lib/` by checking an empty
@@ -184,6 +206,18 @@ impl InspectorEnv for StudioEnv<'_, '_> {
     }
     fn error(&mut self, msg: String) {
         self.cx.toasts.error(msg);
+    }
+    fn selected(&self) -> Selection {
+        self.cx.selection.clone()
+    }
+    fn select_any(&mut self, selection: Selection) {
+        *self.cx.selection = selection;
+    }
+    fn check_output(&self) -> Option<Arc<march_sema::CheckOutput>> {
+        self.cx.ws.latest_check().and_then(|c| c.output.clone())
+    }
+    fn flag_sprite(&self, tag: &str) -> Option<String> {
+        self.cx.ws.pack().visuals()?.country_flag(tag)
     }
     fn diagnostics(&self, file: &Path) -> Vec<Diagnostic> {
         let Some(snap) = self.cx.ws.latest_check() else {
