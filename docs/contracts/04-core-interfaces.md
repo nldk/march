@@ -16,6 +16,7 @@ registry.
 | `march-project` | `mod.toml`, `march.lock`, `march.ids.toml`, naming, output layout, source maps | E |
 | `march-gamepack` | pack data format, `GamePack` and `LoweringHook` traits | D |
 | `march-preview` | game-agnostic tree preview model (`TreePreview`) and self-contained HTML/SVG renderer (spec §10) | preview |
+| `march-map` | game-agnostic map data for MARCH Studio: `MapSource` trait (implemented by packs, `GamePack::map_source`), `MapInput`, `Map` (province raster `ProvinceRaster` of `u32` ids top-down, `Province` with bbox/pixels/centroid/label/neighbours/coastal, `State`, `Country`, `Region`, lookups pixel → province → state → owner/controller, `palette(ColorMode)` per province id for GPU colouring), border segments (`borders`, `state_outline`, `country_outline`, `BorderKind` Province < State < Country < Coast), binary cache (`load_cached`, `cache_path`: `<pack cache>/<version>/map.bin`, SHA-256 fingerprint of version + input sizes/mtimes), edits (`MapEdit`, `Map::apply` → inverse, `Map::edited`), BMP read/write; problems in game data are `MapWarning`s, no diagnostic codes | Studio |
 | `march-hoi4` | the HOI4 game pack (only crate allowed to name HOI4) | D |
 | `march-cli` | the `march` binary | E (LSP subcommand: H) |
 | `march-driver` | the compile stage: parse → `march_sema::check` → `march_codegen::generate` as a `march_build::compiler::Compiler` (`Driver`), `check_project` for `march preview`, `lsp::SemaSemantics` for the language server | integration |
@@ -36,6 +37,7 @@ march-hoi4 ──► march-gamepack ──► march-ir ──► march-pdx ─�
                      ├──► march-project ──► march-diagnostics
                      └──► march-preview (no dependencies)
                      └──► march-assets ──► march-pdx, march-project
+                     └──► march-map (no MARCH dependencies; sha2, thiserror)
 march-syntax ──► march-diagnostics
 ```
 
