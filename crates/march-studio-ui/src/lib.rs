@@ -8,12 +8,14 @@ pub mod fonts;
 pub mod gallery;
 pub mod highlight;
 pub mod icons;
+pub mod pick;
 pub mod sprites;
 mod theme;
 mod toasts;
 pub mod widgets;
 
 pub use fonts::install_fonts;
+pub use pick::{PickNames, PickedItem};
 pub use sprites::SpriteCache;
 pub use theme::{Metrics, Palette, Theme, ThemeKind, contrast, luminance};
 pub use toasts::{ToastKind, Toasts};
