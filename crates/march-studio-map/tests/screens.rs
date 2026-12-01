@@ -126,7 +126,11 @@ fn screens() {
             place(&mut h, shot);
             let name = mode.name().to_lowercase().replace(' ', "_");
             shoot(&mut h, &format!("map_{name}_{tag}.png"));
-            if h.state().has_game_look() {
+            let game_look_shot = matches!(
+                mode,
+                MapMode::Political | MapMode::Terrain | MapMode::Supply
+            );
+            if game_look_shot && h.state().has_game_look() {
                 h.state_mut().game_look = true;
                 shoot(&mut h, &format!("map_{name}_game_{tag}.png"));
             }

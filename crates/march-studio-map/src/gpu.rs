@@ -31,6 +31,7 @@ pub struct Uniforms {
     pub selection: [f32; 4],
     pub widths: [f32; 4],
     pub shading: [f32; 4],
+    pub extra: [f32; 4],
 }
 
 pub const FLAG_WRAPS: u32 = 1;
@@ -234,7 +235,7 @@ impl GpuMaps {
                 tex_entry(4, T::Float { filterable: true }),
                 tex_entry(5, T::Float { filterable: true }),
                 tex_entry(6, T::Float { filterable: true }),
-                tex_entry(7, T::Float { filterable: false }),
+                tex_entry(7, T::Float { filterable: true }),
                 wgpu::BindGroupLayoutEntry {
                     binding: 8,
                     visibility: wgpu::ShaderStages::FRAGMENT,

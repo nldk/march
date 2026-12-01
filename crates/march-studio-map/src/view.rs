@@ -570,6 +570,7 @@ impl MapView {
                 (1.1 + zoom * 0.15).clamp(1.2, 2.0) * ppp,
             ],
             shading: [0.85, smooth(0.9, 2.0, zoom), 1.0, self.mode.sea_tint()],
+            extra: [look.map_or(0.37, |l| l.sea_level), 0.0, 0.0, 0.0],
         }
     }
 

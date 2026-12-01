@@ -25,6 +25,8 @@ struct Uniforms {
     widths: vec4<f32>,
     // terrain shading strength, river visibility, water depth strength, sea tint
     shading: vec4<f32>,
+    // sea level in the height map, unused x3
+    extra: vec4<f32>,
 };
 
 const FLAG_WRAPS: u32 = 1u;
@@ -155,9 +157,10 @@ fn fill(m: vec2<f32>, id: u32, inf: vec4<u32>) -> vec3<f32> {
         if (is_water(inf)) {
             let w = textureSampleLevel(watermap, smp, uv, 0.0).rgb;
             let h = textureSampleLevel(heightmap, smp, uv, 0.0).r;
-            // Shallow water near coasts is lighter.
-            let depth = clamp((0.37 - h) * 6.0, 0.0, 1.0);
-            var water = w * mix(1.15, 0.72, depth * u.shading.z);
+            // Shallow water near coasts is lighter, the open ocean deep.
+            let depth = clamp((u.extra.x - h) * 6.0, 0.0, 1.0);
+            let grey = dot(w, vec3<f32>(0.299, 0.587, 0.114));
+            var water = mix(vec3<f32>(grey), w, 0.7) * mix(0.92, 0.5, depth * u.shading.z);
             // Information modes tint the sea too (regions, supply).
             water = mix(water, c.rgb, c.a * u.shading.w);
             return water;
@@ -167,11 +170,10 @@ fn fill(m: vec2<f32>, id: u32, inf: vec4<u32>) -> vec3<f32> {
         var land = mix(terrain, c.rgb, c.a * u.look.x);
         land = land * s;
         if ((u.params.z & FLAG_HAS_RIVERS) != 0u && u.shading.y > 0.0) {
-            let r = textureLoad(rivers, texel(m), 0).r * 255.0;
-            if (r < 253.5) {
-                let river = vec3<f32>(0.22, 0.42, 0.62);
-                land = mix(land, river, 0.85 * u.shading.y);
-            }
+            let r = textureSampleLevel(rivers, smp, uv, 0.0).r;
+            let a = smoothstep(0.42, 0.62, r) * u.shading.y;
+            let river = vec3<f32>(0.20, 0.36, 0.52);
+            land = mix(land, river, 0.8 * a);
         }
         return land;
     }
