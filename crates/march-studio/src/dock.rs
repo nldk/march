@@ -29,6 +29,8 @@ pub struct Viewer<'a> {
     pub name: &'a str,
     pub root: &'a Path,
     pub job_running: bool,
+    /// The theme's text accent (unsaved dots on tabs).
+    pub accent: egui::Color32,
     pub actions: &'a mut Vec<Action>,
 }
 
@@ -83,12 +85,24 @@ impl egui_dock::TabViewer for Viewer<'_> {
             .as_deref()
             .and_then(|f| self.ws.document(f))
             .is_some_and(|d| d.dirty);
-        let dot = if dirty {
-            format!("  {}", icons::DOT)
-        } else {
-            String::new()
+        if !dirty {
+            return RichText::new(format!("{icon}  {text}")).into();
+        }
+        // Unsaved: an accent dot after the name (spec §8b).
+        let mut job = egui::text::LayoutJob::default();
+        let format = |size: f32, color: egui::Color32| egui::TextFormat {
+            font_id: egui::FontId::proportional(size),
+            color,
+            valign: egui::Align::Center,
+            ..Default::default()
         };
-        RichText::new(format!("{icon}  {text}{dot}")).into()
+        job.append(
+            &format!("{icon}  {text} "),
+            0.0,
+            format(14.0, egui::Color32::PLACEHOLDER),
+        );
+        job.append("\u{2022}", 0.0, format(18.0, self.accent));
+        job.into()
     }
 
     fn ui(&mut self, ui: &mut Ui, tab: &mut Tab) {

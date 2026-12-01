@@ -54,7 +54,7 @@ pub fn highlight(ui: &Ui, text: &str) -> LayoutJob {
     let v = ui.visuals();
     let font = FontId::monospace(13.0);
     let plain = v.text_color();
-    let keyword = v.selection.stroke.color;
+    let keyword = v.hyperlink_color;
     let string = Color32::from_rgb(0x9c, 0xc0, 0x7a);
     let number = Color32::from_rgb(0xd1, 0x9a, 0x66);
     let comment = kit::weak(ui).gamma_multiply(0.85);
@@ -147,35 +147,49 @@ impl CodeTabs {
         egui::ScrollArea::both()
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                let out = egui::TextEdit::multiline(buffer)
-                    .id(id)
-                    .code_editor()
-                    .desired_width(f32::INFINITY)
-                    .desired_rows(30)
-                    .frame(egui::Frame::NONE)
-                    .layouter(&mut layouter)
-                    .show(ui);
-                if out.response.changed()
-                    && let Some(op) = minimal_edit(file, &doc.text, buffer)
-                {
-                    actions.push(Action::Edit(op));
-                }
-                if let Some((_, offset)) = goto {
-                    let chars = doc.text[..(offset as usize).min(doc.text.len())]
-                        .chars()
-                        .count();
-                    let mut state = out.state;
-                    state
-                        .cursor
-                        .set_char_range(Some(CCursorRange::one(CCursor::new(chars))));
-                    state.store(ui.ctx(), id);
-                    ui.memory_mut(|m| m.request_focus(id));
-                    let pos = out.galley.pos_from_cursor(CCursor::new(chars));
-                    ui.scroll_to_rect(
-                        pos.translate(out.galley_pos.to_vec2()),
-                        Some(egui::Align::Center),
+                ui.horizontal_top(|ui| {
+                    // Line numbers, in the same font so the rows line up.
+                    let lines = buffer.lines().count().max(1) + usize::from(buffer.ends_with('\n'));
+                    let numbers: String = (1..=lines).map(|n| format!("{n:>4}\n")).collect();
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(numbers.trim_end())
+                                .font(FontId::monospace(13.0))
+                                .color(kit::weak(ui).gamma_multiply(0.6)),
+                        )
+                        .selectable(false),
                     );
-                }
+                    let out = egui::TextEdit::multiline(buffer)
+                        .id(id)
+                        .code_editor()
+                        .desired_width(f32::INFINITY)
+                        .desired_rows(30)
+                        .frame(egui::Frame::NONE)
+                        .margin(egui::Margin::symmetric(8, 0))
+                        .layouter(&mut layouter)
+                        .show(ui);
+                    if out.response.changed()
+                        && let Some(op) = minimal_edit(file, &doc.text, buffer)
+                    {
+                        actions.push(Action::Edit(op));
+                    }
+                    if let Some((_, offset)) = goto {
+                        let chars = doc.text[..(offset as usize).min(doc.text.len())]
+                            .chars()
+                            .count();
+                        let mut state = out.state;
+                        state
+                            .cursor
+                            .set_char_range(Some(CCursorRange::one(CCursor::new(chars))));
+                        state.store(ui.ctx(), id);
+                        ui.memory_mut(|m| m.request_focus(id));
+                        let pos = out.galley.pos_from_cursor(CCursor::new(chars));
+                        ui.scroll_to_rect(
+                            pos.translate(out.galley_pos.to_vec2()),
+                            Some(egui::Align::Center),
+                        );
+                    }
+                });
             });
     }
 }

@@ -157,14 +157,21 @@ pub fn console_diags(diags: &[Diagnostic], sources: &SourceDb) -> Vec<ConsoleDia
             let span = d.primary.span;
             let file = sources.get(span.file);
             let (line, col) = file.map_or((0, 0), |f| f.lines.line_col(span.start));
+            // Go-to opens the project's own `.march` files; others (mod.toml,
+            // images, libraries) are only named.
             let rel = file
-                .filter(|f| matches!(f.origin, Origin::Own | Origin::Manifest))
+                .filter(|f| f.origin == Origin::Own && f.display.ends_with(".march"))
                 .map(|f| PathBuf::from(&f.display));
+            let location = match file {
+                None => String::new(),
+                Some(f) if f.text.is_empty() && line <= 1 => f.display.clone(),
+                Some(f) => format!("{}:{line}:{col}", f.display),
+            };
             ConsoleDiag {
                 severity: d.severity,
                 code: d.code.to_owned(),
                 message: d.message.clone(),
-                location: file.map_or_else(String::new, |f| format!("{}:{line}:{col}", f.display)),
+                location,
                 file: rel,
                 line,
                 col,

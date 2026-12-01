@@ -118,9 +118,21 @@ fn line_style(ui: &Ui, kind: LineKind) -> (&'static str, Color32) {
 }
 
 fn chip(ui: &mut Ui, on: &mut bool, icon: &str, colour: Color32, text: String) {
-    let label =
-        RichText::new(format!("{icon} {text}")).color(if *on { colour } else { kit::weak(ui) });
-    if ui.selectable_label(*on, label).clicked() {
+    // A toggle: filled while on, the label in its own colour.
+    let v = ui.visuals();
+    let (fill, text_colour) = if *on {
+        (v.widgets.inactive.weak_bg_fill, colour)
+    } else {
+        (
+            egui::Color32::TRANSPARENT,
+            kit::weak(ui).gamma_multiply(0.7),
+        )
+    };
+    let label = RichText::new(format!("{icon} {text}")).color(text_colour);
+    let r = ui
+        .add(egui::Button::new(label).fill(fill))
+        .on_hover_text(if *on { "Hide these" } else { "Show these" });
+    if r.clicked() {
         *on = !*on;
     }
 }
@@ -171,7 +183,6 @@ pub fn ui(ui: &mut Ui, console: &mut Console, job_running: bool, actions: &mut V
     ui.separator();
     egui::ScrollArea::vertical()
         .auto_shrink([false, false])
-        .stick_to_bottom(true)
         .show(ui, |ui| {
             let mut any = false;
             for (source, diags) in console.diags.values() {
@@ -195,7 +206,8 @@ pub fn ui(ui: &mut Ui, console: &mut Console, job_running: bool, actions: &mut V
             if console.show_output && !console.lines.is_empty() {
                 any = true;
                 kit::section_header(ui, "Output");
-                for line in &console.lines {
+                // Newest first, so the latest result is always in view.
+                for line in console.lines.iter().rev() {
                     let (icon, colour) = line_style(ui, line.kind);
                     ui.horizontal_wrapped(|ui| {
                         ui.label(RichText::new(icon).color(colour));
@@ -214,36 +226,34 @@ pub fn ui(ui: &mut Ui, console: &mut Console, job_running: bool, actions: &mut V
         });
 }
 
+/// `⊗ E0102 src/main.march:3:5  message…` — the location is the go-to link,
+/// the message wraps below it when long.
 fn diag_row(ui: &mut Ui, d: &ConsoleDiag, actions: &mut Vec<Action>) {
     let (icon, colour) = severity_style(ui, d.severity);
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new(icon).color(colour));
         ui.label(RichText::new(&d.code).monospace().color(kit::weak(ui)));
+        match &d.file {
+            Some(file) if !d.location.is_empty() => {
+                if ui
+                    .link(RichText::new(&d.location).size(12.0))
+                    .on_hover_text("Go to")
+                    .clicked()
+                {
+                    actions.push(Action::GoTo {
+                        file: file.clone(),
+                        offset: d.offset,
+                    });
+                }
+            }
+            _ if !d.location.is_empty() => {
+                ui.label(RichText::new(&d.location).size(12.0).color(kit::weak(ui)));
+            }
+            _ => {}
+        }
         let text = ui.label(&d.message);
         if let Some(help) = &d.help {
             text.on_hover_text(help);
-        }
-        if !d.location.is_empty() {
-            ui.with_layout(
-                egui::Layout::right_to_left(egui::Align::Center),
-                |ui| match &d.file {
-                    Some(file) => {
-                        if ui
-                            .link(RichText::new(&d.location).size(12.0))
-                            .on_hover_text("Go to")
-                            .clicked()
-                        {
-                            actions.push(Action::GoTo {
-                                file: file.clone(),
-                                offset: d.offset,
-                            });
-                        }
-                    }
-                    None => {
-                        ui.label(RichText::new(&d.location).size(12.0).color(kit::weak(ui)));
-                    }
-                },
-            );
         }
     });
 }

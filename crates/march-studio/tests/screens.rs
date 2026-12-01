@@ -6,7 +6,7 @@ use egui_kittest::Harness;
 use march_edit::DeclPath;
 use march_studio::Studio;
 use march_studio::actions::Action;
-use march_studio::jobs::JobKind;
+use march_studio::jobs::{JobKind, Toolchain, driver_compiler};
 use march_studio::layout::{SceneKind, SceneTab, Tab};
 use march_studio::settings::{RecentProjects, Settings, ThemeChoice};
 use march_studio::testing::{project, toolchain};
@@ -55,7 +55,9 @@ event PeacefulDay for Country BEL {
 }
 "#;
 
-const HELPERS: &str = r#"effect fn boostIndustry(amount: Int) {
+const MOD_TOML: &str = "[mod]\nname = \"Belgium Rework\"\nid = \"belgium_rework\"\nversion = \"0.1.0\"\ngame = \"hoi4\"\ngame_version = \"1.20.*\"\n\n[variants.kaiserreich]\nwith = []\n";
+
+const HELPERS: &str = r#"effect boostIndustry(amount: Int) {
     capital.civilianFactories += amount
 }
 "#;
@@ -96,6 +98,8 @@ fn png(rgb: [u8; 3]) -> Vec<u8> {
 fn save(h: &mut Harness<'_, Studio>, name: &str) {
     h.run_steps(8);
     let img = h.render().expect("render (needs a GPU adapter)");
+    // egui_kittest puts an 8 px margin around the UI that eframe does not.
+    let img = image::imageops::crop_imm(&img, 8, 8, img.width() - 16, img.height() - 16).to_image();
     let path = out_dir().join(format!("{name}.png"));
     img.save(&path).unwrap();
     eprintln!("wrote {}", path.display());
@@ -137,8 +141,10 @@ fn screenshots() {
         let mut h = harness(Studio::new(settings(theme), recent, toolchain().0));
         save(&mut h, &format!("welcome-{t}"));
 
-        // Main layout with a demo project.
+        // Main layout with a demo project for the real game pack, checked
+        // and built by the real compiler (no game install needed).
         let p = project(&[
+            ("mod.toml", MOD_TOML),
             ("src/main.march", MAIN),
             ("src/events.march", EVENTS),
             ("src/helpers.march", HELPERS),
@@ -153,7 +159,12 @@ fn screenshots() {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(path, png(rgb)).unwrap();
         }
-        let mut s = Studio::new(settings(theme), RecentProjects::default(), toolchain().0);
+        let real = Toolchain {
+            packs: march_studio::packs::registrations(),
+            compiler: driver_compiler,
+            launcher: toolchain().1,
+        };
+        let mut s = Studio::new(settings(theme), RecentProjects::default(), real);
         s.open_project(p.path()).unwrap();
         let mut h = harness(s);
         h.run_steps(4);
@@ -204,6 +215,8 @@ fn screenshots() {
             Tab::Scene(SceneTab::decl_view(SceneKind::Event, &event)),
         );
         save(&mut h, &format!("event-tab-{t}"));
+        h.state_mut().queue(Action::ShowSettings);
+        save(&mut h, &format!("settings-{t}"));
     }
 }
 

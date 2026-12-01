@@ -157,7 +157,10 @@ pub fn toolbar(ui: &mut Ui, s: ToolbarState<'_>, actions: &mut Vec<Action>) {
         );
         ui.label(RichText::new("Studio").size(15.0).color(kit::weak(ui)));
         ui.add_space(10.0);
-        menus(ui, &s, actions);
+        ui.scope(|ui| {
+            ui.style_mut().visuals.button_frame = false;
+            menus(ui, &s, actions);
+        });
         ui.add_space(8.0);
         ui.separator();
         ui.add_space(4.0);

@@ -3,10 +3,11 @@
 
 use egui::{Color32, Response, RichText, Sense, Stroke, Ui, Vec2};
 
-/// The theme's accent (selection fill) and accent text colour.
+/// The theme's accent: (fill, text-coloured accent). Themes set the text
+/// accent as the hyperlink colour.
 pub fn accent(ui: &Ui) -> (Color32, Color32) {
     let v = ui.visuals();
-    (v.selection.bg_fill, v.selection.stroke.color)
+    (v.selection.bg_fill, v.hyperlink_color)
 }
 
 pub fn weak(ui: &Ui) -> Color32 {
@@ -64,7 +65,8 @@ pub fn dirty_dot(ui: &mut Ui) -> Response {
     response.on_hover_text("Unsaved changes")
 }
 
-/// Read-only monospace text on the code background.
+/// Read-only MARCH code, highlighted, on the code background (scrolls
+/// sideways instead of wrapping).
 pub fn code_view(ui: &mut Ui, text: &str) {
     egui::Frame::new()
         .fill(ui.visuals().code_bg_color)
@@ -73,7 +75,12 @@ pub fn code_view(ui: &mut Ui, text: &str) {
         .inner_margin(8)
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
-            ui.label(RichText::new(text).monospace().size(12.5));
+            let job = crate::panels::scene::highlight(ui, text);
+            egui::ScrollArea::horizontal()
+                .id_salt("code-view")
+                .show(ui, |ui| {
+                    ui.add(egui::Label::new(job).extend());
+                });
         });
 }
 

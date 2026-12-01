@@ -989,7 +989,10 @@ fn modified(path: &Path) -> Option<SystemTime> {
 }
 
 fn live_diag(ws: &Workspace, file: &Path, d: &march_diagnostics::Diagnostic) -> ConsoleDiag {
-    let (line, col) = ws.document(file).map_or((0, 0), |doc| {
+    // Only `.march` documents open at a position; other files (images,
+    // mod.toml) are shown by path.
+    let doc = ws.document(file);
+    let (line, col) = doc.map_or((0, 0), |doc| {
         LineIndex::new(&doc.text).line_col(d.primary.span.start)
     });
     let shown = file.to_string_lossy().replace('\\', "/");
@@ -997,8 +1000,12 @@ fn live_diag(ws: &Workspace, file: &Path, d: &march_diagnostics::Diagnostic) -> 
         severity: d.severity,
         code: d.code.to_owned(),
         message: d.message.clone(),
-        file: Some(file.to_owned()),
-        location: format!("{shown}:{line}:{col}"),
+        file: doc.map(|_| file.to_owned()),
+        location: if doc.is_some() {
+            format!("{shown}:{line}:{col}")
+        } else {
+            shown
+        },
         line,
         col,
         offset: d.primary.span.start,
@@ -1120,7 +1127,7 @@ fn shortcuts(ctx: &egui::Context, actions: &mut Vec<Action>) {
 fn dock_style(ui: &egui::Ui) -> egui_dock::Style {
     let mut style = egui_dock::Style::from_egui(ui.style());
     let v = ui.visuals();
-    let accent = v.selection.stroke.color;
+    let accent = v.hyperlink_color;
     style.tab_bar.bg_fill = v.faint_bg_color;
     style.tab_bar.hline_color = v.widgets.noninteractive.bg_stroke.color;
     style.tab.tab_body.bg_fill = v.panel_fill;
@@ -1222,6 +1229,7 @@ fn project_ui(
                 name: &p.name,
                 root: &p.root,
                 job_running,
+                accent: ui.visuals().hyperlink_color,
                 actions,
             };
             DockArea::new(&mut p.dock)

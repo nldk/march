@@ -576,17 +576,24 @@ fn theme_card(
         .inner_margin(8)
         .show(ui, |ui| {
             ui.set_width(170.0);
-            let (rect, _) = ui.allocate_exact_size(egui::vec2(170.0, 46.0), egui::Sense::hover());
-            let p = ui.painter();
-            p.rect_filled(rect, 4.0, colours[0]);
-            let side =
-                egui::Rect::from_min_size(rect.min + egui::vec2(6.0, 6.0), egui::vec2(44.0, 34.0));
-            p.rect_filled(side, 3.0, colours[1]);
-            let btn =
-                egui::Rect::from_min_size(rect.min + egui::vec2(60.0, 8.0), egui::vec2(46.0, 14.0));
-            p.rect_filled(btn, 3.0, colours[2]);
-            ui.label(RichText::new(choice.label()).strong());
-            ui.label(RichText::new(blurb).size(11.5).color(kit::weak(ui)));
+            ui.vertical(|ui| {
+                let (rect, _) =
+                    ui.allocate_exact_size(egui::vec2(170.0, 46.0), egui::Sense::hover());
+                let p = ui.painter();
+                p.rect_filled(rect, 4.0, colours[0]);
+                let side = egui::Rect::from_min_size(
+                    rect.min + egui::vec2(6.0, 6.0),
+                    egui::vec2(44.0, 34.0),
+                );
+                p.rect_filled(side, 3.0, colours[1]);
+                let btn = egui::Rect::from_min_size(
+                    rect.min + egui::vec2(60.0, 8.0),
+                    egui::vec2(46.0, 14.0),
+                );
+                p.rect_filled(btn, 3.0, colours[2]);
+                ui.label(RichText::new(choice.label()).strong());
+                ui.label(RichText::new(blurb).size(11.5).color(kit::weak(ui)));
+            });
         })
         .response
         .interact(egui::Sense::click());

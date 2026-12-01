@@ -15,6 +15,8 @@ struct Palette {
     border: Color32,
     accent: Color32,
     accent_text: Color32,
+    /// Text on an accent background.
+    on_accent: Color32,
     text: Color32,
     weak: Color32,
     radius: u8,
@@ -34,6 +36,7 @@ fn palette(kind: ThemeKind) -> Palette {
             border: hex(0x4a4433),
             accent: hex(0x8a6d2f),
             accent_text: hex(0xd9b96a),
+            on_accent: hex(0xfff3d6),
             text: hex(0xe6dcc3),
             weak: hex(0xa39a83),
             radius: 3,
@@ -49,6 +52,7 @@ fn palette(kind: ThemeKind) -> Palette {
             border: hex(0x343a46),
             accent: hex(0x2d6cdf),
             accent_text: hex(0x8fb4ff),
+            on_accent: hex(0xffffff),
             text: hex(0xd7dbe2),
             weak: hex(0x8d95a3),
             radius: 6,
@@ -83,7 +87,7 @@ pub fn apply_theme(ctx: &egui::Context, kind: ThemeKind) {
         color: Color32::from_black_alpha(120),
     };
     v.selection.bg_fill = p.accent;
-    v.selection.stroke = Stroke::new(1.0, p.accent_text);
+    v.selection.stroke = Stroke::new(1.0, p.on_accent);
     v.hyperlink_color = p.accent_text;
     v.override_text_color = None;
     v.warn_fg_color = Color32::from_rgb(0xe0, 0xa8, 0x40);
@@ -119,6 +123,8 @@ pub fn apply_theme(ctx: &egui::Context, kind: ThemeKind) {
     s.interact_size.y = 24.0;
     s.indent = 14.0;
     ctx.set_theme(egui::Theme::Dark);
+    // Both themes are dark: the OS switching to light must not undo it.
+    ctx.set_style_of(egui::Theme::Light, style.clone());
     ctx.set_style_of(egui::Theme::Dark, style);
 }
 
@@ -174,7 +180,7 @@ impl Toasts {
         ctx.request_repaint_after(Duration::from_millis(100));
         let visuals = ctx.global_style().visuals.clone();
         egui::Area::new(egui::Id::unique("march-studio-toasts"))
-            .anchor(egui::Align2::RIGHT_BOTTOM, [-16.0, -16.0])
+            .anchor(egui::Align2::RIGHT_BOTTOM, [-16.0, -40.0])
             .order(egui::Order::Foreground)
             .interactable(false)
             .show(ctx, |ui| {
@@ -182,7 +188,7 @@ impl Toasts {
                     let age = shown.map_or(0.0, |t| now.duration_since(t).as_secs_f32());
                     let fade = ((TOAST_LIFE.as_secs_f32() - age) / 0.4).clamp(0.0, 1.0);
                     let accent = match level {
-                        Level::Info => visuals.selection.stroke.color,
+                        Level::Info => visuals.hyperlink_color,
                         Level::Error => visuals.error_fg_color,
                     };
                     let icon = match level {
