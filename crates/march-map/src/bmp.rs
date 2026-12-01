@@ -3,7 +3,7 @@
 use crate::MapError;
 
 /// An RGB image, rows top-down (row 0 is the top of the picture).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RgbImage {
     pub width: u32,
     pub height: u32,
@@ -64,7 +64,7 @@ pub fn read_bmp(bytes: &[u8]) -> Result<RgbImage, MapError> {
         let stored = if top_down { y } else { height as usize - 1 - y };
         let start = offset + stored * row;
         let data = &bytes[start..start + width as usize * 3];
-        pixels.extend(data.chunks_exact(3).map(|p| [p[2], p[1], p[0]]));
+        pixels.extend(data.as_chunks::<3>().0.iter().map(|p| [p[2], p[1], p[0]]));
     }
     Ok(RgbImage {
         width,
