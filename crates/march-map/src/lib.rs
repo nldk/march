@@ -20,7 +20,7 @@ mod map;
 pub use bmp::{RgbImage, read_bmp, write_bmp};
 pub use borders::{Border, BorderKind, Segment};
 pub use cache::{CacheStatus, MapSource, cache_path, load, load_cached};
-pub use edit::Edited;
+pub use edit::{Edited, MapEdit};
 pub use input::{
     Adjacency, AdjacencyKind, Country, MapInput, ProvinceDef, ProvinceId, ProvinceKind, Region,
     State, StateId,
