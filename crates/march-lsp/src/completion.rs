@@ -1,14 +1,25 @@
 //! Completion from the language's keywords and attributes, the pack's
-//! constructs and data, and the enclosing declaration's schema.
+//! constructs and data, the enclosing declaration's schema and — with the
+//! checker's resolution table — the scope and context at the cursor: after
+//! `capital.` the members of `State`, in a trigger context triggers, in an
+//! effect context effects, named arguments and enum values inside calls,
+//! locals in scope.
 
 use crate::analysis::Document;
+use crate::calls::{CallSite, Sig};
 use crate::pack::{
     ATTRIBUTES, BUILTIN_TYPES, KEYWORDS, PREDECLARED, PackInfo, call_markdown, call_signature,
     property_markdown, property_type,
 };
 use crate::walk::decl_chain;
-use lsp_types::{CompletionItem, CompletionItemKind, Documentation, MarkupContent, MarkupKind};
+use lsp_types::{
+    CompletionItem, CompletionItemKind, Documentation, InsertTextFormat, MarkupContent, MarkupKind,
+};
 use march_diagnostics::FileId;
+use march_gamepack::GameData;
+use march_sema::SymbolTable;
+use march_sema::Type;
+use march_sema::symbols::{DefKind, PackKind, RegionMode, Target};
 use march_syntax::lexer::{TokenKind, lex};
 use std::collections::HashSet;
 
@@ -16,11 +27,19 @@ use std::collections::HashSet;
 enum Ctx {
     /// After `@`.
     Attribute,
-    /// After `.`.
-    Member,
+    /// After `.` (at this offset).
+    Member(u32),
     General,
     /// Inside a comment or string: nothing to offer.
     None,
+}
+
+/// Which of the pack's calls fit where the cursor is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Want {
+    Effects,
+    Triggers,
+    Both,
 }
 
 fn is_ident_byte(b: u8) -> bool {
@@ -49,7 +68,7 @@ fn context(doc: &Document, offset: u32) -> Ctx {
     }
     match i.checked_sub(1).map(|j| bytes[j]) {
         Some(b'@') => Ctx::Attribute,
-        Some(b'.') => Ctx::Member,
+        Some(b'.') => Ctx::Member(i as u32 - 1),
         _ => Ctx::General,
     }
 }
@@ -61,10 +80,7 @@ struct Items {
 
 impl Items {
     fn add(&mut self, label: &str, kind: CompletionItemKind, detail: String, doc: Option<String>) {
-        if !self.seen.insert(label.to_owned()) {
-            return;
-        }
-        self.out.push(CompletionItem {
+        self.push(CompletionItem {
             label: label.to_owned(),
             kind: Some(kind),
             detail: (!detail.is_empty()).then_some(detail),
@@ -77,24 +93,68 @@ impl Items {
             ..Default::default()
         });
     }
+
+    fn push(&mut self, item: CompletionItem) {
+        if self.seen.insert(item.label.clone()) {
+            self.out.push(item);
+        }
+    }
 }
 
 /// Names of project symbols offered everywhere: (name, kind, detail).
 pub type ProjectNames<'a> = &'a [(String, CompletionItemKind, String)];
 
-/// `scope`: the scope type at the cursor when the semantic layer knows it;
-/// pack members are then limited to that scope.
-pub fn complete(
-    doc: &Document,
-    pack: Option<&PackInfo>,
-    project: ProjectNames<'_>,
-    offset: u32,
-    scope: Option<&str>,
-) -> Vec<CompletionItem> {
+/// Everything completion looks at.
+pub struct Env<'a> {
+    pub doc: &'a Document,
+    pub file: FileId,
+    pub pack: Option<&'a PackInfo>,
+    pub project: ProjectNames<'a>,
+    pub table: Option<&'a SymbolTable>,
+    pub game: Option<&'a GameData>,
+    /// Scope type from the semantic layer's `scope_at`, if it has one.
+    pub scope_hint: Option<String>,
+    /// The call around the cursor and its signature.
+    pub call: Option<(CallSite, Option<Sig>)>,
+}
+
+impl Env<'_> {
+    /// Scope type of `this` at `offset`.
+    fn scope(&self, offset: u32) -> Option<String> {
+        self.scope_hint
+            .clone()
+            .or_else(|| self.table?.region_at(self.file, offset)?.scope.clone())
+    }
+
+    fn want(&self, offset: u32) -> Want {
+        if let Some((site, _)) = &self.call {
+            let clause_trigger = self.pack.is_some_and(|pack| {
+                decl_chain(&self.doc.ast, offset).iter().rev().any(|d| {
+                    pack.construct(&d.keyword.text).is_some_and(|c| {
+                        c.clauses
+                            .iter()
+                            .any(|(n, k)| *n == site.name && k == "trigger")
+                    })
+                })
+            });
+            if clause_trigger || (site.keyword && site.name != "for") || site.name == "where" {
+                return Want::Triggers;
+            }
+        }
+        match self.table.and_then(|t| t.region_at(self.file, offset)) {
+            Some(r) if r.mode == RegionMode::Effect => Want::Effects,
+            Some(r) if r.mode == RegionMode::Trigger => Want::Triggers,
+            _ => Want::Both,
+        }
+    }
+}
+
+pub fn complete(env: &Env<'_>, offset: u32) -> Vec<CompletionItem> {
     let mut items = Items {
         seen: HashSet::new(),
         out: Vec::new(),
     };
+    let doc = env.doc;
     match context(doc, offset) {
         Ctx::None => {}
         Ctx::Attribute => {
@@ -107,19 +167,25 @@ pub fn complete(
                 );
             }
         }
-        Ctx::Member => {
-            if let Some(pack) = pack {
-                pack_members(&mut items, pack, scope);
+        Ctx::Member(dot) => {
+            let scope = receiver_scope(env, dot, offset);
+            if let Some(pack) = env.pack {
+                let want = env.want(offset);
+                project_members(&mut items, env, scope.as_deref());
+                pack_members(&mut items, pack, scope.as_deref(), want);
             }
         }
         Ctx::General => {
-            if let Some(pack) = pack {
+            call_items(&mut items, env);
+            snippets(&mut items, env, offset);
+            if let Some(pack) = env.pack {
                 schema_entries(&mut items, doc, pack, offset);
             }
+            locals(&mut items, env, offset);
             for kw in KEYWORDS {
                 items.add(kw, CompletionItemKind::KEYWORD, String::new(), None);
             }
-            if let Some(pack) = pack {
+            if let Some(pack) = env.pack {
                 for c in &pack.constructs {
                     items.add(
                         &c.keyword,
@@ -128,7 +194,9 @@ pub fn complete(
                         Some(c.markdown()),
                     );
                 }
-                pack_members(&mut items, pack, scope);
+                let scope = env.scope(offset);
+                project_members(&mut items, env, scope.as_deref());
+                pack_members(&mut items, pack, scope.as_deref(), env.want(offset));
                 let data = pack.data();
                 for s in &data.scopes {
                     items.add(
@@ -149,6 +217,7 @@ pub fn complete(
                         );
                     }
                 }
+                game_objects(&mut items, pack, env.game);
             }
             for t in BUILTIN_TYPES {
                 items.add(t, CompletionItemKind::CLASS, "type".into(), None);
@@ -156,7 +225,7 @@ pub fn complete(
             for p in PREDECLARED {
                 items.add(p, CompletionItemKind::VARIABLE, "scope".into(), None);
             }
-            for (name, kind, detail) in project {
+            for (name, kind, detail) in env.project {
                 items.add(name, *kind, detail.clone(), None);
             }
         }
@@ -164,9 +233,130 @@ pub fn complete(
     items.out
 }
 
+/// Scope type of the value before the `.` at `dot`: from the checker's
+/// expression types, else by following the written chain (`capital.owner.`)
+/// through locals, `this`'s links and tags.
+fn receiver_scope(env: &Env<'_>, dot: u32, offset: u32) -> Option<String> {
+    if let Some(t) = env.table
+        && let Some((_, e)) = t.expr_ending_at(env.file, dot)
+    {
+        return match &e.ty {
+            Type::Scope(s) => Some(s.clone()),
+            _ => None,
+        };
+    }
+    let data = env.pack?.data();
+    // Identifiers of the chain, last first.
+    let (tokens, _) = lex(FileId(0), &env.doc.text);
+    let before: Vec<_> = tokens
+        .iter()
+        .filter(|t| !t.kind.is_trivia() && t.span.end <= dot)
+        .collect();
+    let mut chain = Vec::new();
+    let mut i = before.len();
+    while let Some(t) = i.checked_sub(1).map(|j| before[j]) {
+        match &t.kind {
+            TokenKind::Ident(n) => chain.push((n.clone(), t.span.start)),
+            TokenKind::Kw(k) if k.as_str() == "this" => chain.push(("this".into(), t.span.start)),
+            _ => break,
+        }
+        i -= 1;
+        if i == 0 || before[i - 1].kind != TokenKind::Dot {
+            break;
+        }
+        i -= 1;
+    }
+    chain.reverse();
+    let ((first, first_at), rest) = chain.split_first()?;
+    let this = env.scope(offset);
+    let link = |from: Option<&str>, name: &str| {
+        data.links
+            .iter()
+            .find(|l| l.march_name == *name && from.is_none_or(|f| f == l.from_scope))
+            .map(|l| l.to_scope.clone())
+    };
+    let mut scope = match first.as_str() {
+        "this" | "root" => this.clone(),
+        _ => {
+            let resolved = env.table.and_then(|t| {
+                let (_, target) = t.target_at(env.file, *first_at)?;
+                match target {
+                    Target::Def(s) => match &t.def(*s)?.ty {
+                        Some(Type::Scope(s)) => Some(s.clone()),
+                        _ => None,
+                    },
+                    Target::GameObject { kind, .. } => Some(kind.clone()),
+                    Target::Pack(p) if p.kind == PackKind::Link => {
+                        link(p.scope.as_deref(), &p.march_name)
+                    }
+                    _ => None,
+                }
+            });
+            let local = || {
+                let t = env.table?;
+                t.defs
+                    .iter()
+                    .rev()
+                    .find(|d| {
+                        d.span.file == env.file
+                            && d.span.start < *first_at
+                            && d.name == *first
+                            && matches!(d.kind, DefKind::Param | DefKind::Local { .. })
+                    })
+                    .and_then(|d| match &d.ty {
+                        Some(Type::Scope(s)) => Some(s.clone()),
+                        _ => None,
+                    })
+            };
+            let tag = || {
+                let looks_like_tag = first.len() >= 2
+                    && first
+                        .chars()
+                        .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit());
+                looks_like_tag
+                    .then(|| data.scopes.iter().find(|s| s.bare_literal))
+                    .flatten()
+                    .map(|s| s.name.clone())
+            };
+            resolved
+                .or_else(local)
+                .or_else(|| link(this.as_deref(), first))
+                .or_else(|| link(None, first))
+                .or_else(tag)
+        }
+    }?;
+    for (name, _) in rest {
+        scope = link(Some(&scope), name)?;
+    }
+    Some(scope)
+}
+
+/// `extend` variables and methods of the project on `scope`.
+fn project_members(items: &mut Items, env: &Env<'_>, scope: Option<&str>) {
+    let Some(table) = env.table else { return };
+    for d in &table.defs {
+        let fits = d
+            .scope
+            .as_deref()
+            .is_some_and(|s| scope.is_none_or(|x| x == s));
+        match d.kind {
+            DefKind::ExtendVar if fits => items.add(
+                &d.name,
+                CompletionItemKind::PROPERTY,
+                d.detail.clone(),
+                None,
+            ),
+            DefKind::Method if fits => {
+                items.add(&d.name, CompletionItemKind::METHOD, d.detail.clone(), None)
+            }
+            _ => {}
+        }
+    }
+}
+
 /// Things written after a scope or as a statement: properties, effects,
-/// triggers, links and iterators.
-fn pack_members(items: &mut Items, pack: &PackInfo, scope: Option<&str>) {
+/// triggers, links and iterators of `scope` (all scopes when unknown).
+fn pack_members(items: &mut Items, pack: &PackInfo, scope: Option<&str>, want: Want) {
     let data = pack.data();
     let in_scope = |s: &str| scope.is_none_or(|scope| s == scope);
     let call_in_scope = |scopes: &[String]| {
@@ -180,21 +370,25 @@ fn pack_members(items: &mut Items, pack: &PackInfo, scope: Option<&str>) {
             Some(property_markdown(data, p)),
         );
     }
-    for e in data.effects.iter().filter(|e| call_in_scope(&e.scopes)) {
-        items.add(
-            &e.march_name,
-            CompletionItemKind::FUNCTION,
-            format!("effect {}", call_signature(e)),
-            Some(call_markdown("effect", e)),
-        );
+    if want != Want::Triggers {
+        for e in data.effects.iter().filter(|e| call_in_scope(&e.scopes)) {
+            items.add(
+                &e.march_name,
+                CompletionItemKind::FUNCTION,
+                format!("effect {}", call_signature(e)),
+                Some(call_markdown("effect", e)),
+            );
+        }
     }
-    for t in data.triggers.iter().filter(|t| call_in_scope(&t.scopes)) {
-        items.add(
-            &t.march_name,
-            CompletionItemKind::FUNCTION,
-            format!("trigger {}", call_signature(t)),
-            Some(call_markdown("trigger", t)),
-        );
+    if want != Want::Effects {
+        for t in data.triggers.iter().filter(|t| call_in_scope(&t.scopes)) {
+            items.add(
+                &t.march_name,
+                CompletionItemKind::FUNCTION,
+                format!("trigger {}", call_signature(t)),
+                Some(call_markdown("trigger", t)),
+            );
+        }
     }
     for l in data.links.iter().filter(|l| in_scope(&l.from_scope)) {
         items.add(
@@ -211,6 +405,156 @@ fn pack_members(items: &mut Items, pack: &PackInfo, scope: Option<&str>) {
             format!("{} → {} (iterator)", i.from_scope, i.to_scope),
             None,
         );
+    }
+}
+
+/// Inside a call's parentheses: values of the current parameter's enum,
+/// then the named arguments not written yet.
+fn call_items(items: &mut Items, env: &Env<'_>) {
+    let Some((site, Some(sig))) = &env.call else {
+        return;
+    };
+    let active = sig.active(site);
+    if let Some(e) = active
+        .and_then(|i| sig.params[i].enum_ty.as_ref())
+        .and_then(|e| env.pack?.data().enums.iter().find(|x| &x.name == e))
+    {
+        for (v, game) in &e.values {
+            items.push(CompletionItem {
+                label: v.clone(),
+                kind: Some(CompletionItemKind::ENUM_MEMBER),
+                detail: Some(format!("{} ({game})", e.name)),
+                sort_text: Some(format!("0{v}")),
+                ..Default::default()
+            });
+        }
+    }
+    if site.named.is_some() {
+        return;
+    }
+    for p in &sig.params {
+        if site.used.contains(&p.name) {
+            continue;
+        }
+        items.push(CompletionItem {
+            label: format!("{}:", p.name),
+            kind: Some(CompletionItemKind::FIELD),
+            detail: Some(p.label.clone()),
+            insert_text: Some(format!("{}: ", p.name)),
+            sort_text: Some(format!("1{}", p.name)),
+            ..Default::default()
+        });
+    }
+}
+
+/// Parameters and locals defined before the cursor in the same item.
+fn locals(items: &mut Items, env: &Env<'_>, offset: u32) {
+    let Some(table) = env.table else { return };
+    let Some(item) = env
+        .doc
+        .ast
+        .items
+        .iter()
+        .find(|i| i.span.start <= offset && offset <= i.span.end)
+    else {
+        return;
+    };
+    for d in table.defs.iter().rev() {
+        let inside =
+            d.span.file == env.file && item.span.start <= d.span.start && d.span.end <= offset;
+        if inside && matches!(d.kind, DefKind::Param | DefKind::Local { .. }) {
+            items.push(CompletionItem {
+                label: d.name.clone(),
+                kind: Some(CompletionItemKind::VARIABLE),
+                detail: Some(crate::info::def_head(d)),
+                sort_text: Some(format!("2{}", d.name)),
+                ..Default::default()
+            });
+        }
+    }
+}
+
+/// Tags and named game objects (`BEL`, `Brabant`) from the game data.
+fn game_objects(items: &mut Items, pack: &PackInfo, game: Option<&GameData>) {
+    let Some(game) = game else { return };
+    for s in pack.data().scopes.iter().filter(|s| s.bare_literal) {
+        for o in game.objects.get(&s.name).into_iter().flatten() {
+            items.add(
+                &o.id,
+                CompletionItemKind::CONSTANT,
+                format!("{} {}", s.name, o.name),
+                None,
+            );
+        }
+    }
+    for (kind, objs) in &game.objects {
+        for o in objs {
+            if let Some(n) = o.props.get("march_name") {
+                items.add(
+                    n,
+                    CompletionItemKind::CONSTANT,
+                    format!("{kind} {}", o.id),
+                    None,
+                );
+            }
+        }
+    }
+}
+
+const SNIPPETS: &[(&str, &str)] = &[
+    (
+        "event",
+        "event ${1:Name} for Country ${2:TAG} {\n\ttitle = \"${3:Title}\"\n\tdesc = \"${4:Description}\"\n\n\toption \"${5:OK}\" {\n\t\t$0\n\t}\n}",
+    ),
+    (
+        "focusTree",
+        "focusTree ${1:Name} for ${2:TAG} {\n\tfocus ${3:First} {\n\t\tname = \"${4:Name}\"\n\t\ttime = 70 days\n\t\treward {\n\t\t\t$0\n\t\t}\n\t}\n}",
+    ),
+    (
+        "focus",
+        "focus ${1:Name} {\n\tname = \"${2:Name}\"\n\ttime = 70 days\n\treward {\n\t\t$0\n\t}\n}",
+    ),
+    ("option", "option \"${1:OK}\" {\n\t$0\n}"),
+    (
+        "class",
+        "class ${1:Name}(${2:param}: ${3:State}) {\n\t$0\n}",
+    ),
+    ("effect", "effect ${1:name}($2) {\n\t$0\n}"),
+    ("trigger", "trigger ${1:name}($2) -> Bool {\n\treturn $0\n}"),
+];
+
+/// Snippets for what may be declared here: top-level constructs, classes
+/// and functions at the top level; children of the enclosing construct.
+fn snippets(items: &mut Items, env: &Env<'_>, offset: u32) {
+    let chain = decl_chain(&env.doc.ast, offset);
+    let top = !env
+        .doc
+        .ast
+        .items
+        .iter()
+        .any(|i| i.span.start < offset && offset < i.span.end);
+    let allowed = |name: &str| -> bool {
+        if top {
+            return matches!(name, "class" | "effect" | "trigger" | "event" | "focusTree");
+        }
+        let parent = chain
+            .iter()
+            .rev()
+            .find_map(|d| env.pack?.construct(&d.keyword.text));
+        parent.is_some_and(|c| c.children.iter().any(|x| x == name))
+    };
+    for (name, body) in SNIPPETS {
+        if !allowed(name) {
+            continue;
+        }
+        items.push(CompletionItem {
+            label: (*name).to_owned(),
+            kind: Some(CompletionItemKind::SNIPPET),
+            detail: Some(format!("{name} … (snippet)")),
+            insert_text: Some((*body).to_owned()),
+            insert_text_format: Some(InsertTextFormat::SNIPPET),
+            ..Default::default()
+        });
     }
 }
 

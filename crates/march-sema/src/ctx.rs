@@ -20,6 +20,8 @@ pub(crate) enum Mode {
 pub(crate) struct Local {
     pub value: TExpr,
     pub mutable: bool,
+    /// Name span of its definition, when known (for tools).
+    pub def: Option<march_diagnostics::Span>,
 }
 
 #[derive(Debug)]
@@ -103,10 +105,32 @@ impl Ctx {
     }
 
     pub fn bind(&mut self, name: &str, value: TExpr, mutable: bool) {
-        self.frames
-            .last_mut()
-            .expect("a frame")
-            .insert(name.to_owned(), Local { value, mutable });
+        self.frames.last_mut().expect("a frame").insert(
+            name.to_owned(),
+            Local {
+                value,
+                mutable,
+                def: None,
+            },
+        );
+    }
+
+    /// [`Ctx::bind`] with the span of the name's definition.
+    pub fn bind_at(
+        &mut self,
+        name: &str,
+        def: march_diagnostics::Span,
+        value: TExpr,
+        mutable: bool,
+    ) {
+        self.frames.last_mut().expect("a frame").insert(
+            name.to_owned(),
+            Local {
+                value,
+                mutable,
+                def: Some(def),
+            },
+        );
     }
 
     pub fn lookup(&self, name: &str) -> Option<&Local> {

@@ -233,9 +233,21 @@ that does nothing. Use `--no-install` to only rebuild.
 ## Editor support (VS Code)
 
 The VS Code extension in `editors/vscode` gives you syntax highlighting and
-runs `march lsp` for errors as you type, completion of effects, triggers,
-properties and your own names, hover documentation, go to definition, an
-outline and formatting on save.
+runs `march lsp`, which type-checks your project as you type:
+
+- errors, warnings and lints as you type, with quick fixes (`5` → `5%`,
+  camelCase names, `AND` → `&&`, `@allow(…)`, missing imports,
+  `@renamedFrom` for renamed IDs);
+- completion that knows the scope (`capital.` offers `State` members) and
+  whether you are writing a condition or an effect, named arguments, enum
+  values, tags and states, and snippets for events, focus trees and focuses;
+- signature help, and hover showing types with units, scopes, generated
+  game IDs (`belgium_rework.3`) and localisation text;
+- go to definition, find references and rename across files — renaming an
+  event or focus adds `@renamedFrom(OldName)` so old saves keep working;
+- inlay hints with generated IDs and parameter names (settings
+  `march.inlayHints.generatedIds` / `march.inlayHints.parameterNames`),
+  workspace symbols, folding, an outline and formatting on save.
 
 ```sh
 cd editors/vscode

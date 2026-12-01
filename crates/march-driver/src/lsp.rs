@@ -18,9 +18,11 @@ use march_lsp::analysis::Origin;
 use march_lsp::{ParsedFile, Semantics};
 use march_project::ids::IdRegistry;
 use march_project::naming::NameOrigin;
+use march_sema::SymbolTable;
 use march_sema::{CheckInput, SourceInput, Variant};
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// What the checker needs to know about a project besides its files.
 #[derive(Debug, Clone, Default)]
@@ -36,7 +38,9 @@ struct ProjectInfo {
 pub struct SemaSemantics {
     game: GameSource,
     projects: HashMap<PathBuf, ProjectInfo>,
-    games: HashMap<String, GameData>,
+    games: HashMap<String, Arc<GameData>>,
+    /// The resolution table of the last check.
+    last: Option<Arc<SymbolTable>>,
 }
 
 impl Default for SemaSemantics {
@@ -51,12 +55,19 @@ impl SemaSemantics {
             game,
             projects: HashMap::new(),
             games: HashMap::new(),
+            last: None,
         }
     }
 
     fn project(&mut self, root: &Path) -> &ProjectInfo {
         self.projects.entry(root.to_owned()).or_insert_with(|| {
-            let Ok((project, _)) = Project::load(root, &LoadOptions::default()) else {
+            let Ok((project, _)) = Project::load(
+                root,
+                &LoadOptions {
+                    offline: true,
+                    ..Default::default()
+                },
+            ) else {
                 return ProjectInfo {
                     mod_id: "mod".into(),
                     libraries: Vec::new(),
@@ -87,7 +98,8 @@ impl SemaSemantics {
         let game = &self.game;
         self.games
             .entry(pack.id().to_owned())
-            .or_insert_with(|| load_game_data(pack, game).0)
+            .or_insert_with(|| Arc::new(load_game_data(pack, game).0))
+            .as_ref()
             .clone()
     }
 }
@@ -196,10 +208,55 @@ impl Semantics for SemaSemantics {
             icons: Vec::new(),
         };
         let checked: BTreeSet<FileId> = files.iter().map(|f| f.id).collect();
-        march_sema::check(&input, pack)
-            .diagnostics
+        let mut out = march_sema::check(&input, pack);
+        self.last = Some(Arc::new(std::mem::take(&mut out.symbols)));
+        let mut diags = std::mem::take(&mut out.diagnostics);
+        if let Some(root) = &root
+            && !out.has_errors()
+        {
+            diags.extend(program_checks(&out, pack, root, &info.mod_id));
+        }
+        diags
             .into_iter()
             .filter(|d| checked.contains(&d.primary.span.file))
             .collect()
     }
+
+    fn symbols(&self) -> Option<Arc<SymbolTable>> {
+        self.last.clone()
+    }
+
+    fn game(&self, pack: &str) -> Option<Arc<GameData>> {
+        self.games.get(pack).cloned()
+    }
+}
+
+/// The build's lints (W1101–W1105; sprites are not checked here) and save
+/// compatibility (W1130) against the last default build, if there is one.
+fn program_checks(
+    out: &march_sema::CheckOutput,
+    pack: &dyn GamePack,
+    root: &Path,
+    mod_id: &str,
+) -> Vec<Diagnostic> {
+    let program = out.program(mod_id);
+    let rules = pack.check_rules().cloned().unwrap_or_default();
+    let ctx = march_check::LintContext {
+        rules: &rules,
+        pack: pack.data(),
+        known_sprites: None,
+    };
+    let mut diags = march_check::lint(&program, &ctx);
+    let record = root
+        .join("target")
+        .join(march_build::variant::DEFAULT_VARIANT)
+        .join(march_check::build_ids_file_name(mod_id, false));
+    if let Some(previous) = std::fs::read_to_string(record)
+        .ok()
+        .and_then(|t| march_check::SavedIds::from_json(&t).ok())
+    {
+        let current = march_check::SavedIds::collect(&program, &rules, pack.data());
+        diags.extend(march_check::save_compat(&previous, &current, &program));
+    }
+    diags
 }

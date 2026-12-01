@@ -53,8 +53,12 @@ mod lowering;
 mod recursion;
 mod schema;
 mod stmt;
+pub mod symbols;
 mod types;
 mod value;
+
+pub use march_ir::types::{Type, UnitKind};
+pub use symbols::SymbolTable;
 
 use march_codegen::{CodegenInput, FnDef, Item};
 use march_diagnostics::{Diagnostic, FileId, Severity};
@@ -148,6 +152,10 @@ pub struct CheckOutput {
     /// Variable names the compiler made up (temporaries, runtime function
     /// arguments): not the mod's own state (never save IDs).
     pub temporaries: BTreeSet<String>,
+    /// What names resolve to, types of expressions, scopes of blocks and
+    /// generated IDs, for tools ([`symbols`]). Filled even when there are
+    /// errors.
+    pub symbols: SymbolTable,
     pub diagnostics: Vec<Diagnostic>,
 }
 

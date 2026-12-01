@@ -96,9 +96,13 @@ stop with E0906.
 
 ### Editor
 
-- Language server: diagnostics as you type, completion, hover with game
-  pack documentation, go to definition, outline, formatting, semantic
-  highlighting.
+- Type-aware language server: diagnostics and lints as you type with quick
+  fixes, scope- and context-aware completion with snippets, signature help,
+  hover with types, scopes, generated IDs and localisation, go to
+  definition/type definition, references, highlights, rename (adds
+  `@renamedFrom` for declarations with generated IDs), inlay hints,
+  workspace symbols, folding, document links, outline, formatting,
+  semantic highlighting. It never fetches libraries.
 - VS Code extension (`editors/vscode`) with a TextMate grammar.
 
 ### Not yet

@@ -40,6 +40,15 @@ lsp-types = "0.95"
 march-lsp = { path = "crates/march-lsp" }
 march-driver = { path = "crates/march-driver" }
 march-map = { path = "crates/march-map" }
+eframe = { version = "0.37", default-features = false, features = ["wgpu", "default_fonts", "persistence", "x11", "wayland", "accesskit"] }
+egui = "0.37"
+egui_dock = "0.22"
+egui-phosphor = "0.14"
+march-edit = { path = "crates/march-edit" }
+march-studio-ui = { path = "crates/march-studio-ui" }
+march-studio-inspector = { path = "crates/march-studio-inspector" }
+march-studio-focus = { path = "crates/march-studio-focus" }
+march-studio-event = { path = "crates/march-studio-event" }
 
 [workspace.lints.clippy]
 # Diagnostics are returned on the error path everywhere; boxing them adds noise.

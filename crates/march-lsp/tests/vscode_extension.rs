@@ -138,3 +138,19 @@ fn language_configuration_has_comments_and_brackets() {
     }
     assert!(c["autoClosingPairs"].to_string().contains("\\\""));
 }
+
+#[test]
+fn inlay_hint_settings_reach_the_server() {
+    let p = json("package.json");
+    let props = &p["contributes"]["configuration"]["properties"];
+    for key in [
+        "march.inlayHints.generatedIds",
+        "march.inlayHints.parameterNames",
+    ] {
+        assert_eq!(props[key]["type"], "boolean", "{key}");
+        assert_eq!(props[key]["default"], true, "{key}");
+    }
+    let ext = std::fs::read_to_string(ext_dir().join("src/extension.ts")).unwrap();
+    assert!(ext.contains("initializationOptions: { inlayHints: inlayHints() }"));
+    assert!(ext.contains("configurationSection: \"march\""));
+}
