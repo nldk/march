@@ -5,6 +5,7 @@
 //! MARCH code live in `packs/hoi4/`.
 
 mod assets;
+mod character;
 mod decision;
 mod descriptor;
 mod docs;
@@ -157,7 +158,10 @@ impl GamePack for Hoi4Pack {
             "testRunner" => Some(&testing::TestRunnerHook),
             "spirit" => Some(&spirit::SpiritHook),
             "decisionCategory" => Some(&decision::DecisionCategoryHook),
-            "option" | "focus" | "test" | "expect" | "decision" => Some(&event::ChildHook),
+            "character" => Some(&character::CharacterHook),
+            "option" | "focus" | "test" | "expect" | "decision" | "characterRole" => {
+                Some(&event::ChildHook)
+            }
             _ => None,
         }
     }
