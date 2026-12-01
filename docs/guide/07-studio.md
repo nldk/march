@@ -1,0 +1,174 @@
+# 7. MARCH Studio
+
+MARCH Studio is a visual editor for MARCH mods, laid out like the Unity
+editor: a Hierarchy of everything in the mod, editors for focus trees and
+events in the middle, an Inspector for the selected item, and a Console.
+Everything you do in it is saved as ordinary `.march` files, so the same
+project keeps working with `march build`, VS Code and git. Hand-written
+code and Studio edits live side by side: the Studio only rewrites the part
+of a file it changes and keeps your comments and formatting elsewhere.
+
+## Install and start
+
+The Studio is the `march-studio` program. Install it next to `march`:
+
+```sh
+cargo install --path crates/march-cli      # march
+cargo install --path crates/march-studio   # march-studio
+```
+
+Both are self-contained: the HOI4 game pack is compiled into them (a pack
+folder in `MARCH_PACKS_DIR` or next to the binary still takes precedence,
+as for `march`).
+
+Start it from a project folder, or with no folder for the welcome screen:
+
+```sh
+march studio                # welcome screen: recent projects, New, Open
+march studio "Belgium Rework"
+march-studio path/to/mod    # the same, without going through march
+```
+
+From a source checkout, `cargo run --release -p march-studio -- showcase`
+opens the showcase mod.
+
+**New project** makes the same project as `march new`. **Open project**
+takes any folder with a `mod.toml` (or a folder inside one).
+
+The Studio finds your HOI4 install like `march` does (Settings → Game
+folder overrides it). With an install it shows the game's real focus icons
+and event pictures and knows every effect and trigger of your game version
+once you have run `march pack sync`; without one it still opens, icons are
+placeholders and the Console says what is missing.
+
+## The window
+
+| Part | What it does |
+|---|---|
+| Toolbar | ▶ Play, Build, Preview, the variant to build, undo/redo, save |
+| Hierarchy | Focus trees, events, national spirits, decisions, characters, functions, tests and the source files. Click to select, double-click to open, expand an item (▸) to see its focuses, options or roles, type in the filter to find anything by name. Right-click a group for **New …**. A dot marks unsaved files. |
+| Scene tabs | The Start overview, focus tree editors, event editors and code tabs (a whole `.march` file, with highlighting and live errors). |
+| Inspector | Every field of the selected item, built from the game pack's construct schemas: text, numbers with units, choices, references to other focuses or events, icons and pictures, conditions and effects as rows. |
+| Project | Your `icons/` and `flags/` images, and a form for `mod.toml` (name, version, game version). |
+| Console | Errors and warnings of the live check, of the last build and of the game's log, each with **Go to**. |
+| Status bar | Error and warning counts, the current file, unsaved files, whether the game was found, autosave. |
+
+Panels can be dragged, docked and tabbed; the layout is kept per project
+in `.march-studio/layout.json` (which `march new` puts in `.gitignore`).
+**View → Reset layout** brings back the default. **Settings** (the gear)
+switches between the two themes, *Wartime* (olive and brass, like the
+game) and *Slate* (a calm IDE look), and sets the game and mod folders.
+
+## Editing a focus tree
+
+Double-click a focus tree in the Hierarchy. The editor shows the tree the
+way the game lays it out, with icons, prerequisite lines (solid for AND,
+dashed for OR) and red markers between mutually exclusive focuses.
+
+- **Select**: click a focus (Ctrl/Shift adds to the selection, dragging on
+  empty space selects a box). The Inspector shows it.
+- **Move**: drag a focus. The hint at the bottom shows what the drop writes,
+  for example `@layout(dx: 2, dy: 1)`: an offset from the place the game
+  would give it, so no other focus moves. Dropping it back on its own place
+  removes the `@layout`. Dropping next to a focus offers *below / right of /
+  left of* it; right-click → **Pin here** writes fixed `x`/`y` instead.
+- **Prerequisites**: drag the dot under a focus onto another focus; the
+  other one now requires it. Hold Ctrl for an OR group.
+- **Mutually exclusive**: select two focuses, right-click → **Make mutually
+  exclusive**.
+- **New focus**: double-click empty space or **+ Focus**, then name it.
+- **Delete**: the Delete key or the context menu; the Studio also removes
+  references to it and warns when the ID change would break old saves.
+- **Pan and zoom**: middle or right mouse button (or Space + drag), the
+  mouse wheel, **F** to frame the whole tree.
+
+In the Inspector you edit the name, description, icon (a picker of the
+game's and your mod's icons), time in days, AI weight, prerequisites and
+exclusions, the **available** and **bypass** conditions and the
+**reward**. A dragged focus ends up in the file as:
+
+```march
+focusTree Belgium for BEL {
+    @layout(dx: 2)
+    focus Industry {
+        name = "Industrial Effort"
+        time = 35 days
+        reward {
+            politicalPower += 150
+        }
+    }
+}
+```
+
+Focuses made by `comptime` code or classes are shown read-only with a
+hatched badge; right-click → **Go to source** shows the code that makes
+them.
+
+## Editing an event
+
+Double-click an event. The editor draws it like the game's event window:
+click the title, the description or an option to type over it (Enter keeps
+it, Escape cancels), **Change picture** to pick from the game's and your
+mod's event pictures. Next to it:
+
+- **Fires for** — the scope type and target (`for Country BEL`).
+- **Can happen when** — the `when` conditions as rows.
+- Triggered only or mean time to happen, hidden, news, fire only once.
+- **Options** — add, remove and reorder them; the selected option's
+  effects and its conditions are edited below.
+- **Fired by** — every place that fires this event, with a link to it.
+
+## Conditions and effects as rows
+
+Every condition and effect list (a reward, an option, `available`, `when`)
+is a list of rows: *Political power add 100*, *Stability below 30 %*,
+*Any of …*, *If … else*, *For each owned state …*. **+ Add effect** and
+**+ Add condition** open a searchable menu grouped like the game (Politics,
+Stability & war support, Industry & buildings, Military, Diplomacy, Ideas
+& characters, Flags & variables, Events & flow). Values have units and
+choices: days, percents, ideologies, tags, references to your focuses and
+events.
+
+Anything the rows cannot show stays as a **MARCH code** row, editable in
+place with highlighting and errors; **MARCH** next to a list turns the
+whole list into code and back. Nothing is dropped: what you cannot see as
+a row is still there as code.
+
+## National spirits, decisions and characters
+
+Select one in the Hierarchy to edit it in the Inspector. Spirits have their
+modifiers as rows (**+ Add modifier**), conditions and on-add/on-remove
+effects; decision categories list their decisions; characters list their
+roles (country leader, advisor, corps commander, …), each expandable in
+the Inspector and in the Hierarchy.
+
+## Saving
+
+Edits stay in the Studio until you save: **Ctrl+S** saves the current
+file, **Ctrl+Shift+S** all files; ▶ Play, Build and Preview save all
+first. Autosave (on by default) also saves every 2 minutes and when the
+window loses focus. Closing with unsaved changes asks first.
+
+Files on disk are the truth. When you edit a file in VS Code (or git
+changes it) and the Studio has no unsaved changes to it, the Studio
+reloads it. When it does, a dialog asks: **Keep my changes** (the next
+save overwrites the other version), **Load the file** (drop yours), or
+**Show diff**.
+
+**Undo/redo** (Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z) work per file across all
+kinds of edits, Inspector, canvas and code tab alike, and survive saving.
+Loading a file from disk clears its history.
+
+## Checking, building and ▶ Play
+
+The Studio checks the project as you edit, with the same checker as
+`march build`, so what it shows as fine is what the build accepts. Errors
+appear in the Console and on the item in the Inspector.
+
+- **Build** writes `target/<variant>/` like `march build`.
+- **Preview** writes and opens the focus tree preview like `march preview`.
+- **▶ Play** (F5) saves, builds, installs into the game's mod folder like
+  `march install` (it asks before replacing a mod folder MARCH did not
+  install) and starts the game through Steam. Enable the mod once in the
+  launcher; the Studio never changes playsets. While the game runs, the
+  Console shows its error log at your `.march` source, like `march log`.
