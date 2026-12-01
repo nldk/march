@@ -5,7 +5,7 @@
 use crate::embedded;
 use march_build::session::{PackRegistration, locate_pack_dir};
 use march_gamepack::GamePack;
-use march_hoi4::Hoi4Pack;
+use march_hoi4::{Hoi4Pack, templates};
 use std::path::PathBuf;
 
 pub fn packs() -> &'static [PackRegistration] {
@@ -15,8 +15,8 @@ pub fn packs() -> &'static [PackRegistration] {
 static PACKS: &[PackRegistration] = &[PackRegistration {
     id: "hoi4",
     load: load_hoi4,
-    game_version: "1.20.*",
-    main_template: HOI4_MAIN,
+    game_version: templates::DEFAULT_GAME_VERSION,
+    main_template: templates::NEW_PROJECT_MAIN,
     reload_hint: hoi4_reload_hint,
 }];
 
@@ -38,20 +38,6 @@ fn load_hoi4_from(
     pack.map(|p| Box::new(p) as Box<dyn GamePack>)
         .map_err(|e| e.to_string())
 }
-
-const HOI4_MAIN: &str = r#"// Your mod's first event. `march build` compiles the mod into target/,
-// `march install` copies it into the game's mod folder. Nothing fires this
-// event yet: try it in the game console with `event <your mod id>.1`.
-@allow(neverFired)
-event Welcome for Country {
-    title = "Welcome"
-    desc = "This event was written in MARCH."
-
-    option "Thanks" {
-        politicalPower += 10
-    }
-}
-"#;
 
 /// Reload commands from the 1.20 console documentation
 /// (`documentation/console_commands_documentation.md`): `reload_textures`

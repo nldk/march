@@ -1,0 +1,127 @@
+# Studio entries (contract 2 §4.8), group "Industry & buildings": buildings,
+# resources and research.
+# Chosen by usage count in vanilla 1.20 common/national_focus and events
+# (crates/march-hoi4/tests/ui_usage.rs); names, scopes and parameter keys
+# checked against the 1.20 effects/triggers documentation and vanilla usage
+# (crates/march-hoi4/tests/overlay.rs, ignored tests with an installed game).
+
+# ---- effects ---------------------------------------------------------------
+
+[[effect]]
+game_name = "add_extra_state_shared_building_slots"
+scopes = ["State"]
+params = [{ name = "value", ty = "int", accepts_variable = true, label = "Slots" }]
+description = "Add shared building slots to the state."
+label = "Add building slots"
+group = "Industry & buildings"
+
+[[effect]]
+game_name = "add_offsite_building"
+scopes = ["Country"]
+params = [
+    { name = "type", ty = "ident", label = "Building" },
+    { name = "level", ty = "int", label = "Levels" },
+]
+description = "Add (or remove, with a negative level) an offsite building such as a civilian factory."
+label = "Add offsite building"
+group = "Industry & buildings"
+
+[[effect]]
+game_name = "add_resource"
+scopes = ["Country", "State"]
+params = [
+    { name = "type", ty = "ident", label = "Resource" },
+    { name = "amount", ty = "int", label = "Amount" },
+    { name = "state", ty = { scope = "State" }, optional = true, label = "State" },
+    { name = "days", ty = "int", unit = "days", optional = true, label = "Duration" },
+    { name = "show_state_in_tooltip", ty = "bool", optional = true, label = "Show state in tooltip" },
+]
+description = "Add (or remove) resource production in a state; `state` may be omitted in a state scope."
+label = "Add resource"
+group = "Industry & buildings"
+
+[[effect]]
+game_name = "damage_building"
+scopes = ["Country", "State"]
+params = [
+    { name = "type", ty = "ident", optional = true, label = "Building" },
+    { name = "tags", ty = "ident", optional = true, label = "Building tag" },
+    { name = "damage", ty = "fixed", label = "Damage" },
+    { name = "repair_speed_modifier", ty = "fixed", optional = true, label = "Repair speed" },
+    { name = "state", ty = { scope = "State" }, optional = true, label = "State" },
+    { name = "province", ty = "int", optional = true, accepts_variable = true, label = "Province" },
+]
+description = "Damage a building (by `type` or `tags`) in the state in scope, or in a given state or province."
+label = "Damage building"
+group = "Industry & buildings"
+
+[[effect]]
+game_name = "give_resource_rights"
+scopes = ["Country"]
+params = [
+    { name = "receiver", ty = { scope = "Country" }, accepts_variable = true, label = "Receiver" },
+    { name = "state", ty = { scope = "State" }, accepts_variable = true, label = "State" },
+]
+description = "Give a country the rights to the resources of a state."
+label = "Give resource rights"
+group = "Industry & buildings"
+
+[[effect]]
+game_name = "add_tech_bonus"
+scopes = ["Country"]
+params = [
+    { name = "name", ty = "ident", optional = true, label = "Name (loc key)" },
+    { name = "bonus", ty = "fixed", optional = true, label = "Research bonus" },
+    { name = "ahead_reduction", ty = "fixed", optional = true, label = "Ahead-of-time reduction (years)" },
+    { name = "uses", ty = "int", optional = true, label = "Uses" },
+    { name = "category", ty = "ident", optional = true, label = "Technology category" },
+    { name = "technology", ty = "ident", optional = true, label = "Technology" },
+]
+description = "Add a limited-use research bonus for a technology category or technology (bonus 1.0 = 100%)."
+label = "Add research bonus"
+group = "Industry & buildings"
+
+[[effect]]
+game_name = "add_research_slot"
+scopes = ["Country"]
+params = [{ name = "value", ty = "int", label = "Slots" }]
+description = "Add research slots (negative removes)."
+label = "Add research slot"
+group = "Industry & buildings"
+
+[[effect]]
+game_name = "add_to_tech_sharing_group"
+scopes = ["Country"]
+params = [{ name = "value", ty = "ident", label = "Sharing group" }]
+description = "Add the country to a technology sharing group."
+label = "Join tech sharing group"
+group = "Industry & buildings"
+
+[[effect]]
+game_name = "add_breakthrough_progress"
+scopes = ["Country"]
+params = [
+    { name = "specialization", ty = "ident", label = "Specialization" },
+    { name = "value", ty = "fixed", label = "Breakthrough points" },
+]
+description = "Add breakthrough points to a specialization (or `all`)."
+label = "Add breakthrough progress"
+group = "Industry & buildings"
+
+# ---- triggers --------------------------------------------------------------
+
+[[trigger]]
+game_name = "has_tech"
+scopes = ["Country"]
+params = [{ name = "value", ty = "ident", label = "Technology" }]
+description = "Has the country researched this technology."
+label = "Has technology"
+group = "Industry & buildings"
+
+[[trigger]]
+game_name = "has_state_category"
+scopes = ["State"]
+params = [{ name = "value", ty = "ident", label = "Category" }]
+description = "Has the state this category (rural, town, city, ...)."
+label = "Has state category"
+group = "Industry & buildings"

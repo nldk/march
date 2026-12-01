@@ -1,0 +1,8 @@
+// expect: E1318 a character recruited at start needs a `for` country tag
+character Drifter {
+    name = "Drifter"
+    recruitAtStart = true
+    advisor {
+        slot = theorist
+    }
+}

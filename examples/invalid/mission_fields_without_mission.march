@@ -1,0 +1,10 @@
+// expect: E1317 `activation` only applies to missions (no `missionDays`)
+decisionCategory Crises {
+    name = "Crises"
+
+    decision Unrest {
+        name = "Unrest"
+        activation (stability < 20%)
+        complete { stability += 5% }
+    }
+}

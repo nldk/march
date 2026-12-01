@@ -1,0 +1,80 @@
+# Studio entries (contract 2 §4.8), group "Flags & variables": state,
+# character and global flags (country flags are in country.toml, labelled in
+# labels.toml; variables are MARCH `var` syntax).
+# Chosen by usage count in vanilla 1.20 common/national_focus and events
+# (crates/march-hoi4/tests/ui_usage.rs); names and scopes checked against
+# the 1.20 effects/triggers documentation (crates/march-hoi4/tests/overlay.rs,
+# ignored tests with an installed game). Only the plain `x = flag` form; the
+# block form (value, days) is not typed.
+
+[[effect]]
+game_name = "set_state_flag"
+scopes = ["State"]
+params = [{ name = "value", ty = { ref = "Flag" }, label = "Flag" }]
+description = "Set a state flag."
+label = "Set state flag"
+group = "Flags & variables"
+
+[[effect]]
+game_name = "clr_state_flag"
+scopes = ["State"]
+params = [{ name = "value", ty = { ref = "Flag" }, label = "Flag" }]
+description = "Clear a state flag."
+label = "Clear state flag"
+group = "Flags & variables"
+
+[[effect]]
+game_name = "set_global_flag"
+scopes = []
+params = [{ name = "value", ty = { ref = "Flag" }, label = "Flag" }]
+description = "Set a global flag."
+label = "Set global flag"
+group = "Flags & variables"
+
+[[effect]]
+game_name = "clr_global_flag"
+scopes = []
+params = [{ name = "value", ty = { ref = "Flag" }, label = "Flag" }]
+description = "Clear a global flag."
+label = "Clear global flag"
+group = "Flags & variables"
+
+[[effect]]
+game_name = "set_character_flag"
+scopes = ["Character"]
+params = [{ name = "value", ty = { ref = "Flag" }, label = "Flag" }]
+description = "Set a character flag."
+label = "Set character flag"
+group = "Flags & variables"
+
+[[effect]]
+game_name = "clr_character_flag"
+scopes = ["Character"]
+params = [{ name = "value", ty = { ref = "Flag" }, label = "Flag" }]
+description = "Clear a character flag."
+label = "Clear character flag"
+group = "Flags & variables"
+
+[[trigger]]
+game_name = "has_state_flag"
+scopes = ["State"]
+params = [{ name = "value", ty = { ref = "Flag" }, label = "Flag" }]
+description = "Is this state flag set."
+label = "Has state flag"
+group = "Flags & variables"
+
+[[trigger]]
+game_name = "has_global_flag"
+scopes = []
+params = [{ name = "value", ty = { ref = "Flag" }, label = "Flag" }]
+description = "Is this global flag set."
+label = "Has global flag"
+group = "Flags & variables"
+
+[[trigger]]
+game_name = "has_character_flag"
+scopes = ["Character"]
+params = [{ name = "value", ty = { ref = "Flag" }, label = "Flag" }]
+description = "Is this character flag set."
+label = "Has character flag"
+group = "Flags & variables"

@@ -21,7 +21,7 @@ fn march(cwd: &Path, args: &[&str]) -> Output {
 /// Generated-layer fixture (hand-written, not game files): untyped calls.
 const EFFECTS_DOC: &str = "# Effects
 
-## add_timed_idea
+## add_timed_thing
 
 * Supported Scopes: COUNTRY
 * Supported Targets: none
@@ -282,9 +282,9 @@ const RAW_CALLS: &str = r#"extern idea Neutral
 event E for Country {
     title = "E"
     option "ok" {
-        addTimedIdea(idea: GER_character_token_air_chief, days: 30)
-        addTimedIdea(idea: Neutral, days: 2 * 5)
-        addTimedIdea(paradox { idea = x days = 30 })
+        addTimedThing(idea: GER_character_token_air_chief, days: 30)
+        addTimedThing(idea: Neutral, days: 2 * 5)
+        addTimedThing(paradox { idea = x days = 30 })
         doThing(true)
         doThing()
         if (hasThing(yes)) { politicalPower += 1 }
@@ -299,10 +299,10 @@ fn untyped_game_calls_take_named_positional_and_raw_arguments() {
     let s = flat(&events);
     has(
         &s,
-        "add_timed_idea = { idea = GER_character_token_air_chief days = 30 }",
+        "add_timed_thing = { idea = GER_character_token_air_chief days = 30 }",
     );
-    has(&s, "add_timed_idea = { idea = Neutral days = 10 }");
-    has(&s, "add_timed_idea = { idea = x days = 30 }");
+    has(&s, "add_timed_thing = { idea = Neutral days = 10 }");
+    has(&s, "add_timed_thing = { idea = x days = 30 }");
     has(&s, "do_thing = yes");
     has(
         &s,
@@ -314,12 +314,12 @@ fn untyped_game_calls_take_named_positional_and_raw_arguments() {
 fn bad_untyped_call_has_one_consistent_error() {
     let src = RAW_CALLS.replace(
         "doThing(true)",
-        "doThing(true, idea: x)\n        addTimedIdeaa(idea: x)",
+        "doThing(true, idea: x)\n        addTimedThinga(idea: x)",
     );
     let (ok, err, _) = build_in(&src, true);
     assert!(!ok, "{err}");
     assert!(err.contains("error[E0307]"), "{err}");
-    assert!(err.contains("unknown function `addTimedIdeaa`"), "{err}");
+    assert!(err.contains("unknown function `addTimedThinga`"), "{err}");
     assert!(!err.contains("has no parameter"), "{err}");
     assert_eq!(err.matches("error[").count(), 2, "{err}");
 }

@@ -515,8 +515,11 @@ impl Parser<'_> {
             Ok(Context::Effect)
         } else if self.eat(&TokenKind::Kw(Keyword::Trigger)) {
             Ok(Context::Trigger)
+        } else if self.is_word("modifier") {
+            self.bump();
+            Ok(Context::Modifier)
         } else {
-            self.expected("`effect` or `trigger`");
+            self.expected("`effect`, `trigger` or `modifier`");
             Err(())
         }
     }

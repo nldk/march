@@ -2,7 +2,7 @@ mod common;
 
 use common::*;
 use march_build::build::{BuildMode, build};
-use march_build::install::{InstallOptions, MARKER, install, install_with};
+use march_build::install::{InstallOptions, MARKER, foreign_paths, install, install_with};
 use march_build::variant::{VariantSpec, descriptor_manifest, resolve_variant};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -252,4 +252,20 @@ fn reinstall_keeps_the_id_the_launcher_added_after_upload() {
         let text = fs::read_to_string(s.mods.join(rel)).unwrap();
         assert!(text.contains("remote_file_id=\"42\""), "{rel}: {text}");
     }
+}
+
+#[test]
+fn foreign_paths_lists_what_only_force_replaces() {
+    let s = setup();
+    assert!(
+        foreign_paths(&s.mods, "widgets").is_empty(),
+        "nothing there"
+    );
+    foreign_mod(&s);
+    assert_eq!(
+        foreign_paths(&s.mods, "widgets"),
+        [s.mods.join("widgets"), s.mods.join("widgets.mod")]
+    );
+    write(&s.mods, &format!("widgets/{MARKER}"), "");
+    assert!(foreign_paths(&s.mods, "widgets").is_empty(), "ours");
 }

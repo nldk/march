@@ -21,6 +21,7 @@ march-map.workspace = true
 [dev-dependencies]
 tempfile.workspace = true
 march-syntax.workspace = true
+march-sema.workspace = true
 image.workspace = true
 
 [lints]

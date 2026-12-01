@@ -144,6 +144,14 @@ pub trait GamePack: Send + Sync {
     fn comptime_lists(&self) -> Vec<(String, String)> {
         Vec::new()
     }
+    /// How deep the top-level blocks of output file `path` are containers
+    /// (contract 2 §6): a lowering's top-level block whose key matches a
+    /// block already in the file is merged into it, recursively for `n`
+    /// levels (`ideas = { country = { … } }` → 2), so the file holds one
+    /// wrapper. Default 0: blocks are concatenated as they are.
+    fn merge_depth(&self, _path: &str) -> usize {
+        0
+    }
     /// What `march check` needs to know about this game (lints, conflict
     /// checker, error log). Default: nothing; game-specific checks are skipped.
     fn check_rules(&self) -> Option<&CheckRules> {

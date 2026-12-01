@@ -1,0 +1,249 @@
+//! The Inspector on national spirits (modifier rows), decisions and
+//! characters (role children), against the real workspace.
+
+mod common;
+
+use common::*;
+use march_gamepack::GamePack;
+use march_studio_inspector::actions;
+use march_studio_inspector::model::catalog::{Catalog, Template};
+use march_studio_inspector::model::lexicon::Lexicon;
+use march_studio_inspector::model::rows::{Mode, Row, parse_block, print_block};
+use march_studio_inspector::model::values::{ValueKind, kind_of_type};
+
+fn example(name: &str) -> String {
+    std::fs::read_to_string(examples_dir().join(name)).unwrap()
+}
+
+#[test]
+fn spirit_modifiers_are_rows() {
+    let env = WsEnv::new("s.march", &example("spirit_basic.march"));
+    let s = path("src/s.march", &[("spirit", "WarEconomy")]);
+    let (_, v) = actions::load(&env, &s).unwrap();
+    assert_eq!(v.field("name"), Some("\"War Economy\""));
+    assert_eq!(v.clause("cancelIf"), Some("stability < 20%"));
+    let mods = v.block("modifiers").unwrap();
+    let lex = Lexicon::new(pack().data());
+    let items = parse_block(mods, Mode::Modifier, &lex);
+    let names: Vec<&str> = items
+        .iter()
+        .filter_map(|i| match &i.row {
+            Row::Modifier { name, .. } => Some(name.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "stability",
+            "productionSpeedIndustrialComplex",
+            "politicalPowerGain"
+        ]
+    );
+    assert_eq!(print_block(&items), mods);
+    // The add menu lists modifiers by group, labelled.
+    let cat = Catalog::build(pack().data(), Some("Country"), Mode::Modifier);
+    let stab = cat
+        .groups
+        .iter()
+        .flat_map(|(_, e)| e)
+        .find(|e| e.detail == "stability")
+        .expect("stability modifier");
+    assert_eq!(stab.label, "Stability");
+    assert!(matches!(&stab.template, Template::Text(t) if t.starts_with("stability = ")));
+}
+
+#[test]
+fn spirit_modifier_edit_applies() {
+    let mut env = WsEnv::new("s.march", &example("spirit_basic.march"));
+    let s = path("src/s.march", &[("spirit", "WarEconomy")]);
+    let new = "stability = -10%\nproductionSpeedIndustrialComplex = 10%\npoliticalPowerGain = 0.1\nwarSupport = 5%";
+    assert!(
+        actions::set_statements(&mut env, &s, "modifiers", new),
+        "{:?}",
+        env.errors
+    );
+    let (_, v) = actions::load(&env, &s).unwrap();
+    assert_eq!(v.block("modifiers"), Some(new));
+    assert!(
+        env.text("src/s.march")
+            .contains("    onAdd { politicalPower += 10 }\n")
+    );
+}
+
+#[test]
+fn decision_inside_category() {
+    let mut env = WsEnv::new("d.march", &example("decisions_basic.march"));
+    let cat = path("src/d.march", &[("decisionCategory", "BelgianPolitics")]);
+    let (_, v) = actions::load(&env, &cat).unwrap();
+    let kids: Vec<&str> = v.children.iter().map(|c| c.segment.as_str()).collect();
+    assert_eq!(kids, ["ReformCabinet", "GovernmentCrisis"]);
+    let d = path(
+        "src/d.march",
+        &[
+            ("decisionCategory", "BelgianPolitics"),
+            ("decision", "ReformCabinet"),
+        ],
+    );
+    let (_, v) = actions::load(&env, &d).unwrap();
+    assert_eq!(v.field("cost"), Some("50"));
+    assert_eq!(v.block("complete"), Some("stability += 5%"));
+    assert_eq!(v.block("modifiers"), Some("politicalPowerGain = 0.2"));
+    assert!(actions::set_field(&mut env, &d, "cost", Some("75".into())));
+    assert!(actions::set_statements(
+        &mut env,
+        &d,
+        "complete",
+        "stability += 5%\nwarSupport += 2%"
+    ));
+    assert!(env.errors.is_empty(), "{:?}", env.errors);
+    let (_, v) = actions::load(&env, &d).unwrap();
+    assert_eq!(v.field("cost"), Some("75"));
+    assert_eq!(
+        v.block("complete"),
+        Some("stability += 5%\nwarSupport += 2%")
+    );
+}
+
+#[test]
+fn character_roles_are_children_with_fields() {
+    let mut env = WsEnv::new("c.march", &example("character_basic.march"));
+    let c = path("src/c.march", &[("character", "LeopoldIII")]);
+    let (_, v) = actions::load(&env, &c).unwrap();
+    let kids: Vec<(&str, &str)> = v
+        .children
+        .iter()
+        .map(|c| (c.keyword.as_str(), c.segment.as_str()))
+        .collect();
+    assert_eq!(kids, [("countryLeader", ""), ("corpsCommander", "")]);
+    let general = path(
+        "src/c.march",
+        &[("character", "LeopoldIII"), ("corpsCommander", "")],
+    );
+    let (_, v) = actions::load(&env, &general).unwrap();
+    assert_eq!(v.field("skill"), Some("3"));
+    assert_eq!(v.field("traits"), Some("[career_officer, organizer]"));
+    // Trait lists are list values of the trait enum.
+    let schemas = schemas();
+    let ty = &schemas["corpsCommander"]
+        .fields
+        .iter()
+        .find(|f| f.name == "traits")
+        .unwrap()
+        .ty;
+    assert!(matches!(kind_of_type(ty), ValueKind::List(k) if matches!(*k, ValueKind::Enum(_))));
+
+    // Role fields are edited as text (march-edit does not list roles).
+    assert!(actions::set_field(
+        &mut env,
+        &general,
+        "skill",
+        Some("4".into())
+    ));
+    assert!(actions::set_field(
+        &mut env,
+        &general,
+        "traits",
+        Some("[career_officer, organizer, brilliant_strategist]".into())
+    ));
+    assert!(actions::set_field(&mut env, &general, "attack", None));
+    let leader = path(
+        "src/c.march",
+        &[("character", "LeopoldIII"), ("countryLeader", "")],
+    );
+    assert!(actions::set_field(
+        &mut env,
+        &leader,
+        "traits",
+        Some("[dictator]".into())
+    ));
+    assert!(env.errors.is_empty(), "{:?}", env.errors);
+    let text = env.text("src/c.march");
+    assert!(
+        text.contains(
+            "    countryLeader {\n        ideology = conservatism\n        traits = [dictator]\n    }\n"
+        ),
+        "{text}"
+    );
+    assert!(
+        text.contains("        skill = 4\n        defense = 3\n"),
+        "{text}"
+    );
+    let (_, v) = actions::load(&env, &general).unwrap();
+    assert_eq!(
+        v.field("traits"),
+        Some("[career_officer, organizer, brilliant_strategist]")
+    );
+    // An invalid value is refused, not written.
+    assert!(!actions::set_field(
+        &mut env,
+        &general,
+        "skill",
+        Some("4 +".into())
+    ));
+    assert_eq!(env.errors.len(), 1);
+}
+
+#[test]
+fn advisor_clause_and_block() {
+    let mut env = WsEnv::new("c.march", &example("character_basic.march"));
+    let adv = path(
+        "src/c.march",
+        &[("character", "PaulVanZeeland"), ("advisor", "")],
+    );
+    let (_, v) = actions::load(&env, &adv).unwrap();
+    assert_eq!(v.field("slot"), Some("politicalAdvisor"));
+    assert_eq!(v.clause("available"), Some("stability > 30%"));
+    assert!(v.body.is_empty(), "{:?}", v.body);
+    assert!(actions::set_clause(
+        &mut env,
+        &adv,
+        "available",
+        "stability > 40%"
+    ));
+    assert!(actions::set_statements(
+        &mut env,
+        &adv,
+        "onAdd",
+        "politicalPower += 10"
+    ));
+    assert!(env.errors.is_empty(), "{:?}", env.errors);
+    let (_, v) = actions::load(&env, &adv).unwrap();
+    assert_eq!(v.clause("available"), Some("stability > 40%"));
+    assert_eq!(v.block("onAdd"), Some("politicalPower += 10"));
+    // The checker still accepts the file.
+    let text = env.text("src/c.march");
+    march_studio_inspector::model::source::Doc::parse(&text).unwrap();
+    assert!(
+        text.contains("        onAdd { politicalPower += 10 }\n"),
+        "{text}"
+    );
+}
+
+#[test]
+fn add_and_remove_roles() {
+    let mut env = WsEnv::new("c.march", &example("character_basic.march"));
+    let c = path("src/c.march", &[("character", "PaulVanZeeland")]);
+    let second = actions::add_child(&mut env, &c, "advisor").unwrap();
+    assert_eq!(second.segments[1], ("advisor".into(), "#2".into()));
+    let general = actions::add_child(&mut env, &c, "fieldMarshal").unwrap();
+    assert_eq!(general.segments[1], ("fieldMarshal".into(), "".into()));
+    assert!(env.errors.is_empty(), "{:?}", env.errors);
+    let (_, v) = actions::load(&env, &c).unwrap();
+    let kids: Vec<&str> = v.children.iter().map(|c| c.display.as_str()).collect();
+    assert_eq!(kids, ["Advisor", "Advisor 2", "Field marshal"]);
+    assert!(actions::set_field(
+        &mut env,
+        &general,
+        "skill",
+        Some("2".into())
+    ));
+    assert!(actions::remove(&mut env, &second));
+    assert!(env.errors.is_empty(), "{:?}", env.errors);
+    let (_, v) = actions::load(&env, &c).unwrap();
+    let kids: Vec<&str> = v.children.iter().map(|c| c.display.as_str()).collect();
+    assert_eq!(kids, ["Advisor", "Field marshal"]);
+    let (_, v) = actions::load(&env, &general).unwrap();
+    assert_eq!(v.field("skill"), Some("2"));
+    march_studio_inspector::model::source::Doc::parse(&env.text("src/c.march")).unwrap();
+}

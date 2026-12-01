@@ -1,0 +1,106 @@
+// HOI4 characters: country leaders, advisors, generals and admirals.
+// Lowered by the pack's Rust hook "character" (crates/march-hoi4/src/
+// character.rs), which also lowers the roles, into
+// `characters = { … }` of common/characters/<mod>_<TAG>.txt
+// (<mod>_characters.txt without a `for` tag).
+//
+//     character LeopoldIII for BEL {
+//         name = "Leopold III"
+//         portrait = portrait_BEL_king_leopold_iii
+//         recruitAtStart = true
+//         countryLeader { ideology = conservatism }
+//         corpsCommander { skill = 3  traits = [career_officer] }
+//     }
+//
+// Effects: `recruitCharacter(C)`, `retireCharacter(C)`,
+// `promoteCharacter(C)`; trigger `hasCharacter(C)`. Ideologies and traits
+// are the installed game's names (`conservatism`, `career_officer`).
+construct character for Country {
+    name id prefixed
+    defines Character
+
+    // Localisation `<id>`.
+    field name: String
+    // Large portrait sprite; `GFX_` is added when missing. Written for
+    // each kind of role (civilian, army, navy).
+    field portrait: Ident = portrait_unknown
+    field gender: Gender = Male
+    // Recruited by the `for` country when a new game starts (on-action
+    // `on_startup`).
+    field recruitAtStart: Bool = false
+    // Also made leader of their party (the country leader if it rules);
+    // needs a `countryLeader` role.
+    field promoteAtStart: Bool = false
+
+    body: decls
+    child countryLeader many
+    child advisor many
+    child corpsCommander one
+    child fieldMarshal one
+    child navyLeader one
+
+    lower with hook "character"
+}
+
+// Roles: written `role { … }` inside a character, lowered by its hook (the
+// role hooks produce nothing).
+
+construct countryLeader {
+    name none
+    field ideology: SubIdeology
+    field traits: List<LeaderTrait> = []
+    lower with hook "characterRole"
+}
+
+construct advisor {
+    name none
+    field slot: AdvisorSlot
+    // Political power to hire (the game's default for every slot is 150).
+    field cost: Int = 150
+    field traits: List<LeaderTrait> = []
+    // `ai_will_do = { factor = N }`; 0 = not written.
+    field aiWeight: Int = 0
+    // `allowed` also gets the character's `for` tag (`original_tag`).
+    clause allowed: trigger
+    clause available: trigger
+    clause visible: trigger
+    block onAdd: effect
+    block onRemove: effect
+    lower with hook "characterRole"
+}
+
+construct corpsCommander {
+    name none
+    field skill: Int = 1
+    field attack: Int = 1
+    field defense: Int = 1
+    field planning: Int = 1
+    field logistics: Int = 1
+    field traits: List<UnitLeaderTrait> = []
+    clause visible: trigger
+    lower with hook "characterRole"
+}
+
+construct fieldMarshal {
+    name none
+    field skill: Int = 1
+    field attack: Int = 1
+    field defense: Int = 1
+    field planning: Int = 1
+    field logistics: Int = 1
+    field traits: List<UnitLeaderTrait> = []
+    clause visible: trigger
+    lower with hook "characterRole"
+}
+
+construct navyLeader {
+    name none
+    field skill: Int = 1
+    field attack: Int = 1
+    field defense: Int = 1
+    field maneuvering: Int = 1
+    field coordination: Int = 1
+    field traits: List<UnitLeaderTrait> = []
+    clause visible: trigger
+    lower with hook "characterRole"
+}

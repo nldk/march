@@ -4,14 +4,26 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[lib]
+name = "march_studio"
+path = "src/lib.rs"
+
 [[bin]]
 name = "march-studio"
 path = "src/main.rs"
 
+[features]
+# A local stand-in for the Inspector (`src/stub/inspector.rs`) while Studio
+# track 4 is being built; Track 7 turns it off to use
+# march-studio-inspector. Every other Studio crate is the real one.
+default = ["stub-inspector"]
+stub-inspector = []
+
 [dependencies]
 eframe.workspace = true
 egui.workspace = true
-egui_dock.workspace = true
+egui_dock = { workspace = true, features = ["serde"] }
+egui-phosphor.workspace = true
 march-edit.workspace = true
 march-studio-ui.workspace = true
 march-studio-inspector.workspace = true
@@ -19,6 +31,24 @@ march-studio-focus.workspace = true
 march-studio-event.workspace = true
 march-gamepack.workspace = true
 march-hoi4.workspace = true
+march-build.workspace = true
+march-driver.workspace = true
+march-diagnostics.workspace = true
+march-syntax.workspace = true
+march-project.workspace = true
+march-preview.workspace = true
+march-pdx.workspace = true
+toml.workspace = true
+semver.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+similar.workspace = true
+image.workspace = true
+# Test helpers (`march_studio::testing`) are shared with the integration tests.
+tempfile.workspace = true
+
+[dev-dependencies]
+egui_kittest.workspace = true
 
 [lints]
 workspace = true

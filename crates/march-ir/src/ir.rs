@@ -192,6 +192,21 @@ pub enum IrTrigger {
 pub enum IrBlock {
     Effect(Vec<IrEffect>),
     Trigger(IrTrigger),
+    /// A `modifier` block: `game_name = value` entries.
+    Modifiers(Vec<IrModifier>),
+}
+
+/// One entry of a modifier block (contract 1 §8.4 `block x: modifier`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum IrModifier {
+    /// `stability_factor = -0.05`. Booleans are written `1` / `0`.
+    Set {
+        game_name: String,
+        value: PdxValue,
+        span: Span,
+    },
+    /// A `paradox { … }` block, passed through.
+    Raw { text: String, span: Span },
 }
 
 /// A resolved generic declaration (one construct instance).

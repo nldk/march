@@ -159,6 +159,17 @@ impl GamePack for TestPack {
     fn compare_ops(&self) -> &[PdxOp] {
         &OPS
     }
+    /// `db/` files wrap their entries two levels deep (`ideas = { country = { … } }`);
+    /// `start/` files three (`hooks = { on_start = { run = { … } } }`).
+    fn merge_depth(&self, path: &str) -> usize {
+        if path.starts_with("db/") {
+            2
+        } else if path.starts_with("start/") {
+            3
+        } else {
+            0
+        }
+    }
     fn startup_effects(&self, mod_id: &str) -> Option<StartupEffects> {
         self.startup.then(|| StartupEffects {
             path: format!("start/{mod_id}_start.txt"),

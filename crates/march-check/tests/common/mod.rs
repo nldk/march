@@ -124,8 +124,11 @@ fn flag_call(name: &str) -> CallDef {
             unit: None,
             optional: false,
             ref_match: Default::default(),
+            label: None,
         }],
         description: String::new(),
+        label: None,
+        group: None,
     }
 }
 
