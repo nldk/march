@@ -429,6 +429,8 @@ pub trait GamePack: Send + Sync {
     /// Lint, conflict-checker, error.log and `march test` rules
     /// (HOI4: packs/hoi4/checks.toml).
     fn check_rules(&self) -> Option<&CheckRules> { None }
+    /// How to read the game's map for MARCH Studio (`march_map`).
+    fn map_source(&self) -> Option<&dyn march_map::MapSource> { None }
 }
 
 pub trait GeneratedLayer: Send + Sync {
@@ -509,6 +511,32 @@ pub trait LoweringHook: Send + Sync {
 - `asset_spec()` (default: none → `icons/`, `flags/` ignored): how asset
   images are converted (`march_assets::AssetSpec`, contract 3 §1a).
   `march-gamepack` depends on `march-assets` for these types.
+- `map_source()` (default: none → no map view or map picker): how the
+  game's map is read, for MARCH Studio (spec part 2; `march-gamepack`
+  depends on `march-map` for the trait). `march-map` (contract 4) is
+  game-agnostic; the pack only reads files:
+
+  ```rust
+  pub trait MapSource: Send + Sync {
+      fn version(&self, install: &Path) -> Option<String>;   // cache key
+      fn inputs(&self, install: &Path) -> Vec<PathBuf>;      // files/folders read
+      fn read(&self, install: &Path) -> Result<MapInput, MapError>;
+  }
+  ```
+
+  `MapInput { image: RgbImage, provinces: Vec<ProvinceDef>, adjacencies,
+  states: Vec<State>, countries: Vec<Country>, regions: Vec<Region>,
+  continents, wrap_x, warnings }` is plain data: the province bitmap
+  (decoded with `march_map::read_bmp`, 24-bit uncompressed), definitions
+  `{ id, color, kind: Land|Sea|Lake, coastal: Option<bool>, terrain,
+  continent }`, adjacencies `{ from, to, kind: Crossing|Impassable, through }`,
+  states at the start date `{ id, key, name, provinces, owner, controller,
+  cores, claims, manpower, category, buildings, province_buildings,
+  victory_points, impassable }`, countries `{ tag, name, color }`, regions
+  `{ id, key, name, provinces }`. Problems in game files are
+  `MapWarning::Source { file, message }`, never errors; only an unreadable
+  province bitmap fails. Callers use `march_map::load_cached(source,
+  install, <pack cache folder>)` (cache at `<pack cache>/<version>/map.bin`).
 - Hooks are named by construct schemas: `lower with hook "focus"`.
 - `preview(decl, loc)` (default: `None`, nothing to preview): a
   `march_preview::TreePreview` of a declaration the pack can draw (spec §10),
@@ -695,6 +723,39 @@ their `steamapps/libraryfolders.vdf`; the game folder is recognised by
 through Steam (Linux `steam -applaunch <id>`, else `xdg-open
 steam://rungameid/<id>`; Windows `cmd /C start "" steam://rungameid/<id>`;
 macOS `open steam://rungameid/<id>`).
+
+**Map** (`map_source`, `march_hoi4::map`): file names from
+`map/default.map` (`definitions`, `provinces`, `adjacencies`, `continent`;
+defaults `definition.csv`, `provinces.bmp`, `adjacencies.csv`,
+`continent.txt`). `definition.csv` lines `id;r;g;b;type;coastal;terrain;continent`
+(`sea`/`lake`/else land; `true`/`false`); id 0 is skipped. `adjacencies.csv`:
+the header and lines not starting with a number are skipped, a line with
+`From = -1` ends the list; `impassable` → `Impassable`, other types
+(`sea`, empty) → `Crossing`; `Through` `-1` → none. `continent.txt`
+`continents = { … }`. States from `history/states/*.txt` `state = { id
+name manpower state_category impassable provinces history }`: `history`
+entries `owner`, `controller`, `add_core_of`/`remove_core_of`,
+`add_claim_by`/`remove_claim_by`, `buildings` (`name = level`, `<province>
+= { name = level }`), `victory_points = { province value … }`; dated blocks
+(`1939.1.1 = { … }`) on or before **1936.1.1** are applied in date order
+after the undated entries, later ones are ignored. Regions from
+`map/strategicregions/*.txt` (`strategic_region = { id name provinces }`).
+Countries: `common/country_tags/*.txt` up to `dynamic_tags` (as game data),
+colour `color = { r g b }`, `rgb { … }` or `hsv { h s v }` (0–1) from
+the tag's `common/<file>`, overridden by `common/countries/colors.txt`
+`TAG = { color = … }`. Names from the English localisation: state and
+region `name` keys, countries `<TAG>` else `<TAG>_DEF`, else the key/tag.
+`wrap_x = true` (the map wraps east–west). Inputs for the cache key:
+`launcher-settings.json`, those map files, `map/strategicregions`,
+`history/states`, `common/country_tags`, `common/countries`,
+`localisation/english`. 1.20 on the development machine: 13413 provinces,
+1081 states, 364 countries, 304 regions, no warnings; cold load 0.5 s,
+warm (cache hit) 0.14 s in release (`crates/march-hoi4/tests/map.rs`,
+ignored test `real_install_timings`).
+
+**Install detection**: the default Steam folders per OS and every library in
+`steamapps/libraryfolders.vdf`; the game folder is recognised by
+`launcher-settings.json`.
 
 ## 8. Paradox script reader
 
