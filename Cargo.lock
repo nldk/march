@@ -786,6 +786,8 @@ name = "march-map"
 version = "0.1.0"
 dependencies = [
  "image",
+ "march-gamepack",
+ "march-hoi4",
  "sha2",
  "thiserror",
 ]
