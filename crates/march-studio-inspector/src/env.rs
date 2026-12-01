@@ -7,7 +7,8 @@ use march_diagnostics::{Diagnostic, FileId};
 use march_edit::{DeclPath, EditError, EditOp};
 use march_gamepack::GamePack;
 use march_gamepack::data::PackData;
-use march_studio_ui::{Selection, StudioCtx};
+use march_studio_ui::pick::PickNames;
+use march_studio_ui::{PickRequest, Selection, StudioCtx};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -31,6 +32,72 @@ pub trait InspectorEnv {
     fn error(&mut self, msg: String);
     /// Diagnostics of the last check in `file` with spans in its text.
     fn diagnostics(&self, file: &Path) -> Vec<Diagnostic>;
+    /// Opens the map picker (the Studio's `cx.picker`). Default: no
+    /// picker, the request is dropped.
+    fn pick(&mut self, req: PickRequest) {
+        let _ = req;
+    }
+    /// Names of states, provinces and countries (name chips next to
+    /// values). Default: none.
+    fn pick_names(&self) -> Arc<PickNames> {
+        Arc::default()
+    }
+}
+
+/// Records the edits the actions would make instead of applying them
+/// (edits built now, applied after a map pick). Reads go to `inner`.
+pub struct Capture<'a> {
+    pub inner: &'a dyn InspectorEnv,
+    pub ops: Vec<EditOp>,
+    pub errors: Vec<String>,
+}
+
+impl<'a> Capture<'a> {
+    pub fn new(inner: &'a dyn InspectorEnv) -> Self {
+        Capture {
+            inner,
+            ops: Vec::new(),
+            errors: Vec::new(),
+        }
+    }
+}
+
+impl InspectorEnv for Capture<'_> {
+    fn text(&self, file: &Path) -> Option<String> {
+        self.inner.text(file)
+    }
+    fn data(&self) -> &PackData {
+        self.inner.data()
+    }
+    fn schemas(&self) -> Arc<Schemas> {
+        self.inner.schemas()
+    }
+    fn read_only(&self, decl: &DeclPath) -> Option<String> {
+        self.inner.read_only(decl)
+    }
+    fn refs_of_kind(&self, kind: &str) -> Vec<String> {
+        self.inner.refs_of_kind(kind)
+    }
+    fn apply(&mut self, op: EditOp) -> Result<(), EditError> {
+        self.ops.push(op);
+        Ok(())
+    }
+    fn selection(&self) -> Option<DeclPath> {
+        self.inner.selection()
+    }
+    fn select(&mut self, _decl: DeclPath) {}
+    fn sprite(&mut self, _ctx: &egui::Context, _name: &str) -> Option<egui::TextureHandle> {
+        None
+    }
+    fn error(&mut self, msg: String) {
+        self.errors.push(msg);
+    }
+    fn diagnostics(&self, file: &Path) -> Vec<Diagnostic> {
+        self.inner.diagnostics(file)
+    }
+    fn pick_names(&self) -> Arc<PickNames> {
+        self.inner.pick_names()
+    }
 }
 
 /// Construct schemas of a pack, read from its `lib/` by checking an empty
@@ -78,8 +145,13 @@ pub struct StudioEnv<'a, 'b> {
 /// Schemas of the latest check output (keyed by its address).
 type CheckSchemas = (usize, Arc<Schemas>);
 
+/// Names from the latest check's game data (keyed by its address).
+type CheckNames = (usize, Arc<PickNames>);
+
 thread_local! {
     static CHECK_SCHEMAS: std::cell::RefCell<Option<CheckSchemas>> =
+        const { std::cell::RefCell::new(None) };
+    static CHECK_NAMES: std::cell::RefCell<Option<CheckNames>> =
         const { std::cell::RefCell::new(None) };
 }
 
@@ -184,6 +256,26 @@ impl InspectorEnv for StudioEnv<'_, '_> {
     }
     fn error(&mut self, msg: String) {
         self.cx.toasts.error(msg);
+    }
+    fn pick(&mut self, req: PickRequest) {
+        self.cx.picker.request(req);
+    }
+    fn pick_names(&self) -> Arc<PickNames> {
+        let Some(game) = self.cx.ws.latest_check().and_then(|c| c.game.clone()) else {
+            return Arc::default();
+        };
+        let key = Arc::as_ptr(&game) as usize;
+        CHECK_NAMES.with(|c| {
+            let mut c = c.borrow_mut();
+            match &*c {
+                Some((k, n)) if *k == key => n.clone(),
+                _ => {
+                    let n = Arc::new(crate::model::pick::names_from_game(&game));
+                    *c = Some((key, n.clone()));
+                    n
+                }
+            }
+        })
     }
     fn diagnostics(&self, file: &Path) -> Vec<Diagnostic> {
         let Some(snap) = self.cx.ws.latest_check() else {

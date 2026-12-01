@@ -215,7 +215,7 @@ fn path_parts(e: &Expr) -> Option<(Vec<String>, String)> {
 /// End of a value ending at `end`, with a one-line `/* … */` written
 /// right after it (a name the map picker wrote: `State(6) /* Flanders */`)
 /// when that comment ends before `limit`.
-pub(crate) fn value_end(src: &str, end: usize, limit: usize) -> usize {
+pub fn value_end(src: &str, end: usize, limit: usize) -> usize {
     let Some(rest) = src.get(end..limit.max(end)) else {
         return end;
     };
