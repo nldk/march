@@ -231,6 +231,8 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E1314 | HOI4 `@layout(x:, y:)`: two focuses pinned less than two units apart on one row | 2 §7 |
 | E1315 | HOI4 `test` without any `expect` | 2 §7 |
 | W1316 | HOI4 `focusTree` with neither a `for` target nor `default = true` (no country gets it) | 2 §7 |
+| E1317 | HOI4 `decision`: `activation` or `timeout` without `missionDays` (only missions use them) | 2 §7 |
+| E1318 | HOI4 `character`: `recruitAtStart`/`promoteAtStart` without a `for` tag, or `promoteAtStart` without a `countryLeader` role | 2 §7 |
 | E0306 | `-=` (or `+=` with a negative constant) on an `add_only` property (track B) | 2 §4.3 |
 | E0202 | item is private to its module (`pub` missing) | 1 §3.1 |
 | E0203 | name defined twice in one module (among items active in this build) | 1 §3 |
@@ -251,6 +253,7 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E0608 | invalid `@layout` (construct without `layout`, bad arguments) | 1 §4 |
 | E0609 | attribute not valid here (`@file` outside a top-level raw block) | 1 §4 |
 | E0610 | `refs` clause of a child declaration names a child of another parent (a focus of another tree) | 1 §8.4 |
+| E0611 | unknown modifier in a modifier block (`block x: modifier`) | 1 §8.4, 2 §4.8 |
 | E0704 | `@id`/`@renamedFrom` argument of the wrong kind (`@id("x")` on a numeric ID, …) | 3 §4–§5 |
 | E0901 | invalid `mod.toml`, `march.lock`, `march.ids.toml` or library manifest | 3 §2–§4 |
 | E0902 | `mod.game` names a game pack this `march` does not have | 3 §2 |

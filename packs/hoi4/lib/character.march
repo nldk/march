@@ -6,7 +6,7 @@
 //
 //     character LeopoldIII for BEL {
 //         name = "Leopold III"
-//         portrait = portrait_BEL_leopold
+//         portrait = portrait_BEL_king_leopold_iii
 //         recruitAtStart = true
 //         countryLeader { ideology = conservatism }
 //         corpsCommander { skill = 3  traits = [career_officer] }

@@ -203,6 +203,19 @@ fn starting_a_character_needs_a_country_and_a_leader_role() {
 }
 
 #[test]
+fn base_game_characters_are_externs() {
+    let out = compile(
+        "extern character GER_erwin_rommel\n\
+         event E for Country {\n title = \"E\"\n option \"ok\" { recruitCharacter(GER_erwin_rommel) }\n}\n",
+    );
+    out.assert_clean();
+    assert!(
+        out.file("events/m_events.txt")
+            .contains("recruit_character = GER_erwin_rommel")
+    );
+}
+
+#[test]
 fn one_commander_role_of_each_kind() {
     let out = compile(
         "character C {\n name = \"C\"\n corpsCommander { skill = 1 }\n corpsCommander { skill = 2 }\n}\n",

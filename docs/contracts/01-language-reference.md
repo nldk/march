@@ -185,7 +185,7 @@ Unknown attributes are error E0106.
 | `List<T>` | compile-time list |
 | scope types | from the game pack, e.g. `Country`, `State`, `Character` |
 | reference kinds | from construct schemas (`defines`), e.g. `Focus`, `Event` |
-| enums | from the game pack, e.g. `Ideology`, `Building` |
+| enums | from the game pack, e.g. `Ideology`, `Building`; an enum backed by game data (contract 2 §4.6 `objects`, HOI4 `LeaderTrait`) takes the installed game's names (`career_officer`), any name with W0301 without game data |
 | class names | compile-time class instances |
 
 ### 5.2 Assignability and units
@@ -387,7 +387,7 @@ schema_entry    = "name" ( "id" ( "numeric" | "prefixed" ) | "text" | "none" )
                 | "defines" ident                       (reference kind, e.g. Focus)
                 | "field" ident ":" type [ "=" expr ]   (no default → required)
                 | "clause" ident ":" ( "trigger" | "refs" [ "any" ] type )
-                | "block" ident ":" ( "effect" | "trigger" ) [ "in" type ]
+                | "block" ident ":" ( "effect" | "trigger" | "modifier" ) [ "in" type ]
                 | "body" ":" ( "effect" | "trigger" | "decls" | "none" )
                 | "child" ident [ "many" | "one" ]
                 | "layout"                              (enables @layout)
@@ -406,6 +406,17 @@ schema_entry    = "name" ( "id" ( "numeric" | "prefixed" ) | "text" | "none" )
   `focusTree`), references must name children of the same parent
   declaration (**E0610** otherwise).
 - Inside blocks, `this` is the construct's scope (or the `in` type).
+- `block x: modifier` — a **modifier block**: `name = value` entries
+  (plus `@if` groups and `paradox { … }`, passed through). `name` is a
+  `[[modifier]]` of the game pack (contract 2 §4.8) by its MARCH name; an
+  unknown name is **E0611** (the help names the MARCH name when the game
+  name or its camelCase was written). The value must be compile-time
+  (E0401) and of the modifier's type and unit (E0302/E0303); `+=`, other
+  statements and a modifier set twice are E0606. IR:
+  `IrBlock::Modifiers(Vec<IrModifier>)` with game names; `Bool` values are
+  written `1`/`0`. Example (HOI4 `spirit`):
+  `modifiers { stability = -5%  politicalPowerGain = 0.1 }` →
+  `stability_factor = -0.05 political_power_gain = 0.1`.
 - **Lowering.** `lower with hook "name"` calls the pack's Rust
   `LoweringHook`; `lower with comptime fn path` calls a pack function with the
   signature `comptime fn path(decl: Decl) -> Lowered`, where `Decl` mirrors
@@ -589,4 +600,5 @@ E0401 runtime value where const required, E0402 static assert failed, E0403
 comptime-only statement at runtime, E0501 recursion, E0502 effect returns a value,
 E0503 statement not allowed in trigger function, E0504 comptime recursion limit,
 W0501 deprecated, E0601 unknown construct, E0602 construct declared outside a
-game pack, E0603 wrong `for` clause, E0604 unknown clause.
+game pack, E0603 wrong `for` clause, E0604 unknown clause, E0611 unknown
+modifier.

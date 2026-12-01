@@ -136,7 +136,8 @@ Lowering (hook `decisionCategory`; `decision` produces nothing):
   days_mission_timeout is_good allowed visible available activation
   cancel_trigger modifier complete_effect remove_effect timeout_effect
   cancel_effect ai_will_do = { factor = N } } }`. Only non-default values are
-  written, except `cost` (always) and `ai_will_do`.
+  written, except `ai_will_do` and `cost` (always on decisions; on missions
+  only when not 0, as vanilla missions write none).
 - Loc `<id>` / `<id>_desc` for both.
 - **E1317**: `activation` or `timeout` on a decision without `missionDays`
   (the game ignores them outside missions).
