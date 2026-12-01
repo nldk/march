@@ -71,6 +71,32 @@ const NEW_EVENT: &str = "event {name} for Country {
     }
 }";
 
+const NEW_SPIRIT: &str = "spirit {name} {
+    name = \"{name}\"
+    modifiers {
+        stability = 5%
+    }
+}";
+
+const NEW_DECISION_CATEGORY: &str = "decisionCategory {name} {
+    name = \"{name}\"
+
+    decision {name}Decision {
+        name = \"{name}\"
+        cost = 50
+        complete {
+            stability += 5%
+        }
+    }
+}";
+
+const NEW_CHARACTER: &str = "character {name} {
+    name = \"{name}\"
+    advisor {
+        slot = politicalAdvisor
+    }
+}";
+
 static INFO: &[StudioPackInfo] = &[StudioPackInfo {
     id: "hoi4",
     game_name: "Hearts of Iron IV",
@@ -90,6 +116,27 @@ static INFO: &[StudioPackInfo] = &[StudioPackInfo {
             noun: "event",
             icon: icons::NEWSPAPER,
             template: NEW_EVENT,
+        },
+        GroupInfo {
+            keyword: "spirit",
+            label: "National spirits",
+            noun: "national spirit",
+            icon: icons::FLAG_BANNER,
+            template: NEW_SPIRIT,
+        },
+        GroupInfo {
+            keyword: "decisionCategory",
+            label: "Decisions",
+            noun: "decision category",
+            icon: icons::STAMP,
+            template: NEW_DECISION_CATEGORY,
+        },
+        GroupInfo {
+            keyword: "character",
+            label: "Characters",
+            noun: "character",
+            icon: icons::USER,
+            template: NEW_CHARACTER,
         },
     ],
 }];
@@ -127,7 +174,64 @@ fn load_hoi4_from(
 
 #[cfg(test)]
 mod tests {
+    use march_driver::GameSource;
+    use march_edit::{EditOp, Workspace};
     use march_embedded_packs as embedded;
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    /// Every "New …" template of the Hierarchy is a declaration
+    /// `march build` accepts (checked without a game install).
+    #[test]
+    fn new_declaration_templates_check_clean() {
+        let info = super::studio_info("hoi4");
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("mod.toml"),
+            "[mod]\nname = \"T\"\nid = \"t\"\nversion = \"1.0.0\"\ngame = \"hoi4\"\ngame_version = \"1.20.*\"\n",
+        )
+        .unwrap();
+        std::fs::create_dir_all(dir.path().join("src")).unwrap();
+        std::fs::write(dir.path().join("src/main.march"), "").unwrap();
+        let pack = Arc::from((super::registrations()[0].load)().unwrap());
+        let mut ws = Workspace::open(dir.path(), pack).unwrap();
+        ws.set_game_source(GameSource::Install(None));
+        assert!(info.groups.len() >= 5);
+        for g in info.groups {
+            ws.apply(EditOp::AddDecl {
+                file: "src/main.march".into(),
+                parent: None,
+                text: g
+                    .template
+                    .replace("{name}", &format!("New{}", g.noun.replace(' ', ""))),
+            })
+            .unwrap_or_else(|e| panic!("{}: {e}", g.keyword));
+        }
+        ws.request_check();
+        let start = Instant::now();
+        let snap = loop {
+            if let Some(s) = ws.latest_check() {
+                break s;
+            }
+            assert!(start.elapsed() < Duration::from_secs(60), "no check");
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        let errors: Vec<_> = snap
+            .diagnostics
+            .iter()
+            .filter(|(_, d)| d.severity == march_diagnostics::Severity::Error)
+            .map(|(_, d)| format!("{} {}", d.code, d.message))
+            .collect();
+        assert!(
+            errors.is_empty(),
+            "{errors:#?}\n{}",
+            ws.document("src/main.march".as_ref()).unwrap().text
+        );
+        let keywords: Vec<String> = ws.decls().into_iter().map(|d| d.keyword).collect();
+        for g in info.groups {
+            assert!(keywords.iter().any(|k| k == g.keyword), "{}", g.keyword);
+        }
+    }
 
     /// An installed Studio (no `$MARCH_PACKS_DIR`, no `packs/` next to it)
     /// loads the copy embedded in the binary, not the source tree.

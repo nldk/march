@@ -274,7 +274,10 @@ fn group_ui(
         {
             ui.horizontal(|ui| {
                 ui.add_space(30.0);
-                ui.label(RichText::new(format!("No {}s yet", noun)).color(kit::weak(ui)));
+                ui.label(
+                    RichText::new(format!("No {} yet", group.label.to_lowercase()))
+                        .color(kit::weak(ui)),
+                );
                 if ui.link(format!("{} New {noun}", icons::PLUS)).clicked() {
                     actions.push(new);
                 }
