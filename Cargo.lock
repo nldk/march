@@ -780,6 +780,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "march-map"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "sha2",
+ "thiserror",
+]
+
+[[package]]
 name = "march-pdx"
 version = "0.1.0"
 dependencies = [

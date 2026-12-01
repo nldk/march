@@ -39,6 +39,7 @@ lsp-server = "0.7"
 lsp-types = "0.95"
 march-lsp = { path = "crates/march-lsp" }
 march-driver = { path = "crates/march-driver" }
+march-map = { path = "crates/march-map" }
 
 [workspace.lints.clippy]
 # Diagnostics are returned on the error path everywhere; boxing them adds noise.
