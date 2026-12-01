@@ -1,5 +1,7 @@
 //! The visual event editor (track 6).
 
+pub mod model;
+
 use march_edit::DeclPath;
 use march_studio_ui::StudioCtx;
 

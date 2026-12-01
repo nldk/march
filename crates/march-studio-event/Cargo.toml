@@ -8,6 +8,12 @@ license.workspace = true
 egui.workspace = true
 march-edit.workspace = true
 march-studio-ui.workspace = true
+march-studio-inspector.workspace = true
+march-diagnostics.workspace = true
+march-syntax.workspace = true
+march-sema.workspace = true
+march-ir.workspace = true
+march-gamepack.workspace = true
 
 [lints]
 workspace = true

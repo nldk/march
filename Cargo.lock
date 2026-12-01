@@ -2190,6 +2190,7 @@ dependencies = [
  "march-syntax",
  "serde",
  "serde_json",
+ "tempfile",
  "toml",
 ]
 
@@ -2285,8 +2286,14 @@ name = "march-studio-event"
 version = "0.1.0"
 dependencies = [
  "egui",
+ "march-diagnostics",
  "march-edit",
+ "march-gamepack",
+ "march-ir",
+ "march-sema",
+ "march-studio-inspector",
  "march-studio-ui",
+ "march-syntax",
 ]
 
 [[package]]
