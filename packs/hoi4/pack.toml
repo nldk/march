@@ -16,6 +16,15 @@ effects_doc = "documentation/effects_documentation.md"
 triggers_doc = "documentation/triggers_documentation.md"
 variables_doc = "documentation/dynamic_variables_documentation.md"
 
+# Effects run once when a new game starts (`extend var` defaults). 1.20
+# common/on_actions/_documentation.md lists `on_startup`; vanilla sets
+# starting variables there (00_on_actions.txt: `set_variable = {
+# RAJ_agrarian_society_value = -0.70 }`). It does not run when a save is
+# loaded (vanilla appends to arrays there unguarded).
+[startup]
+path = "common/on_actions/{mod_id}_on_actions.txt"
+blocks = ["on_actions", "on_startup", "effect"]
+
 [mod_dir]
 # relative to the user's home folder
 linux = ".local/share/Paradox Interactive/Hearts of Iron IV/mod"

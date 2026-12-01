@@ -30,16 +30,25 @@ stop with E0906.
   values `armyExperience`, `navyExperience`, `airExperience`,
   `navalFactories`, and every documented game value after
   `march pack sync`. `manpower` stays unreadable (E0309).
+- Another scope's `extend` variable in calculations and comparisons:
+  `readiness += BEL.readiness * 2` reads `BEL.m__readiness`;
+  `capital.supply` is copied inside the capital (no more E0309).
 - `effect`, `trigger` and `comptime fn` functions with defaults and named
   arguments; inlined or emitted as scripted effects/triggers automatically
   (`@inline`, `@scriptedEffect` to force).
 - Compile-time classes with single inheritance that generate content;
-  `extend Country { var … }` for persistent variables and methods.
+  `extend Country { var … }` for persistent variables and methods;
+  non-zero defaults (`var readiness: Percent = 10%`) are set for every
+  country or state when a new game starts (`on_startup` in
+  `common/on_actions/<mod_id>_on_actions.txt`).
 - `const`, `comptime { }` blocks over the game's states and countries,
   `static assert`.
 - Attributes: `@id`, `@renamedFrom`, `@layout`, `@deprecated`, `@allow`,
   `@debugOnly`, `@inline`, `@scriptedEffect`, `@if`, `@file`.
-- `extern` declarations for content defined by the base game or other mods.
+- `extern` declarations for content defined by the base game or other mods;
+  `extern event X = "other.5": news` for another mod's news event.
+- `fire(StateEvent, triggerFor: Controller)` writes the state event's
+  `trigger_for` (`Controller`, `Owner`, `Occupied`, `From`, `Prev`, `Root`).
 - Build variants with `@if(mod("…"))` and `@if(debug)`.
 - `paradox { }` raw script as statement, condition or whole file.
 - Modules (one per file), `import`, `pub`.
@@ -84,7 +93,9 @@ stop with E0906.
   save games working.
 - `march.ids.toml`: stable event numbers; `@renamedFrom`/`@id` to keep them.
 - Assets: PNG icons to `.dds` with generated sprite files (focus icons with
-  shine, ideas, others); flags to the game's three TGA sizes.
+  shine, ideas, others), DXT5-compressed (DXT1 when opaque) like the game's
+  interface textures, about a quarter of the uncompressed size; flags to
+  the game's three TGA sizes.
 - Translations through `loc/translations.csv`, with missing and outdated
   reports.
 - Checks: events nothing fires, unreachable focuses, flags set but never

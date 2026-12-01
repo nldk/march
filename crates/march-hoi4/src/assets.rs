@@ -77,7 +77,9 @@ pub(crate) fn spec() -> AssetSpec {
     ];
     AssetSpec {
         icons: IconSpec {
-            format: DdsFormat::Bgra8,
+            // Block-compressed like the game's own DXT1/DXT5 interface
+            // textures (`gfx/interface/*.dds`), about a quarter of the size.
+            format: DdsFormat::DxtAuto,
             groups: vec![
                 group(
                     "",

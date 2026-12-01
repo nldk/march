@@ -414,7 +414,9 @@ event CrisisInBrussels for Country BEL {
   `country_event`, `news_event` (`news = true`), `state_event` (an event
   `for State`, fired in a state: `capital.fire(StateEvent)`) or
   `unit_leader_event` (`for Character`). Firing a state event on a
-  country is error E0301.
+  country is error E0301. A state event can say which country it is
+  for: `capital.fire(StateEvent, triggerFor: Controller)` (also `Owner`,
+  `Occupied`, `From`, `Prev`, `Root`) writes `trigger_for = controller`.
 
 Each event gets a numeric id (`belgium_rework.2`). MARCH remembers the
 numbers in `march.ids.toml` so adding or reordering events never changes
@@ -641,9 +643,16 @@ event Mobilisation for Country BEL {
 ```
 
 The variable is stored as `belgium_rework__warReadiness`, so it cannot
-clash with another mod's variable. Every variable starts at 0 in the game,
-so a default other than zero (or `false`) is error E0311: set the starting
-value in an effect instead.
+clash with another mod's variable. Every variable starts at 0 in the game;
+another default (`var warReadiness: Percent = 10%`) is set for every
+country (or state) when a new game starts, in
+`common/on_actions/belgium_rework_on_actions.txt`. Saves started before
+the variable existed, and countries that appear later in a game (released
+nations, civil wars), still start at 0. Characters cannot get a default
+(error E0311).
+
+Another country's variable reads like any value: `warReadiness +=
+GER.warReadiness / 2`.
 
 ## Compile-time code
 
@@ -761,9 +770,9 @@ scope a flag lives on; on an event it says what the event is for
 (`extern event KrRiot = "kaiserreich.456": State`), so `fire` writes
 `state_event`. Without it `fire` writes the first event effect that fits
 where you call it (`country_event` in a country). A news event of
-another mod cannot be described yet: fire it with
-`paradox { news_event = { id = … } }`. `extern` names are used exactly as
-written, never prefixed.
+another mod is declared with `: news`
+(`extern event KrNews = "kaiserreich.789": news`), so `fire` writes
+`news_event`. `extern` names are used exactly as written, never prefixed.
 
 Mods listed in `[mods]` in `mod.toml` are read by MARCH, so their events,
 ideas and flags are usually known without `extern`.
