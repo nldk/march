@@ -39,6 +39,7 @@ sha2 = "0.10"
 notify = "8"
 tempfile = "3"
 lsp-server = "0.7"
+crossbeam-channel = "0.5"
 lsp-types = "0.95"
 march-lsp = { path = "crates/march-lsp" }
 march-driver = { path = "crates/march-driver" }

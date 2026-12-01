@@ -174,6 +174,9 @@ pub struct CheckSnapshot {
     pub version: u64,
     pub diagnostics: Vec<(PathBuf, Diagnostic)>,
     pub output: Option<Arc<march_sema::CheckOutput>>,
+    /// Hints for the user, as `march build` prints them (`note: …`), e.g.
+    /// to run `march pack sync` for the installed game's effect list.
+    pub notes: Vec<String>,
 }
 
 /// A library file: parsed for the listing, never edited.
@@ -525,6 +528,12 @@ impl Workspace {
     /// `GameSource::from_env()`, i.e. `MARCH_GAME_DIR` or the detected install).
     pub fn set_game_source(&mut self, game: GameSource) {
         self.checker.options.game = game;
+    }
+
+    /// The cache folder with the packs' generated layers (`march pack
+    /// sync`); default: `MARCH_CACHE_DIR`, else the user cache folder.
+    pub fn set_pack_cache(&mut self, cache_dir: Option<PathBuf>) {
+        self.checker.options.cache_dir = cache_dir;
     }
 
     /// The build variant to check (default: the default variant, no debug).

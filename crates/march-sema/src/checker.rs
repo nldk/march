@@ -75,6 +75,8 @@ pub(crate) struct Checker<'a> {
     pub temporaries: std::collections::BTreeSet<String>,
     /// The resolution side table being recorded (`crate::symbols`).
     pub syms: crate::symbols::Recorder,
+    /// `input.game`, indexed.
+    pub game: crate::game_index::GameIndex<'a>,
 }
 
 impl<'a> Checker<'a> {
@@ -124,6 +126,7 @@ impl<'a> Checker<'a> {
             used_id_keys: Default::default(),
             temporaries: Default::default(),
             syms: Default::default(),
+            game: crate::game_index::GameIndex::new(&input.game, pack.data()),
         }
     }
 

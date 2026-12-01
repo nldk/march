@@ -2,12 +2,14 @@
 //! LSP types and [`Analysis`] queries.
 
 use crate::analysis::{Analysis, Semantics, SyntaxOnly};
+use crate::checks::GroupKey;
 use crate::extras::{FoldKind, InlayConfig};
+use crossbeam_channel::{never, select};
 use lsp_server::{Connection, ErrorCode, Message, Notification, Request, Response};
 use lsp_types::notification::DidChangeConfiguration;
 use lsp_types::notification::{
     DidChangeTextDocument, DidChangeWatchedFiles, DidCloseTextDocument, DidOpenTextDocument,
-    LogMessage, Notification as _, PublishDiagnostics,
+    LogMessage, Notification as _, PublishDiagnostics, ShowMessage,
 };
 use lsp_types::request::{
     CodeActionRequest, Completion, DocumentHighlightRequest, DocumentLinkRequest,
@@ -18,13 +20,23 @@ use lsp_types::request::{
 use lsp_types::{
     CompletionOptions, DiagnosticRelatedInformation, DiagnosticSeverity, Location,
     LogMessageParams, MessageType, NumberOrString, OneOf, PublishDiagnosticsParams,
-    ServerCapabilities, TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit, Url,
+    ServerCapabilities, ShowMessageParams, TextDocumentSyncCapability, TextDocumentSyncKind,
+    TextEdit, Url,
 };
 use march_build::session::PackRegistration;
 use march_build::tools::LanguageServer;
 use march_diagnostics::{Diagnostic, FileId, Severity};
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+/// How long the server waits after a change before checking, so that a
+/// burst of changes (opening many files, typing) is checked once.
+pub const DEBOUNCE: Duration = Duration::from_millis(150);
+
+/// A request only for tests: answered once every pending check has run
+/// and its diagnostics are published.
+const SETTLE: &str = "march/ping";
 
 pub struct Config {
     /// Game packs to choose from by `mod.game`; files outside a project use
@@ -32,6 +44,12 @@ pub struct Config {
     pub packs: &'static [PackRegistration],
     /// Builds the semantic layer (the type checker once it exists).
     pub semantics: fn() -> Box<dyn Semantics>,
+    /// The game install packs are set up for, like `march build
+    /// --game-dir` (default: `MARCH_GAME_DIR`, else detected by the pack).
+    pub game_dir: Option<PathBuf>,
+    /// The cache with the generated pack layers (default:
+    /// `MARCH_CACHE_DIR`, else the user cache folder).
+    pub cache_dir: Option<PathBuf>,
 }
 
 impl Config {
@@ -39,6 +57,10 @@ impl Config {
         Config {
             packs,
             semantics: || Box::new(SyntaxOnly),
+            game_dir: std::env::var_os("MARCH_GAME_DIR")
+                .filter(|d| !d.is_empty())
+                .map(PathBuf::from),
+            cache_dir: None,
         }
     }
 }
@@ -54,8 +76,8 @@ impl LanguageServer for MarchLanguageServer {
     fn run(&self) -> Result<(), String> {
         let (connection, io) = Connection::stdio();
         let config = Config {
-            packs: self.packs,
             semantics: self.semantics,
+            ..Config::new(self.packs)
         };
         run(connection, config)?;
         io.join().map_err(|e| e.to_string())
@@ -131,33 +153,51 @@ pub fn run(connection: Connection, config: Config) -> Result<(), String> {
             .and_then(|o| o.get("inlayHints")),
         InlayConfig::default(),
     );
+    let mut analysis = Analysis::new((config.semantics)(), config.packs);
+    analysis.set_game_dirs(config.game_dir, config.cache_dir);
+    let results = analysis.results();
     let mut server = Server {
         conn: &connection,
-        analysis: Analysis::new((config.semantics)(), config.packs),
+        analysis,
         dirty: BTreeSet::new(),
         uris: HashMap::new(),
         inlay,
+        pending: BTreeSet::new(),
+        deadline: None,
     };
-    while let Ok(msg) = connection.receiver.recv() {
-        match msg {
-            Message::Request(req) => {
-                if connection
-                    .handle_shutdown(&req)
-                    .map_err(|e| e.to_string())?
-                {
-                    return Ok(());
+    loop {
+        let timer = match server.deadline {
+            Some(at) => crossbeam_channel::at(at),
+            None => never(),
+        };
+        select! {
+            recv(connection.receiver) -> msg => {
+                let Ok(msg) = msg else { break };
+                match msg {
+                    Message::Request(req) => {
+                        if connection
+                            .handle_shutdown(&req)
+                            .map_err(|e| e.to_string())?
+                        {
+                            return Ok(());
+                        }
+                        let resp = server.request(req);
+                        server.send(Message::Response(resp));
+                    }
+                    Message::Notification(n) => server.notification(n),
+                    Message::Response(_) => {}
                 }
-                let resp = server.request(req);
-                server.send(Message::Response(resp));
             }
-            Message::Notification(n) => server.notification(n),
-            Message::Response(_) => {}
+            recv(results) -> result => {
+                if let Ok(result) = result {
+                    let key = result.key.clone();
+                    server.analysis.accept(result);
+                    server.publish_group(&key);
+                }
+            }
+            recv(timer) -> _ => server.dispatch_pending(),
         }
-        // Debounce: publish once the queue of pending edits is drained.
-        if connection.receiver.is_empty() {
-            server.publish_diagnostics();
-        }
-        server.log_pack_errors();
+        server.after_message();
     }
     Ok(())
 }
@@ -165,11 +205,15 @@ pub fn run(connection: Connection, config: Config) -> Result<(), String> {
 struct Server<'c> {
     conn: &'c Connection,
     analysis: Analysis,
-    /// Files whose diagnostics must be (re)published.
+    /// Closed files whose diagnostics must be cleared.
     dirty: BTreeSet<FileId>,
     /// URIs as the client sent them, for files it opened.
     uris: HashMap<FileId, Url>,
     inlay: InlayConfig,
+    /// Groups changed since their last check was started.
+    pending: BTreeSet<GroupKey>,
+    /// When to check `pending` (the last change plus [`DEBOUNCE`]).
+    deadline: Option<Instant>,
 }
 
 fn path_of(uri: &Url) -> PathBuf {
@@ -211,6 +255,96 @@ impl Server<'_> {
                 p,
             )));
         }
+        // What `march build` prints as `note: …`.
+        for message in std::mem::take(&mut self.analysis.pack_notes) {
+            let p = ShowMessageParams {
+                typ: MessageType::WARNING,
+                message: format!("MARCH: {message}"),
+            };
+            self.send(Message::Notification(Notification::new(
+                ShowMessage::METHOD.to_owned(),
+                p,
+            )));
+        }
+    }
+
+    /// After every message: changed groups wait [`DEBOUNCE`] for more
+    /// changes; results that came in during a request are published.
+    fn after_message(&mut self) {
+        let touched = self.analysis.take_touched();
+        if !touched.is_empty() {
+            self.pending.extend(touched);
+            self.deadline = Some(Instant::now() + DEBOUNCE);
+        }
+        for key in self.analysis.take_arrived() {
+            self.publish_group(&key);
+        }
+        self.publish_closed();
+        self.log_pack_errors();
+    }
+
+    /// Starts checking every changed group (one check each).
+    fn dispatch_pending(&mut self) {
+        self.deadline = None;
+        for key in std::mem::take(&mut self.pending) {
+            self.analysis.dispatch(&key);
+        }
+    }
+
+    /// Checks what is pending now and waits for every running check.
+    fn settle(&mut self) {
+        self.after_message();
+        self.dispatch_pending();
+        let results = self.analysis.results();
+        while self.analysis.checking() > 0 {
+            let Ok(result) = results.recv() else { break };
+            let key = result.key.clone();
+            self.analysis.accept(result);
+            self.publish_group(&key);
+        }
+    }
+
+    /// Publishes the diagnostics of the open files of `key` that its
+    /// latest check saw as they are now.
+    fn publish_group(&mut self, key: &GroupKey) {
+        let files: Vec<FileId> = self
+            .analysis
+            .open_files()
+            .into_iter()
+            .filter(|&id| self.analysis.key_of(id) == *key)
+            .collect();
+        for id in files {
+            if let Some(diags) = self.analysis.published_diagnostics(id) {
+                self.publish(id, &diags);
+            }
+        }
+    }
+
+    /// Clears the diagnostics of closed files.
+    fn publish_closed(&mut self) {
+        for id in std::mem::take(&mut self.dirty) {
+            if !self.analysis.doc(id).open {
+                self.publish(id, &[]);
+            }
+        }
+    }
+
+    fn publish(&mut self, id: FileId, diags: &[Diagnostic]) {
+        let Some(uri) = self.uri(id) else { return };
+        let doc = self.analysis.doc(id);
+        let diagnostics = diags
+            .iter()
+            .map(|d| to_lsp_diagnostic(d, &uri, doc))
+            .collect();
+        let p = PublishDiagnosticsParams {
+            uri,
+            diagnostics,
+            version: None,
+        };
+        self.send(Message::Notification(Notification::new(
+            PublishDiagnostics::METHOD.to_owned(),
+            p,
+        )));
     }
 
     fn notification(&mut self, n: Notification) {
@@ -222,7 +356,9 @@ impl Server<'_> {
                 let doc = p.text_document;
                 let id = self.analysis.open(&path_of(&doc.uri), doc.text);
                 self.uris.insert(id, doc.uri);
-                self.dirty.insert(id);
+                if let Some(diags) = self.analysis.published_diagnostics(id) {
+                    self.publish(id, &diags);
+                }
             }
             DidChangeTextDocument::METHOD => {
                 let Ok(p) = params::<lsp_types::DidChangeTextDocumentParams>(n.params) else {
@@ -230,10 +366,8 @@ impl Server<'_> {
                 };
                 // Full sync: the last change holds the whole text.
                 if let Some(change) = p.content_changes.into_iter().last() {
-                    let id = self
-                        .analysis
+                    self.analysis
                         .change(&path_of(&p.text_document.uri), change.text);
-                    self.dirty.insert(id);
                 }
             }
             DidChangeWatchedFiles::METHOD => {
@@ -262,37 +396,8 @@ impl Server<'_> {
                     .and_then(|m| m.get("inlayHints"))
                     .or_else(|| s.get("inlayHints"));
                 self.inlay = inlay_config(hints, self.inlay);
-                return;
             }
-            _ => return,
-        }
-        // Semantic diagnostics of one file can depend on every other file.
-        self.dirty.extend(self.analysis.open_files());
-    }
-
-    fn publish_diagnostics(&mut self) {
-        for id in std::mem::take(&mut self.dirty) {
-            let Some(uri) = self.uri(id) else { continue };
-            let doc = self.analysis.doc(id);
-            let diagnostics = if doc.open {
-                let diags = self.analysis.diagnostics(id);
-                let doc = self.analysis.doc(id);
-                diags
-                    .iter()
-                    .map(|d| to_lsp_diagnostic(d, &uri, doc))
-                    .collect()
-            } else {
-                Vec::new()
-            };
-            let p = PublishDiagnosticsParams {
-                uri,
-                diagnostics,
-                version: None,
-            };
-            self.send(Message::Notification(Notification::new(
-                PublishDiagnostics::METHOD.to_owned(),
-                p,
-            )));
+            _ => {}
         }
     }
 
@@ -316,6 +421,10 @@ impl Server<'_> {
             HoverRequest::METHOD => self.hover(req.params),
             GotoDefinition::METHOD => self.definition(req.params),
             SemanticTokensFullRequest::METHOD => self.semantic_tokens(req.params),
+            SETTLE => {
+                self.settle();
+                Ok(serde_json::Value::Null)
+            }
             _ => {
                 return Response::new_err(
                     id,

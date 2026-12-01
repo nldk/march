@@ -82,18 +82,20 @@ impl<'r> Session<'r> {
             .with_help(format!("available game packs: {}", known.join(", ")));
             return Err(fail(project, d));
         };
-        let mut pack = load_pack(registration)?;
         let variant = match resolve_variant(&project.manifest, &opts.variant, opts.debug) {
             Ok(v) => v,
             Err(d) => return Err(fail(project, d)),
         };
-        let game_install = opts.game_dir.clone().or_else(|| pack.detect_install());
-        let mut notes = Vec::new();
+        let GameSetup {
+            pack,
+            game_install,
+            notes,
+        } = open_game(
+            registration,
+            opts.game_dir.clone(),
+            opts.cache_dir.as_deref(),
+        )?;
         if let Some(install) = &game_install {
-            let cache = pack_cache_dir(opts.cache_dir.as_deref(), registration.id);
-            if let Some(loaded) = with_generated_layer(&*pack, install, &cache, &mut notes)? {
-                pack = loaded;
-            }
             warnings.extend(check_game_version(&project, &*pack, install));
         }
         project.register_pack_lib(&*pack);
@@ -187,20 +189,56 @@ impl<'r> Session<'r> {
     }
 }
 
-/// The pack reloaded with its cached generated layer for the game at
-/// `install`, if the pack has one and it was synced; otherwise a note.
-/// `cache` is the pack's cache folder ([`pack_cache_dir`]). Hosts other
-/// than the build (MARCH Studio) use it so they check with the same pack
-/// data as `march build`.
-pub fn with_generated_layer(
+/// A game pack set up for the installed game, the same way for every tool
+/// (`march build`/`check`, the language server, MARCH Studio).
+pub struct GameSetup {
+    /// The registration's pack, with the generated layer of the installed
+    /// game when it was synced (`march pack sync`).
+    pub pack: Box<dyn GamePack>,
+    /// `game_dir` (`--game-dir`, `MARCH_GAME_DIR`) or the detected install.
+    pub game_install: Option<PathBuf>,
+    /// Hints for the user, e.g. to run `march pack sync`.
+    pub notes: Vec<String>,
+}
+
+/// Loads the pack of `registration` for the game at `game_dir` (else the
+/// detected install), with its generated layer from the pack cache under
+/// `cache_dir` (default: the user cache folder).
+pub fn open_game(
+    registration: &PackRegistration,
+    game_dir: Option<PathBuf>,
+    cache_dir: Option<&Path>,
+) -> Result<GameSetup, BuildError> {
+    let mut pack = load_pack(registration)?;
+    let game_install = game_dir.or_else(|| pack.detect_install());
+    let mut notes = Vec::new();
+    if let Some(install) = &game_install
+        && let Some(layered) = generated_layer(&*pack, install, cache_dir, &mut notes)?
+    {
+        pack = layered;
+    }
+    Ok(GameSetup {
+        pack,
+        game_install,
+        notes,
+    })
+}
+
+/// `pack` reloaded with its cached generated layer for the game at
+/// `install` (cache folder from `cache_dir`, see [`pack_cache_dir`]), if
+/// the pack has one and it was synced; otherwise a note. For callers that
+/// already hold a loaded pack (see [`open_game`]).
+pub fn generated_layer(
     pack: &dyn GamePack,
     install: &Path,
-    cache: &Path,
+    cache_dir: Option<&Path>,
     notes: &mut Vec<String>,
 ) -> Result<Option<Box<dyn GamePack>>, BuildError> {
     let Some(layer) = pack.generated_layer() else {
         return Ok(None);
     };
+    let cache = pack_cache_dir(cache_dir, pack.id());
+    let cache = cache.as_path();
     let invalid = |e: march_gamepack::data::PackError| {
         BuildError::Invalid(format!(
             "could not load the generated data of game pack `{}`: {e}",

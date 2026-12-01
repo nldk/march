@@ -6,6 +6,8 @@
 //! replaces the published one if it is newer. The project (manifest,
 //! libraries offline, pack `lib/`) is loaded fresh for every check, so edits
 //! to `mod.toml` are picked up; game data and built icon names are cached.
+//! The pack gets the generated layer of the game install like `march
+//! build` does (`march_build::session::generated_layer`).
 
 use crate::CheckSnapshot;
 use march_build::compiler::BuiltAssets;
@@ -32,6 +34,8 @@ const STACK: usize = 64 * 1024 * 1024;
 #[derive(Debug, Clone)]
 pub(crate) struct Options {
     pub game: GameSource,
+    /// The cache with the generated pack layers (`None`: the default).
+    pub cache_dir: Option<PathBuf>,
     pub variant: VariantSpec,
     pub debug: bool,
 }
@@ -63,6 +67,7 @@ impl Checker {
             notify: Arc::new(Mutex::new(None)),
             options: Options {
                 game: GameSource::from_env(),
+                cache_dir: None,
                 variant: VariantSpec::Default,
                 debug: false,
             },
@@ -98,6 +103,7 @@ impl Checker {
             slot: self.slot.clone(),
             notify: self.notify.clone(),
             game: None,
+            layered: None,
             assets: None,
         };
         let spawned = std::thread::Builder::new()
@@ -110,6 +116,13 @@ impl Checker {
     }
 }
 
+struct Layered {
+    game: GameSource,
+    cache_dir: Option<PathBuf>,
+    pack: Arc<dyn GamePack>,
+    notes: Vec<String>,
+}
+
 struct Worker {
     root: PathBuf,
     pack: Arc<dyn GamePack>,
@@ -117,6 +130,8 @@ struct Worker {
     notify: Arc<Mutex<Option<Notify>>>,
     /// Game data for one source, with the problems reading it.
     game: Option<(GameSource, GameData, Vec<Diagnostic>)>,
+    /// The pack set up for one game source and cache, with its notes.
+    layered: Option<Layered>,
     /// Built icon names for one set of icon/flag files.
     assets: Option<(Vec<PathBuf>, BuiltAssets, Vec<Diagnostic>)>,
 }
@@ -176,13 +191,14 @@ impl Worker {
                     version: req.version,
                     diagnostics: located(&sources, diagnostics),
                     output: None,
+                    notes: Vec::new(),
                 };
             }
             Err(e) => return failed(req.version, e.to_string()),
         };
         project.sources = with_texts(&project.root, &project.sources, &req.texts);
-        project.register_pack_lib(self.pack.as_ref());
-        let pack = self.pack.clone();
+        let (pack, notes) = self.layered(&req.options);
+        project.register_pack_lib(pack.as_ref());
 
         let mut diags = Vec::new();
         let variant =
@@ -197,7 +213,7 @@ impl Worker {
                     }
                 }
             };
-        let game = self.game_data(&req.options.game);
+        let game = self.game_data(pack.as_ref(), &req.options.game);
         diags.extend(self.game.as_ref().map(|g| g.2.clone()).unwrap_or_default());
         let assets = self.assets(&project);
         diags.extend(
@@ -214,12 +230,46 @@ impl Worker {
             version: req.version,
             diagnostics: located(&project.sources, diags),
             output: Some(Arc::new(checked.output)),
+            notes,
         }
     }
 
-    fn game_data(&mut self, source: &GameSource) -> GameData {
+    /// The pack with the generated layer of the game `options` name (when
+    /// synced, else a note), set up once per game source and cache.
+    fn layered(&mut self, options: &Options) -> (Arc<dyn GamePack>, Vec<String>) {
+        let same = |l: &Layered| l.game == options.game && l.cache_dir == options.cache_dir;
+        if !self.layered.as_ref().is_some_and(same) {
+            let install = match &options.game {
+                GameSource::Detect => self.pack.detect_install(),
+                GameSource::Install(dir) => dir.clone(),
+            };
+            let mut notes = Vec::new();
+            let layered = install.as_deref().and_then(|install| {
+                march_build::session::generated_layer(
+                    self.pack.as_ref(),
+                    install,
+                    options.cache_dir.as_deref(),
+                    &mut notes,
+                )
+                .unwrap_or_else(|e| {
+                    notes.push(e.to_string());
+                    None
+                })
+            });
+            self.layered = Some(Layered {
+                game: options.game.clone(),
+                cache_dir: options.cache_dir.clone(),
+                pack: layered.map_or_else(|| self.pack.clone(), Arc::from),
+                notes,
+            });
+        }
+        let l = self.layered.as_ref().expect("set above");
+        (l.pack.clone(), l.notes.clone())
+    }
+
+    fn game_data(&mut self, pack: &dyn GamePack, source: &GameSource) -> GameData {
         if self.game.as_ref().is_none_or(|g| g.0 != *source) {
-            let (data, diags) = march_driver::load_game_data(self.pack.as_ref(), source);
+            let (data, diags) = march_driver::load_game_data(pack, source);
             self.game = Some((source.clone(), data, diags));
         }
         self.game.as_ref().map(|g| g.1.clone()).unwrap_or_default()
@@ -312,5 +362,6 @@ fn failed(version: u64, message: String) -> CheckSnapshot {
         version,
         diagnostics: vec![(PathBuf::from(march_build::project::MANIFEST_FILE), d)],
         output: None,
+        notes: Vec::new(),
     }
 }

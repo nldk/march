@@ -21,8 +21,9 @@ use std::collections::HashMap;
 
 fn start() -> Client {
     Client::start_with(march_lsp::Config {
-        packs: HOI4,
         semantics: || Box::new(SemaSemantics::new(GameSource::Install(None))),
+        game_dir: None,
+        ..march_lsp::Config::new(HOI4)
     })
 }
 

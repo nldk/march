@@ -155,6 +155,10 @@ stop with E0906.
 - W1130 (an id saves use is gone) compares with the last *installed*
   build (`march install` keeps `<mod_id>.installed.ids.json`), not the
   previous build: no noise while developing, before anything was installed.
+- Compile-time code over game data is fast: game objects are indexed once
+  per check, so `for (s in states where (s.owner == BEL))` over the game's
+  1,000 states takes about 2 ms (was 400 ms); the showcase builds in about
+  0.25 s (was 1.4 s).
 
 - `march new`, `build`, `check`, `install`, `watch` (with in-game reload
   hints), `fmt`, `preview` (focus trees as HTML), `lsp`, `pack sync`,
@@ -197,6 +201,15 @@ stop with E0906.
   `@renamedFrom` for declarations with generated IDs), inlay hints,
   workspace symbols, folding, document links, outline, formatting,
   semantic highlighting. It never fetches libraries.
+- The language server and MARCH Studio's checking load the game pack like
+  `march build`: the effect and trigger list synced from the installed game
+  (`march pack sync`), the same game install (`MARCH_GAME_DIR` or detected)
+  and the same "run `march pack sync`" note (shown as a warning message), so
+  the editor reports exactly what `march build` reports.
+- The language server checks each project once per burst of changes (after
+  150 ms without changes), on a worker thread: opening every file of a
+  project costs one check, and hover, completion and the other requests
+  keep answering from the last check while the next one runs.
 - VS Code extension (`editors/vscode`) with a TextMate grammar.
 - MARCH Studio (`march studio`, `march-studio`): a Unity-style editor with a
   welcome screen, docked panels (Hierarchy, scene tabs, Inspector, Project,

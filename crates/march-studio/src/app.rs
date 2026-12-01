@@ -208,24 +208,13 @@ impl Studio {
             .iter()
             .find(|r| r.id == game)
             .ok_or_else(|| format!("this Studio has no game pack `{game}` (mod.toml: game)"))?;
-        let mut pack: Box<dyn GamePack> = (registration.load)()?;
-        let game_install = self
-            .settings
-            .game_dir
-            .clone()
-            .or_else(|| pack.detect_install());
-        // The same pack data as `march build`: with the installed game's
-        // synced effect and trigger list, when there is one.
-        let mut notes = Vec::new();
-        if let Some(install) = &game_install {
-            let cache = march_build::pack::pack_cache_dir(None, registration.id);
-            match march_build::session::with_generated_layer(&*pack, install, &cache, &mut notes) {
-                Ok(Some(loaded)) => pack = loaded,
-                Ok(None) => {}
-                Err(e) => notes.push(e.to_string()),
-            }
-        }
-        let pack: Arc<dyn GamePack> = Arc::from(pack);
+        // Like `march build`: the installed game's synced effect list
+        // (`march pack sync`), or a note saying to sync.
+        let setup =
+            march_build::session::open_game(registration, self.settings.game_dir.clone(), None)
+                .map_err(|e| e.to_string())?;
+        let pack: Arc<dyn GamePack> = Arc::from(setup.pack);
+        let game_install = setup.game_install;
         let default_mod_dir = pack.default_mod_dir(Os::current());
         let error_log = march_build::checks::error_log_path(&*pack);
         let mut ws = Workspace::open(&root, pack).map_err(|e| describe(&e))?;
@@ -244,8 +233,8 @@ impl Studio {
             LineKind::Info,
             format!("Opened {} ({})", name, root.display()),
         );
-        for note in notes {
-            console.push(LineKind::Info, format!("note: {note}"));
+        for note in setup.notes {
+            console.push(LineKind::Warning, format!("note: {note}"));
         }
         let info = studio_info(&game);
         if game_install.is_none() {

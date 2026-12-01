@@ -10,6 +10,7 @@
 mod actions;
 pub mod analysis;
 mod calls;
+pub mod checks;
 mod completion;
 mod extras;
 mod hover;
