@@ -13,8 +13,8 @@ use crate::scene::{MapSelection, Scene, TABLE_WIDTH, Tables};
 use crate::style::{MapStyle, vec4};
 use egui::text::{LayoutJob, TextFormat};
 use egui::{
-    Align, Color32, CornerRadius, Key, Layout, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui,
-    UiBuilder, Vec2, pos2, vec2,
+    Align, Align2, Color32, CornerRadius, Key, Layout, Pos2, Rect, RichText, Sense, Stroke,
+    StrokeKind, Ui, UiBuilder, Vec2, pos2, vec2,
 };
 use march_map::{Map, ProvinceId, StateId};
 use march_studio_ui::{StudioCtx, Theme, icons, widgets};
@@ -736,18 +736,16 @@ impl MapView {
         let scene = self.scene.as_ref().expect("ready");
         let legend: Legend = modes::legend(scene, self.mode);
         let p = &theme.palette;
-        let area = Rect::from_min_max(
-            pos2(rect.left() + 12.0, rect.top() + 60.0),
-            pos2(rect.left() + 12.0 + 250.0, rect.bottom() - 12.0),
-        );
-        if area.height() < 60.0 {
+        if rect.height() < 160.0 || rect.width() < 320.0 {
             return;
         }
-        ui.scope_builder(
-            UiBuilder::new()
-                .max_rect(area)
-                .layout(Layout::bottom_up(Align::Min)),
-            |ui| {
+        egui::Area::new(ui.scope_id().with(("march_map_legend", self.id)))
+            .order(egui::Order::Middle)
+            .movable(false)
+            .fixed_pos(rect.left_bottom() + vec2(12.0, -12.0))
+            .pivot(Align2::LEFT_BOTTOM)
+            .constrain_to(rect)
+            .show(ui.ctx(), |ui| {
                 Self::card_frame(theme, style).show(ui, |ui| {
                     ui.set_max_width(226.0);
                     ui.vertical(|ui| {
@@ -807,8 +805,7 @@ impl MapView {
                         }
                     });
                 });
-            },
-        );
+            });
     }
 
     fn hover_card_ui(
@@ -830,7 +827,7 @@ impl MapView {
         if pos.y + est_h > rect.bottom() - 8.0 {
             pos.y = (pointer.y - est_h - 12.0).max(rect.top() + 8.0);
         }
-        egui::Area::new(egui::Id::new(("march_map_hover", self.id)))
+        egui::Area::new(ui.scope_id().with(("march_map_hover", self.id)))
             .order(egui::Order::Tooltip)
             .fixed_pos(pos)
             .interactable(false)
@@ -864,21 +861,21 @@ impl MapView {
                             });
                         }
                         ui.add_space(3.0);
-                        egui::Grid::new(("map_card_rows", self.id))
-                            .num_columns(2)
-                            .spacing(vec2(8.0, 2.0))
-                            .show(ui, |ui| {
-                                for (k, v) in &card.rows {
-                                    ui.label(RichText::new(k).color(p.text_faint).size(11.5));
-                                    ui.add(
-                                        egui::Label::new(
-                                            RichText::new(v).color(p.text_weak).size(12.0),
-                                        )
-                                        .wrap(),
-                                    );
-                                    ui.end_row();
-                                }
-                            });
+                        for (k, v) in &card.rows {
+                            let mut job = LayoutJob::default();
+                            job.wrap.max_width = width - 20.0;
+                            job.append(
+                                &format!("{k}  "),
+                                0.0,
+                                TextFormat::simple(theme.body_font(11.5), p.text_faint),
+                            );
+                            job.append(
+                                v,
+                                0.0,
+                                TextFormat::simple(theme.body_font(12.0), p.text_weak),
+                            );
+                            ui.label(job);
+                        }
                         if let Some(d) = &card.detail {
                             ui.add_space(2.0);
                             ui.label(RichText::new(d).color(p.accent).size(12.0));

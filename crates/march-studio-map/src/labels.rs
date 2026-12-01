@@ -109,17 +109,19 @@ impl Labels {
 
         let mut countries = Vec::new();
         for c in map.countries() {
-            let Some(blob) = largest_blob(map, &c.tag) else {
+            let Some(blobs) = country_blobs(map, &c.tag) else {
                 continue;
             };
-            countries.push(LabelSpot {
-                kind: LabelKind::Country,
-                text: c.name.to_uppercase(),
-                anchor: blob.anchor,
-                extent: blob.extent,
-                weight: blob.pixels,
-                key: c.tag.clone(),
-            });
+            for blob in blobs {
+                countries.push(LabelSpot {
+                    kind: LabelKind::Country,
+                    text: c.name.to_uppercase(),
+                    anchor: blob.anchor,
+                    extent: blob.extent,
+                    weight: blob.pixels,
+                    key: c.tag.clone(),
+                });
+            }
         }
         countries.sort_by(|a, b| b.weight.cmp(&a.weight));
         Labels { countries, states }
@@ -141,9 +143,10 @@ struct Blob {
     pixels: u32,
 }
 
-/// The biggest connected piece of `tag`'s land (provinces touching in the
-/// raster or by a crossing), with a label point inside it.
-fn largest_blob(map: &Map, tag: &str) -> Option<Blob> {
+/// The connected pieces of `tag`'s land (provinces touching in the raster
+/// or by a crossing) that get a label, home piece first, each with a label
+/// point inside it.
+fn country_blobs(map: &Map, tag: &str) -> Option<Vec<Blob>> {
     let provinces: Vec<ProvinceId> = map
         .country_states(tag)
         .into_iter()
@@ -185,7 +188,30 @@ fn largest_blob(map: &Map, tag: &str) -> Option<Blob> {
             .map(|p| p.pixels)
             .sum()
     };
-    let best = groups.iter().max_by_key(|g| size(g))?;
+    // The home blob is the most populous one (mainland France, not
+    // Algeria); other pieces at least 60 % of its size get a label too.
+    let manpower = |g: &Vec<ProvinceId>| -> i64 {
+        let mut states: Vec<StateId> = g.iter().filter_map(|&p| map.state_of(p)).collect();
+        states.sort_unstable();
+        states.dedup();
+        states
+            .iter()
+            .filter_map(|&s| map.state(s))
+            .map(|s| s.manpower)
+            .sum()
+    };
+    let home = groups.iter().max_by_key(|g| (manpower(g), size(g)))?;
+    let home_size = size(home);
+    let mut out = vec![blob(map, home)?];
+    for g in &groups {
+        if !std::ptr::eq(g, home) && size(g) as f32 >= home_size as f32 * 0.6 {
+            out.extend(blob(map, g));
+        }
+    }
+    Some(out)
+}
+
+fn blob(map: &Map, best: &[ProvinceId]) -> Option<Blob> {
     let mut bbox = None;
     let (mut n, mut sx, mut sy) = (0f64, 0f64, 0f64);
     for p in best.iter().filter_map(|&p| map.province(p)) {

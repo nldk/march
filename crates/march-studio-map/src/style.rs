@@ -33,7 +33,6 @@ fn rgba(r: u8, g: u8, b: u8, a: u8) -> Color32 {
 impl MapStyle {
     pub fn for_theme(theme: &Theme) -> MapStyle {
         let p = &theme.palette;
-        let card = |c: Color32| Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), 238);
         match theme.kind {
             ThemeKind::Wartime => MapStyle {
                 outside: Color32::from_rgb(14, 17, 20),
@@ -48,7 +47,7 @@ impl MapStyle {
                 label_country: Color32::from_rgb(246, 236, 210),
                 label_state: Color32::from_rgb(238, 228, 204),
                 label_halo: rgba(20, 14, 6, 170),
-                card_fill: card(p.bg_panel),
+                card_fill: p.bg_panel,
                 card_border: p.border_strong,
             },
             ThemeKind::Slate => MapStyle {
@@ -64,7 +63,7 @@ impl MapStyle {
                 label_country: Color32::from_rgb(244, 246, 250),
                 label_state: Color32::from_rgb(232, 236, 242),
                 label_halo: rgba(8, 10, 16, 170),
-                card_fill: card(p.bg_panel),
+                card_fill: p.bg_panel,
                 card_border: p.border,
             },
         }

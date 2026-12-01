@@ -269,11 +269,11 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     col = mix(col, u.border_coast.rgb, ak * u.border_coast.a);
     // Selection outline: a bright line with a soft glow on the inside.
     if (sel_dist < 90.0) {
-        let wl = 2.4 * ppp;
+        let wl = 3.4 * ppp;
         let al = 1.0 - smoothstep(wl * 0.5 - aa, wl * 0.5 + aa, sel_dist);
         var glow = 0.0;
         if (selected) {
-            glow = (1.0 - smoothstep(0.0, 3.2 * ppp, sel_dist)) * 0.35;
+            glow = (1.0 - smoothstep(1.0 * ppp, 3.2 * ppp, sel_dist)) * 0.45;
         }
         col = mix(col, u.selection.rgb, max(al, glow));
     }
