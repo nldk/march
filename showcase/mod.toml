@@ -1,0 +1,14 @@
+[mod]
+name = "Belgium Rework"
+id = "showcase_belgium"
+version = "0.1.0"
+game = "hoi4"
+game_version = "1.20.*"
+
+# Other mods this one needs, e.g.
+# kr = { workshop = 1521695605, name = "Kaiserreich" }
+[mods]
+
+# MARCH libraries, e.g.
+# my-helpers = { path = "../my-helpers" }
+[libraries]

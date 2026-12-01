@@ -1,0 +1,82 @@
+// Decisions of the Belgium Rework.
+//
+// MARCH has no decision construct yet, so the category and its decisions
+// are raw Paradox script. `${…}` puts the generated ids of MARCH events,
+// focuses and variables into the raw text, so renaming one of them in
+// MARCH still updates this file. Replace with the decision construct once
+// the HOI4 pack has one.
+
+import events.military
+import events.diplomacy
+
+import tree.belgium
+import common.{GoldShipped}
+
+@file("common/decisions/categories/showcase_belgium_categories.txt")
+paradox {
+    showcase_belgium_preparations = {
+        icon = generic_political_actions
+        allowed = { original_tag = BEL }
+    }
+}
+
+@file("common/decisions/showcase_belgium_decisions.txt")
+paradox {
+    showcase_belgium_preparations = {
+
+        showcase_belgium_mobilise_reserves = {
+            icon = generic_army_support
+            cost = 50
+            available = {
+                has_war_support > 0.3
+            }
+            visible = {
+                has_completed_focus = ${belgium.ArmyReform}
+            }
+            fire_only_once = yes
+            complete_effect = {
+                country_event = { id = ${military.Mobilisation} }
+            }
+            ai_will_do = { factor = 1 }
+        }
+
+        showcase_belgium_ship_the_gold = {
+            icon = generic_operation
+            cost = 25
+            visible = {
+                has_completed_focus = ${belgium.GoldReserves}
+                NOT = { has_country_flag = ${GoldShipped} }
+            }
+            fire_only_once = yes
+            days_remove = 30
+            remove_effect = {
+                country_event = { id = ${diplomacy.GoldReservesShipped} }
+            }
+            ai_will_do = { factor = 1 }
+        }
+
+        showcase_belgium_appease_the_rexists = {
+            icon = generic_political_discourse
+            cost = 75
+            visible = {
+                # `${rexistStrength}` needs a scope here, so the generated name is written out.
+                check_variable = { showcase_belgium__rexistStrength > 0.3 }
+            }
+            days_re_enable = 90
+            complete_effect = {
+                add_stability = 0.03
+            }
+            ai_will_do = { factor = 0 }
+        }
+    }
+}
+
+@file("localisation/english/showcase_belgium_decisions_l_english.yml")
+paradox {
+﻿l_english:
+ showcase_belgium_preparations:0 "Belgian Preparations"
+ showcase_belgium_preparations_desc:0 "Steps the government can take before the storm."
+ showcase_belgium_mobilise_reserves:0 "Mobilise the Reserves"
+ showcase_belgium_ship_the_gold:0 "Ship the Gold Abroad"
+ showcase_belgium_appease_the_rexists:0 "Appease the Rexists"
+}
