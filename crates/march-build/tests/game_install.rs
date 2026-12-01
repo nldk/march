@@ -104,6 +104,8 @@ impl GeneratedLayer for LayerPack {
             scopes: Vec::new(),
             params: Vec::new(),
             description: String::new(),
+            label: None,
+            group: None,
         });
         Ok(Box::new(LayerPack { data }))
     }

@@ -2615,8 +2615,18 @@ name = "march-studio-inspector"
 version = "0.1.0"
 dependencies = [
  "egui 0.37.0",
+ "egui_kittest",
+ "image",
+ "march-diagnostics",
+ "march-driver",
  "march-edit",
+ "march-gamepack",
+ "march-hoi4",
+ "march-ir",
+ "march-sema",
  "march-studio-ui",
+ "march-syntax",
+ "tempfile",
 ]
 
 [[package]]
