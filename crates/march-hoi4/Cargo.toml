@@ -19,6 +19,7 @@ march-assets.workspace = true
 march-map.workspace = true
 
 [dev-dependencies]
+tempfile.workspace = true
 march-syntax.workspace = true
 image.workspace = true
 

@@ -144,6 +144,14 @@ impl<'a> Checker<'a> {
         v: &TExpr,
         span: Span,
     ) -> Option<(IrArg, bool)> {
+        if let TKind::Var {
+            name,
+            scope: Some(sv),
+        } = &v.kind
+            && !sv.chain(cx.depth()).is_empty()
+        {
+            return Some(self.scoped_var_read(cx, name, sv, span));
+        }
         match self.game_read(v) {
             None => self.arg_of(cx, v, true, span).map(|a| (a, false)),
             Some(Err(())) => None,
@@ -157,6 +165,32 @@ impl<'a> Checker<'a> {
                     Some((IrArg::Var(tmp), true))
                 }
             },
+        }
+    }
+
+    /// The variable `name` of the scope `sv` (not the current one) where
+    /// the game reads a variable: `BEL.m__x` / `ROOT.m__x` (as vanilla
+    /// reads other scopes' variables), or, behind links or a deep `PREV`
+    /// chain, a copy made inside that scope (`capital_scope = {
+    /// set_variable = { t = m__x } }`). The flag is as in
+    /// [`Checker::var_value`].
+    pub(crate) fn scoped_var_read(
+        &mut self,
+        cx: &mut Ctx,
+        name: &str,
+        sv: &ScopeVal,
+        span: Span,
+    ) -> (IrArg, bool) {
+        let name = name.to_owned();
+        match value_scope(sv, cx.depth()) {
+            Some(Some(scope)) => (IrArg::ScopedVar { name, scope }, false),
+            Some(None) => (IrArg::Var(name), false),
+            None => {
+                let tmp = self.new_temp(cx);
+                let chain = sv.chain(cx.depth());
+                self.emit_set(cx, &chain, &tmp, IrArg::Var(name), span);
+                (IrArg::Var(tmp), true)
+            }
         }
     }
 

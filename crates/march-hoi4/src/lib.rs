@@ -17,16 +17,18 @@ mod map;
 pub mod preview;
 mod testing;
 mod util;
+mod visuals;
 
 pub use docs::{default_cache_dir, parse_docs, parse_values, scope_name, sync_generated};
 pub use install::library_paths;
-pub use manifest::{ModDirs, PackManifest};
+pub use manifest::{ModDirs, PackManifest, StartupFile};
 
 use march_diagnostics::Diagnostic;
 use march_gamepack::checks::CheckRules;
 use march_gamepack::data::{PackData, PackError};
 use march_gamepack::{
-    GameData, GamePack, GeneratedLayer, LoweringHook, Os, OutputKind, VariableSyntax,
+    GameData, GamePack, GeneratedLayer, LoweringHook, Os, OutputKind, StartupEffects,
+    VariableSyntax,
 };
 use march_ir::ir::{IrDecl, IrLoc};
 use march_pdx::PdxOp;
@@ -262,6 +264,20 @@ impl GamePack for Hoi4Pack {
 
     fn asset_spec(&self) -> Option<march_assets::AssetSpec> {
         Some(assets::spec())
+    }
+
+    /// `pack.toml [startup]`: `on_actions = { on_startup = { effect = { … } } }`
+    /// in `common/on_actions/<mod_id>_on_actions.txt`.
+    fn startup_effects(&self, mod_id: &str) -> Option<StartupEffects> {
+        let s = self.manifest.startup.as_ref()?;
+        Some(StartupEffects {
+            path: s.path.replace("{mod_id}", mod_id),
+            blocks: s.blocks.clone(),
+        })
+    }
+
+    fn visuals(&self) -> Option<&dyn march_gamepack::visuals::Visuals> {
+        Some(&visuals::Hoi4Visuals)
     }
 
     /// The 1936 map: `map/`, `history/states`, country tags and colours.

@@ -34,6 +34,14 @@ pub enum IrArg {
         name: String,
         scope: Option<IrScopeRef>,
     },
+    /// A Paradox variable of another scope, read where the game reads
+    /// variables: written after the scope keyword like a game value
+    /// (`BEL.m__readiness`, `ROOT.m__x`). `scope` is a single scope
+    /// keyword (`Root`, `Prev`, `From`, `Literal`).
+    ScopedVar {
+        name: String,
+        scope: IrScopeRef,
+    },
 }
 
 /// A scope target.
@@ -248,6 +256,17 @@ pub struct IrVar {
     /// Value when never set (contract 1 §9.2).
     pub default: IrArg,
     pub span: Span,
+}
+
+impl IrVar {
+    /// The default is not the game's own start value (0, `no`): the
+    /// variable is set when a game starts.
+    pub fn needs_init(&self) -> bool {
+        !matches!(
+            &self.default,
+            IrArg::Const(PdxValue::Int(0) | PdxValue::Fixed(march_pdx::Fixed(0)))
+        ) && !matches!(&self.default, IrArg::Const(PdxValue::Ident(s)) if s == "no")
+    }
 }
 
 /// One output file's content from a lowering. Several lowerings may target

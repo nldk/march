@@ -4,6 +4,7 @@
 pub mod checks;
 pub mod data;
 pub mod platform;
+pub mod visuals;
 
 use checks::CheckRules;
 use data::PackData;
@@ -83,6 +84,17 @@ pub struct VariableSyntax {
     pub temp_sub: &'static str,
     pub temp_mul: &'static str,
     pub temp_div: &'static str,
+}
+
+/// Where a game runs effects once, when a new game starts (contract 2 §6):
+/// `blocks` are nested around the effects in the file at `path`
+/// (relative to the mod folder), e.g. `blocks = ["hooks", "on_start"]`
+/// writes `hooks = { on_start = { … } }`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StartupEffects {
+    pub path: String,
+    /// Outermost first.
+    pub blocks: Vec<String>,
 }
 
 /// One object from the installed game (a country tag, a state, …).
@@ -198,6 +210,21 @@ pub trait GamePack: Send + Sync {
     }
 
     fn asset_spec(&self) -> Option<march_assets::AssetSpec> {
+        None
+    }
+
+    /// Where effects run once when a new game starts, for mod `mod_id`.
+    /// Code generation sets `extend` variables with a non-zero default
+    /// there (in every object of the variable's scope type, through
+    /// `[[scope]] every_effect`). `None` (default): such defaults are E0311.
+    fn startup_effects(&self, _mod_id: &str) -> Option<StartupEffects> {
+        None
+    }
+
+    /// How editors draw this game's constructs (event window, focus boxes,
+    /// sprite names; [`visuals`]). Default: nothing; editors use a generic
+    /// look.
+    fn visuals(&self) -> Option<&dyn visuals::Visuals> {
         None
     }
 

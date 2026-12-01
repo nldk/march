@@ -596,6 +596,20 @@ fn overlay_names_exist_in_game_docs() {
             "{t} in {scope}"
         );
     }
+    // `every_effect` (startup defaults) runs from any scope.
+    for s in &d.scopes {
+        if let Some(e) = &s.every_effect {
+            let g = docs.effect(e).unwrap_or_else(|| panic!("effect {e}"));
+            assert!(g.scopes.is_empty(), "{e} must be usable in any scope");
+        }
+    }
+    // `state_event`'s `trigger_for` values are the documented ones.
+    let doc = &docs.effect("state_event").unwrap().description;
+    assert!(doc.contains("trigger_for"), "{doc}");
+    let recipients = d.enums.iter().find(|e| e.name == "EventRecipient").unwrap();
+    for (_, game) in &recipients.values {
+        assert!(doc.contains(&format!("# {game} - ")), "trigger_for {game}");
+    }
     for i in &d.iterators {
         assert!(docs.effect(&i.effect_form).is_some(), "{}", i.effect_form);
         if let Some(t) = &i.trigger_form {
