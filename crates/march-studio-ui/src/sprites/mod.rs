@@ -469,7 +469,7 @@ mod tests {
 
     /// Run with `cargo test -p march-studio-ui -- --ignored real_game`.
     #[test]
-    #[ignore = "needs a local HOI4 install"]
+    #[ignore = "needs a local game install"]
     fn real_game_goal_icons_decode() {
         let home = std::env::var_os("HOME").expect("HOME");
         let game =
@@ -499,7 +499,7 @@ mod tests {
 
     /// Decodes every sprite of the game and reports what fails.
     #[test]
-    #[ignore = "needs a local HOI4 install; slow"]
+    #[ignore = "needs a local game install; slow"]
     fn real_game_all_sprites_report() {
         let home = std::env::var_os("HOME").expect("HOME");
         let game =

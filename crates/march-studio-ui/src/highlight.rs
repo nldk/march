@@ -26,7 +26,7 @@ pub enum TokenClass {
 }
 
 /// Severity of a code-box diagnostic.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum DiagLevel {
     Note,
     Warning,
@@ -34,7 +34,7 @@ pub enum DiagLevel {
 }
 
 /// A diagnostic shown inside a code box: a byte range of the box's text.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CodeDiagnostic {
     pub range: Range<usize>,
     pub level: DiagLevel,
@@ -210,10 +210,8 @@ pub fn normalized_ranges(text: &str, diags: &[CodeDiagnostic]) -> Vec<(Range<usi
             if s == e {
                 if let Some(c) = text[e..].chars().next().filter(|c| *c != '\n') {
                     e += c.len_utf8();
-                } else if let Some(c) = text[..s].chars().next_back() {
-                    s -= c.len_utf8();
                 } else {
-                    return None;
+                    s -= text[..s].chars().next_back()?.len_utf8();
                 }
             }
             Some((s..e, d.level))

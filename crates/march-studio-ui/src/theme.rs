@@ -10,7 +10,8 @@ use std::sync::Arc;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
 pub enum ThemeKind {
-    /// HOI4-inspired: dark olive/brown, brass accent, serif headings.
+    /// Inspired by the game's own interface: dark olive/brown, brass accent,
+    /// serif headings.
     #[default]
     Wartime,
     /// Modern IDE: calm dark grey, one blue accent.
@@ -287,16 +288,17 @@ impl Theme {
     pub fn style(&self) -> Style {
         let p = &self.palette;
         let m = &self.metrics;
-        let mut style = Style::default();
-
-        style.text_styles = [
-            (TextStyle::Small, self.body_font(11.0)),
-            (TextStyle::Body, self.body_font(m.body_size)),
-            (TextStyle::Button, self.body_font(m.body_size)),
-            (TextStyle::Heading, self.heading_font(m.heading_size)),
-            (TextStyle::Monospace, self.code_font()),
-        ]
-        .into();
+        let mut style = Style {
+            text_styles: [
+                (TextStyle::Small, self.body_font(11.0)),
+                (TextStyle::Body, self.body_font(m.body_size)),
+                (TextStyle::Button, self.body_font(m.body_size)),
+                (TextStyle::Heading, self.heading_font(m.heading_size)),
+                (TextStyle::Monospace, self.code_font()),
+            ]
+            .into(),
+            ..Style::default()
+        };
         style.animation_time = 0.12;
 
         let s = &mut style.spacing;
@@ -373,10 +375,6 @@ impl Theme {
         w.hovered = widget(p.bg_raised, p.bg_raised, p.border_strong, p.text);
         w.active = widget(p.bg_raised, p.accent_soft, p.accent, p.text);
         w.open = widget(p.bg_surface, p.bg_raised, p.border_strong, p.text);
-        if self.kind == ThemeKind::Slate {
-            // Slate's resting buttons have no outline; space and fill separate them.
-            w.inactive.bg_stroke = Stroke::NONE;
-        }
         style
     }
 }
