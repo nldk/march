@@ -208,7 +208,8 @@ params = [
   what the reference knows — `scope` = its `for` scope type, any other key
   = one of its `Bool` fields as `"yes"`/`"no"` (schema default when not
   written). Keys the reference does not know (an `extern` without `: Type`
-  knows nothing; `extern event X: State` knows `scope`) match anything.
+  knows nothing; `extern event X: State` knows `scope`, `extern event X:
+  news` knows `news = yes`) match anything.
   The first candidate in file order whose `scopes` fit the call's scope
   wins; candidates but none fits → E0301 naming the effect and its
   scopes; no candidate → E0302. Values of the reference are read before
@@ -525,7 +526,10 @@ pub trait LoweringHook: Send + Sync {
 (equality triggers `tag`, `state`; none for Character);
 links `capital`, `owner`, `controller` (targets `CAPITAL`, `OWNER`,
 `CONTROLLER`; equality triggers `is_owned_by`, `is_controlled_by`); iterators `ownedStates`,
-`controlledStates`, `neighbors`, `neighborStates`; enum `Ideology`.
+`controlledStates`, `neighbors`, `neighborStates`; enums `Ideology` and
+`EventRecipient` (`Controller`, `Owner`, `Occupied`, `From`, `Prev`, `Root` →
+`controller` … `root`: the 1.20 `state_event` `trigger_for` values; a fixed tag
+is not offered).
 Country properties: `politicalPower` (fixed), `stability`, `warSupport`
 (percent; `+= -=` and comparisons), `manpower`, `commandPower` (`+=`/`-=`),
 `atWar`, `government`, `factories`, `civilianFactories`, `militaryFactories`
@@ -546,7 +550,10 @@ variable may overflow). Value-only members: `navalFactories`
 `fire(Event, delay: Days)` (overloads by event kind, as the event hook
 chooses it: `country_event` for Country events, `news_event` for
 `news = true`, both in Country scope; `state_event` in State scope;
-`unit_leader_event` in Character scope; `trigger_for` is not exposed), `hasFlag`/`setFlag`/`clearFlag`
+`unit_leader_event` in Character scope; `state_event` and
+`unit_leader_event` match `news = no`, so an extern news event is never
+fired as one; `state_event` takes `triggerFor: EventRecipient` →
+`trigger_for = controller`, as vanilla `events/USA.txt`), `hasFlag`/`setFlag`/`clearFlag`
 (`Flag` refs), `addIdeas`/`removeIdeas`/`hasIdea` (`Idea` refs), `isOwnedBy`,
 `tag`. Every name is checked against the 1.20 documentation by an ignored
 test (`crates/march-hoi4/tests/overlay.rs`), game values against

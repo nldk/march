@@ -68,6 +68,19 @@ to_scope = "State"
 effect_form = "every_neighbor_state"
 trigger_form = "any_neighbor_state"
 
+# `fire(StateEvent, triggerFor: Controller)`: the country a state event
+# fires for (1.20 effects documentation, `state_event` `trigger_for`).
+[[enum]]
+name = "EventRecipient"
+values = [
+    ["Controller", "controller"],
+    ["Owner", "owner"],
+    ["Occupied", "occupied"],
+    ["From", "from"],
+    ["Prev", "prev"],
+    ["Root", "root"],
+]
+
 [[enum]]
 name = "Ideology"
 values = [

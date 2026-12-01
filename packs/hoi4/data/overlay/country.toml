@@ -74,17 +74,20 @@ game_name = "state_event"
 march_name = "fire"
 scopes = ["State"]
 params = [
-    { name = "id", ty = { ref = "Event" }, ref_match = { scope = "State" } },
+    { name = "id", ty = { ref = "Event" }, ref_match = { scope = "State", news = "no" } },
     { name = "days", march_name = "delay", ty = "int", unit = "days", optional = true },
+    # 1.20 effects documentation `state_event`: which country the event
+    # fires for (vanilla events/USA.txt: `trigger_for = controller`).
+    { name = "trigger_for", march_name = "triggerFor", ty = { enum = "EventRecipient" }, optional = true },
 ]
-description = "Fire a state event (`event … for State`) for this state."
+description = "Fire a state event (`event … for State`) for this state; `triggerFor: Controller` (or `Owner`, `Occupied`, `From`, `Prev`, `Root`) picks the country it fires for."
 
 [[effect]]
 game_name = "unit_leader_event"
 march_name = "fire"
 scopes = ["Character"]
 params = [
-    { name = "id", ty = { ref = "Event" }, ref_match = { scope = "Character" } },
+    { name = "id", ty = { ref = "Event" }, ref_match = { scope = "Character", news = "no" } },
     { name = "days", march_name = "delay", ty = "int", unit = "days", optional = true },
 ]
 description = "Fire a unit leader event (`event … for Character`) for this character."

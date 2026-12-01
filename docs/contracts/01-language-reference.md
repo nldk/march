@@ -515,7 +515,11 @@ extern         = "extern" ident ident [ "=" string ] [ ":" type ] ;
   game-side name (default: same as the MARCH name). `: Type` gives the scope
   type a flag/variable lives on, or the scope an event is for (`extern
   event KrRiot = "kr.456": State`, which makes `fire` choose the state
-  event effect, contract 2 §4.2 `ref_match`). Externs are never prefixed.
+  event effect, contract 2 §4.2 `ref_match`). Instead of a type, the name
+  of a `Bool` field of the construct that defines the kind says that
+  field is true: `extern event KrNews = "kr.5": news` is a news event
+  (`fire` writes `news_event`). A name after `:` that is neither a type
+  nor such a field is E0201. Externs are never prefixed.
 
 ## 10. Expressions
 

@@ -227,6 +227,57 @@ fn firing_a_state_event_on_a_country_is_e0301() {
     assert!(err.contains("state_event"), "{err}");
 }
 
+/// Vanilla `events/USA.txt`: `state_event = { id = usa.61 trigger_for =
+/// controller }`; the values are the 1.20 `state_event` documentation's.
+#[test]
+fn state_events_take_trigger_for() {
+    let s = script(&FIRE.replace(
+        "capital.fire(St, delay: 2 days)",
+        "capital.fire(St, triggerFor: Controller)\n        capital.fire(St, delay: 2 days, triggerFor: Root)",
+    ));
+    has(
+        &s,
+        "capital_scope = { state_event = { id = m.4 trigger_for = controller } }",
+    );
+    has(
+        &s,
+        "capital_scope = { state_event = { id = m.4 days = 2 trigger_for = root } }",
+    );
+    // Only state events have it.
+    fails_with(
+        &FIRE.replace(
+            "fire(Plain, delay: 1 day)",
+            "fire(Plain, triggerFor: Owner)",
+        ),
+        "E0307",
+    );
+}
+
+const EXTERN_NEWS: &str = r#"extern event KrNews = "kr.5": news
+
+event Start for Country {
+    title = "Start"
+    option "ok" {
+        fire(KrNews, delay: 1 day)
+    }
+}
+"#;
+
+#[test]
+fn extern_news_events_fire_as_news() {
+    let s = script(EXTERN_NEWS);
+    has(&s, "news_event = { id = kr.5 days = 1 }");
+    // News events are country events.
+    let err = fails_with(
+        &EXTERN_NEWS.replace("fire(KrNews, delay: 1 day)", "capital.fire(KrNews)"),
+        "E0301",
+    );
+    assert!(err.contains("news_event"), "{err}");
+    // Neither a scope type nor a Bool field of `event`.
+    let err = fails_with(&EXTERN_NEWS.replace(": news", ": newsy"), "E0201");
+    assert!(err.contains("newsy"), "{err}");
+}
+
 const RAW_CALLS: &str = r#"extern idea Neutral
 event E for Country {
     title = "E"

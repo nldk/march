@@ -42,7 +42,10 @@ stop with E0906.
   `static assert`.
 - Attributes: `@id`, `@renamedFrom`, `@layout`, `@deprecated`, `@allow`,
   `@debugOnly`, `@inline`, `@scriptedEffect`, `@if`, `@file`.
-- `extern` declarations for content defined by the base game or other mods.
+- `extern` declarations for content defined by the base game or other mods;
+  `extern event X = "other.5": news` for another mod's news event.
+- `fire(StateEvent, triggerFor: Controller)` writes the state event's
+  `trigger_for` (`Controller`, `Owner`, `Occupied`, `From`, `Prev`, `Root`).
 - Build variants with `@if(mod("…"))` and `@if(debug)`.
 - `paradox { }` raw script as statement, condition or whole file.
 - Modules (one per file), `import`, `pub`.
