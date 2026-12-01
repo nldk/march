@@ -189,8 +189,40 @@ march lsp [--stdio]
 
 Runs the language server on stdin/stdout. Editors start this for you (the
 VS Code extension runs `march lsp --stdio`); you do not run it by hand. It
-provides errors as you type, completion, hover, go to definition, document
-outline, formatting and semantic highlighting.
+is type-aware — it runs the same checker as `march build` on the project as
+you type (debounced; libraries come from the cache, it never fetches) — and
+provides:
+
+- errors and warnings as you type, including the build's lints
+  (W1101–W1105) and save-compatibility warnings (W1130);
+- quick fixes: `5` → `5%` / `5 days`, `add_political_power` →
+  `addPoliticalPower`, Paradox `AND`/`OR`/`NOT` → `&&`/`||`/`!`, add
+  `@allow(lint)`, add a missing `import`, add `@renamedFrom(Old)` /
+  `@id(…)` for W1130;
+- completion that knows the scope and context at the cursor (after
+  `capital.` the members of `State`; triggers in conditions, effects in
+  effect blocks), the fields, clauses, blocks and children of the
+  enclosing declaration, named arguments, enum values, locals, tags and
+  states of the installed game, and snippets (`event`, `focusTree`,
+  `focus`, `option`, `class`, `effect`, `trigger`);
+- signature help for functions, classes and game effects/triggers;
+- hover with the type (with units), scope, compile-time value, generated
+  game ID (`belgium_rework.3`), localisation text, function signature or
+  game pack documentation;
+- go to definition and type definition, find references and highlights
+  across the project, its libraries and the game pack's `lib/`;
+- rename of functions, classes, parameters, locals, `extend` variables and
+  declarations. Renaming an event, focus or other declaration with a
+  generated ID adds `@renamedFrom(OldName)` above it (unless it already has
+  one) so existing saves keep working; renaming an `extend` variable pins its
+  old game name with `@id("…")`. Game pack names cannot be renamed;
+- workspace symbols, folding, document links for `@file("…")` (to the file
+  the last build wrote), inlay hints (generated IDs after declaration names,
+  parameter names at call sites; settings `march.inlayHints.generatedIds`
+  and `march.inlayHints.parameterNames`, or `initializationOptions`
+  `{ "inlayHints": { … } }` for other editors), outline, formatting and
+  semantic highlighting that tells effects, triggers, scope links,
+  parameters and declarations apart.
 
 | Flag | Meaning |
 |---|---|

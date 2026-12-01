@@ -20,6 +20,8 @@ use std::path::{Component, Path, PathBuf};
 pub struct ResolveOptions {
     /// Where git libraries are cloned (`<cache>/git/…`).
     pub cache_dir: PathBuf,
+    /// Only what the cache already has (no clone, no fetch).
+    pub offline: bool,
 }
 
 /// A library selected for this build.
@@ -436,7 +438,7 @@ pub fn resolve_libraries(
     let resolver = Resolver {
         project_root: project_root.clone(),
         lock,
-        git: GitCache::new(&opts.cache_dir),
+        git: GitCache::new(&opts.cache_dir).offline(opts.offline),
     };
     let root_requests: Vec<Request> = libraries
         .iter()

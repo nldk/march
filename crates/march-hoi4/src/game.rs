@@ -24,7 +24,7 @@ pub(crate) fn files(dir: &Path, ext: &str) -> Vec<PathBuf> {
     out
 }
 
-fn read_text(path: &Path) -> Option<String> {
+pub(crate) fn read_text(path: &Path) -> Option<String> {
     std::fs::read(path)
         .ok()
         .map(|b| String::from_utf8_lossy(&b).into_owned())
@@ -37,7 +37,7 @@ pub(crate) fn script(path: &Path) -> Vec<PdxNode> {
 }
 
 /// English localisation; `replace/` files win.
-fn english_loc(install: &Path) -> HashMap<String, String> {
+pub(crate) fn english_loc(install: &Path) -> HashMap<String, String> {
     let dir = install.join("localisation/english");
     let mut loc = HashMap::new();
     for path in files(&dir, "yml")
@@ -51,7 +51,7 @@ fn english_loc(install: &Path) -> HashMap<String, String> {
     loc
 }
 
-fn scalar(value: &PdxValue) -> Option<String> {
+pub(crate) fn scalar(value: &PdxValue) -> Option<String> {
     match value {
         PdxValue::Ident(s) | PdxValue::Str(s) => Some(s.clone()),
         PdxValue::Int(i) => Some(i.to_string()),
@@ -60,7 +60,7 @@ fn scalar(value: &PdxValue) -> Option<String> {
     }
 }
 
-fn child<'a>(nodes: &'a [PdxNode], key: &str) -> Option<&'a PdxValue> {
+pub(crate) fn child<'a>(nodes: &'a [PdxNode], key: &str) -> Option<&'a PdxValue> {
     nodes.iter().find(|n| n.key == key).map(|n| &n.value)
 }
 
@@ -70,7 +70,7 @@ fn is_tag(s: &str) -> bool {
             .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
 }
 
-fn countries(install: &Path, loc: &HashMap<String, String>) -> Vec<GameObject> {
+pub(crate) fn countries(install: &Path, loc: &HashMap<String, String>) -> Vec<GameObject> {
     let mut seen = HashSet::new();
     let mut out = Vec::new();
     for path in files(&install.join("common/country_tags"), "txt") {

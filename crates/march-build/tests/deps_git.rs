@@ -95,6 +95,7 @@ impl Fixture {
             &self.root,
             &LoadOptions {
                 cache_dir: Some(self.cache.clone()),
+                offline: false,
             },
         )
         .map(|(p, _)| p)
@@ -263,4 +264,27 @@ fn unreachable_repository_is_e0904() {
         panic!("expected an error")
     };
     assert_eq!(diagnostics[0].code, "E0904");
+}
+
+#[test]
+fn offline_loads_use_the_cache_only() {
+    let Some(f) = fixture() else { return };
+    let dep = f.dep("focus", "version = \"1\"");
+    write(
+        &f.root,
+        "mod.toml",
+        &format!("{MOD_TOML}\n[libraries]\n{dep}"),
+    );
+    let offline = LoadOptions {
+        cache_dir: Some(f.cache.clone()),
+        offline: true,
+    };
+    assert!(
+        Project::load(&f.root, &offline).is_err(),
+        "nothing cached: offline cannot clone"
+    );
+    let p = f.project(&dep).unwrap();
+    f.save_lock(&p);
+    let (p, _) = Project::load(&f.root, &offline).unwrap();
+    assert_eq!(versions(&p), ["focus@1.2.0"]);
 }

@@ -16,6 +16,7 @@ mod game_enums;
 mod install;
 pub mod layout;
 mod manifest;
+mod map;
 pub mod preview;
 mod spirit;
 mod testing;
@@ -287,6 +288,11 @@ impl GamePack for Hoi4Pack {
 
     fn asset_spec(&self) -> Option<march_assets::AssetSpec> {
         Some(assets::spec())
+    }
+
+    /// The 1936 map: `map/`, `history/states`, country tags and colours.
+    fn map_source(&self) -> Option<&dyn march_map::MapSource> {
+        Some(&map::Hoi4Map)
     }
 }
 

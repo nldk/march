@@ -214,6 +214,7 @@ impl<'a> Checker<'a> {
             body_triggers: Vec::new(),
             parent_id,
         };
+        self.note_decl_body(g.span, &info.schema.body, scope_ty.clone());
         let saved = cx.enter_scope(scope_ty, root_ty, Mode::Comptime);
         cx.push_frame();
         self.parents.push(acc.decl.generated_id.clone());
@@ -247,6 +248,7 @@ impl<'a> Checker<'a> {
         if let Some(a) = find_attr(attrs, "layout") {
             acc.decl.layout = self.layout(cx, &info, a);
         }
+        self.note_decl(g, &acc.decl, &acc.loc, acc.scope_ty.clone());
         let BodyAcc { decl, loc, .. } = acc;
         match parent {
             Some(p) => {
@@ -482,6 +484,11 @@ impl<'a> Checker<'a> {
                     return;
                 };
                 if let Some(b) = acc.info.block(&name.text).cloned() {
+                    self.note_block(
+                        e.span,
+                        &b.ctx,
+                        b.scope.clone().or_else(|| acc.scope_ty.clone()),
+                    );
                     self.run_block(cx, acc, &b.name, b.ctx, b.scope.clone(), stmts);
                     return;
                 }

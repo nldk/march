@@ -1,10 +1,24 @@
 # MARCH for Visual Studio Code
 
 Syntax highlighting for `.march` files and a client for the MARCH language
-server (`march lsp`): errors as you type, completion (keywords, constructs,
-effects, triggers, properties, attributes, your own declarations), hover
-documentation from the game pack, go to definition across the project,
-document outline and formatting (`march fmt`).
+server (`march lsp`), which runs the type checker as you type:
+
+- **Diagnostics** as you type, including the build's lints and
+  save-compatibility warnings, with **quick fixes** (`5` → `5%`, camelCase
+  names, `AND` → `&&`, `@allow(lint)`, missing `import`, `@renamedFrom`).
+- **Completion** that knows the scope at the cursor (after `capital.`:
+  `State` properties, effects, links), trigger vs effect context, the
+  enclosing declaration's fields/clauses/blocks/children, named arguments,
+  enum values, locals, tags and states, and snippets.
+- **Signature help** for functions, classes and game effects/triggers.
+- **Hover**: type with units, scope, compile-time value, generated game ID,
+  localisation text, signature, game pack documentation.
+- **Go to definition / type definition, find references, highlights,
+  rename** across the project, libraries and the game pack. Renaming an
+  event or focus inserts `@renamedFrom(OldName)` to keep saves compatible.
+- **Inlay hints** (generated IDs, parameter names), workspace symbols,
+  folding, document links for `@file("…")`, outline, formatting and
+  semantic highlighting.
 
 The extension is thin: all language knowledge lives in the `march` binary,
 which it starts as `march lsp`.
@@ -20,6 +34,8 @@ which it starts as `march lsp`.
 | Setting | Default | Meaning |
 |---|---|---|
 | `march.serverPath` | `march` | Executable started as `<serverPath> lsp` |
+| `march.inlayHints.generatedIds` | `true` | Show generated game IDs after declaration names |
+| `march.inlayHints.parameterNames` | `true` | Show parameter names before positional call arguments |
 | `march.trace.server` | `off` | Log LSP traffic (`messages`, `verbose`) to the *MARCH* output channel |
 
 Command: **MARCH: Restart Language Server**. Changing `march.serverPath`

@@ -351,6 +351,7 @@ impl<'a> Checker<'a> {
                     crate::ctx::Local {
                         value,
                         mutable: false,
+                        def: Some(span),
                     },
                 );
             }

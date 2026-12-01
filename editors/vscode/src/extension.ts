@@ -16,10 +16,22 @@ function serverOptions(): ServerOptions {
   return { run, debug: run };
 }
 
+/** `march.inlayHints.*`, sent at start and on every change. */
+function inlayHints(): { generatedIds: boolean; parameterNames: boolean } {
+  const config = vscode.workspace.getConfiguration("march.inlayHints");
+  return {
+    generatedIds: config.get<boolean>("generatedIds", true),
+    parameterNames: config.get<boolean>("parameterNames", true),
+  };
+}
+
 async function start(context: vscode.ExtensionContext): Promise<void> {
   const clientOptions: LanguageClientOptions = {
     documentSelector: [{ scheme: "file", language: "march" }],
+    initializationOptions: { inlayHints: inlayHints() },
     synchronize: {
+      // `workspace/didChangeConfiguration` carries `{ march: { … } }`.
+      configurationSection: "march",
       fileEvents: vscode.workspace.createFileSystemWatcher("**/{*.march,mod.toml}"),
     },
   };

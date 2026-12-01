@@ -3,6 +3,7 @@
 use crate::checker::Checker;
 use crate::codes;
 use crate::ctx::Ctx;
+use crate::symbols::DefKind;
 use crate::value::{TExpr, TKind, Value, wrap_trigger};
 use march_gamepack::data::Sugar;
 use march_ir::ir::{IrArg, IrTrigger};
@@ -151,7 +152,7 @@ impl<'a> Checker<'a> {
                     }
                     // Temporaries the value needs, computed at this point.
                     parts.extend(cx.pre_t.drain(mark..));
-                    cx.bind(&name.text, v, false);
+                    self.bind_local(cx, name, v, false, DefKind::Local { mutable: false });
                 }
                 StmtKind::CondGroup(g) => {
                     if self.group_active(cx, &g.cond) {
@@ -185,7 +186,7 @@ impl<'a> Checker<'a> {
                 }
                 // Temporaries the value needs come before the rest.
                 let mut setup: Vec<IrTrigger> = cx.pre_t.drain(mark..).collect();
-                cx.bind(&name.text, v, false);
+                self.bind_local(cx, name, v, false, DefKind::Local { mutable: false });
                 let rest = self.trigger_fn_body(cx, rest)?;
                 setup.push(rest);
                 Some(and_all(setup))

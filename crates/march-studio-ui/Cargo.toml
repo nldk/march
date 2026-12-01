@@ -1,0 +1,12 @@
+[package]
+name = "march-studio-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+egui.workspace = true
+march-edit.workspace = true
+
+[lints]
+workspace = true
