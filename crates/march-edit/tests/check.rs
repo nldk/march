@@ -271,3 +271,20 @@ fn check_large_project_latency() {
     assert!(queued < Duration::from_millis(50), "{queued:?}");
     assert!(queued2 < Duration::from_millis(50), "{queued2:?}");
 }
+
+#[test]
+fn snapshot_carries_game_data_and_pack_for_queries() {
+    let src = "event E for Country BEL {\n    title = \"T\"\n    option \"O\" {\n        for (s in states where (s.id < 3)) { s.infrastructure += 1 }\n    }\n}\n";
+    let (_tmp, mut ws) = single(src);
+    ws.request_check();
+    let snap = current(&ws);
+    let game = snap.game.clone().expect("game data");
+    let pack = snap.pack.clone().expect("pack");
+    // No install in tests: degraded mode, nothing to keep.
+    let q = march_sema::filter::GameQuery::new(&game, pack.as_ref());
+    assert_eq!(q.filter("states", "s", "s.id < 3"), Ok(Vec::new()));
+    // The build's loop is recorded for previews.
+    let out = snap.output.as_ref().unwrap();
+    assert_eq!(out.symbols.filters.len(), 1, "{:?}", out.symbols.filters);
+    assert_eq!(out.symbols.filters[0].kind.as_deref(), Some("State"));
+}

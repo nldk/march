@@ -76,11 +76,34 @@ pub(crate) struct Checker<'a> {
     /// The resolution side table being recorded (`crate::symbols`).
     pub syms: crate::symbols::Recorder,
     /// `input.game`, indexed.
-    pub game: crate::game_index::GameIndex<'a>,
+    pub game: crate::game_index::GameIndexRef<'a>,
+    /// The game object a standalone condition is about
+    /// ([`crate::filter::GameQuery::matches`]): outside any scope, bare
+    /// names are its members and `this` is it. Never set while checking.
+    pub subject: Option<crate::value::ScopeVal>,
 }
 
 impl<'a> Checker<'a> {
     pub fn new(input: &'a CheckInput, pack: &'a dyn GamePack) -> Checker<'a> {
+        Checker::with_game(input, pack, &input.game)
+    }
+
+    /// A checker reading game objects from `game` instead of `input.game`.
+    pub fn with_game(
+        input: &'a CheckInput,
+        pack: &'a dyn GamePack,
+        game: &'a march_gamepack::GameData,
+    ) -> Checker<'a> {
+        let index = crate::game_index::GameIndex::new(game, pack.data());
+        Checker::with_index(input, pack, crate::game_index::GameIndexRef::Owned(index))
+    }
+
+    /// A checker reading game objects through `game`.
+    pub(crate) fn with_index(
+        input: &'a CheckInput,
+        pack: &'a dyn GamePack,
+        game: crate::game_index::GameIndexRef<'a>,
+    ) -> Checker<'a> {
         Checker {
             input,
             pack,
@@ -126,11 +149,24 @@ impl<'a> Checker<'a> {
             used_id_keys: Default::default(),
             temporaries: Default::default(),
             syms: Default::default(),
-            game: crate::game_index::GameIndex::new(&input.game, pack.data()),
+            game,
+            subject: None,
         }
     }
 
     pub fn run(mut self) -> CheckOutput {
+        self.prepare();
+        self.check_functions();
+        self.process_work();
+        self.collect_externals();
+        self.lint_imports();
+        self.finish()
+    }
+
+    /// The phases before any code is checked: schemas, modules, imports,
+    /// declaration names and `extend` variables. Names of every module
+    /// resolve afterwards.
+    pub fn prepare(&mut self) {
         self.build_schemas();
         self.collect_modules();
         self.resolve_imports();
@@ -138,11 +174,6 @@ impl<'a> Checker<'a> {
         self.collect_decl_names();
         self.resolve_deferred_imports();
         self.collect_extend_vars();
-        self.check_functions();
-        self.process_work();
-        self.collect_externals();
-        self.lint_imports();
-        self.finish()
     }
 
     fn process_work(&mut self) {

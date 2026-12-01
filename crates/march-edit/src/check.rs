@@ -193,6 +193,7 @@ impl Worker {
                     output: None,
                     notes: Vec::new(),
                     game: None,
+                    pack: None,
                 };
             }
             Err(e) => return failed(req.version, e.to_string()),
@@ -228,7 +229,7 @@ impl Worker {
             &project,
             &variant,
             pack.as_ref(),
-            (*game).clone(),
+            GameData::clone(&game),
             &assets,
         );
         diags.extend(checked.all_diagnostics());
@@ -238,6 +239,7 @@ impl Worker {
             output: Some(Arc::new(checked.output)),
             notes,
             game: Some(game),
+            pack: Some(pack),
         }
     }
 
@@ -371,5 +373,6 @@ fn failed(version: u64, message: String) -> CheckSnapshot {
         output: None,
         notes: Vec::new(),
         game: None,
+        pack: None,
     }
 }
