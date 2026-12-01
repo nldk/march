@@ -59,20 +59,50 @@ pub struct EventModel {
     pub options: Vec<OptionModel>,
 }
 
-/// Display text of a string literal; interpolations keep their source.
+/// Display text of a string literal: its text, or the raw source between
+/// the quotes when it interpolates (march-edit's naming of `DeclPath`s).
 fn str_text(lit: &StrLit, src: &str) -> String {
     let mut out = String::new();
     for part in &lit.parts {
         match part {
             StrPart::Text(t) => out.push_str(t),
-            StrPart::Interp(e) => {
-                out.push_str("${");
-                out.push_str(slice(src, e.span.start, e.span.end));
-                out.push('}');
+            StrPart::Interp(_) => {
+                let end = lit.span.end.saturating_sub(1).max(lit.span.start + 1);
+                return slice(src, lit.span.start + 1, end).to_owned();
             }
         }
     }
     out
+}
+
+/// `DeclPath` segments of sibling declarations: (keyword, name), the n-th
+/// repeat of the same pair named `name#n` (march-edit's convention).
+fn segments_of(siblings: &[&GenericDecl], src: &str) -> Vec<(String, String)> {
+    let mut seen: BTreeMap<(String, String), usize> = BTreeMap::new();
+    siblings
+        .iter()
+        .map(|d| {
+            let name = decl_name(d, src).unwrap_or_default();
+            let n = seen
+                .entry((d.keyword.text.clone(), name.clone()))
+                .or_insert(0);
+            *n += 1;
+            let seg = if *n > 1 { format!("{name}#{n}") } else { name };
+            (d.keyword.text.clone(), seg)
+        })
+        .collect()
+}
+
+/// Generic declarations directly in `d`'s body.
+fn children(d: &GenericDecl) -> Vec<&GenericDecl> {
+    let mut es = Vec::new();
+    entries(d.body.as_deref().unwrap_or(&[]), &mut es);
+    es.into_iter()
+        .filter_map(|e| match &e.kind {
+            BodyEntryKind::Nested(n) => Some(n),
+            _ => None,
+        })
+        .collect()
 }
 
 fn slice(src: &str, start: u32, end: u32) -> &str {
@@ -134,23 +164,14 @@ fn find<'a>(
     segments: &[(String, String)],
     src: &str,
 ) -> Option<&'a GenericDecl> {
-    let ((keyword, name), rest) = segments.split_first()?;
-    let d = candidates
-        .into_iter()
-        .find(|d| &d.keyword.text == keyword && decl_name(d, src).as_deref() == Some(name))?;
+    let (first, rest) = segments.split_first()?;
+    let names = segments_of(&candidates, src);
+    let i = names.iter().position(|s| s == first)?;
+    let d = candidates[i];
     if rest.is_empty() {
         return Some(d);
     }
-    let mut es = Vec::new();
-    entries(d.body.as_deref().unwrap_or(&[]), &mut es);
-    let nested = es
-        .into_iter()
-        .filter_map(|e| match &e.kind {
-            BodyEntryKind::Nested(n) => Some(n),
-            _ => None,
-        })
-        .collect();
-    find(nested, rest, src)
+    find(children(d), rest, src)
 }
 
 fn clauses_of(d: &GenericDecl, body: &[&BodyEntry], src: &str) -> BTreeMap<String, String> {
@@ -184,6 +205,13 @@ impl EventModel {
         let mut body = Vec::new();
         entries(d.body.as_deref().unwrap_or(&[]), &mut body);
 
+        let kids = children(d);
+        let kid_names = segments_of(&kids, text);
+        let segment_of = |n: &GenericDecl| {
+            kids.iter()
+                .position(|k| std::ptr::eq(*k, n))
+                .map(|i| kid_names[i].clone())
+        };
         let mut fields = BTreeMap::new();
         let mut blocks = BTreeMap::new();
         let mut options = Vec::new();
@@ -213,7 +241,7 @@ impl EventModel {
                         continue;
                     };
                     let mut segments = path.segments.clone();
-                    segments.push((option_child.to_owned(), name.clone()));
+                    segments.extend(segment_of(n));
                     let mut obody = Vec::new();
                     entries(n.body.as_deref().unwrap_or(&[]), &mut obody);
                     let ofields = obody
@@ -281,23 +309,13 @@ pub fn decl_at(text: &str, file: &Path, offset: u32) -> Option<DeclPath> {
     let mut level = Vec::new();
     item_decls(&parsed.items, &mut level);
     let mut segments = Vec::new();
-    while let Some(d) = level
-        .into_iter()
-        .find(|d| d.span.start <= offset && offset < d.span.end)
+    while let Some(i) = level
+        .iter()
+        .position(|d| d.span.start <= offset && offset < d.span.end)
     {
-        let Some(name) = decl_name(d, text) else {
-            break;
-        };
-        segments.push((d.keyword.text.clone(), name));
-        let mut es = Vec::new();
-        entries(d.body.as_deref().unwrap_or(&[]), &mut es);
-        level = es
-            .into_iter()
-            .filter_map(|e| match &e.kind {
-                BodyEntryKind::Nested(n) => Some(n),
-                _ => None,
-            })
-            .collect();
+        let d = level[i];
+        segments.push(segments_of(&level, text).swap_remove(i));
+        level = children(d);
     }
     (!segments.is_empty()).then(|| DeclPath {
         file: file.to_owned(),
@@ -370,6 +388,28 @@ mod tests {
         }
         let body = m.options[1].body.as_deref().unwrap();
         assert!(body.contains("warSupport -= 2%"), "{body}");
+    }
+
+    #[test]
+    fn repeated_option_text_gets_a_numbered_path() {
+        let text =
+            "event A for Country {\n    option \"Ok\" {\n    }\n    option \"Ok\" {\n    }\n}\n";
+        let m = EventModel::read(text, &path("A"), "option").unwrap();
+        let segs: Vec<&str> = m
+            .options
+            .iter()
+            .map(|o| o.path.segments[1].1.as_str())
+            .collect();
+        assert_eq!(segs, ["Ok", "Ok#2"]);
+        assert_eq!(m.options[1].text, "Ok");
+        let inside = m.options[1].entry_span.0 + 5;
+        let at = decl_at(text, Path::new("src/events.march"), inside).unwrap();
+        assert_eq!(at, m.options[1].path);
+        let (file, _) = march_syntax::parse(FileId(0), text);
+        let mut top = Vec::new();
+        item_decls(&file.items, &mut top);
+        let found = find(top, &m.options[1].path.segments, text).unwrap();
+        assert_eq!(found.span.start, m.options[1].entry_span.0);
     }
 
     #[test]
