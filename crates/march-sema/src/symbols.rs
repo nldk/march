@@ -157,6 +157,31 @@ pub struct Region {
     pub mode: RegionMode,
 }
 
+/// A `where` filter over a compile-time list of game objects
+/// (`for (s in states where (s.owner == BEL))`), as the build evaluated it:
+/// what a preview of the filter shows (Studio "filter preview").
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FilterInfo {
+    /// The whole `for` statement.
+    pub span: Span,
+    /// The filter expression (inside `where (…)`).
+    pub filter: Span,
+    /// The loop variable.
+    pub var: String,
+    /// Scope type of the elements (`State`, `Province`, `Country`).
+    pub kind: Option<String>,
+    /// Game ids of the kept elements in list order; the union over all
+    /// evaluations of the loop (class instances, function specialisations).
+    pub ids: Vec<String>,
+    /// Elements in the list (one evaluation).
+    pub total: usize,
+    /// How often the loop was evaluated (generic checks of function
+    /// bodies, where arguments are unknown, are not counted).
+    pub runs: u32,
+    /// Some element's filter was not known (an error): `ids` may miss some.
+    pub unknown: bool,
+}
+
 /// See the module docs. Lookups take a file and a byte offset.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SymbolTable {
@@ -168,6 +193,9 @@ pub struct SymbolTable {
     pub exprs: Vec<(Span, ExprInfo)>,
     /// Sorted by span.
     pub regions: Vec<Region>,
+    /// `where` filters over game objects evaluated while compiling,
+    /// sorted by the `for` statement's span.
+    pub filters: Vec<FilterInfo>,
 }
 
 fn key(s: &Span) -> (u32, u32, u32) {
@@ -239,6 +267,11 @@ impl SymbolTable {
             .min_by_key(|r| r.span.end - r.span.start)
     }
 
+    /// The innermost `for … where` over game objects containing `offset`.
+    pub fn filter_at(&self, file: FileId, offset: u32) -> Option<&FilterInfo> {
+        innermost(self.filters.iter().map(|f| (&f.span, f)), file, offset).map(|(_, f)| f)
+    }
+
     /// Uses of the definition named at `def` (not the definition itself).
     pub fn references(&self, def: Span) -> Vec<Span> {
         self.refs
@@ -267,6 +300,7 @@ pub(crate) struct Recorder {
     regions: HashMap<Span, Region>,
     /// Construct keyword uses, resolved to the construct's span at the end.
     construct_uses: HashMap<Span, String>,
+    filters: HashMap<Span, FilterInfo>,
 }
 
 impl Recorder {
@@ -280,6 +314,26 @@ impl Recorder {
 
     fn add_def(&mut self, def: DefInfo) {
         self.defs.entry(def.span).or_insert(def);
+    }
+
+    /// One evaluation of a `for … where` loop: merged into what earlier
+    /// evaluations of the same loop kept.
+    pub fn add_filter(&mut self, run: FilterInfo) {
+        match self.filters.get_mut(&run.span) {
+            Some(f) => {
+                f.runs += run.runs;
+                f.unknown |= run.unknown;
+                f.total = f.total.max(run.total);
+                for id in run.ids {
+                    if !f.ids.contains(&id) {
+                        f.ids.push(id);
+                    }
+                }
+            }
+            None => {
+                self.filters.insert(run.span, run);
+            }
+        }
     }
 }
 
@@ -986,11 +1040,14 @@ impl<'a> Checker<'a> {
         exprs.sort_by_key(|(s, _)| key(s));
         let mut regions: Vec<Region> = rec.regions.into_values().collect();
         regions.sort_by_key(|r| key(&r.span));
+        let mut filters: Vec<FilterInfo> = rec.filters.into_values().collect();
+        filters.sort_by_key(|f| key(&f.span));
         SymbolTable {
             defs,
             refs,
             exprs,
             regions,
+            filters,
         }
     }
 }

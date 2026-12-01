@@ -46,6 +46,7 @@ mod cond;
 mod ctx;
 mod decl;
 mod expr;
+pub mod filter;
 mod game_index;
 mod gamevalue;
 mod ids;
