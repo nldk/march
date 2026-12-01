@@ -13,6 +13,7 @@
 
 pub mod fired_by;
 pub mod host;
+mod icons;
 pub mod model;
 pub mod ops;
 mod style;

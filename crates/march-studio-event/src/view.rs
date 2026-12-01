@@ -8,15 +8,15 @@
 
 use crate::fired_by::{FiredBy, fired_by};
 use crate::host::EventHost;
+use crate::icons as icon;
 use crate::model::{EventModel, TextValue};
 use crate::ops;
 use crate::style::{self, alpha};
 use egui::text::{CCursor, CCursorRange};
 use egui::{
-    Align, Align2, Color32, CornerRadius, FontFamily, FontId, Id, Key, Pos2, Rect, RichText,
-    Sense, Shadow, Stroke, StrokeKind, Ui, UiBuilder, WidgetInfo, Role, pos2, vec2,
+    Align, Align2, Color32, CornerRadius, FontFamily, FontId, Id, Key, Pos2, Rect, RichText, Role,
+    Sense, Shadow, Stroke, StrokeKind, Ui, UiBuilder, WidgetInfo, pos2, vec2,
 };
-use egui_phosphor::regular as icon;
 use march_edit::{DeclPath, EditOp};
 use march_gamepack::visuals::{
     EventWindowTemplate, FontRole, Rect as TRect, TextAlign, TextStyle, Visuals,
@@ -238,11 +238,14 @@ impl EventView {
                 .as_ref()
                 .and_then(|c| c.constructs.iter().find(|s| s.keyword == kw).cloned())
         };
-        let (event_schema, option_schema) = (schema(&model.keyword), schema(&template.option_child));
+        let (event_schema, option_schema) =
+            (schema(&model.keyword), schema(&template.option_child));
         let mut out = Out::default();
 
         let full = ui.available_rect_before_wrap();
-        let side_w = (full.width() * 0.4).clamp(300.0, 400.0).min(full.width() * 0.5);
+        let side_w = (full.width() * 0.4)
+            .clamp(300.0, 400.0)
+            .min(full.width() * 0.5);
         let gap = 1.0;
         let left = Rect::from_min_max(full.min, pos2(full.max.x - side_w - gap, full.max.y));
         let right = Rect::from_min_max(pos2(full.max.x - side_w, full.min.y), full.max);
@@ -433,11 +436,8 @@ impl EventView {
                 pos2(window.center().x, window.top() - 2.0),
                 vec2(300.0, 26.0),
             );
-            ui.painter().rect_filled(
-                banner,
-                CornerRadius::same(13),
-                ui.visuals().warn_fg_color,
-            );
+            ui.painter()
+                .rect_filled(banner, CornerRadius::same(13), ui.visuals().warn_fg_color);
             ui.painter().text(
                 banner.center(),
                 Align2::CENTER_CENTER,
@@ -630,7 +630,8 @@ impl EventView {
                 return None;
             }
             let escape = ui.input(|i| i.key_pressed(Key::Escape));
-            let ctrl_enter = multiline && ui.input(|i| i.modifiers.command && i.key_pressed(Key::Enter));
+            let ctrl_enter =
+                multiline && ui.input(|i| i.modifiers.command && i.key_pressed(Key::Enter));
             if escape {
                 self.editing = None;
                 return None;
@@ -671,16 +672,25 @@ impl EventView {
                 FontId::new(font.size * 0.8, FontFamily::Proportional),
             )
         } else if code {
-            (value.clone(), alpha(ink, 200), FontId::monospace(font.size * 0.8))
+            (
+                value.clone(),
+                alpha(ink, 200),
+                FontId::monospace(font.size * 0.8),
+            )
         } else {
             (value.clone(), ink, font)
         };
-        let wrap = if multiline { rect.width() } else { f32::INFINITY };
+        let wrap = if multiline {
+            rect.width()
+        } else {
+            f32::INFINITY
+        };
         let galley = painter.layout(text, font, color, wrap);
         let pos = match (style.align, multiline) {
-            (TextAlign::Center, false) => {
-                pos2(rect.center().x - galley.size().x / 2.0, rect.center().y - galley.size().y / 2.0)
-            }
+            (TextAlign::Center, false) => pos2(
+                rect.center().x - galley.size().x / 2.0,
+                rect.center().y - galley.size().y / 2.0,
+            ),
             (_, false) => pos2(rect.left(), rect.center().y - galley.size().y / 2.0),
             _ => rect.min,
         };
@@ -748,26 +758,41 @@ impl EventView {
                     FontId::proportional(30.0),
                     Color32::from_rgb(180, 168, 140),
                 );
-                let name = if value.is_empty() { "No picture" } else { value };
+                let name = if value.is_empty() {
+                    "No picture"
+                } else {
+                    value
+                };
                 let galley = painter.layout(
                     name.to_owned(),
                     FontId::proportional(11.0),
                     Color32::from_rgb(200, 190, 165),
                     rect.width() - 12.0,
                 );
-                let pos = pos2(rect.center().x - galley.size().x / 2.0, rect.center().y + 14.0);
+                let pos = pos2(
+                    rect.center().x - galley.size().x / 2.0,
+                    rect.center().y + 14.0,
+                );
                 painter.galley(pos, galley, Color32::WHITE);
             }
         }
         let resp = ui
             .interact(rect, self.id().with("event-picture"), Sense::click())
             .on_hover_cursor(egui::CursorIcon::PointingHand)
-            .on_hover_text(if value.is_empty() { "No picture" } else { value });
+            .on_hover_text(if value.is_empty() {
+                "No picture"
+            } else {
+                value
+            });
         resp.widget_info(|| WidgetInfo::labeled(Role::Button, true, "Change picture"));
         let hover = ui.ctx().animate_bool_responsive(resp.id, resp.hovered());
         if hover > 0.0 {
             let painter = ui.painter();
-            painter.rect_filled(rect, CornerRadius::same(2), Color32::from_black_alpha((140.0 * hover) as u8));
+            painter.rect_filled(
+                rect,
+                CornerRadius::same(2),
+                Color32::from_black_alpha((140.0 * hover) as u8),
+            );
             painter.text(
                 rect.center(),
                 Align2::CENTER_CENTER,
@@ -850,7 +875,11 @@ impl EventView {
                 }
                 let h = ui.ctx().animate_bool_responsive(resp.id, resp.hovered());
                 if h > 0.0 {
-                    ui.painter().rect_filled(r, CornerRadius::same(3), Color32::from_white_alpha((18.0 * h) as u8));
+                    ui.painter().rect_filled(
+                        r,
+                        CornerRadius::same(3),
+                        Color32::from_white_alpha((18.0 * h) as u8),
+                    );
                 }
                 let font = font(ui, style, self.scale_of(r, t));
                 ui.painter_at(r).text(
@@ -880,7 +909,11 @@ impl EventView {
         } else {
             // Selected: a click edits the text.
             let font = font(ui, style, self.scale_of(r, t));
-            let text_rect = if hovered { r.with_max_x(controls.left()) } else { r };
+            let text_rect = if hovered {
+                r.with_max_x(controls.left())
+            } else {
+                r
+            };
             self.text_slot(
                 ui,
                 text_rect.shrink2(vec2(10.0, 0.0)),
@@ -905,7 +938,15 @@ impl EventView {
                     vec2(19.0, 19.0),
                 );
                 let resp = ui
-                    .interact(b, id.with(k), if enabled { Sense::click() } else { Sense::hover() })
+                    .interact(
+                        b,
+                        id.with(k),
+                        if enabled {
+                            Sense::click()
+                        } else {
+                            Sense::hover()
+                        },
+                    )
                     .on_hover_text(label);
                 resp.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, label));
                 let fill = if resp.hovered() && enabled {
@@ -1107,7 +1148,8 @@ impl EventView {
         });
         if let Some(name) = picked {
             if name != current {
-                out.ops.push(ops::set_picture(model, &t.picture_field, &name));
+                out.ops
+                    .push(ops::set_picture(model, &t.picture_field, &name));
             }
             close = true;
         }
@@ -1142,17 +1184,25 @@ impl EventView {
                 .map(|p| p.data().scopes.iter().map(|s| s.name.clone()).collect())
                 .unwrap_or_default();
             let mut new_scope = scope.clone();
-            ui.horizontal(|ui| {
+            style::row(ui, "Type", |ui, label| {
                 egui::ComboBox::from_id_salt("event-scope")
-                    .selected_text(if scope.is_empty() { "Any".to_owned() } else { scope.clone() })
-                    .width(120.0)
+                    .selected_text(if scope.is_empty() {
+                        "Any".to_owned()
+                    } else {
+                        scope.clone()
+                    })
+                    .width(150.0)
                     .show_ui(ui, |ui| {
                         for s in &scopes {
                             ui.selectable_value(&mut new_scope, s.clone(), s);
                         }
-                    });
+                    })
+                    .response
+                    .labelled_by(label);
+            });
+            style::row(ui, "Target", |ui, _| {
                 if let Some(target) =
-                    self.text_input(ui, "for-target", &target, "target, e.g. BEL", f32::INFINITY)
+                    self.text_input(ui, "for-target", &target, "any, or e.g. BEL", 150.0)
                 {
                     out.ops.push(ops::set_for(model, &new_scope, &target));
                 }
@@ -1169,10 +1219,15 @@ impl EventView {
             None => model.clauses.keys().cloned().collect(),
         };
         for clause in clauses {
-            style::section(ui, icon::FUNNEL, &format!("Can happen {}", clause_title(&clause)), |ui| {
-                let source = model.clauses.get(&clause).cloned().unwrap_or_default();
-                host.condition_list(ui, &event, &clause, &source);
-            });
+            style::section(
+                ui,
+                icon::FUNNEL,
+                &format!("Can happen {}", clause_title(&clause)),
+                |ui| {
+                    let source = model.clauses.get(&clause).cloned().unwrap_or_default();
+                    host.condition_list(ui, &event, &clause, &source);
+                },
+            );
         }
 
         // Firing: triggered only vs mean time to happen.
@@ -1187,14 +1242,15 @@ impl EventView {
                 match style::segmented(ui, &["Only when fired", "On its own"], mode) {
                     Some(0) => {
                         out.ops.push(ops::set_value(model, mtth, "", None));
-                        out.ops.push(ops::set_value(model, trig, "true", Some("true")));
+                        out.ops
+                            .push(ops::set_value(model, trig, "true", Some("true")));
                     }
                     Some(_) => out.ops.push(ops::set_value(model, mtth, "30 days", None)),
                     None => {}
                 }
                 if days > 0 {
-                    style::row(ui, "Mean time to happen", |ui| {
-                        if let Some(v) = self.days_input(ui, "mtth", days) {
+                    style::row(ui, "Mean time to happen", |ui, label| {
+                        if let Some(v) = self.days_input(ui, "mtth", days, label) {
                             out.ops.push(ops::set_value(
                                 model,
                                 mtth,
@@ -1203,7 +1259,10 @@ impl EventView {
                             ));
                         }
                     });
-                    style::hint(ui, "The game checks the conditions and fires it on its own, on average after this many days.");
+                    style::hint(
+                        ui,
+                        "The game checks the conditions and fires it on its own, on average after this many days.",
+                    );
                 } else if triggered {
                     style::hint(ui, "Fired by effects (fire(…)) or on-actions only.");
                 } else {
@@ -1218,17 +1277,22 @@ impl EventView {
             .chain(t.triggered_field.iter())
             .chain(t.mtth_field.iter())
             .collect();
-        style::section(ui, icon::SLIDERS_HORIZONTAL, "Settings", |ui| match schema {
-            Some(s) => {
-                for f in s.fields.iter().filter(|f| !skip.contains(&&f.name)) {
-                    let current = model.field_source(&f.name).map(str::to_owned);
-                    if let Some(op) = self.field_row(ui, model, &model.path, f, current) {
-                        out.ops.push(op);
+        style::section(
+            ui,
+            icon::SLIDERS_HORIZONTAL,
+            "Settings",
+            |ui| match schema {
+                Some(s) => {
+                    for f in s.fields.iter().filter(|f| !skip.contains(&&f.name)) {
+                        let current = model.field_source(&f.name).map(str::to_owned);
+                        if let Some(op) = self.field_row(ui, model, &model.path, f, current) {
+                            out.ops.push(op);
+                        }
                     }
                 }
-            }
-            None => checking(ui),
-        });
+                None => checking(ui),
+            },
+        );
 
         // Effect blocks.
         if let Some(s) = schema {
@@ -1259,28 +1323,39 @@ impl EventView {
                     if r.clicked() {
                         self.selected_option = i;
                     }
-                    let mut act = |ui: &mut Ui, glyph: &str, what: &str, enabled: bool, k: usize| {
-                        let b = ui
-                            .add_enabled(enabled, egui::Button::new(glyph).frame_when_inactive(false))
-                            .on_hover_text(what);
-                        if b.clicked() {
-                            let op = match k {
-                                0 => ops::move_option(model, text, i, true),
-                                1 => ops::move_option(model, text, i, false),
-                                _ => ops::remove_option(model, i),
-                            };
-                            if let Some(op) = op {
-                                self.selected_option = match k {
-                                    0 => i - 1,
-                                    1 => i + 1,
-                                    _ => i.saturating_sub(1),
+                    let mut act =
+                        |ui: &mut Ui, glyph: &str, what: &str, enabled: bool, k: usize| {
+                            let b = style::icon_button(ui, glyph, what, enabled);
+                            if b.clicked() {
+                                let op = match k {
+                                    0 => ops::move_option(model, text, i, true),
+                                    1 => ops::move_option(model, text, i, false),
+                                    _ => ops::remove_option(model, i),
                                 };
-                                out.ops.push(op);
+                                if let Some(op) = op {
+                                    self.selected_option = match k {
+                                        0 => i - 1,
+                                        1 => i + 1,
+                                        _ => i.saturating_sub(1),
+                                    };
+                                    out.ops.push(op);
+                                }
                             }
-                        }
-                    };
-                    act(ui, icon::ARROW_UP, &format!("Move “{}” up", o.text), i > 0, 0);
-                    act(ui, icon::ARROW_DOWN, &format!("Move “{}” down", o.text), i + 1 < n, 1);
+                        };
+                    act(
+                        ui,
+                        icon::ARROW_UP,
+                        &format!("Move “{}” up", o.text),
+                        i > 0,
+                        0,
+                    );
+                    act(
+                        ui,
+                        icon::ARROW_DOWN,
+                        &format!("Move “{}” down", o.text),
+                        i + 1 < n,
+                        1,
+                    );
                     act(ui, icon::TRASH, &format!("Remove “{}”", o.text), true, 2);
                 });
             }
@@ -1288,7 +1363,10 @@ impl EventView {
                 style::hint(ui, "No options: the game shows a single OK button.");
             }
             if ui
-                .add(egui::Button::new(format!("{}  Add option", icon::PLUS)).min_size(vec2(ui.available_width(), 26.0)))
+                .add(
+                    egui::Button::new(format!("{}  Add option", icon::PLUS))
+                        .min_size(vec2(ui.available_width(), 26.0)),
+                )
                 .clicked()
             {
                 self.selected_option = n;
@@ -1299,28 +1377,35 @@ impl EventView {
         // The selected option's details.
         if let Some(o) = model.options.get(self.selected_option) {
             let path = o.path.clone();
-            style::section(ui, icon::CURSOR_CLICK, &format!("Option “{}”", o.text), |ui| {
-                if let Some(s) = option_schema {
-                    for c in &s.clauses {
-                        ui.label(RichText::new(format!("Shown {}", clause_title(&c.name))).strong());
-                        let source = o.clauses.get(&c.name).cloned().unwrap_or_default();
-                        host.condition_list(ui, &path, &c.name, &source);
+            style::section(
+                ui,
+                icon::CURSOR_CLICK,
+                &format!("Option “{}”", o.text),
+                |ui| {
+                    if let Some(s) = option_schema {
+                        for c in &s.clauses {
+                            ui.label(
+                                RichText::new(format!("Shown {}", clause_title(&c.name))).strong(),
+                            );
+                            let source = o.clauses.get(&c.name).cloned().unwrap_or_default();
+                            host.condition_list(ui, &path, &c.name, &source);
+                            ui.add_space(4.0);
+                        }
+                        let opt_model = EventModel::read(text, &path, &t.option_child);
+                        for f in &s.fields {
+                            if let Some(m) = &opt_model
+                                && let Some(op) =
+                                    self.field_row(ui, m, &path, f, o.fields.get(&f.name).cloned())
+                            {
+                                out.ops.push(op);
+                            }
+                        }
                         ui.add_space(4.0);
                     }
-                    let opt_model = EventModel::read(text, &path, &t.option_child);
-                    for f in &s.fields {
-                        if let Some(m) = &opt_model
-                            && let Some(op) =
-                                self.field_row(ui, m, &path, f, o.fields.get(&f.name).cloned())
-                        {
-                            out.ops.push(op);
-                        }
-                    }
-                    ui.add_space(4.0);
-                }
-                ui.label(RichText::new("Effects").strong());
-                host.effect_list(ui, &path, "body", o.body.as_deref().unwrap_or(""));
-            });
+                    ui.label(RichText::new("Effects").strong());
+                    host.effect_list(ui, &path, "body", o.body.as_deref().unwrap_or(""));
+                },
+            );
         }
 
         // Fired by.
@@ -1355,7 +1440,11 @@ impl EventView {
             for f in list {
                 let text = RichText::new(format!("{}  {}", icon::ARROW_SQUARE_OUT, f.label));
                 let r = ui
-                    .add(egui::Button::new(text).frame_when_inactive(false).min_size(vec2(ui.available_width(), 22.0)))
+                    .add(
+                        egui::Button::new(text)
+                            .frame_when_inactive(false)
+                            .min_size(vec2(ui.available_width(), 22.0)),
+                    )
                     .on_hover_text(format!("{}:{}", f.file.display(), f.line));
                 if r.clicked()
                     && let Some(d) = &f.decl
@@ -1381,29 +1470,37 @@ impl EventView {
         current: Option<String>,
     ) -> Option<EditOp> {
         let default = f.default.clone();
-        let value = current.clone().or_else(|| default.clone()).unwrap_or_default();
+        let value = current
+            .clone()
+            .or_else(|| default.clone())
+            .unwrap_or_default();
         let label = humanize(&f.name);
         let key = format!("{}/{}", decl.segments.len(), f.name);
         let mut model = model.clone();
         model.path = decl.clone();
         let model = &model;
-        style::row(ui, &label, |ui| match &f.ty {
+        style::row(ui, &label, |ui, label_id| match &f.ty {
             Type::Bool => {
                 let mut on = value.trim() == "true";
                 let r = style::toggle(ui, &mut on, &label);
                 r.changed().then(|| {
-                    ops::set_value(model, &f.name, if on { "true" } else { "false" }, default.as_deref())
+                    ops::set_value(
+                        model,
+                        &f.name,
+                        if on { "true" } else { "false" },
+                        default.as_deref(),
+                    )
                 })
             }
             Type::Int(UnitKind::Days) => {
                 let days = parse_days(&value)?;
-                self.days_input(ui, &key, days).map(|v| {
+                self.days_input(ui, &key, days, label_id).map(|v| {
                     ops::set_value(model, &f.name, &format!("{v} days"), default.as_deref())
                 })
             }
             Type::Int(_) => {
                 let n: i64 = value.trim().parse().ok()?;
-                self.int_input(ui, &key, n)
+                self.int_input(ui, &key, n, label_id)
                     .map(|v| ops::set_value(model, &f.name, &v.to_string(), default.as_deref()))
             }
             Type::String => {
@@ -1421,13 +1518,20 @@ impl EventView {
     }
 
     /// A text input committed on Enter or when it loses focus.
-    fn text_input(&mut self, ui: &mut Ui, key: &str, current: &str, hint: &str, width: f32) -> Option<String> {
+    fn text_input(
+        &mut self,
+        ui: &mut Ui,
+        key: &str,
+        current: &str,
+        hint: &str,
+        width: f32,
+    ) -> Option<String> {
         let id = self.id().with(("event-input", key));
         let buf = self
             .buffers
             .entry(key.to_owned())
             .or_insert_with(|| current.to_owned());
-                let r = ui.add(
+        let r = ui.add(
             egui::TextEdit::singleline(buf)
                 .id(id)
                 .hint_text(hint)
@@ -1443,13 +1547,15 @@ impl EventView {
         None
     }
 
-    fn int_input(&mut self, ui: &mut Ui, key: &str, current: i64) -> Option<i64> {
+    fn int_input(&mut self, ui: &mut Ui, key: &str, current: i64, label: Id) -> Option<i64> {
         let buf = self
             .buffers
             .entry(key.to_owned())
             .or_insert_with(|| current.to_string());
         let mut v: i64 = buf.parse().unwrap_or(current);
-        let r = ui.add(egui::DragValue::new(&mut v).range(0..=100_000).speed(1.0));
+        let r = ui
+            .add(egui::DragValue::new(&mut v).range(0..=100_000).speed(1.0))
+            .labelled_by(label);
         *buf = v.to_string();
         let done = r.drag_stopped() || (r.changed() && !r.dragged());
         if done || (!r.dragged() && !r.has_focus() && !r.changed()) {
@@ -1458,9 +1564,9 @@ impl EventView {
         (done && v != current).then_some(v)
     }
 
-    fn days_input(&mut self, ui: &mut Ui, key: &str, current: i64) -> Option<i64> {
+    fn days_input(&mut self, ui: &mut Ui, key: &str, current: i64, label: Id) -> Option<i64> {
         ui.label("days");
-        self.int_input(ui, key, current)
+        self.int_input(ui, key, current, label)
     }
 }
 
@@ -1561,8 +1667,19 @@ fn empty_state(ui: &mut Ui, glyph: &str, title: &str, body: &str) {
 
 fn dashed_rect(ui: &Ui, r: Rect, stroke: Stroke, dash: f32) {
     let p = ui.painter();
-    let pts = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
+    let pts = [
+        r.left_top(),
+        r.right_top(),
+        r.right_bottom(),
+        r.left_bottom(),
+        r.left_top(),
+    ];
     for w in pts.windows(2) {
-        p.extend(egui::Shape::dashed_line(&[w[0], w[1]], stroke, 4.0 * dash, 3.0 * dash));
+        p.extend(egui::Shape::dashed_line(
+            &[w[0], w[1]],
+            stroke,
+            4.0 * dash,
+            3.0 * dash,
+        ));
     }
 }

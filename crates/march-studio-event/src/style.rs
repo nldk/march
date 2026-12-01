@@ -2,8 +2,8 @@
 //! the Studio theme sets), so both themes work without knowing them here.
 
 use egui::{
-    Color32, CornerRadius, FontId, Response, RichText, Sense, Stroke, StrokeKind, TextStyle, Ui,
-    Vec2, WidgetInfo, Role,
+    Color32, CornerRadius, FontId, Response, RichText, Role, Sense, Stroke, StrokeKind, TextStyle,
+    Ui, Vec2, WidgetInfo,
 };
 
 pub fn accent(ui: &Ui) -> Color32 {
@@ -21,12 +21,7 @@ pub fn alpha(color: Color32, a: u8) -> Color32 {
 }
 
 /// A card: a framed group with a small caps header and an optional icon.
-pub fn section<R>(
-    ui: &mut Ui,
-    icon: &str,
-    title: &str,
-    add: impl FnOnce(&mut Ui) -> R,
-) -> R {
+pub fn section<R>(ui: &mut Ui, icon: &str, title: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
     let visuals = ui.visuals().clone();
     egui::Frame::new()
         .fill(visuals.faint_bg_color)
@@ -51,14 +46,54 @@ pub fn section<R>(
         .inner
 }
 
-/// A label on the left, the control on the right.
-pub fn row<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
+/// A label on the left, the control on the right; `add` gets the label's
+/// id to name its control (`labelled_by`).
+pub fn row<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui, egui::Id) -> R) -> R {
     ui.horizontal(|ui| {
-        ui.label(RichText::new(label));
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), add)
-            .inner
+        let id = ui.label(RichText::new(label)).id;
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            add(ui, id)
+        })
+        .inner
     })
     .inner
+}
+
+/// A small frameless icon button whose accessible name is `label` (shown
+/// as its tooltip).
+pub fn icon_button(ui: &mut Ui, glyph: &str, label: &str, enabled: bool) -> Response {
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(22.0), sense);
+    let label = label.to_owned();
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, &label));
+    let visuals = ui.visuals();
+    let hover = ui
+        .ctx()
+        .animate_bool_responsive(response.id, response.hovered() && enabled);
+    if hover > 0.0 {
+        ui.painter().rect_filled(
+            rect,
+            visuals.widgets.hovered.corner_radius,
+            alpha(visuals.widgets.hovered.weak_bg_fill, (255.0 * hover) as u8),
+        );
+    }
+    let color = if enabled {
+        lerp_color(visuals.text_color(), accent(ui), hover)
+    } else {
+        alpha(visuals.text_color(), 50)
+    };
+    ui.painter().text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        glyph,
+        FontId::proportional(14.0),
+        color,
+    );
+    response.on_hover_text(label)
 }
 
 /// An animated on/off switch. Returns the response; `on` flips on click.
