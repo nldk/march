@@ -145,12 +145,11 @@ pub struct Analysis {
 
 /// The key a path is stored under: canonical when it exists (or its folder does).
 pub fn normalize(path: &Path) -> PathBuf {
-    if let Ok(p) = path.canonicalize() {
+    if let Ok(p) = dunce::canonicalize(path) {
         return p;
     }
     match (path.parent(), path.file_name()) {
-        (Some(dir), Some(name)) => dir
-            .canonicalize()
+        (Some(dir), Some(name)) => dunce::canonicalize(dir)
             .map(|d| d.join(name))
             .unwrap_or_else(|_| path.to_owned()),
         _ => path.to_owned(),

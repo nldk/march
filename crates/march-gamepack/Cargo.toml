@@ -14,6 +14,10 @@ march-ir.workspace = true
 march-project.workspace = true
 march-preview.workspace = true
 march-assets.workspace = true
+dirs.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-registry.workspace = true
 
 [lints]
 workspace = true

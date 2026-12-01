@@ -82,7 +82,7 @@ impl SemaSemantics {
                     .iter()
                     .map(|l| {
                         let src = l.root.join("src");
-                        let src = src.canonicalize().unwrap_or(src);
+                        let src = dunce::canonicalize(&src).unwrap_or(src);
                         (
                             src,
                             import_name(&l.name),

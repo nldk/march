@@ -46,7 +46,7 @@ pub struct LoadOptions {
 
 /// The nearest folder at or above `start` holding a `mod.toml`.
 pub fn find_root(start: &Path) -> Result<PathBuf, BuildError> {
-    let start = fs::canonicalize(start).map_err(BuildError::io(start))?;
+    let start = dunce::canonicalize(start).map_err(BuildError::io(start))?;
     start
         .ancestors()
         .find(|dir| dir.join(MANIFEST_FILE).is_file())
