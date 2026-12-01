@@ -277,6 +277,32 @@ fn layout_on_a_construct_without_layout_is_e0608() {
 }
 
 #[test]
+fn layout_offset_form() {
+    let out = run(
+        "focusTree T for BEL {\n    focus R { name = \"R\" }\n    @layout(dx: -2, dy: 1)\n    focus A { name = \"A\" }\n    @layout(dx: 3)\n    focus B { name = \"B\" }\n}\n",
+    );
+    assert_clean(&out);
+    assert_eq!(
+        decl(&out, "m__A").layout,
+        Some(LayoutHint::Offset { dx: -2, dy: 1 })
+    );
+    assert_eq!(
+        decl(&out, "m__B").layout,
+        Some(LayoutHint::Offset { dx: 3, dy: 0 })
+    );
+    assert_code(
+        &run("focusTree T for BEL {\n    @layout(dx: 1, x: 2)\n    focus A { name = \"A\" }\n}\n"),
+        "E0608",
+    );
+    assert_code(
+        &run(
+            "focusTree T for BEL {\n    focus R { name = \"R\" }\n    @layout(dx: 1, below: R)\n    focus A { name = \"A\" }\n}\n",
+        ),
+        "E0608",
+    );
+}
+
+#[test]
 fn runtime_value_in_a_declaration_name_is_e0401() {
     let out = run(
         "focusTree T for BEL {\n    comptime {\n        let s = BEL.stability\n        focus \"F_${s}\" { name = \"F\" }\n    }\n}\n",

@@ -158,7 +158,7 @@ by `{` is a conditional group (§3.3), otherwise a normal attribute.
 | Attribute | Applies to | Meaning |
 |---|---|---|
 | `@id("x")` / `@id(12)` | anything that gets a generated ID | Pin the generated ID (string for names, int for numeric IDs) |
-| `@layout(below: X)`, `@layout(rightOf: X)`, `@layout(leftOf: X)`, `@layout(x: 3, y: 2)` | constructs whose schema enables layout | Placement override |
+| `@layout(below: X)`, `@layout(rightOf: X)`, `@layout(leftOf: X)`, `@layout(x: 3, y: 2)`, `@layout(dx: 1, dy: -1)` | constructs whose schema enables layout | Placement override: relative to another declaration, pinned to exact coordinates, or moved by `dx`/`dy` (either may be left out: 0) from the automatic position without moving anything else; the forms do not combine (E0608) |
 | `@renamedFrom(Old)` / `@renamedFrom("events.old::Old")` | anything with a generated ID | Keep the old generated ID (save compatibility); the string form names a declaration that moved from another module |
 | `@deprecated("msg")` | functions, classes, constructs instances | Warning W0501 at each use |
 | `@allow(lintName, …)` | any | Silence the named warnings inside (lint names or codes, contract 4 §4: `neverFired`/`W1101` … `missingIcon`/`W1106`; anything else is W1107) |

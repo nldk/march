@@ -53,7 +53,10 @@ stop with E0906.
   (prerequisites with `&&`/`||`, mutual exclusion, `available`, `bypass`,
   rewards).
 - Automatic focus layout with `@layout(below:/rightOf:/leftOf:/x:,y:)`
-  overrides.
+  overrides, and `@layout(dx:, dy:)` to move one focus from its automatic
+  position without moving any other. The "leftmost focus at x = 0" shift
+  no longer depends on pins: trees with `@layout(x:, y:)` pins may get
+  different generated `x`/`y` once (pin-free trees are unchanged).
 - Typed data for common country and state effects, triggers and properties;
   `march pack sync` adds every effect and trigger of the installed game
   version from its documentation.

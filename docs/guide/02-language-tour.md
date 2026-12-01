@@ -516,7 +516,10 @@ focusTree BelgiumLayout for BEL {
 
 `below`, `rightOf` and `leftOf` place a focus relative to another one
 (focuses that depend on it move along); `x:`/`y:` pins exact grid
-coordinates. To see the result without starting the game, run
+coordinates. `@layout(dx: 2, dy: 1)` moves just this focus two units right
+and one row down from where the automatic layout puts it — nothing else
+moves (this is what dragging a focus in MARCH Studio writes). `dx` and
+`dy` may be negative, and either can be left out. To see the result without starting the game, run
 `march preview` — it writes `target/preview.html`, a drawing of every
 focus tree.
 
@@ -694,7 +697,7 @@ apply to. They never appear in the game files.
 |---|---|
 | `@id("name")` / `@id(12)` | pin the generated name or event number |
 | `@renamedFrom(Old)`, `@renamedFrom("events.old::Old")` | keep the old id after renaming or moving to another file (save games keep working) |
-| `@layout(below: X)`, `@layout(rightOf: X)`, `@layout(leftOf: X)`, `@layout(x: 3, y: 2)` | place a focus |
+| `@layout(below: X)`, `@layout(rightOf: X)`, `@layout(leftOf: X)`, `@layout(x: 3, y: 2)`, `@layout(dx: 1, dy: 0)` | place a focus |
 | `@deprecated("message")` | warn (W0501) wherever it is used |
 | `@allow(lintName)` | silence a warning inside |
 | `@debugOnly` | only in `march build --debug` |
