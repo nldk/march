@@ -30,7 +30,7 @@ impl Writer {
         self.buf.push(v as u8);
     }
 
-    pub fn put<T: Codec + ?Sized>(&mut self, v: &T) {
+    pub fn put<T: Codec>(&mut self, v: &T) {
         v.put(self);
     }
 }
