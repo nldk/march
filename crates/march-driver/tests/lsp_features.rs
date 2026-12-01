@@ -631,3 +631,32 @@ fn hover_class_declaration_lists_all_generated_ids() {
     assert!(prep.is_none());
     c.shutdown();
 }
+
+#[test]
+fn inlay_hint_settings_switch_hints_off() {
+    let mut c = start();
+    let (_tmp, uris) = open_project(&mut c, &[("util.march", UTIL), ("main.march", MAIN)]);
+    c.notify::<lsp_types::notification::DidChangeConfiguration>(
+        lsp_types::DidChangeConfigurationParams {
+            settings: serde_json::json!({ "march": { "inlayHints": { "generatedIds": false } } }),
+        },
+    );
+    let hints = c
+        .request::<InlayHintRequest>(InlayHintParams {
+            text_document: text_doc(&uris[1]),
+            range: Range {
+                start: Position::new(0, 0),
+                end: Position::new(20, 0),
+            },
+            work_done_progress_params: Default::default(),
+        })
+        .unwrap();
+    assert!(!hints.is_empty());
+    assert!(
+        hints
+            .iter()
+            .all(|h| h.kind == Some(lsp_types::InlayHintKind::PARAMETER)),
+        "{hints:?}"
+    );
+    c.shutdown();
+}

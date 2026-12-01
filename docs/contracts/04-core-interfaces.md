@@ -108,7 +108,22 @@ or detected). Per build it:
 (`tools::checked_program`), and `march_driver::lsp::SemaSemantics`
 implements the language server's `Semantics` seam with the same module and
 origin rules (game data read once per pack from `MARCH_GAME_DIR` or the
-detected install; diagnostics of the checked files only).
+detected install; diagnostics of the checked files only; libraries loaded
+offline — `LoadOptions::offline`, never a git fetch). Without errors it also
+runs the lints W1101–W1105 and W1130 against `target/default/`'s last build.
+
+`march_sema::CheckOutput::symbols` (`march_sema::SymbolTable`) is the
+resolution side table tools use, filled even for erroneous programs: every
+identifier use → its `Target` (a source definition by name span, a pack
+effect/trigger/property/link/iterator, an enum value, a scope type, a game
+object, `root`/`prev`/`from`, a builtin), every definition (`DefInfo`: kind,
+type, header, parameters, generated IDs — one per class instantiation —,
+localisation, scope), the type/constness/scope of each checked expression and
+the scope type and context (effect, trigger, compile time) of blocks.
+Lookups: `def`, `def_at`, `target_at`, `expr_at`, `expr_ending_at`,
+`region_at`, `references`, `pack_references`. The language server's
+`Semantics::symbols()` hands the last check's table over; `Semantics::game()`
+the game objects (tags, states) for completion.
 
 Every stage returns its result **and** a `Vec<Diagnostic>`; a stage runs on
 partial input when earlier stages reported errors where it can (the language
