@@ -201,6 +201,22 @@ fn reads_resources_supply_nodes_railways() {
 }
 
 #[test]
+fn look_paths_exist() {
+    let install = fake_install("map-look");
+    std::fs::write(install.join("map/rivers.bmp"), b"BM").unwrap();
+    let pack = Hoi4Pack::bundled().unwrap();
+    let look = pack.map_source().unwrap().look(&install);
+    assert_eq!(look.rivers, Some(install.join("map/rivers.bmp")));
+    assert_eq!(look.heightmap, None, "missing files are left out");
+    assert!(look.sea_level.is_some());
+    if let Some(game) = pack.detect_install() {
+        let look = pack.map_source().unwrap().look(&game);
+        assert!(look.colormap.is_some() && look.water_colormap.is_some());
+        assert!(look.heightmap.is_some() && look.rivers.is_some());
+    }
+}
+
+#[test]
 fn countries_and_regions() {
     let install = fake_install("map-countries");
     let (map, _) = load(&install, &common::temp_dir("map-countries-cache"));

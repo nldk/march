@@ -7,8 +7,8 @@
 use crate::game::{child, countries, english_loc, files, read_text, scalar};
 use march_diagnostics::FileId;
 use march_map::{
-    Adjacency, AdjacencyKind, Country, MapError, MapInput, MapSource, MapWarning, ProvinceDef,
-    ProvinceKind, Railway, Region, State, read_bmp,
+    Adjacency, AdjacencyKind, Country, MapError, MapInput, MapLook, MapSource, MapWarning,
+    ProvinceDef, ProvinceKind, Railway, Region, State, read_bmp,
 };
 use march_pdx::reader::read_script;
 use march_pdx::{PdxNode, PdxValue};
@@ -30,6 +30,8 @@ struct MapFiles {
     provinces: String,
     adjacencies: String,
     continent: String,
+    heightmap: String,
+    rivers: String,
 }
 
 fn map_files(install: &Path) -> MapFiles {
@@ -46,6 +48,8 @@ fn map_files(install: &Path) -> MapFiles {
         provinces: get("provinces", "provinces.bmp"),
         adjacencies: get("adjacencies", "adjacencies.csv"),
         continent: get("continent", "continent.txt"),
+        heightmap: get("heightmap", "heightmap.bmp"),
+        rivers: get("rivers", "rivers.bmp"),
     }
 }
 
@@ -72,6 +76,20 @@ impl MapSource for Hoi4Map {
             install.join("common/countries"),
             install.join("localisation/english"),
         ]
+    }
+
+    fn look(&self, install: &Path) -> MapLook {
+        let f = map_files(install);
+        let map = install.join("map");
+        let found = |p: PathBuf| p.is_file().then_some(p);
+        MapLook {
+            colormap: found(map.join("terrain/colormap_rgb_cityemissivemask_a.dds")),
+            water_colormap: found(map.join("terrain/colormap_water_0.dds")),
+            heightmap: found(map.join(f.heightmap)),
+            rivers: found(map.join(f.rivers)),
+            // The sea surface in heightmap.bmp (grey level 95 of 255).
+            sea_level: Some(95.0 / 255.0),
+        }
     }
 
     fn read(&self, install: &Path) -> Result<MapInput, MapError> {
