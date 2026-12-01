@@ -57,3 +57,21 @@ fn truncated_is_error() {
     assert!(matches!(read_bmp(&bytes[..60]), Err(MapError::Bitmap(_))));
     assert!(matches!(read_bmp(&bytes[..10]), Err(MapError::Bitmap(_))));
 }
+
+#[test]
+fn indexed_round_trip_odd_width() {
+    use march_map::{IndexedImage, read_bmp8, write_bmp8};
+    let img = IndexedImage {
+        width: 5,
+        height: 3,
+        palette: (0..=255u8).map(|i| [i, i, i]).collect(),
+        pixels: (0..15u8).map(|i| i * 10).collect(),
+    };
+    let bytes = write_bmp8(&img);
+    let back = read_bmp8(&bytes).unwrap();
+    assert_eq!(back, img);
+    assert_eq!(back.pixels[5], 50, "row 1 starts at index 5 (top-down)");
+    // A 24-bit file is refused with a reason.
+    let rgb = write_bmp(&image(2, 2));
+    assert!(matches!(read_bmp8(&rgb), Err(MapError::Bitmap(_))));
+}
