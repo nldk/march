@@ -2368,6 +2368,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "march-studio-map"
+version = "0.1.0"
+dependencies = [
+ "egui",
+ "march-map",
+ "march-studio-ui",
+]
+
+[[package]]
 name = "march-studio-ui"
 version = "0.1.0"
 dependencies = [
