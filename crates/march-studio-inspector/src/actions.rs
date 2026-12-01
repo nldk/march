@@ -44,7 +44,7 @@ pub fn apply(env: &mut dyn InspectorEnv, decl: &DeclPath, op: EditOp) -> bool {
 }
 
 /// `Some(result)` when `decl` is an unnamed child (`advisor { … }`),
-/// which march-edit does not know: the edit is a text rewrite, checked to
+/// which march-edit has no field edits for: the edit is a text rewrite, checked to
 /// parse before it is applied.
 fn unnamed_edit(
     env: &mut dyn InspectorEnv,

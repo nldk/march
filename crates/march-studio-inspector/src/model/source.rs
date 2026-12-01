@@ -7,8 +7,9 @@
 //! (`option "Good"` → `Good`) or `""` when unnamed; the n-th repeat of the
 //! same (keyword, name) under one parent is `name#n` (`#2` for the second
 //! unnamed one). `keyword { … }` children of `name none` constructs
-//! (`expect`, character roles) are declarations too (march-edit does not
-//! list them: the Inspector edits them as text). Declarations inside
+//! (`expect`, character roles) are declarations too (march-edit lists
+//! them, but has no field edits for them: the Inspector edits them as
+//! text). Declarations inside
 //! `@if(…) { }` groups are found as if the group were not there.
 
 use super::text::{column, dedent};

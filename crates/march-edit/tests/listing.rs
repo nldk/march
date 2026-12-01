@@ -160,3 +160,67 @@ fn library_declarations_are_read_only() {
     assert!(help.read_only);
     assert!(ws.document(&help.path.file).is_none());
 }
+
+const CHARACTERS: &str = include_str!("../../../examples/valid/character_basic.march");
+
+/// `role { … }` children of `name none` constructs (character roles) are
+/// declarations: listed under their parent as `""`, repeats `#2`; plain
+/// blocks (`reward { }`, `modifiers { }`) are not.
+#[test]
+fn lists_unnamed_children_but_not_blocks() {
+    let text = format!(
+        "{CHARACTERS}\ncharacter Twice {{\n    name = \"T\"\n    advisor {{\n        slot = politicalAdvisor\n    }}\n    advisor {{\n        slot = highCommand\n    }}\n}}\n"
+    );
+    let (_tmp, ws) = project(&[("src/main.march", &text), ("src/tree.march", TREE)]);
+    let segs = |file: &str| -> Vec<Vec<(String, String)>> {
+        ws.decls()
+            .into_iter()
+            .filter(|d| d.path.file == Path::new(file))
+            .map(|d| d.path.segments)
+            .collect()
+    };
+    let main = segs("src/main.march");
+    let s = |k: &str, n: &str| (k.to_owned(), n.to_owned());
+    assert!(main.contains(&vec![s("character", "LeopoldIII"), s("countryLeader", "")]));
+    assert!(main.contains(&vec![s("character", "LeopoldIII"), s("corpsCommander", "")]));
+    assert!(main.contains(&vec![s("character", "Twice"), s("advisor", "")]));
+    assert!(main.contains(&vec![s("character", "Twice"), s("advisor", "#2")]));
+    let info = ws
+        .decls()
+        .into_iter()
+        .find(|d| d.path.segments == vec![s("character", "Twice"), s("advisor", "#2")])
+        .unwrap();
+    assert_eq!(info.keyword, "advisor");
+    assert_eq!(info.name, "");
+    assert!(!info.read_only);
+    let doc = ws.document(Path::new("src/main.march")).unwrap();
+    let span = &doc.text[info.span.start as usize..info.span.end as usize];
+    assert!(
+        span.starts_with("advisor {") && span.contains("highCommand"),
+        "{span}"
+    );
+    // Blocks of a focus (`reward { }`) are not declarations.
+    for p in segs("src/tree.march") {
+        assert!(p.iter().all(|(k, _)| k != "reward"), "{p:?}");
+    }
+}
+
+#[test]
+fn unnamed_child_can_be_removed_but_not_field_edited() {
+    let (_tmp, mut ws) = project(&[("src/main.march", CHARACTERS)]);
+    let role = path(
+        "src/main.march",
+        &[("character", "LeopoldIII"), ("corpsCommander", "")],
+    );
+    let err = ws.apply(march_edit::EditOp::SetField {
+        decl: role.clone(),
+        field: "skill".into(),
+        value: Some("4".into()),
+    });
+    assert!(matches!(err, Err(EditError::Invalid(_))), "{err:?}");
+    ws.apply(march_edit::EditOp::RemoveDecl { decl: role })
+        .unwrap();
+    let text = &ws.document(Path::new("src/main.march")).unwrap().text;
+    assert!(!text.contains("corpsCommander"), "{text}");
+    assert!(text.contains("countryLeader {"), "{text}");
+}

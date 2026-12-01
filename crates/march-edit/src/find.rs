@@ -6,12 +6,16 @@
 //! externs and `extend` blocks at the top level. A segment's name is the
 //! identifier, the string's text (raw source between the quotes when it
 //! interpolates) or `""` for unnamed declarations; the n-th repeat of the
-//! same (keyword, name) under one parent is `name#n`.
+//! same (keyword, name) under one parent is `name#n`. A `keyword { … }`
+//! block inside a declaration is an unnamed child declaration (character
+//! roles) when `keyword` is a `name none` construct and not a block of the
+//! parent's construct.
 
+use crate::schema::Schema;
 use march_diagnostics::Span;
 use march_syntax::ast::{
     Attribute, BodyEntry, BodyEntryKind, ClassEntry, DeclName, FnKind, GenericDecl, Item, ItemKind,
-    SourceFile, Stmt, StmtKind, StrLit, StrPart, TypeExpr,
+    SchemaName, SourceFile, Stmt, StmtKind, StrLit, StrPart, TypeExpr,
 };
 use std::collections::HashMap;
 
@@ -21,6 +25,8 @@ pub(crate) enum Node<'a> {
     Generic(&'a GenericDecl),
     /// Function, class, const, extern, extend.
     Item,
+    /// `role { … }` child of a `name none` construct (edited as text).
+    Unnamed,
 }
 
 #[derive(Debug, Clone)]
@@ -45,15 +51,21 @@ impl<'a> Found<'a> {
     pub fn generic(&self) -> Option<&'a GenericDecl> {
         match self.node {
             Node::Generic(d) => Some(d),
-            Node::Item => None,
+            Node::Item | Node::Unnamed => None,
         }
     }
 }
 
-/// Every declaration of `file` (whose text is `text`) in source order.
-pub(crate) fn walk<'a>(text: &str, file: &'a SourceFile) -> Vec<Found<'a>> {
+/// Every declaration of `file` (whose text is `text`) in source order;
+/// `schemas` (construct keyword → schema) tell unnamed children from blocks.
+pub(crate) fn walk<'a>(
+    text: &str,
+    file: &'a SourceFile,
+    schemas: &HashMap<String, Schema>,
+) -> Vec<Found<'a>> {
     let mut w = Walker {
         text,
+        schemas,
         out: Vec::new(),
         seen: HashMap::new(),
     };
@@ -99,6 +111,7 @@ pub(crate) fn str_name(text: &str, lit: &StrLit) -> String {
 
 struct Walker<'t, 'a> {
     text: &'t str,
+    schemas: &'t HashMap<String, Schema>,
     out: Vec<Found<'a>>,
     seen: HashMap<(Option<usize>, String, String), usize>,
 }
@@ -236,8 +249,37 @@ impl<'a> Walker<'_, 'a> {
             }
             BodyEntryKind::Comptime(b) => self.stmts(&b.stmts, parent, true),
             BodyEntryKind::Stmt(s) => self.stmt(s, parent, generated),
+            BodyEntryKind::Block { name, .. } if self.unnamed_child(parent, &name.text) => {
+                let head = Head {
+                    keyword: name.text.clone(),
+                    name: String::new(),
+                    name_span: None,
+                    string_name: false,
+                    node: Node::Unnamed,
+                    attrs: &e.attrs,
+                    span: e.span,
+                };
+                self.push(head, parent, generated);
+            }
             _ => {}
         }
+    }
+
+    /// `keyword { … }` under `parent` is a child declaration: a `name none`
+    /// construct that is not one of the parent construct's blocks.
+    fn unnamed_child(&self, parent: Option<usize>, keyword: &str) -> bool {
+        let Some(p) = parent else {
+            return false;
+        };
+        let is_block = self
+            .schemas
+            .get(&self.out[p].keyword)
+            .is_some_and(|s| s.blocks.iter().any(|b| b == keyword));
+        !is_block
+            && self
+                .schemas
+                .get(keyword)
+                .is_some_and(|s| s.name == SchemaName::None)
     }
 
     fn stmts(&mut self, stmts: &'a [Stmt], parent: Option<usize>, generated: bool) {

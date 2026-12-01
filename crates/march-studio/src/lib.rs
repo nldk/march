@@ -18,7 +18,6 @@ pub mod packs;
 pub mod panels;
 pub mod seams;
 pub mod settings;
-pub mod stub;
 pub mod testing;
 pub mod toolbar;
 pub mod welcome;

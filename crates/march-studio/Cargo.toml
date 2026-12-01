@@ -12,18 +12,10 @@ path = "src/lib.rs"
 name = "march-studio"
 path = "src/main.rs"
 
-[features]
-# A local stand-in for the Inspector (`src/stub/inspector.rs`) while Studio
-# track 4 is being built; Track 7 turns it off to use
-# march-studio-inspector. Every other Studio crate is the real one.
-default = ["stub-inspector"]
-stub-inspector = []
-
 [dependencies]
 eframe.workspace = true
 egui.workspace = true
 egui_dock = { workspace = true, features = ["serde"] }
-egui-phosphor.workspace = true
 march-edit.workspace = true
 march-studio-ui.workspace = true
 march-studio-inspector.workspace = true

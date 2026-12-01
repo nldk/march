@@ -258,7 +258,7 @@ impl Workspace {
             self.list_doc(d, &ids, &mut out);
         }
         for lib in &self.libs {
-            for f in find::walk(&lib.text, &lib.parse.ast) {
+            for f in find::walk(&lib.text, &lib.parse.ast, &self.schemas) {
                 out.push(DeclInfo {
                     path: DeclPath {
                         file: lib.path.clone(),
@@ -280,7 +280,7 @@ impl Workspace {
     /// [`Document::text`] with its spans for the source text).
     pub fn decl(&self, path: &DeclPath) -> Option<&GenericDecl> {
         let d = self.document(&path.file)?;
-        let list = find::walk(&d.text, &d.parse.ast);
+        let list = find::walk(&d.text, &d.parse.ast, &self.schemas);
         find::resolve(&list, &path.segments)?.generic()
     }
 
@@ -663,11 +663,11 @@ impl Workspace {
             generated_id: ids.lookup(d, f),
             read_only: f.generated || broken,
         };
-        let current = find::walk(&d.text, &d.parse.ast);
+        let current = find::walk(&d.text, &d.parse.ast, &self.schemas);
         let broken_now = |f: &find::Found| d.parse.error_in(f.span.start, f.span.end).is_some();
         match &d.good {
             Some((good_text, good)) if d.parse.has_errors() => {
-                let listed = find::walk(good_text, &good.ast);
+                let listed = find::walk(good_text, &good.ast, &self.schemas);
                 for g in &listed {
                     match find::resolve(&current, &g.segments) {
                         Some(c) if !broken_now(c) => out.push(info(c, false)),
@@ -705,7 +705,7 @@ impl Workspace {
         }
         let output = snap.output.as_ref()?;
         let check_file = check_file_id(output, &doc.path)?;
-        let list = find::walk(&doc.text, &doc.parse.ast);
+        let list = find::walk(&doc.text, &doc.parse.ast, &self.schemas);
         let name = find::resolve(&list, &decl.segments)?.name_span?;
         let target = Span::new(check_file, name.start, name.end);
         Some(

@@ -45,7 +45,7 @@ pub(crate) fn apply(
     op: &EditOp,
     refs: Option<Vec<(u32, u32)>>,
 ) -> Result<String, EditError> {
-    let list = find::walk(cx.text, &cx.parse.ast);
+    let list = find::walk(cx.text, &cx.parse.ast, cx.schemas);
     let new = match op {
         EditOp::ReplaceText {
             start, end, text, ..
