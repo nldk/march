@@ -52,6 +52,10 @@ macos = "Documents/Paradox Interactive/Hearts of Iron IV/mod"
 [comptime_lists]                      # §5: MARCH list name -> GameData kind
 states = "State"
 countries = "Country"
+
+[startup]                             # optional: GamePack::startup_effects (§6)
+path = "common/on_actions/{mod_id}_on_actions.txt"
+blocks = ["on_actions", "on_startup", "effect"]
 ```
 
 `pack.toml` is the single source of truth for these values: `march-hoi4`
@@ -167,7 +171,11 @@ game_name = "COUNTRY"   # as written in the game docs
 bare_literal = true     # optional: objects are named by a bare identifier (`BEL`)
 list = "countries"      # optional: compile-time list of all objects (also GamePack::comptime_lists)
 equals_trigger = "tag"  # optional: trigger checking "this scope is X" (scope `==`, below)
+every_effect = "every_country"  # optional: effect over every object of this type, from any scope
 ```
+
+`every_effect` sets `extend` variables with a non-zero default when a game
+starts (contract 1 §9.2, `GamePack::startup_effects` §6).
 
 Every scope type `T` can name an object with `T(id)` (`State(6)`). With game
 data, unknown ids are E0201; without (degraded mode) they are accepted with
@@ -215,7 +223,8 @@ params = [
   what the reference knows — `scope` = its `for` scope type, any other key
   = one of its `Bool` fields as `"yes"`/`"no"` (schema default when not
   written). Keys the reference does not know (an `extern` without `: Type`
-  knows nothing; `extern event X: State` knows `scope`) match anything.
+  knows nothing; `extern event X: State` knows `scope`, `extern event X:
+  news` knows `news = yes`) match anything.
   The first candidate in file order whose `scopes` fit the call's scope
   wins; candidates but none fits → E0301 naming the effect and its
   scopes; no candidate → E0302. Values of the reference are read before
@@ -429,6 +438,10 @@ pub trait GamePack: Send + Sync {
     /// Lint, conflict-checker, error.log and `march test` rules
     /// (HOI4: packs/hoi4/checks.toml).
     fn check_rules(&self) -> Option<&CheckRules> { None }
+    /// Where effects run once when a new game starts: `StartupEffects {
+    /// path, blocks }`, the effects nested in `blocks` (outermost first)
+    /// in the file at `path`. `extend` variable defaults (contract 1 §9.2).
+    fn startup_effects(&self, mod_id: &str) -> Option<StartupEffects> { None }
     /// How to read the game's map for MARCH Studio (`march_map`).
     fn map_source(&self) -> Option<&dyn march_map::MapSource> { None }
 }
@@ -477,7 +490,8 @@ pub trait LoweringHook: Send + Sync {
   conditions compute with (`IrTrigger::SetTemp`/`TempOp`; HOI4
   `set_temp_variable`, `add_to_temp_variable`, `subtract_from_temp_variable`,
   `multiply_temp_variable`, `divide_temp_variable`, triggers that are always
-  true). `IrArg::GameValue` is written `name` or `<scope keys>.name`, and
+  true). `IrArg::GameValue` is written `name` or `<scope keys>.name`
+  (`IrArg::ScopedVar`, another scope's variable, `<scope keys>.name`), and
   `IrTrigger::CompareGameValue` with the `check` trigger. Variable names may carry
   `global_variable_prefix()` (`set_variable = { global.m__give_n = … }`,
   read as `var:global.m__give_n`).
@@ -559,7 +573,10 @@ pub trait LoweringHook: Send + Sync {
 (equality triggers `tag`, `state`; none for Character);
 links `capital`, `owner`, `controller` (targets `CAPITAL`, `OWNER`,
 `CONTROLLER`; equality triggers `is_owned_by`, `is_controlled_by`); iterators `ownedStates`,
-`controlledStates`, `neighbors`, `neighborStates`; enum `Ideology`.
+`controlledStates`, `neighbors`, `neighborStates`; enums `Ideology` and
+`EventRecipient` (`Controller`, `Owner`, `Occupied`, `From`, `Prev`, `Root` →
+`controller` … `root`: the 1.20 `state_event` `trigger_for` values; a fixed tag
+is not offered).
 Country properties: `politicalPower` (fixed), `stability`, `warSupport`
 (percent; `+= -=` and comparisons), `manpower`, `commandPower` (`+=`/`-=`),
 `atWar`, `government`, `factories`, `civilianFactories`, `militaryFactories`
@@ -580,7 +597,10 @@ variable may overflow). Value-only members: `navalFactories`
 `fire(Event, delay: Days)` (overloads by event kind, as the event hook
 chooses it: `country_event` for Country events, `news_event` for
 `news = true`, both in Country scope; `state_event` in State scope;
-`unit_leader_event` in Character scope; `trigger_for` is not exposed), `hasFlag`/`setFlag`/`clearFlag`
+`unit_leader_event` in Character scope; `state_event` and
+`unit_leader_event` match `news = no`, so an extern news event is never
+fired as one; `state_event` takes `triggerFor: EventRecipient` →
+`trigger_for = controller`, as vanilla `events/USA.txt`), `hasFlag`/`setFlag`/`clearFlag`
 (`Flag` refs), `addIdeas`/`removeIdeas`/`hasIdea` (`Idea` refs), `isOwnedBy`,
 `tag`. Every name is checked against the 1.20 documentation by an ignored
 test (`crates/march-hoi4/tests/overlay.rs`), game values against
@@ -681,6 +701,19 @@ body entry, which the checker reinterprets as the `name none` child
 Hooks lower blocks and clauses with `march_codegen::{lower_effects,
 lower_trigger}`.
 
+**Startup effects** (`pack.toml [startup]`, `extend var` defaults):
+`common/on_actions/<mod_id>_on_actions.txt` with `on_actions = { on_startup
+= { effect = { every_country = { set_variable = { m__readiness = 0.1 } }
+every_state = { … } } } }`. `on_startup` is listed in the 1.20
+`common/on_actions/_documentation.md`; vanilla sets starting variables
+there (`00_on_actions.txt`: `set_variable = { RAJ_agrarian_society_value =
+-0.70 }`) and appends to arrays there without a guard, so it runs once per
+new game, not when a save is loaded. `every_country` and `every_state`
+(scopes `any`, 1.20 effects documentation) are the scopes' `every_effect`;
+`every_character` is country-scoped, so `Character` has none (E0311).
+on_actions blocks from several files are all run (vanilla has
+`on_startup` in 15 files), so the mod's file adds to the game's.
+
 **Generated layer and version**: `installed_version` = `rawVersion` from
 `launcher-settings.json`; `new_game_version(Some("1.20.0.0"))` = `"1.20.*"`
 (first two parts), `None` → `pack.toml` `default_game_version`; the
@@ -688,11 +721,22 @@ generated layer is §3's `sync_generated`. `steam_app_id` from `pack.toml`.
 
 **Assets** (`asset_spec`):
 
-| Folder in `icons/` | Texture (`.dds`, `Bgra8`) | Sprites |
+| Folder in `icons/` | Texture (`.dds`, `DxtAuto`) | Sprites |
 |---|---|---|
 | (any other) | `gfx/interface/<mod_id>/<name>.dds` | `interface/<mod_id>_icons.gfx`: `GFX_<name>` |
 | `focus/` | `gfx/interface/goals/<mod_id>/<name>.dds` | `interface/<mod_id>_goals.gfx`: `GFX_<name>`; `interface/<mod_id>_goals_shine.gfx`: `GFX_<name>_shine` |
 | `ideas/` | `gfx/interface/ideas/<mod_id>/<name>.dds` | `interface/<mod_id>_ideas.gfx`: `GFX_idea_<name>` |
+
+Textures are `DxtAuto` (`march_assets::dds::DdsFormat`): DXT1 (BC1) when
+every pixel is opaque, else DXT5 (BC3), no mipmaps, header like the game's
+own (`gfx/interface/naval_deploy_button.dds`: FourCC, `LINEARSIZE` = block
+data size, caps `0x1000`). HOI4 1.20 loads such textures in its interface
+(`gfx/interface/*.dds`: 26 DXT1, 25 DXT5, sides not multiples of 4 such as
+the 45 × 45 DXT5 `archipelago_icon.dds`); vanilla's own goal and idea icons
+are uncompressed, which MARCH still offers (`Bgra8`). Other formats:
+`Bgra8` (A8R8G8B8, lossless), `Dxt1`, `Dxt5`; blocks are encoded with
+`texpresso` (cluster fit, colour weighted by alpha) and tested against an
+independent decoder (`bcdec_rs`).
 
 `<name>` is the generated name (`<mod_id>__<path parts>`). The shine sprite
 is the game's standard focus shine: `effectFile = "gfx/FX/buttonstate.lua"`,

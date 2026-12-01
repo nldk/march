@@ -67,7 +67,7 @@ pub use lower::{LowerCtx, lower_arg, lower_effects, lower_trigger, negate_arg, s
 
 use march_diagnostics::{Diagnostic, FileId, Span};
 use march_ir::LoweringOutput;
-use march_ir::ir::{IrDecl, IrLoc};
+use march_ir::ir::{IrDecl, IrLoc, IrVar};
 use march_project::paths::SourceMap;
 use std::collections::BTreeMap;
 
@@ -81,6 +81,9 @@ pub struct CodegenInput {
     pub items: Vec<Item>,
     /// Generated `effect`/`trigger` functions (and `extend` methods).
     pub functions: Vec<FnDef>,
+    /// Persistent `extend` variables; those with a non-zero default are
+    /// set when a game starts (`GamePack::startup_effects`).
+    pub vars: Vec<IrVar>,
     /// Localisation entries not tied to an item; written after the items' ones.
     pub loc: Vec<IrLoc>,
     /// Language of the source text. Default `english`.
@@ -96,6 +99,7 @@ impl Default for CodegenInput {
             files: BTreeMap::new(),
             items: Vec::new(),
             functions: Vec::new(),
+            vars: Vec::new(),
             loc: Vec::new(),
             default_language: "english".into(),
             translations: Vec::new(),

@@ -238,6 +238,33 @@ fn variables_too() {
     assert!(diags[1].message.contains("variable `m__unread`"));
 }
 
+#[test]
+fn a_variable_with_a_default_is_set_when_the_game_starts() {
+    let check = |name: &str| IrTrigger::CompareVar {
+        name: name.into(),
+        op: PdxOp::Gt,
+        value: ident("1"),
+        span: sp(10, 11),
+    };
+    let a = with_trigger(
+        decl("other", "m__A", sp(0, 50)),
+        "available",
+        IrTrigger::And(vec![check("m__ready"), check("m__zero")]),
+    );
+    let mut p = program(vec![a]);
+    let var = |name: &str, v: i64| march_ir::ir::IrVar {
+        name: name.into(),
+        scope: "Country".into(),
+        ty: march_ir::types::Type::Int(march_ir::types::UnitKind::None),
+        default: march_ir::ir::IrArg::Const(march_pdx::PdxValue::Int(v)),
+        span: sp(20, 21),
+    };
+    p.code.vars = vec![var("m__ready", 5), var("m__zero", 0)];
+    let diags = run(&p);
+    assert_eq!(codes(&diags), ["W1103"], "{diags:?}");
+    assert!(diags[0].message.contains("variable `m__zero`"));
+}
+
 /// Game values are the game's, not variables the mod must set; trigger
 /// temporaries are set by the condition that reads them.
 #[test]

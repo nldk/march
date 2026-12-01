@@ -250,21 +250,58 @@ fn extend_var_ops_and_defaults() {
 }
 
 #[test]
-fn extend_var_default_must_be_zero_e0311() {
-    // The game starts every variable at 0; nothing would set another value.
-    for (decl, bad) in [
-        ("var a: Percent = 10%", true),
-        ("var a: Int = 5", true),
-        ("var a: Bool = true", true),
-        ("var a: Int = 0", false),
-        ("var a: Percent = 0%", false),
-        ("var a: Bool = false", false),
-        ("var a: Int", false),
+fn extend_var_defaults_are_set_at_game_start() {
+    // Countries and states are set when a game starts (`every_country` /
+    // `every_state` in the pack's startup effects); HOI4 has no effect
+    // over every character from any scope, so those stay E0311.
+    for (scope, decl, bad) in [
+        ("Country", "var a: Percent = 10%", false),
+        ("Country", "var a: Int = 5", false),
+        ("Country", "var a: Bool = true", false),
+        ("State", "var a: Int = 5", false),
+        ("Country", "var a: Int = 0", false),
+        ("Character", "var a: Int = 5", true),
+        ("Character", "var a: Int = 0", false),
     ] {
-        let out = run(&format!("extend Country {{\n    {decl}\n}}\n"));
+        let out = run(&format!("extend {scope} {{\n    {decl}\n}}\n"));
         let codes = codes(&out);
-        assert_eq!(codes.contains(&"E0311"), bad, "{decl}: {codes:?}");
+        assert_eq!(codes.contains(&"E0311"), bad, "{scope} {decl}: {codes:?}");
     }
+    let out = run("extend Country {\n    var a: Percent = 10%\n    var b: Int\n}\n");
+    assert!(out.vars[0].needs_init());
+    assert!(!out.vars[1].needs_init());
+    assert_eq!(out.codegen_input("m").vars, out.vars);
+    let out = run("extend Character {\n    var a: Int = 5\n}\n");
+    let d = diag(&out, "E0311");
+    assert!(d.message.contains("Character"), "{}", d.message);
+}
+
+/// The HOI4 initialiser, through code generation. Vanilla sets starting
+/// variables in `on_startup` (`common/on_actions/00_on_actions.txt`:
+/// `set_variable = { RAJ_agrarian_society_value = -0.70 }`).
+#[test]
+fn extend_var_defaults_in_hoi4_on_startup() {
+    let out = run(
+        "extend Country {\n    var readiness: Percent = 10%\n    var zero: Int\n}\n\
+         extend State {\n    var supply: Int = 3\n}\n",
+    );
+    assert_clean(&out);
+    let pack = pack();
+    let code = march_codegen::generate(&out.codegen_input("m"), &out.construct_registry(), &pack);
+    assert!(code.diagnostics.is_empty(), "{:?}", code.diagnostics);
+    let file = code
+        .files
+        .iter()
+        .find(|f| f.path == "common/on_actions/m_on_actions.txt")
+        .expect("on_actions file");
+    let text = String::from_utf8(file.bytes.clone()).unwrap();
+    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert_eq!(
+        flat,
+        "on_actions = { on_startup = { effect = { \
+         every_country = { set_variable = { m__readiness = 0.1 } } \
+         every_state = { set_variable = { m__supply = 3 } } } } }"
+    );
 }
 
 #[test]
