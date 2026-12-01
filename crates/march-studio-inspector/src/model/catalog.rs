@@ -84,6 +84,13 @@ fn entry(label: String, detail: String, template: Template, labelled: bool) -> C
     }
 }
 
+impl CatalogEntry {
+    fn with_help(mut self, help: String) -> Self {
+        self.help = help.trim_end_matches([' ', '—']).trim().to_owned();
+        self
+    }
+}
+
 impl Catalog {
     /// Entries for a list in `scope` (`None`: any scope).
     pub fn build(data: &PackData, scope: Option<&str>, mode: Mode) -> Catalog {
@@ -119,7 +126,13 @@ impl Catalog {
             };
             push(
                 p.group.as_ref(),
-                entry(label, detail, Template::Text(template), p.label.is_some()),
+                entry(label, detail, Template::Text(template), p.label.is_some()).with_help(
+                    [p.effect.as_deref(), p.trigger.as_deref()]
+                        .into_iter()
+                        .flatten()
+                        .collect::<Vec<_>>()
+                        .join(" · "),
+                ),
             );
         }
         let calls = match mode {
@@ -138,7 +151,12 @@ impl Catalog {
                     c.march_name.clone(),
                     Template::Text(call_template(c, data)),
                     c.label.is_some(),
-                ),
+                )
+                .with_help(format!(
+                    "{} — {}",
+                    c.game_name,
+                    c.description.lines().next().unwrap_or_default()
+                )),
             );
         }
         if mode == Mode::Trigger {

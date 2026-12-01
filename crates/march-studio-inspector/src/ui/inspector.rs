@@ -453,9 +453,8 @@ fn field_ui(
         .clone()
         .or_else(|| f.default.clone())
         .unwrap_or_default();
-    let sprite = (kind == ValueKind::Ident && is_sprite_field(&f.name))
-        .then(|| env.sprite(ui.ctx(), &shown))
-        .flatten();
+    let sprite_field = kind == ValueKind::Ident && is_sprite_field(&f.name);
+    let sprite = sprite_field.then(|| env.sprite(ui.ctx(), &shown)).flatten();
     let mut change: Option<Option<String>> = None;
     {
         let read_only = actions::refusal(env, decl).is_some();
@@ -465,13 +464,31 @@ fn field_ui(
             None => format!("{} · required", f.ty),
         };
         field_row(ui, &label_of(&f.name), Some(&help), |ui| {
+            let size = egui::vec2(30.0, 30.0);
             if let Some(tex) = &sprite {
-                let size = egui::vec2(30.0, 30.0);
                 ui.add(
                     egui::Image::new(tex)
                         .fit_to_exact_size(size)
                         .corner_radius(pal.radius),
                 );
+            } else if sprite_field {
+                // No image available (no game install): a placeholder.
+                let (r, resp) = ui.allocate_exact_size(size, egui::Sense::hover());
+                ui.painter().rect(
+                    r,
+                    pal.radius,
+                    pal.field,
+                    egui::Stroke::new(1.0, pal.border),
+                    egui::StrokeKind::Inside,
+                );
+                ui.painter().text(
+                    r.center(),
+                    egui::Align2::CENTER_CENTER,
+                    icon::IMAGE,
+                    egui::FontId::proportional(16.0),
+                    pal.weak,
+                );
+                resp.on_hover_text("No image: the game install or the mod icon was not found");
             }
             let mut v = shown.clone();
             let id = Id::unique(("field", decl, &f.name));
@@ -485,7 +502,7 @@ fn field_ui(
                 let r = ui.add(
                     egui::TextEdit::multiline(&mut buf)
                         .desired_rows(2)
-                        .desired_width(ui.available_width() - 28.0),
+                        .desired_width(ui.available_width() - 64.0),
                 );
                 if r.has_focus() {
                     ui.data_mut(|d| d.insert_temp(buf_id, buf.clone()));
@@ -494,6 +511,12 @@ fn field_ui(
                     ui.data_mut(|d| d.remove::<String>(buf_id));
                     if buf != cur {
                         change = Some(Some(crate::model::values::source_text(&buf, &kind)));
+                    }
+                }
+            } else if sprite_field {
+                if let Some(t) = commit_text(ui, id, &v, 190.0, true, "sprite name") {
+                    if !t.trim().is_empty() {
+                        change = Some(Some(t.trim().to_owned()));
                     }
                 }
             } else if value_input(ui, &le, id, &mut v, &kind) {

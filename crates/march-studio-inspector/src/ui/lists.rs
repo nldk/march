@@ -513,7 +513,22 @@ pub fn add_menu(
     label: &str,
 ) -> Option<Template> {
     let pal = Palette::of(ui.visuals());
-    let resp = widgets::add_button(ui, label);
+    // "+ x": a compact link (nested lists); otherwise a full-width button.
+    let resp = match label.strip_prefix("+ ") {
+        Some(l) => {
+            let r = ui.add(
+                egui::Button::new(
+                    RichText::new(format!("{}  {l}", icon::PLUS))
+                        .size(11.5)
+                        .color(pal.weak),
+                )
+                .frame(false),
+            );
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+            r
+        }
+        None => widgets::add_button(ui, label),
+    };
     let mut chosen = None;
     let search_id = id.with("add-search");
     egui::Popup::from_toggle_button_response(&resp)
@@ -561,18 +576,26 @@ pub fn add_menu(
                             let row = ui.horizontal(|ui| {
                                 let r =
                                     ui.selectable_label(false, RichText::new(&e.label).size(13.0));
-                                ui.with_layout(
-                                    egui::Layout::right_to_left(egui::Align::Center),
-                                    |ui| {
-                                        ui.label(
-                                            RichText::new(&e.detail)
-                                                .color(pal.weak)
-                                                .size(10.5)
-                                                .monospace(),
-                                        );
-                                    },
-                                );
-                                r
+                                // The MARCH name when it fits beside the label.
+                                let room = ui.available_width();
+                                if (e.detail.chars().count() as f32) * 6.6 + 12.0 < room {
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Center),
+                                        |ui| {
+                                            ui.label(
+                                                RichText::new(&e.detail)
+                                                    .color(pal.weak)
+                                                    .size(10.5)
+                                                    .monospace(),
+                                            );
+                                        },
+                                    );
+                                }
+                                if e.help.is_empty() {
+                                    r
+                                } else {
+                                    r.on_hover_text(&e.help)
+                                }
                             });
                             if row.inner.clicked() {
                                 chosen = Some(e.template.clone());
@@ -861,7 +884,7 @@ fn row_ui(
                     }
                 });
                 ui.indent(id.with(("c", k)), |ui| {
-                    if conds_ui(ui, le, id.with(("cond", k)), conds, scope, "Add condition") {
+                    if conds_ui(ui, le, id.with(("cond", k)), conds, scope, "+ condition") {
                         changed = true;
                     }
                 });
@@ -969,7 +992,7 @@ fn row_ui(
                                 id.with("where"),
                                 f,
                                 inner_scope.as_deref(),
-                                "Add filter",
+                                "+ filter",
                             ) {
                                 changed = true;
                             }
@@ -1071,8 +1094,8 @@ fn nested(
                 changed = true;
             }
             let label = match mode {
-                Mode::Effect => "Add effect",
-                Mode::Trigger => "Add condition",
+                Mode::Effect => "+ effect",
+                Mode::Trigger => "+ condition",
             };
             if let Some(Template::Text(t)) = add_menu(ui, le, id, mode, scope, label) {
                 body.items.extend(parse_block(&t, mode, &le.lex));
@@ -1384,7 +1407,7 @@ fn cond_ui(
                         }
                     }
                     if let Some(Template::Text(t)) =
-                        add_menu(ui, le, id.with("g"), Mode::Trigger, scope, "Add")
+                        add_menu(ui, le, id.with("g"), Mode::Trigger, scope, "+ add")
                     {
                         list.extend(parse_cond_list(&t, &le.lex));
                         changed = true;

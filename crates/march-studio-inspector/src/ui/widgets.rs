@@ -7,7 +7,7 @@ use egui_phosphor::regular as icon;
 use march_diagnostics::FileId;
 use march_syntax::lexer::{TokenKind, lex};
 
-pub const LABEL_WIDTH: f32 = 112.0;
+pub const LABEL_WIDTH: f32 = 136.0;
 
 /// A collapsible section: accent icon, small-caps title, optional count.
 pub fn section<R>(
