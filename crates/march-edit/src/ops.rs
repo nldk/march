@@ -73,7 +73,12 @@ pub(crate) fn apply(
                 Some(p) => {
                     let f = cx.target(&list, p)?;
                     let d = cx.generic(&f)?;
-                    cx.insert_entry(&f, d, &body, Anchor::End)?
+                    // Like its siblings: after a declaration that spans
+                    // lines, a blank line first (`}` then the new one).
+                    let blank = d.body.as_deref().and_then(<[_]>::last).is_some_and(|e| {
+                        cx.text[e.span.start as usize..e.span.end as usize].contains('\n')
+                    });
+                    cx.insert_entry_spaced(&f, d, &body, Anchor::End, blank)?
                 }
             }
         }
@@ -302,6 +307,19 @@ impl<'a> Ctx<'a> {
         entry: &str,
         anchor: Anchor,
     ) -> Result<String, EditError> {
+        self.insert_entry_spaced(f, d, entry, anchor, false)
+    }
+
+    /// [`Ctx::insert_entry`]; `blank`: an empty line before the entry when
+    /// it goes on its own line after another entry.
+    fn insert_entry_spaced(
+        &self,
+        f: &Found,
+        d: &GenericDecl,
+        entry: &str,
+        anchor: Anchor,
+        blank: bool,
+    ) -> Result<String, EditError> {
         let t = self.text;
         let whole = |pos: usize, ins: String| {
             let new = splice(t, pos, pos, &ins);
@@ -345,9 +363,14 @@ impl<'a> Ctx<'a> {
             };
             return whole(pos, format!("\n{entry}\n"));
         };
-        let ins = format!("{indent}{entry}{}", self.nl());
+        let gap = if blank && matches!(anchor, Anchor::After(_)) {
+            self.nl()
+        } else {
+            ""
+        };
+        let ins = format!("{gap}{indent}{entry}{}", self.nl());
         let new = splice(t, pos, pos, &ins);
-        let s = pos + indent.len();
+        let s = pos + gap.len() + indent.len();
         self.reformat(&new, s, s + entry.len())
     }
 

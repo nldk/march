@@ -164,7 +164,10 @@ pub fn child_label(d: &DeclInfo) -> String {
 
 /// A nested declaration matches by name or by its label ("Advisor").
 fn child_matches(c: &DeclInfo, filter: &str) -> bool {
-    matches(c, filter) || child_label(c).to_lowercase().contains(&filter.to_lowercase())
+    matches(c, filter)
+        || child_label(c)
+            .to_lowercase()
+            .contains(&filter.to_lowercase())
 }
 
 /// The icon of a nested declaration.

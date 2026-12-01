@@ -171,7 +171,9 @@ pub fn block_list(
     };
     let scope = scope_of(env, decl, block);
     let read_only = actions::refusal(env, decl).is_some();
-    let id = Id::unique(("march-list", decl, block));
+    // Per place in the UI: the same list can show twice (an event's view
+    // and the Inspector side by side).
+    let id = ui.make_persistent_id(("march-list", decl, block));
     let new = {
         let le = ListEnv::new(ui, env, read_only);
         statements_ui(ui, &le, id, &text, mode, scope.as_deref())
@@ -200,7 +202,7 @@ pub fn condition_list(ui: &mut Ui, env: &mut dyn InspectorEnv, decl: &DeclPath, 
     let text = view.clause(name).unwrap_or_default().to_owned();
     let scope = scope_of(env, decl, BODY);
     let read_only = actions::refusal(env, decl).is_some();
-    let id = Id::unique(("march-clause", decl, name));
+    let id = ui.make_persistent_id(("march-clause", decl, name));
     let new = {
         let le = ListEnv::new(ui, env, read_only);
         match &kind {

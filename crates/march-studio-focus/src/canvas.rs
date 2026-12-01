@@ -1086,7 +1086,13 @@ impl Canvas {
                                     .fill(style.chip_fill)
                                     .corner_radius(style.corner_radius),
                                 );
-                                let x = ui.add(egui::Button::new("✕").frame(false).small());
+                                let x = ui
+                                    .add(
+                                        egui::Button::new(march_studio_ui::icons::X)
+                                            .frame(false)
+                                            .small(),
+                                    )
+                                    .on_hover_text("Dismiss");
                                 (b.clicked(), x.clicked())
                             })
                             .inner
