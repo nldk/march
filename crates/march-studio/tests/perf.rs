@@ -240,6 +240,21 @@ fn frame_times() {
         typing.push(d.frame(Vec::new()));
     }
     let p_code = report("typing in a code tab", typing);
+    d.ctx.memory_mut(|m| m.surrender_focus(code));
+
+    // The event editor next to the Inspector (both show the event).
+    let p_event = if showcase {
+        let event = DeclPath {
+            file: "src/events/politics.march".into(),
+            segments: vec![("event".into(), "LanguageQuestion".into())],
+        };
+        d.studio.queue(Action::OpenDecl(event));
+        d.idle(30);
+        let frames: Vec<Duration> = (0..120).map(|_| d.frame(Vec::new())).collect();
+        report("idle (event editor + Inspector)", frames)
+    } else {
+        Duration::ZERO
+    };
     let _ = pos2(0.0, 0.0);
     eprintln!("dirty after typing: {}", d.studio.is_dirty());
     for (what, p) in [
@@ -247,6 +262,7 @@ fn frame_times() {
         ("pan", p_pan),
         ("inspector typing", p_insp),
         ("code typing", p_code),
+        ("event editor", p_event),
     ] {
         assert!(
             p < Duration::from_millis(16),
