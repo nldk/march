@@ -62,6 +62,12 @@ pub struct MapView {
     overlay: Option<(MapMode, Arc<Overlay>)>,
 }
 
+impl Drop for MapView {
+    fn drop(&mut self) {
+        gpu::release_view(self.id);
+    }
+}
+
 impl Default for MapView {
     fn default() -> Self {
         MapView::new()

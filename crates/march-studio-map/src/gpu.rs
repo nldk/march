@@ -41,6 +41,37 @@ pub const FLAG_HAS_RIVERS: u32 = 4;
 /// Set once [`init`] ran in this process.
 static READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// Renderers [`init`] set up, so a dropped view can free its GPU
+/// resources in each.
+static RENDERERS: std::sync::Mutex<Vec<std::sync::Weak<egui::mutex::RwLock<egui_wgpu::Renderer>>>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// Frees what view `view_id` holds on the GPU (its uniform buffer and
+/// lookup textures, and the province raster and look textures once no view
+/// shows them) in every renderer set up with [`init`]. Called when a
+/// [`crate::MapView`] is dropped; never from inside a paint callback.
+pub fn release_view(view_id: u64) {
+    let mut renderers = RENDERERS.lock().unwrap_or_else(|e| e.into_inner());
+    renderers.retain(|r| r.strong_count() > 0);
+    for r in renderers.iter().filter_map(|r| r.upgrade()) {
+        let mut r = r.write();
+        if let Some(gpu) = r.callback_resources.get_mut::<GpuMaps>() {
+            gpu.release(view_id);
+        }
+    }
+}
+
+/// How many views have GPU resources in `render_state` (and how many maps
+/// and looks are uploaded), for tests.
+pub fn resident(render_state: &RenderState) -> (usize, usize, usize) {
+    render_state
+        .renderer
+        .read()
+        .callback_resources
+        .get::<GpuMaps>()
+        .map_or((0, 0, 0), |g| (g.views.len(), g.maps.len(), g.looks.len()))
+}
+
 /// Whether [`init`] ran in this process (views show a notice otherwise).
 pub fn renderer_ready() -> bool {
     READY.load(std::sync::atomic::Ordering::Relaxed)
@@ -84,6 +115,10 @@ pub fn init_with(
         .write()
         .callback_resources
         .insert(maps);
+    RENDERERS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push(Arc::downgrade(&render_state.renderer));
     READY.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
@@ -420,6 +455,13 @@ impl GpuMaps {
                 },
             ],
         })
+    }
+
+    /// Forgets view `id` and whatever only it showed.
+    fn release(&mut self, id: u64) {
+        if self.views.remove(&id).is_some() {
+            self.collect();
+        }
     }
 
     /// Drops maps and looks no view shows any more.

@@ -177,6 +177,17 @@ fn frame_time() {
     }
     let gpu = start.elapsed() / 10;
     println!("frame: CPU {cpu:?}, CPU + GPU + readback {gpu:?}");
+    // Zoomed in, where shapes are smoothed (a different shader path).
+    let center = state_center(h.state(), 6);
+    place(&mut h, Shot { center, zoom: 14.0 });
+    let start = Instant::now();
+    for _ in 0..10 {
+        h.state_mut().camera_mut().pan_by(vec2(20.0, 0.0));
+        h.step();
+        h.render().unwrap();
+    }
+    let close = start.elapsed() / 10;
+    println!("zoomed in (smoothed): CPU + GPU + readback {close:?}");
     assert!(
         cpu.as_secs_f64() < 1.0 / 60.0,
         "CPU side of a frame {cpu:?}"
@@ -220,4 +231,38 @@ fn polish_screens() {
         }
         shoot(&mut h, &format!("f_card_{tag}_{suffix}.png"));
     }
+}
+
+#[test]
+#[ignore = "needs a GPU adapter and the installed game"]
+fn dropped_views_free_gpu_resources() {
+    let rs = egui_kittest::wgpu::create_render_state(
+        egui_kittest::wgpu::default_wgpu_setup(),
+        egui_wgpu::RendererOptions::PREDICTABLE,
+    );
+    march_studio_map::init(&rs);
+    let mut h = Harness::builder()
+        .with_size(vec2(640.0, 400.0))
+        .with_context_setup(|ctx| {
+            march_studio_ui::install_fonts(ctx);
+            Theme::get(ThemeKind::Slate).apply(ctx);
+        })
+        .renderer(egui_kittest::wgpu::WgpuTestRenderer::from_render_state(
+            rs.clone(),
+        ))
+        .build_ui_state(|ui, v: &mut MapView| v.show(ui), view());
+    h.run_steps(2);
+    h.render().unwrap();
+    assert_eq!(march_studio_map::gpu::resident(&rs), (1, 1, 1));
+    // Replacing the view (a closed tab, a reopened picker) frees the old
+    // one's textures; the map stays uploaded for the new one.
+    for _ in 0..3 {
+        *h.state_mut() = view();
+        h.run_steps(2);
+        h.render().unwrap();
+        assert_eq!(march_studio_map::gpu::resident(&rs), (1, 1, 1));
+    }
+    // No view left: nothing stays on the GPU.
+    *h.state_mut() = MapView::new();
+    assert_eq!(march_studio_map::gpu::resident(&rs), (0, 0, 0));
 }
