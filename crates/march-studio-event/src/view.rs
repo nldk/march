@@ -404,7 +404,7 @@ impl EventView {
             y: t.options.y + n as f32 * t.option_step,
             ..t.options
         };
-        let add_rect = g.rect(&add, growth, 0.0).shrink2(vec2(0.0, 2.0));
+        let add_rect = g.rect(&add, growth, 0.0).shrink2(vec2(6.0, 2.0));
         let resp = ui
             .interact(add_rect, self.id().with("event-add-option"), Sense::click())
             .on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -522,7 +522,21 @@ impl EventView {
                 let border = color(t.border);
                 painter.rect_filled(window, CornerRadius::same(5), border);
                 let sheet = window.shrink(7.0 * g.scale.max(0.7));
-                painter.rect_filled(sheet, CornerRadius::same(2), paper);
+                // Paper with a soft light-to-shadow gradient.
+                let top = style::lerp_color(paper, Color32::WHITE, 0.10);
+                let bottom = style::lerp_color(paper, Color32::BLACK, 0.10);
+                let mut mesh = egui::Mesh::default();
+                for (p, c) in [
+                    (sheet.left_top(), top),
+                    (sheet.right_top(), top),
+                    (sheet.right_bottom(), bottom),
+                    (sheet.left_bottom(), bottom),
+                ] {
+                    mesh.colored_vertex(p, c);
+                }
+                mesh.add_triangle(0, 1, 2);
+                mesh.add_triangle(0, 2, 3);
+                painter.add(mesh);
                 // Darker edges give the sheet some depth.
                 for i in 0..4 {
                     let a = 26 - i * 6;
@@ -593,7 +607,8 @@ impl EventView {
                 font
             };
             let align = match style.align {
-                TextAlign::Center if !multiline => Align2::CENTER_TOP,
+                TextAlign::Center if !multiline => Align2::CENTER_CENTER,
+                _ if !multiline => Align2::LEFT_CENTER,
                 _ => Align2::LEFT_TOP,
             };
             let te = if multiline {
@@ -637,7 +652,10 @@ impl EventView {
                 return None;
             }
             if resp.lost_focus() || ctrl_enter {
-                let edit = self.editing.take()?;
+                let mut edit = self.editing.take()?;
+                if ctrl_enter && edit.buffer.ends_with('\n') {
+                    edit.buffer.pop();
+                }
                 let changed = edit.buffer != value;
                 return changed.then_some(Committed {
                     text: edit.buffer,
@@ -744,13 +762,24 @@ impl EventView {
                 );
             }
             None => {
-                painter.rect_filled(rect, CornerRadius::same(2), Color32::from_rgb(74, 66, 52));
-                painter.rect_stroke(
-                    rect,
-                    CornerRadius::same(2),
-                    Stroke::new(1.0, Color32::from_black_alpha(90)),
-                    StrokeKind::Inside,
+                // A photo print: light border around a sepia plate.
+                let print = rect.shrink(6.0);
+                painter.add(
+                    Shadow {
+                        offset: [1, 3],
+                        blur: 8,
+                        spread: 0,
+                        color: Color32::from_black_alpha(90),
+                    }
+                    .as_shape(print, CornerRadius::same(2)),
                 );
+                painter.rect_filled(
+                    print,
+                    CornerRadius::same(2),
+                    Color32::from_rgb(236, 230, 214),
+                );
+                let plate = print.shrink(7.0);
+                painter.rect_filled(plate, CornerRadius::same(1), Color32::from_rgb(74, 66, 52));
                 painter.text(
                     rect.center() - vec2(0.0, 12.0),
                     Align2::CENTER_CENTER,
@@ -1314,15 +1343,8 @@ impl EventView {
             let n = model.options.len();
             for (i, o) in model.options.iter().enumerate() {
                 let selected = i == self.selected_option;
-                ui.horizontal(|ui| {
-                    let label = format!("{}.  {}", i + 1, o.text);
-                    let r = ui.add(
-                        egui::Button::selectable(selected, label)
-                            .min_size(vec2(ui.available_width() - 76.0, 24.0)),
-                    );
-                    if r.clicked() {
-                        self.selected_option = i;
-                    }
+                let row = vec2(ui.available_width(), 26.0);
+                ui.allocate_ui_with_layout(row, egui::Layout::right_to_left(Align::Center), |ui| {
                     let mut act =
                         |ui: &mut Ui, glyph: &str, what: &str, enabled: bool, k: usize| {
                             let b = style::icon_button(ui, glyph, what, enabled);
@@ -1342,13 +1364,7 @@ impl EventView {
                                 }
                             }
                         };
-                    act(
-                        ui,
-                        icon::ARROW_UP,
-                        &format!("Move “{}” up", o.text),
-                        i > 0,
-                        0,
-                    );
+                    act(ui, icon::TRASH, &format!("Remove “{}”", o.text), true, 2);
                     act(
                         ui,
                         icon::ARROW_DOWN,
@@ -1356,7 +1372,19 @@ impl EventView {
                         i + 1 < n,
                         1,
                     );
-                    act(ui, icon::TRASH, &format!("Remove “{}”", o.text), true, 2);
+                    act(
+                        ui,
+                        icon::ARROW_UP,
+                        &format!("Move “{}” up", o.text),
+                        i > 0,
+                        0,
+                    );
+                    let width = ui.available_width();
+                    if style::list_row(ui, selected, &format!("{}", i + 1), &o.text, width)
+                        .clicked()
+                    {
+                        self.selected_option = i;
+                    }
                 });
             }
             if n == 0 {

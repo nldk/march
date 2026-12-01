@@ -113,11 +113,16 @@ pub fn toggle(ui: &mut Ui, on: &mut bool, label: &str) -> Response {
         let off = ui.visuals().widgets.inactive.bg_fill;
         let fill = lerp_color(off, accent(ui), t);
         let radius = rect.height() / 2.0;
+        let stroke = if *on {
+            visuals.bg_stroke
+        } else {
+            Stroke::new(1.0, alpha(ui.visuals().text_color(), 70))
+        };
         ui.painter().rect(
             rect,
             CornerRadius::same(radius as u8),
             fill,
-            visuals.bg_stroke,
+            stroke,
             StrokeKind::Inside,
         );
         let x = egui::lerp(rect.left() + radius..=rect.right() - radius, t);
@@ -199,4 +204,48 @@ pub fn heading_font(ui: &Ui, size: f32) -> FontId {
         .get(&TextStyle::Heading)
         .map_or(egui::FontFamily::Proportional, |f| f.family.clone());
     FontId::new(size, family)
+}
+
+/// A selectable list row: a muted number, then the text, left aligned.
+pub fn list_row(ui: &mut Ui, selected: bool, number: &str, text: &str, width: f32) -> Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 26.0), Sense::click());
+    let label = text.to_owned();
+    response.widget_info(|| WidgetInfo::selected(Role::ListItem, true, selected, &label));
+    let visuals = ui.visuals();
+    let hover = ui
+        .ctx()
+        .animate_bool_responsive(response.id, response.hovered());
+    let fill = if selected {
+        visuals.selection.bg_fill
+    } else {
+        alpha(visuals.widgets.hovered.weak_bg_fill, (255.0 * hover) as u8)
+    };
+    ui.painter()
+        .rect_filled(rect, visuals.widgets.inactive.corner_radius, fill);
+    if selected {
+        let bar = egui::Rect::from_min_size(rect.min, Vec2::new(3.0, rect.height()));
+        ui.painter()
+            .rect_filled(bar, visuals.widgets.inactive.corner_radius, accent(ui));
+    }
+    let painter = ui.painter_at(rect);
+    painter.text(
+        rect.left_center() + Vec2::new(10.0, 0.0),
+        egui::Align2::LEFT_CENTER,
+        number,
+        FontId::monospace(12.0),
+        weak(ui),
+    );
+    let color = if selected {
+        visuals.strong_text_color()
+    } else {
+        visuals.text_color()
+    };
+    painter.text(
+        rect.left_center() + Vec2::new(28.0, 0.0),
+        egui::Align2::LEFT_CENTER,
+        text,
+        FontId::proportional(13.5),
+        color,
+    );
+    response
 }

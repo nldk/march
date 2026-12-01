@@ -75,9 +75,11 @@ fn escape_cancels_an_edit() {
 fn option_text_edit_replaces_the_name() {
     let mut h = harness(FakeHost::new(EXAMPLE));
     // First click selects the option, the second edits it.
-    h.get_by_label("Ignore it").click();
+    h.get_by_role_and_label(egui::Role::Button, "Ignore it")
+        .click();
     h.run_steps(2);
-    h.get_by_label("Ignore it").click();
+    h.get_by_role_and_label(egui::Role::Button, "Ignore it")
+        .click();
     h.run_steps(3);
     h.event(egui::Event::Text("Wait it out".into()));
     h.run_steps(2);
