@@ -9,7 +9,7 @@ use march_gamepack::GamePack;
 use march_gamepack::data::PackData;
 use march_studio_ui::{Selection, StudioCtx};
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 
 pub trait InspectorEnv {
@@ -156,7 +156,7 @@ impl InspectorEnv for StudioEnv<'_, '_> {
         };
         snap.diagnostics
             .iter()
-            .filter(|(p, _)| p == file || self.cx.ws.root().join(p) == PathBuf::from(file))
+            .filter(|(p, _)| p == file || self.cx.ws.root().join(p) == file)
             .map(|(_, d)| d.clone())
             .collect()
     }

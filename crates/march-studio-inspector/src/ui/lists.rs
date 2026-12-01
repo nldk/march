@@ -669,6 +669,8 @@ fn row_actions(ui: &mut Ui, first: bool, last: bool, negate: bool) -> RowAction 
 
 /// Draws items; `true` if anything changed.
 #[allow(clippy::too_many_arguments)]
+// Rows are drawn by index: the closures below borrow the list.
+#[allow(clippy::needless_range_loop)]
 fn items_ui(
     ui: &mut Ui,
     le: &ListEnv,
@@ -684,7 +686,7 @@ fn items_ui(
     let n = items.len();
     for i in 0..n {
         let rid = id.with(i);
-        let fill = if depth % 2 == 0 {
+        let fill = if depth.is_multiple_of(2) {
             pal.surface
         } else {
             pal.panel
@@ -857,10 +859,11 @@ fn row_ui(
                 row_icon(ui, group_icon(def.and_then(|d| d.group.as_deref())));
                 target_chips(ui, le, target);
                 row_label(ui, &def.map(call_label).unwrap_or_else(|| humanize(name)));
-                if args.len() <= 1 && def.is_none_or(|d| d.params.len() <= 1) {
-                    if call_args_ui(ui, le, id, args, def, true) {
-                        changed = true;
-                    }
+                if args.len() <= 1
+                    && def.is_none_or(|d| d.params.len() <= 1)
+                    && call_args_ui(ui, le, id, args, def, true)
+                {
+                    changed = true;
                 }
                 act = row_actions(ui, first, last, false);
             });
@@ -1165,6 +1168,8 @@ fn code_row(
 }
 
 /// Conditions joined with `&&`, with an add menu. `true` if changed.
+// Rows are drawn by index: the closures below borrow the list.
+#[allow(clippy::needless_range_loop)]
 fn conds_ui(
     ui: &mut Ui,
     le: &ListEnv,
@@ -1225,6 +1230,8 @@ fn conds_ui(
 }
 
 #[allow(clippy::too_many_arguments)]
+// Rows are drawn by index: the closures below borrow the list.
+#[allow(clippy::needless_range_loop)]
 fn cond_ui(
     ui: &mut Ui,
     le: &ListEnv,
@@ -1366,7 +1373,7 @@ fn cond_ui(
                         }
                         let (ch, a) = card(
                             &pal,
-                            if depth % 2 == 0 {
+                            if depth.is_multiple_of(2) {
                                 pal.panel
                             } else {
                                 pal.surface
@@ -1430,6 +1437,8 @@ fn cond_ui(
 }
 
 /// The value inputs of a call's arguments (with labels unless `inline`).
+// Rows are drawn by index: the closures below borrow the list.
+#[allow(clippy::needless_range_loop)]
 fn call_args_ui(
     ui: &mut Ui,
     le: &ListEnv,

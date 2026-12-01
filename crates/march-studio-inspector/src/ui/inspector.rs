@@ -514,10 +514,10 @@ fn field_ui(
                     }
                 }
             } else if sprite_field {
-                if let Some(t) = commit_text(ui, id, &v, 190.0, true, "sprite name") {
-                    if !t.trim().is_empty() {
-                        change = Some(Some(t.trim().to_owned()));
-                    }
+                if let Some(t) = commit_text(ui, id, &v, 190.0, true, "sprite name")
+                    && !t.trim().is_empty()
+                {
+                    change = Some(Some(t.trim().to_owned()));
                 }
             } else if value_input(ui, &le, id, &mut v, &kind) {
                 change = Some(Some(v));

@@ -375,7 +375,7 @@ impl RefsModel {
     pub fn parse(text: &str) -> Option<RefsModel> {
         let (src, e) = canonical_expr(text.trim())?;
         let whole = &src[e.span.start as usize..e.span.end as usize];
-        fn names(src: &str, e: &Expr, out: &mut Vec<String>) -> Option<()> {
+        fn names(e: &Expr, out: &mut Vec<String>) -> Option<()> {
             match &e.kind {
                 ExprKind::Path(p) if p.len() == 1 => {
                     out.push(p[0].text.clone());
@@ -386,32 +386,32 @@ impl RefsModel {
                     lhs,
                     rhs,
                 } => {
-                    names(src, lhs, out)?;
-                    names(src, rhs, out)
+                    names(lhs, out)?;
+                    names(rhs, out)
                 }
                 _ => None,
             }
         }
-        fn ands(src: &str, e: &Expr, out: &mut Vec<Vec<String>>) -> Option<()> {
+        fn ands(e: &Expr, out: &mut Vec<Vec<String>>) -> Option<()> {
             match &e.kind {
                 ExprKind::Binary {
                     op: BinaryOp::And,
                     lhs,
                     rhs,
                 } => {
-                    ands(src, lhs, out)?;
-                    ands(src, rhs, out)
+                    ands(lhs, out)?;
+                    ands(rhs, out)
                 }
                 _ => {
                     let mut g = Vec::new();
-                    names(src, e, &mut g)?;
+                    names(e, &mut g)?;
                     out.push(g);
                     Some(())
                 }
             }
         }
         let mut groups = Vec::new();
-        ands(&src, &e, &mut groups)?;
+        ands(&e, &mut groups)?;
         let m = RefsModel { groups };
         (m.print() == whole).then_some(m)
     }
