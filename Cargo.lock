@@ -2498,7 +2498,6 @@ name = "march-studio-inspector"
 version = "0.1.0"
 dependencies = [
  "egui 0.37.0",
- "egui-phosphor",
  "egui_kittest",
  "image",
  "march-diagnostics",

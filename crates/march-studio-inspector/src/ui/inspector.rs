@@ -12,10 +12,10 @@ use crate::model::lexicon::humanize;
 use crate::model::source::{DeclView, Doc, SourceError};
 use crate::model::values::{ValueKind, kind_of_type};
 use egui::{Id, RichText, Ui};
-use egui_phosphor::regular as icon;
 use march_diagnostics::Severity;
 use march_edit::DeclPath;
 use march_ir::construct::{BodyCtx, ClauseKind, ConstructSchema, FieldSchema, ForKind, NameKind};
+use march_studio_ui::icons as icon;
 
 #[derive(Default)]
 pub struct InspectorState {

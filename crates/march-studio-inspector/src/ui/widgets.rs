@@ -3,8 +3,8 @@
 use super::style::Palette;
 use egui::text::LayoutJob;
 use egui::{Color32, FontId, Id, Margin, Response, RichText, Sense, Stroke, TextEdit, Ui};
-use egui_phosphor::regular as icon;
 use march_diagnostics::FileId;
+use march_studio_ui::icons as icon;
 use march_syntax::lexer::{TokenKind, lex};
 
 pub const LABEL_WIDTH: f32 = 136.0;

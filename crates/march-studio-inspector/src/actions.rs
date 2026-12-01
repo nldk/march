@@ -2,7 +2,6 @@
 //! apply them through the [`InspectorEnv`]. Refused (with a message, no
 //! operation) for generated declarations and files with syntax errors.
 
-use crate::BODY;
 use crate::env::InspectorEnv;
 use crate::model::edit;
 use crate::model::rows::{Item, print_block};
@@ -70,14 +69,14 @@ pub fn set_attribute(
     apply(env, decl, edit::set_attribute(decl, name, args))
 }
 
-/// Replaces a block (or the body, [`BODY`]) with statements text.
+/// Replaces a block (or the body, [`crate::BODY`]) with statements text.
 pub fn set_statements(
     env: &mut dyn InspectorEnv,
     decl: &DeclPath,
     block: &str,
     stmts: &str,
 ) -> bool {
-    if block != BODY {
+    if !crate::is_body(block) {
         return apply(env, decl, edit::set_block(decl, block, stmts));
     }
     if let Some(why) = refusal(env, decl) {

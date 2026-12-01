@@ -8,7 +8,6 @@ use common::*;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use march_edit::EditOp;
-use march_studio_inspector::ui::style::{install_icon_font, preview_visuals};
 use march_studio_inspector::{EffectList, Inspector};
 use march_studio_ui::ThemeKind;
 use std::path::PathBuf;
@@ -20,7 +19,7 @@ fn example(name: &str) -> String {
 fn framed(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
     let installed = ui.data(|d| d.get_temp::<bool>(egui::Id::unique("fonts")));
     if installed.is_none() {
-        install_icon_font(ui.ctx());
+        march_studio_ui::install_fonts(ui.ctx());
         ui.data_mut(|d| d.insert_temp(egui::Id::unique("fonts"), true));
     }
     let fill = ui.visuals().panel_fill;
@@ -47,7 +46,7 @@ fn add_menu_click_emits_edit() {
             .with_accessibility_check(false)
             .with_size(egui::vec2(480.0, 600.0))
             .build_ui(|ui| {
-                ui.ctx().set_visuals(preview_visuals(ThemeKind::Wartime));
+                march_studio_ui::Theme::get(ThemeKind::Wartime).apply(ui.ctx());
                 framed(ui, |ui| EffectList::ui_env(ui, &mut env, &focus, "reward"));
             });
         harness.run();
@@ -120,7 +119,7 @@ fn screenshot(
         .with_pixels_per_point(1.5)
         .wgpu()
         .build_ui(|ui| {
-            ui.ctx().set_visuals(preview_visuals(kind));
+            march_studio_ui::Theme::get(kind).apply(ui.ctx());
             framed(ui, |ui| insp.ui_env(ui, &mut env));
         });
     harness.run();
@@ -153,7 +152,7 @@ fn inspector_screenshots() {
             kind,
             "event_conditions.march",
             &[("event", "CrisisInBrussels")],
-            egui::vec2(460.0, 1500.0),
+            egui::vec2(460.0, 2300.0),
             false,
         );
     }

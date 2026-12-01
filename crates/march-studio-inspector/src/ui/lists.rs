@@ -16,11 +16,11 @@ use crate::model::values::{
     source_text,
 };
 use egui::{Id, RichText, Ui};
-use egui_phosphor::regular as icon;
 use march_edit::DeclPath;
 use march_gamepack::data::{CallDef, PackData, ParamDef, Sugar};
 use march_ir::construct::{BlockCtx, BodyCtx, ClauseKind, ForKind};
 use march_ir::types::Type;
+use march_studio_ui::icons as icon;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -130,7 +130,7 @@ fn mode_of(env: &dyn InspectorEnv, decl: &DeclPath, block: &str) -> Mode {
     let Some(s) = schemas.get(&view.keyword) else {
         return Mode::Effect;
     };
-    if block == BODY {
+    if crate::is_body(block) {
         return match s.body {
             BodyCtx::Trigger => Mode::Trigger,
             _ => Mode::Effect,
@@ -163,7 +163,7 @@ pub fn block_list(
         }
     };
     let mode = mode.unwrap_or_else(|| mode_of(env, decl, block));
-    let text = if block == BODY {
+    let text = if crate::is_body(block) {
         view.body.clone()
     } else {
         view.block(block).unwrap_or_default().to_owned()

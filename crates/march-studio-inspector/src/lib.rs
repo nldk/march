@@ -21,8 +21,14 @@ pub use env::{InspectorEnv, StudioEnv, pack_schemas};
 use march_edit::DeclPath;
 use march_studio_ui::StudioCtx;
 
-/// Block name meaning "the declaration's own body statements".
-pub const BODY: &str = "";
+/// Block name meaning "the declaration's own body statements" (as in
+/// `march-edit`'s `SetBlock`); `""` is accepted too.
+pub const BODY: &str = "body";
+
+/// `block` names the body statements (`"body"` or `""`).
+pub fn is_body(block: &str) -> bool {
+    block == BODY || block.is_empty()
+}
 
 #[derive(Default)]
 pub struct Inspector {
