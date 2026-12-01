@@ -11,6 +11,7 @@
 //! The output keeps the input's BOM and its line-ending style (CRLF if the
 //! first line ending is CRLF).
 
+use std::cell::Cell;
 use std::collections::HashMap;
 
 use march_diagnostics::{Diagnostic, FileId, Severity, Span};
@@ -26,7 +27,11 @@ pub fn format(text: &str) -> Result<String, Vec<Diagnostic>> {
     }
     let mut f = Formatter {
         src: text,
-        comments: parsed.comments.into_iter().map(|s| (s, false)).collect(),
+        comments: parsed
+            .comments
+            .into_iter()
+            .map(|s| (s, Cell::new(UNPRINTED)))
+            .collect(),
         parens: parsed.parens,
         brace_open: parsed.brace_open,
     };
@@ -76,7 +81,11 @@ pub fn format_node(text: &str, start: u32, end: u32) -> Option<String> {
     let nodes = find_list(vec![top], start, end)?;
     let mut f = Formatter {
         src: text,
-        comments: parsed.comments.into_iter().map(|s| (s, false)).collect(),
+        comments: parsed
+            .comments
+            .into_iter()
+            .map(|s| (s, Cell::new(UNPRINTED)))
+            .collect(),
         parens: parsed.parens,
         brace_open: parsed.brace_open,
     };
@@ -203,10 +212,16 @@ impl<'a> Node<'a> {
     }
 }
 
+/// How a comment was printed.
+const UNPRINTED: u8 = 0;
+const PRINTED: u8 = 1;
+/// After the value it follows, on the same line.
+const INLINE: u8 = 2;
+
 struct Formatter<'a> {
     src: &'a str,
-    /// Comment spans with an "already printed" flag.
-    comments: Vec<(Span, bool)>,
+    /// Comment spans with how they were printed ([`UNPRINTED`], …).
+    comments: Vec<(Span, Cell<u8>)>,
     parens: HashMap<(u32, u32), (u32, u32)>,
     brace_open: HashMap<u32, u32>,
 }
@@ -240,18 +255,18 @@ impl<'a> Formatter<'a> {
         let first = self.comments.partition_point(|(s, _)| s.start < a);
         (first..self.comments.len())
             .take_while(|&i| self.comments[i].0.start < b)
-            .filter(|&i| !self.comments[i].1)
+            .filter(|&i| self.comments[i].1.get() == UNPRINTED)
             .collect()
     }
 
     fn take_comment(&mut self, i: usize) -> String {
-        self.comments[i].1 = true;
+        self.comments[i].1.set(PRINTED);
         self.text(self.comments[i].0).trim_end().to_owned()
     }
 
     fn mark_comment(&mut self, span: Span) {
-        if let Some(c) = self.comments.iter_mut().find(|(s, _)| *s == span) {
-            c.1 = true;
+        if let Some(c) = self.comments.iter().find(|(s, _)| *s == span) {
+            c.1.set(PRINTED);
         }
     }
 
@@ -395,10 +410,12 @@ impl<'a> Formatter<'a> {
         let (inner, opener) = self.list(open + 1, close, nodes, true);
         let sep = if header.is_empty() { "" } else { " " };
         let one_line = newlines(self.slice(open, close)) == 0;
+        // Comments printed inline after a value (`f(x /* note */)`) keep
+        // the block on one line.
         let has_comments = self
             .comments
             .iter()
-            .any(|(s, _)| s.start > open && s.start < close);
+            .any(|(s, how)| s.start > open && s.start < close && how.get() != INLINE);
         if inner.is_empty() && opener.is_none() {
             return vec![format!("{header}{sep}{{}}")];
         }
@@ -780,10 +797,34 @@ impl<'a> Formatter<'a> {
     }
 
     fn expr(&self, e: &Expr) -> String {
-        match self.unparen(e.span) {
+        let mut s = match self.unparen(e.span) {
             Some(inner) => format!("({})", self.expr_kind(e, inner)),
             None => self.expr_kind(e, e.span),
+        };
+        if let Some(c) = self.inline_comment(e.span.end) {
+            s.push(' ');
+            s.push_str(c);
         }
+        s
+    }
+
+    /// A `/* … */` comment on one line right after a value ending at `end`
+    /// (spaces between): it stays after the value, e.g. a name written by
+    /// the map picker (`State(6) /* Flanders */`). Marked printed.
+    fn inline_comment(&self, end: u32) -> Option<&'a str> {
+        let i = self.comments.partition_point(|(s, _)| s.start < end);
+        let (span, how) = self.comments.get(i)?;
+        let text = self.text(*span);
+        let gap = self.slice(end, span.start);
+        if how.get() != UNPRINTED
+            || !gap.chars().all(|c| c == ' ' || c == '\t')
+            || !text.starts_with("/*")
+            || text.contains(['\n', '\r'])
+        {
+            return None;
+        }
+        how.set(INLINE);
+        Some(text)
     }
 
     /// An operand that needs parentheses at precedence `min` gets them even
