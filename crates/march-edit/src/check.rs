@@ -193,6 +193,7 @@ impl Worker {
                     output: None,
                     notes: Vec::new(),
                     game: None,
+                    pack: None,
                 };
             }
             Err(e) => return failed(req.version, e.to_string()),
@@ -214,8 +215,7 @@ impl Worker {
                     }
                 }
             };
-        let game_arc = self.game_data(pack.as_ref(), &req.options.game);
-        let game = (*game_arc).clone();
+        let game = self.game_data(pack.as_ref(), &req.options.game);
         diags.extend(self.game.as_ref().map(|g| g.2.clone()).unwrap_or_default());
         let assets = self.assets(&project);
         diags.extend(
@@ -225,15 +225,21 @@ impl Worker {
                 .unwrap_or_default(),
         );
 
-        let checked =
-            march_driver::check_project_full(&project, &variant, pack.as_ref(), game, &assets);
+        let checked = march_driver::check_project_full(
+            &project,
+            &variant,
+            pack.as_ref(),
+            GameData::clone(&game),
+            &assets,
+        );
         diags.extend(checked.all_diagnostics());
         CheckSnapshot {
             version: req.version,
             diagnostics: located(&project.sources, diags),
             output: Some(Arc::new(checked.output)),
             notes,
-            game: Some(game_arc),
+            game: Some(game),
+            pack: Some(pack),
         }
     }
 
@@ -367,5 +373,6 @@ fn failed(version: u64, message: String) -> CheckSnapshot {
         output: None,
         notes: Vec::new(),
         game: None,
+        pack: None,
     }
 }

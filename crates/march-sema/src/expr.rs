@@ -174,6 +174,11 @@ impl<'a> Checker<'a> {
     }
 
     fn this_scope(&mut self, cx: &Ctx, span: Span) -> Option<ScopeVal> {
+        if !cx.has_scope()
+            && let Some(sv) = &self.subject
+        {
+            return Some(sv.clone());
+        }
         if !cx.has_scope() {
             self.error(
                 codes::WRONG_SCOPE,
@@ -326,6 +331,8 @@ impl<'a> Checker<'a> {
             if let Some(v) = self.scope_member(cx, &this, n, span) {
                 return (v, 1);
             }
+        } else if let Some(v) = self.subject_member(cx, n, span) {
+            return (v, 1);
         }
         match expect {
             Some(Type::Enum(e)) => {
@@ -370,6 +377,24 @@ impl<'a> Checker<'a> {
             self.error(codes::UNKNOWN_NAME, format!("unknown name `{n}`"), span);
         }
         (TExpr::error(span), 1)
+    }
+
+    /// `name` as a member of the standalone condition's subject
+    /// ([`Checker::subject`]): a property of the game object, or a member
+    /// of its scope type. Never reports an error (the name may mean
+    /// something else).
+    fn subject_member(&mut self, cx: &Ctx, name: &str, span: Span) -> Option<TExpr> {
+        let sv = self.subject.clone()?;
+        let ty = sv.ty.clone()?;
+        if let ScopeBase::Literal(id) = &sv.base
+            && let Some(v) = self.game_prop(&ty, id, name, span)
+        {
+            return Some(v);
+        }
+        if self.is_reference_only(Some(&ty)) || !self.member_scopes(name).contains(&ty) {
+            return None;
+        }
+        self.scope_member(cx, &sv, name, span)
     }
 
     /// Scope types where `name` is a property, link, iterator, variable or
@@ -472,7 +497,13 @@ impl<'a> Checker<'a> {
     }
 
     /// Compile-time lists of game objects (`states`, `countries`).
-    fn comptime_list(&mut self, name: &str, span: Span) -> Option<TExpr> {
+    pub(crate) fn comptime_list(&mut self, name: &str, span: Span) -> Option<TExpr> {
+        let kind = self.comptime_list_kind(name)?;
+        Some(self.game_list(&kind, span))
+    }
+
+    /// The game object kind of the compile-time list `name` (`State`).
+    pub(crate) fn comptime_list_kind(&self, name: &str) -> Option<String> {
         let mut kind = self
             .pack
             .comptime_lists()
@@ -487,7 +518,13 @@ impl<'a> Checker<'a> {
                 .find(|s| s.list.as_deref() == Some(name))
                 .map(|s| s.name.clone());
         }
-        let kind = kind?;
+        kind
+    }
+
+    /// Every game object of `kind` as a compile-time list, in game order:
+    /// scope values for scope types, else identifiers.
+    pub(crate) fn game_list(&self, kind: &str, span: Span) -> TExpr {
+        let kind = kind.to_owned();
         let objs = self.game.list(&kind);
         let (items, elem) = if self.is_scope_type(&kind) {
             (
@@ -502,11 +539,7 @@ impl<'a> Checker<'a> {
                 Type::Ident,
             )
         };
-        Some(TExpr::constant(
-            Value::List(items),
-            Type::List(Box::new(elem)),
-            span,
-        ))
+        TExpr::constant(Value::List(items), Type::List(Box::new(elem)), span)
     }
 
     /// `State(6)`: a game object of a scope type.
