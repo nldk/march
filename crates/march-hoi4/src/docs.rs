@@ -3,12 +3,11 @@
 //! with untyped (`raw`) parameters. The result is cached per game version
 //! and never committed or shipped (Paradox's content, spec §7.3).
 
-use crate::install::home;
 use crate::manifest::PackManifest;
-use march_gamepack::Os;
 use march_gamepack::data::{
     CallDef, PackData, PackError, ParamDef, ParamType, ScopeDef, ValueDef, camel_case,
 };
+use march_gamepack::platform::UserDirs;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -111,6 +110,7 @@ fn parse_calls(text: &str, scopes: &mut Vec<ScopeDef>) -> Vec<CallDef> {
                     bare_literal: false,
                     list: None,
                     equals_trigger: None,
+                    every_effect: None,
                 });
             }
             call_scopes.push(march);
@@ -265,21 +265,15 @@ fn value_scope(game: &str, data: &mut PackData) -> String {
         bare_literal: false,
         list: None,
         equals_trigger: None,
+        every_effect: None,
     });
     name
 }
 
 /// `<user cache>/march/packs/hoi4`.
 pub fn default_cache_dir() -> Option<PathBuf> {
-    let base = match Os::current() {
-        Os::Linux => std::env::var_os("XDG_CACHE_HOME")
-            .map(PathBuf::from)
-            .filter(|p| p.is_absolute())
-            .or_else(|| home().map(|h| h.join(".cache")))?,
-        Os::MacOs => home()?.join("Library/Caches"),
-        Os::Windows => PathBuf::from(std::env::var_os("LOCALAPPDATA")?),
-    };
-    Some(base.join("march/packs/hoi4"))
+    let base = UserDirs::current().cache?;
+    Some(base.join("march").join("packs").join("hoi4"))
 }
 
 fn io_err(path: &Path) -> impl FnOnce(std::io::Error) -> PackError + '_ {

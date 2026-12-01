@@ -548,3 +548,73 @@ fn bad_output_path_is_rejected() {
     assert_eq!(codes(&out), vec!["E1204"; 6]);
     assert_eq!(paths(&out), vec!["fine/ok.txt", "loc/english/m.yml"]);
 }
+
+fn var(
+    name: &str,
+    scope: &str,
+    ty: march_ir::types::Type,
+    default: PdxValue,
+) -> march_ir::ir::IrVar {
+    march_ir::ir::IrVar {
+        name: name.into(),
+        scope: scope.into(),
+        ty,
+        default: IrArg::Const(default),
+        span: sp(0, 1),
+    }
+}
+
+#[test]
+fn variable_defaults_are_set_when_a_game_starts() {
+    use march_ir::types::{Type, UnitKind};
+    let mut inp = input(vec![]);
+    inp.vars = vec![
+        var(
+            "m__a",
+            "Thing",
+            Type::Fixed(UnitKind::Percent),
+            fixed("0.1"),
+        ),
+        var(
+            "m__zero",
+            "Thing",
+            Type::Int(UnitKind::None),
+            PdxValue::Int(0),
+        ),
+        var("m__p", "Place", Type::Int(UnitKind::None), PdxValue::Int(3)),
+        var("m__b", "Thing", Type::Int(UnitKind::None), PdxValue::Int(5)),
+        var("m__on", "Thing", Type::Bool, ident("yes")),
+        var("m__off", "Thing", Type::Bool, ident("no")),
+    ];
+    let out = generate(&inp, &registry(), &TestPack::with_startup());
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    // Grouped per scope type in declaration order; zero defaults are the
+    // game's own; Bool `true` is the number 1.
+    assert_eq!(
+        file(&out, "start/m_start.txt"),
+        "hooks = {\n\ton_start = {\n\t\trun = {\n\
+         \t\t\tevery_thing = {\n\
+         \t\t\t\tset_var = {\n\t\t\t\t\tm__a = 0.1\n\t\t\t\t}\n\
+         \t\t\t\tset_var = {\n\t\t\t\t\tm__b = 5\n\t\t\t\t}\n\
+         \t\t\t\tset_var = {\n\t\t\t\t\tm__on = 1\n\t\t\t\t}\n\
+         \t\t\t}\n\
+         \t\t\tevery_place = {\n\
+         \t\t\t\tset_var = {\n\t\t\t\t\tm__p = 3\n\t\t\t\t}\n\
+         \t\t\t}\n\
+         \t\t}\n\t}\n}\n"
+    );
+}
+
+#[test]
+fn no_startup_file_without_nonzero_defaults() {
+    use march_ir::types::{Type, UnitKind};
+    let mut inp = input(vec![]);
+    inp.vars = vec![var(
+        "m__z",
+        "Thing",
+        Type::Int(UnitKind::None),
+        PdxValue::Int(0),
+    )];
+    let out = generate(&inp, &registry(), &TestPack::with_startup());
+    assert!(paths(&out).is_empty(), "{:?}", paths(&out));
+}

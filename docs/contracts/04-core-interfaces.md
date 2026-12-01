@@ -16,6 +16,7 @@ registry.
 | `march-project` | `mod.toml`, `march.lock`, `march.ids.toml`, naming, output layout, source maps | E |
 | `march-gamepack` | pack data format, `GamePack` and `LoweringHook` traits | D |
 | `march-preview` | game-agnostic tree preview model (`TreePreview`) and self-contained HTML/SVG renderer (spec §10) | preview |
+| `march-map` | game-agnostic map data for MARCH Studio: `MapSource` trait (implemented by packs, `GamePack::map_source`), `MapInput`, `Map` (province raster `ProvinceRaster` of `u32` ids top-down, `Province` with bbox/pixels/centroid/label/neighbours/coastal, `State`, `Country`, `Region`, lookups pixel → province → state → owner/controller, `palette(ColorMode)` per province id for GPU colouring), border segments (`borders`, `state_outline`, `country_outline`, `BorderKind` Province < State < Country < Coast), binary cache (`load_cached`, `cache_path`: `<pack cache>/<version>/map.bin`, SHA-256 fingerprint of version + input sizes/mtimes), edits (`MapEdit`, `Map::apply` → inverse, `Map::edited`), BMP read/write; problems in game data are `MapWarning`s, no diagnostic codes | Studio |
 | `march-hoi4` | the HOI4 game pack (only crate allowed to name HOI4) | D |
 | `march-cli` | the `march` binary | E (LSP subcommand: H) |
 | `march-driver` | the compile stage: parse → `march_sema::check` → `march_codegen::generate` as a `march_build::compiler::Compiler` (`Driver`), `check_project` for `march preview`, `lsp::SemaSemantics` for the language server | integration |
@@ -36,6 +37,7 @@ march-hoi4 ──► march-gamepack ──► march-ir ──► march-pdx ─�
                      ├──► march-project ──► march-diagnostics
                      └──► march-preview (no dependencies)
                      └──► march-assets ──► march-pdx, march-project
+                     └──► march-map (no MARCH dependencies; sha2, thiserror)
 march-syntax ──► march-diagnostics
 ```
 
@@ -157,6 +159,13 @@ snippets) is track E/H's job; `LineIndex` maps offsets to line/column.
   `TempOp` are trigger-side temporaries for arithmetic inside conditions
   (`VariableSyntax::temp_*`). `march-check` records temporaries as variable
   writes and never game values (contract 1 §5.3).
+- `ir::IrArg::ScopedVar { name, scope }` — another scope's variable read
+  where the game reads variables (`BEL.m__readiness`); `march-check`
+  records it as a read of `name`.
+- `ir::IrVar` (`CheckOutput::vars`, `CodegenInput::vars`) — an `extend`
+  variable; `needs_init()` when its default is not 0/`no`: code generation
+  sets it in `GamePack::startup_effects` (contract 2 §6) and `march-check`
+  counts that as a write (W1103).
 - `construct::ConstructRegistry::resolve(namespace_path, keyword)` — searches
   namespaces in order. In v1 the path is just `[pack_id]`.
 
@@ -178,7 +187,7 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E0107 | top-level raw block without `@file` | 1 §10 |
 | E0108 | number literal too large (does not fit in 64 bits) | 1 §2.4 |
 | E0109 | code nested too deeply (more than 100 levels of expressions, statements, bodies or items); the rest of the file is not parsed | 1 |
-| E0201 | unknown name | 1 |
+| E0201 | unknown name (also an `extern … : x` whose `x` is neither a type nor a `Bool` field of the kind's construct) | 1, 1 §9.3 |
 | W0201 | project module shadows a library name | 1 §3.1 |
 | E0301 | effect/trigger/property not valid in this scope | 1 §7 |
 | E0302 | type mismatch | 1 §5 |
@@ -251,9 +260,9 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E0203 | name defined twice in one module (among items active in this build) | 1 §3 |
 | E0307 | bad call arguments: missing, unknown or duplicate named argument, too many | 1 §6 |
 | E0308 | cannot assign: not a `var`, property or variable, or the property lacks that operator | 1 §7 |
-| E0309 | runtime value not possible here: a property without a readable game value (`manpower`: no `[[property]] value`), arithmetic at compile time, another scope's variable, a runtime trigger function argument | 1 §5.3 |
+| E0309 | runtime value not possible here: a property without a readable game value (`manpower`: no `[[property]] value`), arithmetic at compile time, a runtime trigger function argument | 1 §5.3 |
 | E0310 | effect used as a condition, or trigger used as a statement | 1 §7 |
-| E0311 | `extend var` default is not zero/`false` (the game starts variables at 0; no initialiser in v1) | 1 §9.2 |
+| E0311 | `extend var` default is not zero/`false` and the pack cannot set it at game start (no `startup_effects`, or no `every_effect` for the scope type: HOI4 `Character`) | 1 §9.2 |
 | W0301 | game object not checked: no game data (degraded mode, once per object) | 2 §3 |
 | E0404 | compile-time evaluation failed (overflow, division by zero, index out of range, loop limit 100000, work limit 2000000 steps, string over 1 MiB, list over 1000000 values) | 1 §6, §9.3 |
 | E0405 | constant or `@if` condition depends on itself | 1 §3.2 |

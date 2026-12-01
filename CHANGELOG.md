@@ -30,16 +30,25 @@ stop with E0906.
   values `armyExperience`, `navyExperience`, `airExperience`,
   `navalFactories`, and every documented game value after
   `march pack sync`. `manpower` stays unreadable (E0309).
+- Another scope's `extend` variable in calculations and comparisons:
+  `readiness += BEL.readiness * 2` reads `BEL.m__readiness`;
+  `capital.supply` is copied inside the capital (no more E0309).
 - `effect`, `trigger` and `comptime fn` functions with defaults and named
   arguments; inlined or emitted as scripted effects/triggers automatically
   (`@inline`, `@scriptedEffect` to force).
 - Compile-time classes with single inheritance that generate content;
-  `extend Country { var … }` for persistent variables and methods.
+  `extend Country { var … }` for persistent variables and methods;
+  non-zero defaults (`var readiness: Percent = 10%`) are set for every
+  country or state when a new game starts (`on_startup` in
+  `common/on_actions/<mod_id>_on_actions.txt`).
 - `const`, `comptime { }` blocks over the game's states and countries,
   `static assert`.
 - Attributes: `@id`, `@renamedFrom`, `@layout`, `@deprecated`, `@allow`,
   `@debugOnly`, `@inline`, `@scriptedEffect`, `@if`, `@file`.
-- `extern` declarations for content defined by the base game or other mods.
+- `extern` declarations for content defined by the base game or other mods;
+  `extern event X = "other.5": news` for another mod's news event.
+- `fire(StateEvent, triggerFor: Controller)` writes the state event's
+  `trigger_for` (`Controller`, `Owner`, `Occupied`, `From`, `Prev`, `Root`).
 - Build variants with `@if(mod("…"))` and `@if(debug)`.
 - `paradox { }` raw script as statement, condition or whole file.
 - Modules (one per file), `import`, `pub`.
@@ -60,6 +69,14 @@ stop with E0906.
 - Game data for compile-time code: states (owner, category, manpower, name)
   and country tags from the installed game.
 
+- Map data for MARCH Studio (`march-map`, through `GamePack::map_source`):
+  the province bitmap as a GPU-ready id raster, provinces (neighbours,
+  coast, terrain, label positions), 1936 states (owner, controller, cores,
+  claims, buildings, victory points), country colours and names, strategic
+  regions, border segments by kind, a binary cache (warm load 0.14 s) and
+  an edit model with undo. `cargo run -p march-map --example render` draws
+  the political map.
+
 ### Tool
 
 - `march new`, `build`, `check`, `install`, `watch` (with in-game reload
@@ -73,7 +90,9 @@ stop with E0906.
   save games working.
 - `march.ids.toml`: stable event numbers; `@renamedFrom`/`@id` to keep them.
 - Assets: PNG icons to `.dds` with generated sprite files (focus icons with
-  shine, ideas, others); flags to the game's three TGA sizes.
+  shine, ideas, others), DXT5-compressed (DXT1 when opaque) like the game's
+  interface textures, about a quarter of the uncompressed size; flags to
+  the game's three TGA sizes.
 - Translations through `loc/translations.csv`, with missing and outdated
   reports.
 - Checks: events nothing fires, unreachable focuses, flags set but never
@@ -85,6 +104,12 @@ stop with E0906.
 - The HOI4 pack is compiled into the binary: `cargo install --path
   crates/march-cli` gives a self-contained `march`; `MARCH_PACKS_DIR` or a
   `packs/` folder next to the binary override it.
+- Linux, Windows and macOS: on Windows the mod folder follows the
+  Documents folder wherever it is (also when OneDrive moved it), Steam is
+  found through the registry, and coloured output works in the classic
+  console; on macOS the mod folder is `~/Documents/Paradox Interactive/…`
+  and Steam is found in `~/Library/Application Support/Steam`.
+  `scripts/cross-check.sh` checks that everything compiles for both.
 
 ### Editor
 

@@ -608,15 +608,33 @@ impl<'a> Checker<'a> {
                     march_pdx::PdxValue::Int(0) | march_pdx::PdxValue::Fixed(march_pdx::Fixed(0))
                 )
             ) || matches!(&default, march_ir::ir::IrArg::Const(march_pdx::PdxValue::Ident(s)) if s == "no");
-            if !zero && let Some(e) = self.ext_vars[i].default {
-                self.error(
-                    codes::VAR_DEFAULT,
-                    "a variable's default must be zero (or `false`): the game starts every \
-                     variable at 0 and MARCH does not initialise variables yet",
-                    e.span,
-                );
-            }
             let scope = self.ext_vars[i].scope.clone();
+            if !zero && let Some(e) = self.ext_vars[i].default {
+                let startup = self.pack.startup_effects(&self.input.mod_id).is_some();
+                let every = self
+                    .data
+                    .scopes
+                    .iter()
+                    .any(|s| s.name == scope && s.every_effect.is_some());
+                if !(startup && every) {
+                    let why = if startup {
+                        format!("the game pack has no effect that reaches every {scope}")
+                    } else {
+                        "the game pack cannot run effects when a game starts".to_owned()
+                    };
+                    self.push(
+                        Diagnostic::error(
+                            codes::VAR_DEFAULT,
+                            format!(
+                                "a {scope} variable's default must be zero (or `false`): the \
+                                 game starts every variable at 0, and {why} to set another value"
+                            ),
+                            e.span,
+                        )
+                        .with_help("set the starting value in an effect instead"),
+                    );
+                }
+            }
             self.out_vars.push(march_ir::ir::IrVar {
                 name: game,
                 scope,
@@ -717,14 +735,7 @@ impl<'a> Checker<'a> {
                     .as_ref()
                     .and_then(crate::attrs::plain_text)
                     .unwrap_or_else(|| x.name.text.clone());
-                // `extern event X: State`: the scope it is for / lives on.
-                let mut attrs = std::collections::BTreeMap::new();
-                if let Some(t) = &x.ty
-                    && let [name] = t.name.as_slice()
-                    && self.is_scope_type(&name.text)
-                {
-                    attrs.insert("scope".to_owned(), name.text.clone());
-                }
+                let attrs = self.extern_attrs(x, &kind).unwrap_or_default();
                 TExpr::constant(
                     Value::Ref {
                         kind: kind.clone(),
@@ -747,7 +758,48 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Game-side names of active externs (for the checks).
+    /// What an extern's `: X` tells about it, as `Value::Ref::attrs`:
+    /// `extern event X: State` gives `scope = State` (the scope it is for /
+    /// lives on); `extern event X: news` gives `news = yes` (a `Bool` field
+    /// of the construct defining the kind). `Err(name)` for a name that
+    /// is neither (nor any other type).
+    pub(crate) fn extern_attrs(
+        &self,
+        x: &march_syntax::ast::ExternDecl,
+        kind: &str,
+    ) -> Result<std::collections::BTreeMap<String, String>, march_syntax::ast::Ident> {
+        let mut attrs = std::collections::BTreeMap::new();
+        let Some(t) = &x.ty else { return Ok(attrs) };
+        let [name] = t.name.as_slice() else {
+            return Ok(attrs);
+        };
+        if self.is_scope_type(&name.text) {
+            attrs.insert("scope".to_owned(), name.text.clone());
+        } else if self.bool_fields_of(kind).contains(&name.text) {
+            attrs.insert(name.text.clone(), "yes".to_owned());
+        } else if self.basic_type(t).is_err() {
+            return Err(name.clone());
+        }
+        Ok(attrs)
+    }
+
+    /// `Bool` fields of the construct that defines reference kind `kind`.
+    fn bool_fields_of(&self, kind: &str) -> Vec<String> {
+        self.schemas
+            .registry
+            .iter()
+            .filter(|s| s.defines.as_deref() == Some(kind))
+            .flat_map(|s| {
+                s.fields
+                    .iter()
+                    .filter(|f| f.ty == Type::Bool)
+                    .map(|f| f.name.clone())
+            })
+            .collect()
+    }
+
+    /// Game-side names of active externs (for the checks). Reports an
+    /// extern `: x` that is neither a scope type nor a `Bool` field (E0201).
     pub fn collect_externals(&mut self) {
         for i in 0..self.items.len() {
             let Def::Extern(x) = self.items[i].def else {
@@ -755,6 +807,33 @@ impl<'a> Checker<'a> {
             };
             let conds = self.items[i].conds.clone();
             if self.conds_active(&conds) {
+                let kind = ref_kind(&x.kind.text);
+                if let Err(name) = self.extern_attrs(x, &kind) {
+                    let fields: Vec<String> = self
+                        .bool_fields_of(&kind)
+                        .iter()
+                        .map(|f| format!("`{f}`"))
+                        .collect();
+                    let help = if fields.is_empty() {
+                        "after `:` write a scope type (`: Country`, `: State`)".to_owned()
+                    } else {
+                        format!(
+                            "after `:` write a scope type (`: State`) or one of {}",
+                            fields.join(", ")
+                        )
+                    };
+                    self.push(
+                        march_diagnostics::Diagnostic::error(
+                            codes::UNKNOWN_NAME,
+                            format!(
+                                "`{}` is neither a scope type nor a Bool field of `{}`",
+                                name.text, x.kind.text
+                            ),
+                            name.span,
+                        )
+                        .with_help(help),
+                    );
+                }
                 let game = x
                     .game_name
                     .as_ref()
