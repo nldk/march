@@ -7,13 +7,12 @@ pub mod fonts;
 #[doc(hidden)]
 pub mod gallery;
 pub mod highlight;
+pub mod icons;
 pub mod sprites;
 mod theme;
 mod toasts;
 pub mod widgets;
 
-/// Phosphor icons (regular weight), e.g. `icons::FLOPPY_DISK`.
-pub use egui_phosphor::regular as icons;
 pub use fonts::install_fonts;
 pub use sprites::SpriteCache;
 pub use theme::{Metrics, Palette, Theme, ThemeKind, contrast, luminance};

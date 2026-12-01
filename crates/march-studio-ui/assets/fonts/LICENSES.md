@@ -21,5 +21,9 @@ are kept. Libre Baskerville is unmodified.
 | `JetBrainsMono-Regular.ttf` | JetBrains Mono, © 2020 The JetBrains Mono Project Authors | v2.304 (PUA and ligatures removed), `fonts/ttf/` of https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304 | OFL 1.1 — `OFL-JetBrainsMono.txt` |
 | `LibreBaskerville-Variable.ttf` | Libre Baskerville, © 2012 The Libre Baskerville Project Authors, Reserved Font Name "Libre Baskerville" | `ofl/librebaskerville/LibreBaskerville[wght].ttf` from https://github.com/google/fonts (file renamed only; font data unmodified) | OFL 1.1 — `OFL-LibreBaskerville.txt` |
 
-Icons come from the Phosphor icon font shipped inside the `egui-phosphor`
-crate (MIT; Phosphor icons themselves are MIT).
+Icons: `Phosphor-Regular.ttf` is the Phosphor icon font (regular weight),
+© 2020–2023 Phosphor Icons, MIT licence (`LICENSE-Phosphor.txt`), taken
+unmodified from `res/Phosphor.ttf` of the `egui-phosphor` 0.14.0 crate. The
+code point constants in `src/icons.rs` come from the same crate (MIT,
+© 2023 Romet Tagobert). Both are vendored because egui-phosphor 0.14 is
+built against egui 0.36 and would pull a second egui into the Studio.

@@ -1,6 +1,6 @@
 //! The Phosphor icons the shell uses (one icon font, no emoji; spec §8a).
 
-pub use egui_phosphor::regular::{
+pub use march_studio_ui::icons::{
     ARROW_SQUARE_OUT, ARROW_U_UP_LEFT, ARROW_U_UP_RIGHT, ARROW_UP, ARROWS_CLOCKWISE, BROOM,
     CARET_DOWN, CARET_RIGHT, CHECK_CIRCLE, CLOCK_COUNTER_CLOCKWISE, CUBE, DOT, EYE, FILE_CODE,
     FILE_TEXT, FLAG, FLASK, FLOPPY_DISK, FOLDER, FOLDER_OPEN, FOLDER_PLUS, FOLDER_SIMPLE, FUNCTION,

@@ -305,38 +305,21 @@ pub fn apply_look(ctx: &Context, look: Look) {
 }
 
 /// egui's fonts plus Phosphor (the Studio installs its own; track 2).
-/// `false`: Phosphor was not found, icons will be missing.
 pub fn install_fonts(ctx: &Context) -> bool {
     let mut fonts = egui::FontDefinitions::default();
-    if let Some(bytes) = phosphor_font() {
-        fonts.font_data.insert(
-            "phosphor".into(),
-            Arc::new(egui::FontData::from_owned(bytes)),
-        );
-        for fam in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
-            fonts
-                .families
-                .entry(fam)
-                .or_default()
-                .push("phosphor".into());
-        }
-        ctx.set_fonts(fonts);
-        return true;
+    fonts.font_data.insert(
+        "phosphor".into(),
+        Arc::new(egui::FontData::from_static(
+            march_studio_ui::fonts::PHOSPHOR,
+        )),
+    );
+    for fam in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+        fonts
+            .families
+            .entry(fam)
+            .or_default()
+            .push("phosphor".into());
     }
     ctx.set_fonts(fonts);
-    false
-}
-
-/// Phosphor's font from the local cargo registry (the Studio bundles it).
-fn phosphor_font() -> Option<Vec<u8>> {
-    let home = std::env::var_os("CARGO_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cargo")))?;
-    for entry in fs::read_dir(home.join("registry/src")).ok()?.flatten() {
-        let p = entry.path().join("egui-phosphor-0.14.0/res/Phosphor.ttf");
-        if let Ok(b) = fs::read(p) {
-            return Some(b);
-        }
-    }
-    None
+    true
 }

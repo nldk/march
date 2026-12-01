@@ -16,6 +16,8 @@ const INTER: &[u8] = include_bytes!("../assets/fonts/Inter-Regular.ttf");
 const INTER_SEMIBOLD: &[u8] = include_bytes!("../assets/fonts/Inter-SemiBold.ttf");
 const JETBRAINS_MONO: &[u8] = include_bytes!("../assets/fonts/JetBrainsMono-Regular.ttf");
 const LIBRE_BASKERVILLE: &[u8] = include_bytes!("../assets/fonts/LibreBaskerville-Variable.ttf");
+/// The Phosphor icon font (regular), for hosts that build their own fonts.
+pub const PHOSPHOR: &[u8] = include_bytes!("../assets/fonts/Phosphor-Regular.ttf");
 
 /// The font definitions the Studio uses; egui's own fonts stay as fallbacks.
 pub fn font_definitions() -> FontDefinitions {
@@ -46,7 +48,7 @@ pub fn font_definitions() -> FontDefinitions {
     );
     add(
         "phosphor",
-        FontData::from_static(egui_phosphor::bytes::regular::FONT).tweak(FontTweak {
+        FontData::from_static(PHOSPHOR).tweak(FontTweak {
             y_offset_factor: 0.06,
             ..FontTweak::default()
         }),

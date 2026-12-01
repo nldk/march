@@ -6,9 +6,6 @@ license.workspace = true
 
 [dependencies]
 egui.workspace = true
-# Only the icon constants and font bytes are used: egui-phosphor 0.14 is built
-# against egui 0.36, so the font is registered by `fonts.rs` for egui 0.37.
-egui-phosphor.workspace = true
 image.workspace = true
 march-edit.workspace = true
 march-diagnostics.workspace = true
