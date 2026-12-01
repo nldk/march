@@ -2580,12 +2580,9 @@ dependencies = [
  "march-diagnostics",
  "march-driver",
  "march-edit",
-<<<<<<< HEAD
- "march-map",
-=======
  "march-gamepack",
  "march-hoi4",
->>>>>>> main
+ "march-map",
  "march-pdx",
  "march-syntax",
  "tempfile",
