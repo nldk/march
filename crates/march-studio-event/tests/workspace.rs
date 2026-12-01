@@ -83,3 +83,30 @@ fn editor_ops_apply_to_the_real_workspace() {
     let (_, diags) = march_syntax::parse(march_diagnostics::FileId(0), &text2);
     assert!(diags.is_empty(), "{diags:?}\n{text2}");
 }
+
+/// The Studio host tells a missing picture from a real one by asking the
+/// sprite cache (`is_missing`), not by comparing textures.
+#[test]
+fn studio_host_reports_missing_sprites() {
+    use march_studio_event::host::EventHost;
+    let tmp = tempfile::tempdir().unwrap();
+    let mut ws = workspace(tmp.path());
+    image::RgbaImage::from_pixel(4, 4, image::Rgba([200, 10, 10, 255]))
+        .save(tmp.path().join("pic.png"))
+        .unwrap();
+    let mut selection = march_studio_ui::Selection::None;
+    let theme = march_studio_ui::Theme::get(march_studio_ui::ThemeKind::Wartime);
+    let mut sprites = march_studio_ui::SpriteCache::new(None, tmp.path().to_owned());
+    let mut toasts = march_studio_ui::Toasts::default();
+    let mut cx = march_studio_ui::StudioCtx {
+        ws: &mut ws,
+        selection: &mut selection,
+        theme: &theme,
+        sprites: &mut sprites,
+        toasts: &mut toasts,
+    };
+    let ctx = egui::Context::default();
+    assert!(cx.sprite(&ctx, "GFX_no_such_picture").is_none());
+    let tex = cx.sprite(&ctx, "pic.png").expect("image path loads");
+    assert_eq!(tex.size(), [4, 4]);
+}

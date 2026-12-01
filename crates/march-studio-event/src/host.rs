@@ -31,10 +31,6 @@ pub trait EventHost {
     fn condition_list(&mut self, ui: &mut egui::Ui, decl: &DeclPath, clause: &str, source: &str);
 }
 
-/// A sprite name no game or mod has: what `SpriteCache` returns for it is
-/// its placeholder.
-const PROBE: &str = "\u{1}march-studio/missing-sprite-probe";
-
 impl EventHost for StudioCtx<'_> {
     fn source(&self, file: &Path) -> Option<&str> {
         self.ws.document(file).map(|d| d.text.as_str())
@@ -73,9 +69,8 @@ impl EventHost for StudioCtx<'_> {
     }
 
     fn sprite(&mut self, ctx: &egui::Context, name: &str) -> Option<egui::TextureHandle> {
-        let placeholder = self.sprites.texture(ctx, PROBE);
         let tex = self.sprites.texture(ctx, name);
-        (tex.id() != placeholder.id() && tex.size() != placeholder.size()).then_some(tex)
+        (!self.sprites.is_missing(name)).then_some(tex)
     }
 
     fn effect_list(&mut self, ui: &mut egui::Ui, decl: &DeclPath, block: &str, _source: &str) {

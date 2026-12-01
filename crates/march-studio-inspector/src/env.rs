@@ -140,12 +140,8 @@ impl InspectorEnv for StudioEnv<'_, '_> {
         *self.cx.selection = Selection::Decl(decl);
     }
     fn sprite(&mut self, ctx: &egui::Context, name: &str) -> Option<egui::TextureHandle> {
-        // `SpriteCache` answers a missing sprite with its placeholder: the
-        // texture of a name no game has tells which one that is.
-        const PROBE: &str = "\u{1}march-studio/missing-sprite-probe";
-        let placeholder = self.cx.sprites.texture(ctx, PROBE);
         let tex = self.cx.sprites.texture(ctx, name);
-        (tex.id() != placeholder.id()).then_some(tex)
+        (!self.cx.sprites.is_missing(name)).then_some(tex)
     }
     fn error(&mut self, msg: String) {
         self.cx.toasts.error(msg);
