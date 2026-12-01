@@ -200,3 +200,45 @@ fn bool_variable_in_if() {
     ));
     assert_clean(&out);
 }
+
+// ---- calls ---------------------------------------------------------------
+
+const GROW: &str = "extend Country {\n    effect grow() { politicalPower += 1 }\n    effect growTwice() {\n        grow()\n        grow()\n    }\n}\n";
+
+#[test]
+fn bare_extend_method_call_in_the_current_scope() {
+    let out = run(&format!("{GROW}{}", in_option("grow()\ngrowTwice()")));
+    assert_clean(&out);
+    let e = option_effects(&out, "m.1");
+    assert!(
+        e.iter().all(|x| matches!(x, IrEffect::CallScripted { .. })),
+        "{e:?}"
+    );
+}
+
+#[test]
+fn bare_extend_method_of_another_scope_type_is_an_error() {
+    let text = format!(
+        "extend State {{\n    effect develop() {{ infrastructure += 1 }}\n}}\n{}",
+        in_option("develop()")
+    );
+    let out = run(&text);
+    assert_code(&out, "E0301");
+}
+
+#[test]
+fn free_effect_runs_in_another_scope() {
+    let text = "effect dividend() { politicalPower += 1 }\ntrigger rich() -> Bool {\n    return politicalPower > 100\n}\nevent S for State State(6) {\n    title = \"T\"\n    desc = \"D\"\n    option \"O\" when (owner.rich()) { owner.dividend() }\n}\n";
+    let out = run(text);
+    assert_clean(&out);
+    let e = option_effects(&out, "m.1");
+    let IrEffect::Scoped { body, .. } = &e[0] else {
+        panic!("{e:?}")
+    };
+    assert!(matches!(body[0], IrEffect::CallScripted { .. }), "{body:?}");
+    let Some(march_ir::ir::IrClause::Trigger(t)) = decl(&out, "m.1.option1").clauses.get("when")
+    else {
+        panic!()
+    };
+    assert!(matches!(t, IrTrigger::Scoped { .. }), "{t:?}");
+}

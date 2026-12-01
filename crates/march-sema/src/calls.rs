@@ -108,8 +108,32 @@ impl<'a> Checker<'a> {
         } else {
             None
         };
+        // `grow()` inside a Country scope: an `extend Country` method, like
+        // bare variables.
+        if let Some(sv) = &this {
+            let ty = sv.ty.clone();
+            if let Some(fid) = self.find_method(ty.as_deref(), n, cx.module) {
+                return self.call_fn(cx, fid, None, None, args, span);
+            }
+            if let Some(m) = self.private_method(ty.as_deref(), n, cx.module) {
+                self.private_error(n, m, name.span);
+                return TExpr::error(span);
+            }
+        }
         if let Some(v) = self.pack_call(cx, this, name, args, span) {
             return v;
+        }
+        if let Some(t) = self.method_scope(n, cx.module) {
+            let here = cx.scope_ty().unwrap_or_else(|| "this".into());
+            self.push(
+                march_diagnostics::Diagnostic::error(
+                    codes::WRONG_SCOPE,
+                    format!("`{n}` is a {t} method, not valid in a {here} scope"),
+                    name.span,
+                )
+                .with_help(format!("call it on a {t}: `x.{n}()`")),
+            );
+            return TExpr::error(span);
         }
         let mut d = march_diagnostics::Diagnostic::error(
             codes::UNKNOWN_NAME,
@@ -209,6 +233,15 @@ impl<'a> Checker<'a> {
             if let Some(m) = self.private_method(sv.ty.as_deref(), n, cx.module) {
                 self.private_error(n, m, name.span);
                 return TExpr::error(span);
+            }
+            // `owner.dividend()`: a free effect/trigger run in that scope.
+            if let Some(id) = self.lookup_item(cx.module, n)
+                && let Def::Fn(fid) = self.items[id].def
+                && self.fns[fid].owner == Owner::Free
+                && self.fns[fid].decl.kind != FnKind::Comptime
+            {
+                self.note_item_ref(id, name.span);
+                return self.call_fn(cx, fid, Some(sv), None, args, span);
             }
             if let Some(v) = self.pack_call(cx, Some(sv.clone()), name, args, span) {
                 return v;
@@ -329,6 +362,15 @@ impl<'a> Checker<'a> {
                     && f.module != module
             })
             .map(|f| f.module)
+    }
+
+    /// The scope type of a visible `extend` method `name` (any type).
+    fn method_scope(&mut self, name: &str, module: usize) -> Option<String> {
+        let fid = self.find_method(None, name, module)?;
+        match &self.fns[fid].owner {
+            Owner::Extend(t) => Some(t.clone()),
+            _ => None,
+        }
     }
 
     // ---- argument binding -------------------------------------------------

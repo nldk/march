@@ -738,6 +738,10 @@ event StrongBelgium for Country BEL {
 Parameters have types; defaults (`amount: Int = 1`) make them optional;
 callers can name them (`amount: 2`).
 
+An `effect` or `trigger` runs in the scope it is called in. Put a scope in
+front to run it somewhere else: in a state event, `owner.industrialDividend()`
+runs `industrialDividend` for the state's owner (`owner = { … }`).
+
 Functions are an organising tool: MARCH decides what reaches the game files.
 A small function or one used once is pasted in place; a large one used in
 many places becomes one scripted effect or scripted trigger; an unused one
@@ -825,6 +829,10 @@ country (or state) when a new game starts, in
 the variable existed, and countries that appear later in a game (released
 nations, civil wars), still start at 0. Characters cannot get a default
 (error E0311).
+
+Inside a country scope, methods are called like variables are read,
+without `this.`: `mobilize(2)` in a focus reward or in another `extend
+Country` method is `this.mobilize(2)`.
 
 Another country's variable reads like any value: `warReadiness +=
 GER.warReadiness / 2`.

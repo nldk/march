@@ -72,6 +72,9 @@ stop with E0906.
   (was `set_variable = { x = yes }`, which the game does not read) and are
   conditions on their own: `when (banned)` → `check_variable = { x > 0 }`
   (was "expected Bool, found Bool").
+- `extend` methods can be called without `this.` in their scope
+  (`advanceReforms()`), and a free `effect`/`trigger` can run in another
+  scope: `owner.industrialDividend()`.
 
 ### HOI4 game pack
 

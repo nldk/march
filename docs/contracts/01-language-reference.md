@@ -300,6 +300,9 @@ block       = "{" { stmt } "}" ;
   grows exponentially.
 - Calls: `name(arg, arg, key: value)`. Named arguments after positional ones.
   Defaults from the parameter list.
+- `scope.f(…)` with a free `effect`/`trigger` `f` runs `f` in that scope
+  (`owner.industrialDividend()` → `owner = { <f> }`); methods of the
+  scope's type and then pack effects of the same name come first.
 - Emission rules (spec §5.4): small or single-use → inlined; large and
   multi-use → one scripted effect/trigger; unused → dropped; const result →
   result only. `@inline` / `@scriptedEffect` force it. "Small" threshold is
@@ -534,6 +537,11 @@ extend      = "extend" type "{" { [ "pub" ] ( "var" ident ":" type [ "=" expr ] 
   (`check_variable = { m__banned > 0 }`).
 - Functions inside `extend` are methods; `this` is the extended scope.
   `BEL.mobilize(2)`.
+- A bare call `mobilize(2)` in a scope of the extended type calls the
+  method on the current scope (`this.mobilize(2)`), like bare variables.
+  Lookup order of a bare call: locals, items and imports, builtins, scope
+  constructors, methods of the current scope type, pack effects/triggers.
+  A method of another scope type only is E0301.
 
 ### 9.3 Compile-time code
 ```
