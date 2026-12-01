@@ -2184,10 +2184,15 @@ dependencies = [
 name = "march-edit"
 version = "0.1.0"
 dependencies = [
+ "march-build",
  "march-diagnostics",
+ "march-driver",
  "march-gamepack",
+ "march-hoi4",
  "march-sema",
  "march-syntax",
+ "notify",
+ "tempfile",
 ]
 
 [[package]]
