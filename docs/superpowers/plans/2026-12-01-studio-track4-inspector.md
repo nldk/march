@@ -37,7 +37,7 @@
 
 - [x] Test `labels_fill_entries_from_any_file` (both merge orders; own label wins).
 - [x] Implement fields + `[[label]]`; fix struct literals in march-check/march-build tests and march-hoi4 docs.rs.
-- [ ] Data (delegated): ~150 labelled effects/triggers chosen from `ui_usage` counts; groups Politics, Stability & war support, Industry & buildings, Military, Diplomacy, Ideas & characters, Flags & variables, Events & flow. Tests `ui_entries_are_defined_once` (non-ignored) and the extended ignored docs test (param names appear in the docs section).
+- [x] Data (delegated): ~150 labelled effects/triggers chosen from `ui_usage` counts; groups Politics, Stability & war support, Industry & buildings, Military, Diplomacy, Ideas & characters, Flags & variables, Events & flow. Tests `ui_entries_are_defined_once` (non-ignored) and the extended ignored docs test (param names appear in the docs section).
 
 ### Task 2: Locate declarations and canonical text (`src/model/source.rs`)
 
@@ -46,40 +46,40 @@
 - DeclPath segment name: identifier text, a string name's plain text, `#<n>` (1-based among same keyword) for `name none` constructs.
 - `SourceError::{Broken(String), NotFound}`.
 
-- [ ] Tests: `finds_nested_option_by_text_name`, `canonical_block_text_matches_formatter`, `broken_file_is_reported`.
+- [x] Tests: `finds_nested_option_by_text_name`, `canonical_block_text_matches_formatter`, `broken_file_is_reported`.
 
 ### Task 3: Effect rows (`src/model/rows.rs`)
 
 **Produces:** `enum Row { Property{target, name, op, value}, Call{target, name, args: Vec<(Option<String>, String)>}, If{branches: Vec<(Vec<Cond>, Block)>, els: Option<Block>}, For{var, iter, filter: Option<Vec<Cond>>, body: Block}, Code(String), Comment(String) }` wrapped in `RowItem { row, blank_before, trailing: Option<String> }`; `Block { items, one_line }`; `parse_effects(stmts_text, &RowCtx) -> Vec<RowItem>`; `print_effects(&[RowItem]) -> String`. `RowCtx` holds the pack data (known properties/effects decide row vs code row).
 
-- [ ] Test `effect_rows_round_trip_examples`: every effect block / option body / function body in `examples/valid/*.march` → `print(parse(t)) == t`.
-- [ ] Tests `unknown_statements_become_code_rows`, `rows_keep_comments_and_blank_lines`, `editing_a_row_keeps_code_rows`.
+- [x] Test `effect_rows_round_trip_examples`: every effect block / option body / function body in `examples/valid/*.march` → `print(parse(t)) == t`.
+- [x] Tests `unknown_statements_become_code_rows`, `rows_keep_comments_and_blank_lines`, `editing_a_row_keeps_code_rows`.
 
 ### Task 4: Condition rows and reference chips (`src/model/conds.rs`)
 
 **Produces:** `enum Cond { Compare{target, name, op, value}, Flag{target, name}, Call{target, name, args}, Not(Box<Cond>), Group{op: And|Or, items, parens}, Code(String) }`; `parse_condition_expr(&str) -> Vec<Cond>` (top-level `&&` list), `print_condition_expr`, `parse_trigger_block` / `print_trigger_block`; `RefsModel { groups: Vec<Vec<String>> }` (AND of OR groups) with `parse_refs(text, any: bool) -> Option<RefsModel>` and `print_refs`.
 
-- [ ] Tests `condition_rows_round_trip_examples` (all clauses + trigger blocks of examples), `conditions_round_trip_with_parens`, `refs_round_trip`.
+- [x] Tests `condition_rows_round_trip_examples` (all clauses + trigger blocks of examples), `conditions_round_trip_with_parens`, `refs_round_trip`.
 
 ### Task 5: "+ add" catalog (`src/model/catalog.rs`)
 
 **Produces:** `Catalog::build(pack: &PackData, scope: Option<&str>, ctx: ListCtx) -> Catalog` with `groups: Vec<(String, Vec<CatalogEntry{label, detail, template: String, search: String}>)>`; labelled groups in the spec order, "Other" last; structural entries (If/else, For each …, All of/Any of/Not, MARCH code) in "Events & flow"; `Catalog::filter(&self, query) -> Catalog`.
 
-- [ ] Tests `grouped_menu_contains_labelled_entries` (e.g. "Add political power" under Politics for Country effects), `templates_parse_as_rows`, `filter_matches_label_and_name`.
+- [x] Tests `grouped_menu_contains_labelled_entries` (e.g. "Add political power" under Politics for Country effects), `templates_parse_as_rows`, `filter_matches_label_and_name`.
 
 ### Task 6: Edit operations (`src/model/edit.rs`, `src/env.rs`)
 
 **Produces:** `trait InspectorEnv { text, pack, schemas, decl_read_only, refs_of_kind, apply, select, sprite, notify_error }`; `StudioEnv<'a>(&mut StudioCtx)`; pure op builders `set_field`, `set_clause`, `set_block`, `set_body` (ReplaceText over the loose-statement range), `set_attribute`, `add_child`, `remove_child`, `move_child` (ReplaceText swap), `rename`.
 
-- [ ] Tests (fake env): `field_edit_emits_set_field`, `reward_row_edit_emits_set_block`, `option_body_edit_emits_replace_text`, `child_reorder_swaps_text`, `broken_file_emits_no_edits`.
+- [x] Tests (fake env): `field_edit_emits_set_field`, `reward_row_edit_emits_set_block`, `option_body_edit_emits_replace_text`, `child_reorder_swaps_text`, `broken_file_emits_no_edits`.
 
 ### Task 7: UI (`src/ui/*`) and screenshots
 
 Palette per theme (Wartime: #1f1d17/#26231b/#4a4433/brass #c9a75a, radius 3; Slate: #1b1e24/#22262d/blue #2d6cdf, radius 6), section headers, field rows, typed inputs (number+unit, enum/ref combo with search, bool toggle, icon picker with sprite + 🗺 reserved button for scope fields), row frames with phosphor icons, add menu popup with search, code boxes with syntax colouring from `march_syntax::lexer` and parse errors, read-only banner.
 
-- [ ] `tests/screens.rs` (ignored: needs a GPU): render the focus `Industry` and the event `CrisisInBrussels` inspectors in both themes to `target/studio-screens/inspector-{focus,event}-{wartime,slate}.png`; look at them.
-- [ ] Kittest interaction test `add_menu_click_emits_edit` (no GPU needed).
+- [x] `tests/screens.rs` (ignored: needs a GPU): render the focus `Industry` and the event `CrisisInBrussels` inspectors in both themes to `target/studio-screens/inspector-{focus,event}-{wartime,slate}.png`; look at them.
+- [x] Kittest interaction test `add_menu_click_emits_edit` (no GPU needed).
 
 ### Task 8: Finish
 
-- [ ] `git merge main`; `cargo test --workspace`; `cargo clippy --all-targets -- -D warnings`; `cargo fmt --check`.
+- [x] `git merge main`; `cargo test --workspace`; `cargo clippy --all-targets -- -D warnings`; `cargo fmt --check`.
