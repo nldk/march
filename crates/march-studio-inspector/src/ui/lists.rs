@@ -138,6 +138,7 @@ fn mode_of(env: &dyn InspectorEnv, decl: &DeclPath, block: &str) -> Mode {
     }
     match s.blocks.iter().find(|b| b.name == block).map(|b| b.ctx) {
         Some(BlockCtx::Trigger) => Mode::Trigger,
+        Some(BlockCtx::Modifier) => Mode::Modifier,
         _ => Mode::Effect,
     }
 }
@@ -276,6 +277,7 @@ pub fn statements_ui(
                 let label = match mode {
                     Mode::Effect => "Add effect",
                     Mode::Trigger => "Add condition",
+                    Mode::Modifier => "Add modifier",
                 };
                 ui.allocate_ui(egui::vec2(ui.available_width() - 120.0, 24.0), |ui| {
                     if let Some(t) = add_menu(ui, le, id, mode, scope, label) {
@@ -1022,6 +1024,28 @@ fn row_ui(
                 changed = true;
             }
         }
+        Row::Modifier { name, value } => {
+            ui.horizontal(|ui| {
+                let m = le.data.modifiers.iter().find(|m| &m.march_name == name);
+                let group = m.map(|m| m.group.as_str()).filter(|g| !g.is_empty());
+                row_icon(ui, group_icon(group));
+                let label = match m {
+                    Some(m) if !m.label.is_empty() => m.label.clone(),
+                    _ => humanize(name),
+                };
+                let r = ui.label(RichText::new(label).color(pal.text).size(13.0));
+                if let Some(m) = m {
+                    r.on_hover_text(format!("{} · {}", m.march_name, m.game_name));
+                }
+                let kind = m
+                    .map(crate::model::values::kind_of_modifier)
+                    .unwrap_or(ValueKind::Raw);
+                if value_input(ui, le, id.with("v"), value, &kind) {
+                    changed = true;
+                }
+                act = row_actions(ui, first, last, false);
+            });
+        }
         Row::Cond(c) => {
             let (ch, a) = cond_ui(ui, le, id, c, scope, first, last, depth);
             changed |= ch;
@@ -1099,6 +1123,7 @@ fn nested(
             let label = match mode {
                 Mode::Effect => "+ effect",
                 Mode::Trigger => "+ condition",
+                Mode::Modifier => "+ modifier",
             };
             if let Some(Template::Text(t)) = add_menu(ui, le, id, mode, scope, label) {
                 body.items.extend(parse_block(&t, mode, &le.lex));
@@ -1148,7 +1173,7 @@ fn code_row(
         .data(|d| d.get_temp::<String>(buf_id))
         .unwrap_or_else(|| t.clone());
     let err = match mode {
-        Mode::Effect => parses(&buf).err(),
+        Mode::Effect | Mode::Modifier => parses(&buf).err(),
         Mode::Trigger => parses(&format!("if ({buf}) {{}}")).err(),
     };
     let rows = buf.lines().count().clamp(1, 12);
@@ -1573,6 +1598,71 @@ pub fn value_input(
                 return set_value(value, b.to_string());
             }
             false
+        }
+        ValueKind::List(item) => {
+            let Some(mut items) = crate::model::values::list_items(value) else {
+                return match commit_text(ui, id, value, 160.0, true, "[ … ]") {
+                    Some(v) => set_value(value, v.trim().to_owned()),
+                    None => false,
+                };
+            };
+            let mut out = false;
+            let mut remove = None;
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
+                for (i, it) in items.iter().enumerate() {
+                    let r = ui.add(
+                        egui::Button::new(
+                            RichText::new(format!("{it}  {}", icon::X))
+                                .size(12.0)
+                                .color(pal.text),
+                        )
+                        .fill(pal.surface)
+                        .corner_radius(10.0),
+                    );
+                    r.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Remove {it}"))
+                    });
+                    if r.on_hover_text("Remove").clicked() {
+                        remove = Some(i);
+                    }
+                }
+                let opts: Vec<String> = match item.as_ref() {
+                    ValueKind::Enum(e) => enum_values(le.data, e)
+                        .into_iter()
+                        .map(|v| v.0.clone())
+                        .filter(|o| !items.contains(o))
+                        .collect(),
+                    ValueKind::Ref(k) => le.refs.get(k).cloned().unwrap_or_default(),
+                    _ => Vec::new(),
+                };
+                if opts.is_empty() {
+                    if let Some(v) = commit_text(ui, id.with("add"), "", 110.0, true, "+ add")
+                        && !v.trim().is_empty()
+                    {
+                        items.push(v.trim().to_owned());
+                        out = true;
+                    }
+                } else if let Some(v) = picker(ui, id.with("add"), icon::PLUS, &opts, "add") {
+                    items.push(v);
+                    out = true;
+                }
+            });
+            if let Some(i) = remove {
+                items.remove(i);
+                out = true;
+            }
+            if out {
+                *value = crate::model::values::list_text(&items);
+            }
+            out
+        }
+        ValueKind::Enum(e) if enum_values(le.data, e).is_empty() => {
+            // Values from the installed game only (traits, sub-ideologies).
+            match commit_text(ui, id, value, 140.0, true, e) {
+                Some(v) => set_value(value, v.trim().to_owned()),
+                None => false,
+            }
         }
         ValueKind::Enum(e) => {
             let opts: Vec<String> = enum_values(le.data, e)

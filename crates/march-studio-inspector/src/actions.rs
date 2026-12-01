@@ -43,16 +43,64 @@ pub fn apply(env: &mut dyn InspectorEnv, decl: &DeclPath, op: EditOp) -> bool {
     }
 }
 
+/// `Some(result)` when `decl` is an unnamed child (`advisor { … }`),
+/// which march-edit does not know: the edit is a text rewrite, checked to
+/// parse before it is applied.
+fn unnamed_edit(
+    env: &mut dyn InspectorEnv,
+    decl: &DeclPath,
+    part: edit::Part,
+    value: Option<&str>,
+) -> Option<bool> {
+    let text = env.text(&decl.file)?;
+    let schemas = env.schemas();
+    let doc = Doc::parse_with(&text, &schemas).ok()?;
+    let node = doc.orig_node(decl)?;
+    if !matches!(node, Node::Unnamed { .. }) {
+        return None;
+    }
+    let op = match edit::unnamed_set(&doc, decl, schemas.get(node.keyword()), part, value) {
+        Ok(op) => op,
+        Err(_) if value.is_none() => return Some(false),
+        Err(e) => {
+            env.error(format!("Cannot edit this: {e:?}"));
+            return Some(false);
+        }
+    };
+    if let EditOp::ReplaceText {
+        start,
+        end,
+        text: t,
+        ..
+    } = &op
+    {
+        let mut new = text.clone();
+        new.replace_range(*start as usize..*end as usize, t);
+        if let Err(SourceError::Broken(m)) = Doc::parse(&new) {
+            env.error(format!("That value is not valid MARCH: {m}"));
+            return Some(false);
+        }
+    }
+    Some(apply(env, decl, op))
+}
+
 pub fn set_field(
     env: &mut dyn InspectorEnv,
     decl: &DeclPath,
     field: &str,
     value: Option<String>,
 ) -> bool {
+    if let Some(r) = unnamed_edit(env, decl, edit::Part::Field(field), value.as_deref()) {
+        return r;
+    }
     apply(env, decl, edit::set_field(decl, field, value))
 }
 
 pub fn set_clause(env: &mut dyn InspectorEnv, decl: &DeclPath, clause: &str, expr: &str) -> bool {
+    let value = (!expr.trim().is_empty()).then_some(expr);
+    if let Some(r) = unnamed_edit(env, decl, edit::Part::Clause(clause), value) {
+        return r;
+    }
     apply(
         env,
         decl,
@@ -77,6 +125,9 @@ pub fn set_statements(
     stmts: &str,
 ) -> bool {
     if !crate::is_body(block) {
+        if let Some(r) = unnamed_edit(env, decl, edit::Part::Block(block), Some(stmts)) {
+            return r;
+        }
         return apply(env, decl, edit::set_block(decl, block, stmts));
     }
     if let Some(why) = refusal(env, decl) {
@@ -179,7 +230,13 @@ pub fn add_child(env: &mut dyn InspectorEnv, parent: &DeclPath, keyword: &str) -
             let n = edit::unique_name("New option", &taken);
             (format!("{keyword} {}", crate::model::text::quote(&n)), n)
         }
-        Some(NameKind::None) => (keyword.to_owned(), format!("#{}", taken.len() + 1)),
+        Some(NameKind::None) => {
+            let segment = match taken.len() {
+                0 => String::new(),
+                n => format!("#{}", n + 1),
+            };
+            (keyword.to_owned(), segment)
+        }
         _ => {
             let base: String = {
                 let mut c = keyword.chars();
@@ -217,6 +274,14 @@ pub fn add_child(env: &mut dyn InspectorEnv, parent: &DeclPath, keyword: &str) -
 }
 
 pub fn remove(env: &mut dyn InspectorEnv, decl: &DeclPath) -> bool {
+    // Unnamed children (`advisor { … }`) are removed as text.
+    if let Some(text) = env.text(&decl.file)
+        && let Ok(doc) = Doc::parse_with(&text, &env.schemas())
+        && let Some(Node::Unnamed { .. }) = doc.orig_node(decl)
+        && let Ok(op) = edit::remove_text(&doc, decl)
+    {
+        return apply(env, decl, op);
+    }
     apply(env, decl, edit::remove(decl))
 }
 

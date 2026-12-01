@@ -48,7 +48,7 @@ fn corpus_blocks() -> Vec<(String, String, Mode)> {
     let schemas = schemas();
     let mut out = Vec::new();
     for (name, text) in examples() {
-        let doc = Doc::parse(&text).unwrap();
+        let doc = Doc::parse_with(&text, &schemas).unwrap();
         for p in all_paths(&doc, &name) {
             let v = doc.view(&p, &schemas).unwrap();
             let Some(schema) = schemas.get(&v.keyword) else {
@@ -58,6 +58,7 @@ fn corpus_blocks() -> Vec<(String, String, Mode)> {
                 let mode = match schema.blocks.iter().find(|x| &x.name == b).unwrap().ctx {
                     BlockCtx::Effect => Mode::Effect,
                     BlockCtx::Trigger => Mode::Trigger,
+                    BlockCtx::Modifier => Mode::Modifier,
                 };
                 out.push((format!("{name} {p:?} block {b}"), stmts.clone(), mode));
             }
@@ -146,7 +147,7 @@ fn condition_rows_round_trip_examples() {
     let lex = lex();
     let mut checked = 0;
     for (name, text) in examples() {
-        let doc = Doc::parse(&text).unwrap();
+        let doc = Doc::parse_with(&text, &schemas).unwrap();
         for p in all_paths(&doc, &name) {
             let v = doc.view(&p, &schemas).unwrap();
             let Some(schema) = schemas.get(&v.keyword) else {

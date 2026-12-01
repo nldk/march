@@ -7,7 +7,9 @@
 //! and the advanced code box use `ReplaceText` on spans of the current
 //! text, indented like their surroundings.
 
-use super::source::{Doc, EntryRole, Node, SourceError, entry_role, loose_region};
+use super::source::{
+    Doc, EntryRole, Node, SourceError, StmtRole, entry_role, loose_region, stmt_role,
+};
 use super::text::{indent_rest, line_indent};
 use march_edit::{DeclPath, EditOp};
 use march_ir::construct::ConstructSchema;
@@ -187,6 +189,120 @@ pub fn set_body(
         format!("\n{}\n{base}", lines_with(&inner_indent, &all))
     };
     Ok(replace(decl, open + 1, close, new))
+}
+
+/// A field, clause or block of an unnamed child (`advisor { … }`).
+#[derive(Debug, Clone, Copy)]
+pub enum Part<'a> {
+    Field(&'a str),
+    Clause(&'a str),
+    Block(&'a str),
+}
+
+/// Sets (`Some`) or removes (`None`) a field, clause or block of the
+/// unnamed child `decl` by rewriting its text (march-edit does not know
+/// these children). Values are MARCH text; block values are statements.
+pub fn unnamed_set(
+    doc: &Doc,
+    decl: &DeclPath,
+    schema: Option<&ConstructSchema>,
+    part: Part,
+    value: Option<&str>,
+) -> Result<EditOp, SourceError> {
+    let text = &doc.orig;
+    let Some(Node::Unnamed { stmts, span, .. }) = doc.orig_node(decl) else {
+        return Err(SourceError::NotFound);
+    };
+    let new = value.map(|v| match part {
+        Part::Field(k) => format!("{k} = {}", v.trim()),
+        Part::Clause(k) => format!("{k} ({})", v.trim()),
+        Part::Block(k) => {
+            let v = v.trim_matches('\n');
+            if v.trim().is_empty() {
+                format!("{k} {{}}")
+            } else if !v.contains('\n') {
+                format!("{k} {{ {} }}", v.trim())
+            } else {
+                format!("{k} {{\n{}\n}}", lines_with("    ", &[v.to_owned()]))
+            }
+        }
+    });
+    let existing = stmts.iter().find(|s| match (stmt_role(s, schema), part) {
+        (StmtRole::Field { key, .. }, Part::Field(k)) => key.text == k,
+        (StmtRole::Clause { name, .. }, Part::Clause(k)) => name.text == k,
+        (StmtRole::Block { name }, Part::Block(k)) => name.text == k,
+        _ => false,
+    });
+    let (s0, s1) = (span.start as usize, span.end as usize);
+    match (existing, new) {
+        (Some(s), Some(n)) => {
+            let (a, b) = (s.span.start as usize, s.span.end as usize);
+            Ok(replace(decl, a, b, indent_rest(&n, line_indent(text, a))))
+        }
+        (Some(s), None) => {
+            let (a, b) = (s.span.start as usize, s.span.end as usize);
+            let own_line = text[line_start(text, a)..a].trim().is_empty()
+                && text[b..line_end(text, b)].trim().is_empty();
+            if own_line {
+                Ok(replace(
+                    decl,
+                    line_start(text, a),
+                    line_end(text, b),
+                    String::new(),
+                ))
+            } else {
+                Ok(replace(decl, a, b, String::new()))
+            }
+        }
+        (None, None) => Err(SourceError::NotFound),
+        (None, Some(n)) => {
+            let open = text[s0..].find('{').map_or(s0, |i| s0 + i);
+            let close = s1 - 1;
+            let base = line_indent(text, s0).to_owned();
+            let inner_indent = format!("{base}    ");
+            if text[open + 1..close].contains('\n') {
+                let at = line_start(text, close);
+                return Ok(replace(
+                    decl,
+                    at,
+                    at,
+                    format!("{}\n", lines_with(&inner_indent, &[n])),
+                ));
+            }
+            let mut all: Vec<String> = stmts
+                .iter()
+                .map(|s| text[s.span.start as usize..s.span.end as usize].to_owned())
+                .collect();
+            all.push(n);
+            Ok(replace(
+                decl,
+                open + 1,
+                close,
+                format!("\n{}\n{base}", lines_with(&inner_indent, &all)),
+            ))
+        }
+    }
+}
+
+/// Removes the node `decl` with its lines (and the blank line before it
+/// when it leaves two in a row).
+pub fn remove_text(doc: &Doc, decl: &DeclPath) -> Result<EditOp, SourceError> {
+    let text = &doc.orig;
+    let s = doc.orig_node(decl).ok_or(SourceError::NotFound)?.span();
+    let (a, b) = (s.start as usize, s.end as usize);
+    let own_line = text[line_start(text, a)..a].trim().is_empty()
+        && text[b..line_end(text, b)].trim().is_empty();
+    if !own_line {
+        return Ok(replace(decl, a, b, String::new()));
+    }
+    let (mut a, b) = (line_start(text, a), line_end(text, b));
+    let blank_before = a > 0 && text[line_start(text, a - 1)..a].trim().is_empty();
+    let blank_after =
+        text[b..line_end(text, b)].trim().is_empty() || text[b..].trim_start().starts_with('}');
+    if blank_before && blank_after && a > 0 {
+        a = line_start(text, a - 1);
+    }
+    Ok(replace(decl, a, b, String::new()))
 }
 
 /// Offset of the `{` opening a declaration's body.

@@ -2,11 +2,14 @@
 //! **canonical** text (what `march fmt` prints), plus the spans in the
 //! original text that edits replace.
 //!
-//! Path segments: `(keyword, name)` from the top level, where `name` is the
-//! identifier, the plain text of a string name (`option "Good"` → `Good`),
-//! or `#<n>` (1-based among siblings with that keyword) for unnamed
-//! children (`expect { … }`). Declarations inside `@if(…) { }` groups are
-//! found as if the group were not there.
+//! Path segments: `(keyword, name)` from the top level, named like
+//! `march-edit` names them: the identifier, the text of a string name
+//! (`option "Good"` → `Good`) or `""` when unnamed; the n-th repeat of the
+//! same (keyword, name) under one parent is `name#n` (`#2` for the second
+//! unnamed one). `keyword { … }` children of `name none` constructs
+//! (`expect`, character roles) are declarations too (march-edit does not
+//! list them: the Inspector edits them as text). Declarations inside
+//! `@if(…) { }` groups are found as if the group were not there.
 
 use super::text::{column, dedent};
 use march_diagnostics::{FileId, Span};
@@ -205,11 +208,12 @@ impl Doc {
             .map(|f| {
                 let (keyword, segment) = f.segments.last().cloned().unwrap_or_default();
                 let display = if f.name.is_empty() {
-                    let n = segment
-                        .trim_start_matches('#')
-                        .parse::<usize>()
-                        .unwrap_or(1);
-                    format!("{keyword} {n}")
+                    // `Advisor`, then `Advisor 2`, …
+                    let label = super::lexicon::humanize(&keyword);
+                    match segment.trim_start_matches('#').parse::<usize>() {
+                        Ok(n) if n > 1 => format!("{label} {n}"),
+                        _ => label,
+                    }
                 } else {
                     f.name.clone()
                 };
@@ -528,9 +532,22 @@ fn describe(text: &str, node: Node, schemas: &Schemas) -> DeclView {
     }
     let schema = schemas.get(&v.keyword);
     match node {
-        Node::Unnamed { stmts, span, .. } => {
-            let _ = stmts;
-            v.body = block_inner(text, span);
+        Node::Unnamed { stmts, .. } => {
+            for s in stmts {
+                match stmt_role(s, schema) {
+                    StmtRole::Field { key, value } => v
+                        .fields
+                        .push((key.text.clone(), slice(text, value.span).to_owned())),
+                    StmtRole::Clause { name, arg } => v
+                        .clauses
+                        .push((name.text.clone(), slice(text, arg.span).to_owned())),
+                    StmtRole::Block { name } => v
+                        .blocks
+                        .push((name.text.clone(), block_inner(text, s.span))),
+                    StmtRole::Loose => {}
+                }
+            }
+            v.body = loose_region(text, node, schema).text;
         }
         Node::Decl { decl, .. } => {
             match &decl.name {
@@ -603,9 +620,115 @@ fn line_end(text: &str, offset: usize) -> usize {
         .map_or(text.len(), |i| offset + i + 1)
 }
 
+/// What a statement inside an unnamed child's `{ … }` is to its schema.
+pub enum StmtRole<'a> {
+    /// `key = value` on a field.
+    Field {
+        key: &'a Ident,
+        value: &'a Expr,
+    },
+    /// `name (expr)` on a clause.
+    Clause {
+        name: &'a Ident,
+        arg: &'a Expr,
+    },
+    /// `name { … }` on a block.
+    Block {
+        name: &'a Ident,
+    },
+    Loose,
+}
+
+/// The role of statement `s` of an unnamed child (like the checker reads
+/// it: fields, clauses and blocks of the child's schema; the rest is body).
+pub fn stmt_role<'a>(s: &'a Stmt, schema: Option<&ConstructSchema>) -> StmtRole<'a> {
+    let Some(schema) = schema else {
+        return StmtRole::Loose;
+    };
+    match &s.kind {
+        StmtKind::Assign {
+            target: Expr {
+                kind: ExprKind::Path(p),
+                ..
+            },
+            op: AssignOp::Assign,
+            value,
+        } if p.len() == 1 && schema.fields.iter().any(|f| f.name == p[0].text) => {
+            StmtRole::Field { key: &p[0], value }
+        }
+        StmtKind::Expr(Expr {
+            kind: ExprKind::Call { callee, args },
+            ..
+        }) if args.len() == 1 => match &callee.kind {
+            ExprKind::Path(p)
+                if p.len() == 1 && schema.clauses.iter().any(|c| c.name == p[0].text) =>
+            {
+                StmtRole::Clause {
+                    name: &p[0],
+                    arg: &args[0].value,
+                }
+            }
+            _ => StmtRole::Loose,
+        },
+        StmtKind::Decl(g)
+            if g.name.is_none()
+                && g.for_clause.is_none()
+                && schema.blocks.iter().any(|b| b.name == g.keyword.text) =>
+        {
+            StmtRole::Block { name: &g.keyword }
+        }
+        _ => StmtRole::Loose,
+    }
+}
+
 /// Finds the loose statements of `node` (see [`LooseRegion`]).
 pub fn loose_region(text: &str, node: Node, schema: Option<&ConstructSchema>) -> LooseRegion {
     let decl = match node {
+        Node::Unnamed { span, stmts, .. }
+            if stmts
+                .iter()
+                .any(|s| !matches!(stmt_role(s, schema), StmtRole::Loose)) =>
+        {
+            // Fields, clauses or blocks too: the statements from the first
+            // loose one to the last.
+            let loose: Vec<&Stmt> = stmts
+                .iter()
+                .filter(|s| matches!(stmt_role(s, schema), StmtRole::Loose))
+                .collect();
+            let close = span.end as usize - 1;
+            let (Some(first), Some(last)) = (loose.first(), loose.last()) else {
+                let one_line = !text[span.start as usize..close].contains('\n');
+                return LooseRegion {
+                    insert_at: (!one_line).then(|| line_start(text, close)),
+                    ..LooseRegion::default()
+                };
+            };
+            let (start, end) = (first.span.start as usize, last.span.end as usize);
+            let mut others = Vec::new();
+            let mut kept = String::new();
+            let mut pos = start;
+            for s in stmts.iter().filter(|s| {
+                s.span.start as usize >= start
+                    && (s.span.end as usize) <= end
+                    && !matches!(stmt_role(s, schema), StmtRole::Loose)
+            }) {
+                let (ls, le) = (
+                    line_start(text, s.span.start as usize),
+                    line_end(text, s.span.end as usize),
+                );
+                kept.push_str(&text[pos..ls.max(pos)]);
+                others.push(slice(text, s.span).to_owned());
+                pos = le;
+            }
+            kept.push_str(&text[pos..end]);
+            return LooseRegion {
+                start,
+                end,
+                text: dedent(&kept, column(text, start)),
+                others,
+                insert_at: None,
+            };
+        }
         Node::Unnamed { span, .. } => {
             let inner = block_inner(text, span);
             let open = text[span.start as usize..].find('{').unwrap_or(0) + span.start as usize;

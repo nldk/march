@@ -13,6 +13,7 @@ pub struct Lexicon {
     triggers: HashSet<String>,
     values: HashSet<String>,
     iterators: HashSet<String>,
+    modifiers: HashSet<String>,
 }
 
 impl Lexicon {
@@ -32,6 +33,11 @@ impl Lexicon {
                 .iterators
                 .iter()
                 .map(|i| i.march_name.clone())
+                .collect(),
+            modifiers: data
+                .modifiers
+                .iter()
+                .map(|m| m.march_name.clone())
                 .collect(),
         }
     }
@@ -53,6 +59,9 @@ impl Lexicon {
     }
     pub fn is_iterator(&self, n: &str) -> bool {
         self.iterators.contains(n)
+    }
+    pub fn is_modifier(&self, n: &str) -> bool {
+        self.modifiers.contains(n)
     }
 }
 

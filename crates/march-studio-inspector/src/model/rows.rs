@@ -12,11 +12,13 @@ use super::text::{column, comments, dedent, indent_all, newlines};
 use march_diagnostics::{FileId, Span};
 use march_syntax::ast::*;
 
-/// Effects (statements) or triggers (one condition per statement).
+/// Effects (statements), triggers (one condition per statement) or
+/// modifiers (`name = value` per statement).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
     Effect,
     Trigger,
+    Modifier,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,6 +88,8 @@ pub enum Row {
     },
     /// A condition (trigger blocks).
     Cond(Cond),
+    /// `name = value` on a pack modifier (modifier blocks).
+    Modifier { name: String, value: String },
     /// Anything else, canonical text.
     Code(String),
     /// A `//` or `/* */` comment line.
@@ -174,6 +178,7 @@ pub fn print_row(row: &Row) -> Vec<String> {
             braces(h, body)
         }
         Row::Cond(c) => vec![super::conds::print_cond(c)],
+        Row::Modifier { name, value } => vec![format!("{name} = {value}")],
         Row::Code(t) | Row::Comment(t) => t.split('\n').map(str::to_owned).collect(),
     }
 }
@@ -356,6 +361,20 @@ impl Walk<'_> {
         };
         let row = match (&s.kind, self.mode) {
             (StmtKind::Expr(e), Mode::Trigger) => Row::Cond(cond_from_expr(self.src, e, self.lex)),
+            (
+                StmtKind::Assign {
+                    target,
+                    op: AssignOp::Assign,
+                    value,
+                },
+                Mode::Modifier,
+            ) => match path(target) {
+                Some((t, name)) if t.is_empty() && self.lex.is_modifier(&name) => Row::Modifier {
+                    name,
+                    value: self.slice(value.span).to_owned(),
+                },
+                _ => return code(),
+            },
             (StmtKind::Assign { target, op, value }, Mode::Effect) => match path(target) {
                 Some((target, name)) if self.lex.is_property(&name) => Row::Property {
                     target,

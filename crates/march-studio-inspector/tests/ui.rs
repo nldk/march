@@ -156,6 +156,44 @@ fn inspector_screenshots() {
             false,
         );
     }
+    for (name, file, segs, h) in [
+        (
+            "inspector-spirit-wartime",
+            "spirit_basic.march",
+            &[("spirit", "WarEconomy")][..],
+            1300.0,
+        ),
+        (
+            "inspector-decision-wartime",
+            "decisions_basic.march",
+            &[
+                ("decisionCategory", "BelgianPolitics"),
+                ("decision", "ReformCabinet"),
+            ][..],
+            1900.0,
+        ),
+        (
+            "inspector-character-wartime",
+            "character_basic.march",
+            &[("character", "LeopoldIII")][..],
+            1500.0,
+        ),
+        (
+            "inspector-advisor-wartime",
+            "character_basic.march",
+            &[("character", "PaulVanZeeland"), ("advisor", "")][..],
+            1000.0,
+        ),
+    ] {
+        screenshot(
+            name,
+            ThemeKind::Wartime,
+            file,
+            segs,
+            egui::vec2(460.0, h),
+            false,
+        );
+    }
     screenshot(
         "inspector-add-menu-wartime",
         ThemeKind::Wartime,

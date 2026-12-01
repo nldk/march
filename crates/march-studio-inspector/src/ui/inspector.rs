@@ -307,6 +307,7 @@ fn sections(
         let glyph = match b.ctx {
             march_ir::construct::BlockCtx::Effect => icon::LIGHTNING,
             march_ir::construct::BlockCtx::Trigger => icon::CHECK,
+            march_ir::construct::BlockCtx::Modifier => icon::GAUGE,
         };
         section(
             ui,
@@ -355,7 +356,11 @@ fn sections(
             .iter()
             .filter(|c| c.keyword == child.keyword)
             .collect();
-        let title = format!("{}s", label_of(&child.keyword));
+        let title = if child.many {
+            format!("{}s", label_of(&child.keyword))
+        } else {
+            label_of(&child.keyword)
+        };
         section(
             ui,
             sid(&format!("child-{}", child.keyword)),
@@ -364,7 +369,7 @@ fn sections(
             Some(kids.len()),
             true,
             |ui| {
-                children_ui(ui, env, decl, &child.keyword, &kids, depth);
+                children_ui(ui, env, decl, &child.keyword, child.many, &kids, depth);
             },
         );
     }
@@ -434,7 +439,7 @@ fn for_row(
 
 fn is_sprite_field(name: &str) -> bool {
     let n = name.to_lowercase();
-    ["icon", "picture", "image", "sprite"]
+    ["icon", "picture", "image", "sprite", "portrait"]
         .iter()
         .any(|k| n.contains(k))
 }
@@ -449,10 +454,16 @@ fn field_ui(
     let pal = Palette::of(ui.visuals());
     let kind = kind_of_type(&f.ty);
     let written = view.field(&f.name).map(str::to_owned);
-    let shown = written
-        .clone()
-        .or_else(|| f.default.clone())
-        .unwrap_or_default();
+    let default = match &kind {
+        // A list default the schema cannot print (`[…]`) is shown empty.
+        ValueKind::List(_) => f
+            .default
+            .clone()
+            .filter(|d| crate::model::values::list_items(d).is_some())
+            .or_else(|| Some("[]".into())),
+        _ => f.default.clone(),
+    };
+    let shown = written.clone().or(default).unwrap_or_default();
     let sprite_field = kind == ValueKind::Ident && is_sprite_field(&f.name);
     let sprite = sprite_field.then(|| env.sprite(ui.ctx(), &shown)).flatten();
     let mut change: Option<Option<String>> = None;
@@ -546,6 +557,7 @@ fn children_ui(
     env: &mut dyn InspectorEnv,
     decl: &DeclPath,
     keyword: &str,
+    many: bool,
     kids: &[&crate::model::source::ChildView],
     depth: usize,
 ) {
@@ -635,7 +647,10 @@ fn children_ui(
             _ => {}
         }
     }
-    if widgets::add_button(ui, &format!("Add {}", label_of(keyword).to_lowercase())).clicked() {
+    // A `one` child (a character's general role) is added once.
+    if (many || kids.is_empty())
+        && widgets::add_button(ui, &format!("Add {}", label_of(keyword).to_lowercase())).clicked()
+    {
         actions::add_child(env, decl, keyword);
     }
 }

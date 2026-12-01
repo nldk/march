@@ -94,6 +94,9 @@ impl CatalogEntry {
 impl Catalog {
     /// Entries for a list in `scope` (`None`: any scope).
     pub fn build(data: &PackData, scope: Option<&str>, mode: Mode) -> Catalog {
+        if mode == Mode::Modifier {
+            return Catalog::modifiers(data);
+        }
         let mut groups: BTreeMap<String, Vec<CatalogEntry>> = BTreeMap::new();
         let mut push = |group: Option<&String>, e: CatalogEntry| {
             groups
@@ -136,7 +139,7 @@ impl Catalog {
             );
         }
         let calls = match mode {
-            Mode::Effect => &data.effects,
+            Mode::Effect | Mode::Modifier => &data.effects,
             Mode::Trigger => &data.triggers,
         };
         let mut seen_calls = HashSet::new();
@@ -179,6 +182,7 @@ impl Catalog {
         }
         // Structure.
         match mode {
+            Mode::Modifier => {}
             Mode::Effect => {
                 logic.push(entry(
                     "If / else".into(),
@@ -242,6 +246,54 @@ impl Catalog {
         if let Some(mut o) = other {
             o.sort_by(|a, b| b.labelled.cmp(&a.labelled).then(a.label.cmp(&b.label)));
             out.push((OTHER_GROUP.into(), o));
+        }
+        Catalog { groups: out }
+    }
+
+    /// The modifiers of a modifier block, by the pack's groups.
+    fn modifiers(data: &PackData) -> Catalog {
+        let mut groups: BTreeMap<String, Vec<CatalogEntry>> = BTreeMap::new();
+        for m in &data.modifiers {
+            let kind = super::values::kind_of_modifier(m);
+            let label = if m.label.is_empty() {
+                humanize(&m.march_name)
+            } else {
+                m.label.clone()
+            };
+            let group = if m.group.is_empty() {
+                OTHER_GROUP.to_owned()
+            } else {
+                m.group.clone()
+            };
+            let e = entry(
+                label,
+                m.march_name.clone(),
+                Template::Text(format!("{} = {}", m.march_name, default_value(&kind, data))),
+                !m.label.is_empty(),
+            )
+            .with_help(format!(
+                "{} — {}",
+                m.game_name,
+                m.description.lines().next().unwrap_or_default()
+            ));
+            groups.entry(group).or_default().push(e);
+        }
+        let mut out = vec![(
+            LOGIC_GROUP.to_owned(),
+            vec![entry(
+                "MARCH code".into(),
+                "anything the rows cannot show".into(),
+                Template::Code,
+                true,
+            )],
+        )];
+        let other = groups.remove(OTHER_GROUP);
+        for (name, mut entries) in groups
+            .into_iter()
+            .chain(other.map(|o| (OTHER_GROUP.to_owned(), o)))
+        {
+            entries.sort_by(|a, b| b.labelled.cmp(&a.labelled).then(a.label.cmp(&b.label)));
+            out.push((name, entries));
         }
         Catalog { groups: out }
     }

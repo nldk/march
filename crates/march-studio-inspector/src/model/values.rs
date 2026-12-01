@@ -27,6 +27,8 @@ pub enum ValueKind {
     Enum(String),
     /// A reference of a kind (`Focus`, `Event`, `Flag`).
     Ref(String),
+    /// `[a, b]`: a list of values of one kind (trait lists).
+    List(Box<ValueKind>),
     /// Free MARCH expression.
     Raw,
 }
@@ -99,6 +101,11 @@ pub fn kind_of_property(p: &PropertyDef, data: &PackData) -> ValueKind {
     }
 }
 
+/// The value kind of a modifier's value.
+pub fn kind_of_modifier(m: &march_gamepack::data::ModifierDef) -> ValueKind {
+    kind_of_param_type(m.ty.as_ref().unwrap_or(&ParamType::Fixed), m.unit)
+}
+
 /// The value kind of a construct field type.
 pub fn kind_of_type(t: &Type) -> ValueKind {
     let unit = |u: &UnitKind| match u {
@@ -115,6 +122,7 @@ pub fn kind_of_type(t: &Type) -> ValueKind {
         Type::Scope(s) => ValueKind::Scope(s.clone()),
         Type::Enum(e) => ValueKind::Enum(e.clone()),
         Type::Ref(r) => ValueKind::Ref(r.clone()),
+        Type::List(t) => ValueKind::List(Box::new(kind_of_type(t))),
         _ => ValueKind::Raw,
     }
 }
@@ -191,6 +199,7 @@ pub fn default_value(kind: &ValueKind, data: &PackData) -> String {
             .map(|v| v.0.clone())
             .unwrap_or_else(|| "this".into()),
         ValueKind::Scope(_) => "this".into(),
+        ValueKind::List(_) => "[]".into(),
         ValueKind::Ident | ValueKind::Ref(_) | ValueKind::Raw => "todo".into(),
     }
 }
@@ -212,6 +221,27 @@ pub fn source_text(input: &str, kind: &ValueKind) -> String {
 }
 
 /// Values an enum offers: (MARCH name, game name).
+/// The items of a list literal `[a, b]` as written (`None`: not a list
+/// literal of plain items).
+pub fn list_items(text: &str) -> Option<Vec<String>> {
+    let inner = text.trim().strip_prefix('[')?.strip_suffix(']')?;
+    if inner.contains(['[', '(', '{', '"']) {
+        return None;
+    }
+    Some(
+        inner
+            .split(',')
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty())
+            .collect(),
+    )
+}
+
+/// A list literal of `items`.
+pub fn list_text(items: &[String]) -> String {
+    format!("[{}]", items.join(", "))
+}
+
 pub fn enum_values<'a>(data: &'a PackData, name: &str) -> Vec<&'a (String, String)> {
     data.enums
         .iter()
