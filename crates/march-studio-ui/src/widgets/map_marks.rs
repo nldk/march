@@ -186,7 +186,7 @@ pub fn map_marks(
         let r = literal_rect(out, text, &lits[i]).expand2(vec2(1.5, 0.0));
         ui.painter()
             .with_clip_rect(clip)
-            .rect_filled(r, 2.0, p.accent_soft.gamma_multiply(0.6));
+            .rect_filled(r, 2.0, p.accent.gamma_multiply(0.22));
         ui.painter().with_clip_rect(clip).line_segment(
             [r.left_bottom(), r.right_bottom()],
             Stroke::new(1.0, p.accent.gamma_multiply(0.8)),
