@@ -214,6 +214,15 @@ impl<'a> Checker<'a> {
         name
     }
 
+    /// A fresh temporary for a condition: a trigger-side temporary
+    /// variable, never global (`IrTrigger::SetTemp`).
+    pub fn temp_local(&mut self) -> String {
+        self.temp_counter += 1;
+        let name = format!("{}__tmp_{}", self.mod_id(), self.temp_counter);
+        self.temporaries.insert(name.clone());
+        name
+    }
+
     /// `name` as a global variable when the pack has them
     /// (`GamePack::global_variable_prefix`): temporaries are set in one
     /// scope and may be read in another.

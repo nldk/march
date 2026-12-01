@@ -184,13 +184,17 @@ the source map of the last build. Run it after playing with the mod. See
 ## `march lsp`
 
 ```text
-march lsp
+march lsp [--stdio]
 ```
 
 Runs the language server on stdin/stdout. Editors start this for you (the
-VS Code extension runs `march lsp`); you do not run it by hand. It provides
-errors as you type, completion, hover, go to definition, document outline,
-formatting and semantic highlighting.
+VS Code extension runs `march lsp --stdio`); you do not run it by hand. It
+provides errors as you type, completion, hover, go to definition, document
+outline, formatting and semantic highlighting.
+
+| Flag | Meaning |
+|---|---|
+| `--stdio` | Use stdin/stdout (the default and only transport). Accepted because editors pass it; for other editors configure the server command as `march lsp --stdio` or `march lsp`. |
 
 ## `march pack sync`
 

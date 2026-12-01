@@ -260,3 +260,11 @@ impl<'a> Checker<'a> {
         }
     }
 }
+
+/// MARCH type of a game value: `Int` or `Fixed` (the default), with its unit.
+pub(crate) fn value_type(v: &march_gamepack::data::ValueDef) -> Type {
+    match v.ty {
+        Some(ParamType::Int) => Type::Int(unit(v.unit)),
+        _ => Type::Fixed(unit(v.unit)),
+    }
+}

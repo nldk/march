@@ -101,6 +101,7 @@ impl<'a> Checker<'a> {
 
     /// Evaluates `e` as a condition.
     pub fn cond_expr(&mut self, cx: &mut Ctx, e: &Expr) -> IrTrigger {
+        let mark = cx.pre_t.len();
         let saved = cx.cond;
         cx.cond = true;
         let v = self.expr(cx, e, Some(&Type::Bool));
@@ -111,9 +112,12 @@ impl<'a> Checker<'a> {
                 format!("expected a condition (Bool), found {}", v.ty),
                 e.span,
             );
+            cx.pre_t.truncate(mark);
             return IrTrigger::Always(true);
         }
-        self.cond_of(cx, v)
+        let t = self.cond_of(cx, v);
+        // Setup no comparison took (e.g. a trigger call argument).
+        self.with_setup(cx, mark, t)
     }
 
     /// A condition as a value: constant when foldable, else a trigger.
@@ -141,10 +145,13 @@ impl<'a> Checker<'a> {
                 }
                 StmtKind::Let { name, ty, value } => {
                     let ty = ty.as_ref().and_then(|t| self.resolve_type(cx.module, t));
+                    let mark = cx.pre_t.len();
                     let v = self.cond_value(cx, value);
                     if let Some(t) = &ty {
                         self.check_assignable(&v, t, value.span);
                     }
+                    // Temporaries the value needs, computed at this point.
+                    parts.extend(cx.pre_t.drain(mark..));
                     self.bind_local(cx, name, v, false, DefKind::Local { mutable: false });
                 }
                 StmtKind::CondGroup(g) => {
@@ -172,12 +179,17 @@ impl<'a> Checker<'a> {
         match &first.kind {
             StmtKind::Let { name, ty, value } => {
                 let ty = ty.as_ref().and_then(|t| self.resolve_type(cx.module, t));
+                let mark = cx.pre_t.len();
                 let v = self.cond_value(cx, value);
                 if let Some(t) = &ty {
                     self.check_assignable(&v, t, value.span);
                 }
+                // Temporaries the value needs come before the rest.
+                let mut setup: Vec<IrTrigger> = cx.pre_t.drain(mark..).collect();
                 self.bind_local(cx, name, v, false, DefKind::Local { mutable: false });
-                self.trigger_fn_body(cx, rest)
+                let rest = self.trigger_fn_body(cx, rest)?;
+                setup.push(rest);
+                Some(and_all(setup))
             }
             StmtKind::Return(Some(e)) => Some(self.cond_expr(cx, e)),
             StmtKind::Return(None) => {

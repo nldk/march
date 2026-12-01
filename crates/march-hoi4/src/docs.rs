@@ -7,7 +7,7 @@ use crate::install::home;
 use crate::manifest::PackManifest;
 use march_gamepack::Os;
 use march_gamepack::data::{
-    CallDef, PackData, PackError, ParamDef, ParamType, ScopeDef, camel_case,
+    CallDef, PackData, PackError, ParamDef, ParamType, ScopeDef, ValueDef, camel_case,
 };
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -154,6 +154,121 @@ pub fn parse_docs(effects_md: &str, triggers_md: &str) -> PackData {
     }
 }
 
+/// Adds the game values of `dynamic_variables_documentation.md` to `data`
+/// (contract 2 §4.7): every `### name` entry with a `* description:` line
+/// under a `## Dynamic variables for scope <scope>` heading. `global` values
+/// get `scopes = []`; other scopes get a `[[scope]]` entry when missing. A
+/// name listed under several scopes is one entry with all of them. Types are
+/// unknown (`ty` unset: read as `Fixed`); the overlay types common ones.
+pub fn parse_values(variables_md: &str, data: &mut PackData) {
+    let lines: Vec<&str> = variables_md
+        .lines()
+        .map(|l| l.trim_end_matches('\r'))
+        .collect();
+    let is_entry = |i: usize| {
+        lines[i + 1..]
+            .iter()
+            .find(|l| !l.trim().is_empty())
+            .is_some_and(|l| l.trim_start().starts_with("* description:"))
+    };
+    let mut scope: Option<Option<String>> = None;
+    let mut current: Option<usize> = None;
+    let mut in_fence = false;
+    for (i, line) in lines.iter().enumerate() {
+        let t = line.trim();
+        if t.starts_with("```") {
+            in_fence = !in_fence;
+        }
+        if !in_fence {
+            if let Some(rest) = line.strip_prefix("## ") {
+                current = None;
+                scope = rest
+                    .trim()
+                    .strip_prefix("Dynamic variables for scope ")
+                    .map(|s| {
+                        let game = s.trim().to_ascii_uppercase();
+                        (game != "GLOBAL").then(|| value_scope(&game, data))
+                    });
+                continue;
+            }
+            if let (Some(name), Some(sc)) = (line.strip_prefix("### "), &scope)
+                && is_entry(i)
+            {
+                let name = name.trim();
+                if name.is_empty() || name.contains(char::is_whitespace) {
+                    current = None;
+                    continue;
+                }
+                let idx = match data.values.iter().position(|v| v.game_name == name) {
+                    Some(idx) => idx,
+                    None => {
+                        data.values.push(ValueDef {
+                            game_name: name.to_owned(),
+                            march_name: camel_case(name),
+                            scopes: Vec::new(),
+                            ty: None,
+                            unit: None,
+                            description: String::new(),
+                        });
+                        data.values.len() - 1
+                    }
+                };
+                let v = &mut data.values[idx];
+                if let Some(sc) = sc
+                    && !v.scopes.contains(sc)
+                {
+                    v.scopes.push(sc.clone());
+                }
+                // Text of the first scope's entry only.
+                current = v.description.is_empty().then_some(idx);
+                continue;
+            }
+        }
+        let Some(idx) = current else { continue };
+        if t.starts_with("```") || t.starts_with("* (Auto generated") {
+            continue;
+        }
+        let text = match t.strip_prefix("* description:") {
+            Some(rest) => rest.trim().trim_start_matches("![MD]").trim(),
+            None => line
+                .strip_prefix("### ")
+                .map(str::trim)
+                .unwrap_or_else(|| line.trim_end()),
+        };
+        let desc = &mut data.values[idx].description;
+        if text.is_empty() {
+            if !desc.is_empty() && !desc.ends_with('\n') {
+                desc.push('\n');
+            }
+            continue;
+        }
+        if !desc.is_empty() && !desc.ends_with('\n') {
+            desc.push('\n');
+        }
+        desc.push_str(text);
+    }
+    for v in &mut data.values {
+        v.description = v.description.trim().to_owned();
+    }
+}
+
+/// MARCH scope name of a documentation scope (`UNIT_LEADER` →
+/// `UnitLeader`), adding a `[[scope]]` entry when it is new.
+fn value_scope(game: &str, data: &mut PackData) -> String {
+    if let Some(s) = data.scopes.iter().find(|s| s.game_name == game) {
+        return s.name.clone();
+    }
+    let name = scope_name(game);
+    data.scopes.push(ScopeDef {
+        name: name.clone(),
+        game_name: game.to_owned(),
+        bare_literal: false,
+        list: None,
+        equals_trigger: None,
+    });
+    name
+}
+
 /// `<user cache>/march/packs/hoi4`.
 pub fn default_cache_dir() -> Option<PathBuf> {
     let base = match Os::current() {
@@ -217,6 +332,14 @@ fn cached(install: &Path, cache: &Path) -> Result<(String, PathBuf), PackError> 
     Ok((version, path))
 }
 
+/// Marks the shape of the generated layer; a cached file without the
+/// current line was written by an older MARCH and is regenerated.
+const FORMAT_LINE: &str = "# march generated layer format: 2 (effects, triggers, values)";
+
+fn current_format(path: &Path) -> bool {
+    std::fs::read_to_string(path).is_ok_and(|t| t.lines().take(5).any(|l| l == FORMAT_LINE))
+}
+
 pub(crate) fn sync_with(
     install: &Path,
     cache: &Path,
@@ -224,17 +347,23 @@ pub(crate) fn sync_with(
 ) -> Result<PathBuf, PackError> {
     let (version, out) = cached(install, cache)?;
     let dir = out.parent().expect("has a version folder").to_owned();
-    if out.is_file() {
+    if out.is_file() && current_format(&out) {
         return Ok(out);
     }
     let read = |rel: &str| {
         let path = install.join(rel);
         std::fs::read_to_string(&path).map_err(io_err(&path))
     };
-    let data = parse_docs(
+    let mut data = parse_docs(
         &read(&manifest.effects_doc)?,
         &read(&manifest.triggers_doc)?,
     );
+    // Older games have no dynamic variables documentation: no values.
+    if let Some(doc) = &manifest.variables_doc
+        && let Ok(text) = std::fs::read_to_string(install.join(doc))
+    {
+        parse_values(&text, &mut data);
+    }
     let text = toml::to_string(&data).map_err(|e| PackError::Io {
         path: out.clone(),
         source: std::io::Error::other(e),
@@ -243,7 +372,7 @@ pub(crate) fn sync_with(
     let tmp = dir.join(format!("generated.toml.{}.tmp", std::process::id()));
     let header = format!(
         "# Generated by march from the installed game's documentation (version {version}).\n\
-         # Not to be committed or shipped.\n"
+         # Not to be committed or shipped.\n{FORMAT_LINE}\n"
     );
     std::fs::write(&tmp, header + &text).map_err(io_err(&tmp))?;
     std::fs::rename(&tmp, &out).map_err(io_err(&out))?;

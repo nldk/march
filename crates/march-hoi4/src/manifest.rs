@@ -24,6 +24,9 @@ pub struct PackManifest {
     /// Relative to the game folder.
     pub effects_doc: String,
     pub triggers_doc: String,
+    /// Game values readable as variables (contract 2 §4.7); optional.
+    #[serde(default)]
+    pub variables_doc: Option<String>,
     pub mod_dir: ModDirs,
     /// MARCH list name → `GameData::objects` key.
     #[serde(default)]

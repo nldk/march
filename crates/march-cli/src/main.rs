@@ -133,7 +133,12 @@ enum Cmd {
         out: Option<PathBuf>,
     },
     /// Run the language server on stdin/stdout
-    Lsp,
+    Lsp {
+        /// Talk over stdin/stdout (the default and only transport; accepted
+        /// because editors such as VS Code pass it)
+        #[arg(long)]
+        stdio: bool,
+    },
     /// Game pack data
     Pack {
         #[command(subcommand)]
@@ -677,7 +682,7 @@ fn main() -> ExitCode {
         } => cmd_watch(build, mod_dir.as_deref(), *no_install, *force),
         Cmd::Fmt { check, project } => cmd_fmt(*check, project.as_deref()),
         Cmd::Preview { build, out } => cmd_preview(build, out.as_deref()),
-        Cmd::Lsp => cmd_lsp(),
+        Cmd::Lsp { .. } => cmd_lsp(),
         Cmd::Pack {
             command: PackCmd::Sync { game, game_dir },
         } => cmd_pack_sync(game.as_deref(), game_dir.as_deref()),

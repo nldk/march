@@ -46,6 +46,7 @@ mod cond;
 mod ctx;
 mod decl;
 mod expr;
+mod gamevalue;
 mod ids;
 mod items;
 mod lowering;

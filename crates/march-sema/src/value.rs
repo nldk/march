@@ -175,6 +175,12 @@ pub(crate) enum TKind {
         scope: ScopeVal,
         prop: usize,
     },
+    /// A read-only game value (`armyExperience`), index into
+    /// `PackData::values`.
+    GameValue {
+        scope: ScopeVal,
+        value: usize,
+    },
     /// A scope iterator (`ownedStates`), index into `PackData::iterators`.
     Iter {
         scope: ScopeVal,

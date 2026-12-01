@@ -195,6 +195,9 @@ Unknown attributes are error E0106.
   "did you mean `5%`?". `Int` → `Days` is also E0303 (write `70 days`).
 - `Percent * Int` and `Int * Percent` → `Percent`; `Days * Int` and `Int * Days` → `Days`; `Percent + Percent` →
   `Percent`; `Percent + Fixed` and `Percent * Percent` → E0303.
+- The same rules hold for game values: `stability * 2` is `Percent`,
+  `stability + 5` is E0303 (help "did you mean `5%`?"), `1 - stability`
+  too (help names `100%`); write `100% - stability`.
 
 ### 5.3 Compile-time vs runtime (constness)
 Every expression is either **const** (known while compiling) or **runtime**
@@ -207,6 +210,50 @@ and anything derived from them are runtime.
   a string interpolation used as an ID, `static assert`, `@if`, a comptime block,
   or an effect parameter the game pack marks `accepts_variable = false`.
 - Runtime arithmetic is lowered to temporary variables (spec §5.4).
+
+**Game values.** A property linked to a game value (contract 2 §4.3
+`value`: `stability`, `politicalPower`, `capital.civilianFactories`) and a
+pack `[[value]]` member (contract 2 §4.7: `armyExperience`, read-only,
+assigning is E0308) can be read as numbers anywhere a runtime value is
+allowed: arithmetic, `let`, `var`, `var`/`extend var` assignments,
+runtime arguments of `effect` functions, effect parameters that accept
+variables, comparisons. They are runtime. Their type is the property's
+(or the value's `ty`/`unit`; `Fixed` when untyped).
+
+- Where the game reads a variable (variable effects and comparisons) a
+  game value is written as the game names it, after a scope keyword when
+  it is read in another scope: `stability`, `BEL.stability`,
+  `ROOT.political_power`, `PREV.industrial_complex_level`, `6.arms_factory_level`.
+  A scope reached through links (`capital.…`) or a deeper `PREV` chain is
+  entered and the value copied into a temporary there
+  (`capital_scope = { set_variable = { t = industrial_complex_level } }`).
+- An effect parameter always gets a copy (`warSupport += stability` →
+  `set_variable = { t = stability } add_war_support = var:t`).
+- `let x = <game value>` in effect context copies the value at that point
+  (later changes to the game value do not change `x`).
+- A property with no linked game value (HOI4: `manpower`, whose game
+  variable may overflow) is **E0309** in these positions; the message
+  names the property and what is missing.
+
+**Runtime values in conditions.** Conditions cannot run effects, so in
+trigger context (conditions, trigger blocks, `trigger` function bodies)
+runtime arithmetic uses the pack's trigger-side temporary variables
+(HOI4 `set_temp_variable`, `multiply_temp_variable`, …, which are
+triggers that are always true): each comparison is preceded by the
+temporaries it needs, in an `AND` when it is nested (`NOT`, `OR`).
+`let` in a trigger block or `trigger` function puts them at its position.
+
+| MARCH (condition) | Paradox |
+|---|---|
+| `stability < 30%` | `has_stability < 0.3` (the property's trigger, constant right side) |
+| `stability > warSupport` | `check_variable = { stability > has_war_support }` |
+| `BEL.stability > stability` | `check_variable = { BEL.stability > stability }` |
+| `capital.civilianFactories >= 2` (no trigger) | `capital_scope = { NOT = { check_variable = { industrial_complex_level < 2 } } }` |
+| `politicalPower > capital.civilianFactories * 10` | `capital_scope = { set_temp_variable = { t = industrial_complex_level } } multiply_temp_variable = { t = 10 } check_variable = { political_power > var:t }` |
+
+A comparison whose left side must be read in a linked scope and whose
+right side is runtime copies the left side into a temporary first.
+Runtime arguments of `trigger` functions remain E0309.
 
 ## 6. Functions
 
@@ -485,6 +532,10 @@ Primary: literal, string, path, `this`, `( expr )`, `[ list ]`, `raw_block`.
   clauses), `&&`/`||`/`!` lower to Paradox `AND`/`OR`/`NOT`; comparisons on
   properties lower to the game pack's `[[property]]` data (`stability < 30%` →
   `has_stability < 0.3`; operators the game lacks are rewritten, and `==`/`!=` on numbers become two strict comparisons, contract 2 §4.3); `government == Democratic` → `has_government = democratic`.
+  When the property's trigger cannot take the right side (a runtime value)
+  or the property has none, a property with a game value is compared with
+  the game's variable comparison (§5.3 "Game values"); arithmetic in a
+  condition uses trigger-side temporaries (§5.3).
 - Equality on enum properties lowers to the matching trigger from the
   pack's `[[property]]` data; no matching trigger → E0305.
 - Equality on **scopes** (`this == BEL`, `capital.owner == root`) is

@@ -109,10 +109,27 @@ fn scope_change_in_condition() {
     assert!(matches!(t, IrTrigger::Scoped { .. }), "{t:?}");
 }
 
+/// Arithmetic in a condition computes with trigger-side temporaries in
+/// front of the comparison (more in tests/game_values.rs).
 #[test]
-fn runtime_arithmetic_in_condition_is_e0309() {
+fn runtime_arithmetic_in_condition_uses_trigger_temporaries() {
     let src = "extend Country {\n    var r: Int = 0\n}\nevent E for Country BEL {\n    when (r * 2 > 5)\n}\n";
-    assert_code(&run(src), "E0309");
+    let out = run(src);
+    assert_clean(&out);
+    let IrClause::Trigger(IrTrigger::And(parts)) = &decl(&out, "m.1").clauses["when"] else {
+        panic!("{:?}", decl(&out, "m.1").clauses)
+    };
+    assert!(
+        matches!(
+            parts.as_slice(),
+            [
+                IrTrigger::SetTemp { name: a, .. },
+                IrTrigger::TempOp { name: b, .. },
+                IrTrigger::CompareVar { name: c, op: PdxOp::Gt, .. },
+            ] if a == b && b == c && !a.starts_with("global.")
+        ),
+        "{parts:?}"
+    );
 }
 
 #[test]

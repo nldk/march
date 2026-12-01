@@ -17,7 +17,7 @@ pub mod preview;
 mod testing;
 mod util;
 
-pub use docs::{default_cache_dir, parse_docs, scope_name, sync_generated};
+pub use docs::{default_cache_dir, parse_docs, parse_values, scope_name, sync_generated};
 pub use install::library_paths;
 pub use manifest::{ModDirs, PackManifest};
 
@@ -121,6 +121,12 @@ pub(crate) const VARIABLES: VariableSyntax = VariableSyntax {
     div: "divide_variable",
     check: "check_variable",
     reference_prefix: "var:",
+    // Trigger forms (triggers_documentation.md): always true.
+    temp_set: "set_temp_variable",
+    temp_add: "add_to_temp_variable",
+    temp_sub: "subtract_from_temp_variable",
+    temp_mul: "multiply_temp_variable",
+    temp_div: "divide_temp_variable",
 };
 
 /// HOI4 script only uses `<`, `>` and `=` (checked against the 1.20 game files).

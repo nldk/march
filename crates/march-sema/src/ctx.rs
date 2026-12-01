@@ -2,7 +2,7 @@
 
 use crate::items::{FnId, ModId};
 use crate::value::TExpr;
-use march_ir::ir::IrEffect;
+use march_ir::ir::{IrEffect, IrTrigger};
 use std::collections::HashMap;
 
 /// What statements and calls mean right now.
@@ -48,6 +48,9 @@ pub(crate) struct Ctx {
     /// Effects that must run before the current statement (runtime temps,
     /// calls inside expressions).
     pub pre: Vec<IrEffect>,
+    /// Triggers that must come before the condition being built (trigger
+    /// temporaries for runtime arithmetic, `crate::gamevalue`).
+    pub pre_t: Vec<IrTrigger>,
 }
 
 /// What [`Ctx::enter_scope`] replaced.
@@ -72,6 +75,7 @@ impl Ctx {
             func: None,
             instance: Vec::new(),
             pre: Vec::new(),
+            pre_t: Vec::new(),
         }
     }
 
