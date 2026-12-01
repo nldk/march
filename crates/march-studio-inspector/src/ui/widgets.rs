@@ -107,12 +107,15 @@ pub fn card(pal: &Palette, fill: Color32) -> egui::Frame {
 /// A frameless icon button with a tooltip.
 pub fn icon_button(ui: &mut Ui, glyph: &str, tip: &str) -> Response {
     let pal = Palette::of(ui.visuals());
-    ui.add(
+    let resp = ui.add(
         egui::Button::new(RichText::new(glyph).size(14.0).color(pal.weak))
             .frame(false)
             .min_size(egui::vec2(20.0, 20.0)),
-    )
-    .on_hover_text(tip)
+    );
+    // Named by what it does (screen readers, tests), not by its glyph.
+    let enabled = ui.is_enabled();
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, tip));
+    resp.on_hover_text(tip)
 }
 
 /// A rounded chip.
