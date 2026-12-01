@@ -22,7 +22,7 @@ group = "Politics"
 game_name = "set_politics"
 scopes = ["Country"]
 params = [
-    { name = "ruling_party", ty = { enum = "Ideology" }, label = "Ruling party" },
+    { name = "ruling_party", ty = "ident", label = "Ruling party" },
     { name = "elections_allowed", ty = "bool", optional = true, label = "Elections allowed" },
     { name = "election_frequency", ty = "int", optional = true, label = "Election frequency (months)" },
     { name = "last_election", ty = "string", optional = true, label = "Last election date" },
@@ -37,7 +37,7 @@ group = "Politics"
 game_name = "set_party_name"
 scopes = ["Country"]
 params = [
-    { name = "ideology", ty = { enum = "Ideology" }, label = "Ideology" },
+    { name = "ideology", ty = "ident", label = "Ideology" },
     { name = "name", ty = "ident", label = "Name (loc key)" },
     { name = "long_name", ty = "ident", label = "Long name (loc key)" },
 ]
@@ -65,8 +65,8 @@ group = "Politics"
 game_name = "start_civil_war"
 scopes = ["Country"]
 params = [
-    { name = "ideology", ty = { enum = "Ideology" }, label = "Revolting ideology" },
-    { name = "ruling_party", ty = { enum = "Ideology" }, optional = true, label = "Revolter's ruling party" },
+    { name = "ideology", ty = "ident", label = "Revolting ideology" },
+    { name = "ruling_party", ty = "ident", optional = true, label = "Revolter's ruling party" },
     { name = "size", ty = "fixed", optional = true, accepts_variable = true, label = "Size (0 to 1)" },
     { name = "army_ratio", ty = "fixed", optional = true, accepts_variable = true, label = "Army share (0 to 1)" },
     { name = "navy_ratio", ty = "fixed", optional = true, accepts_variable = true, label = "Navy share (0 to 1)" },

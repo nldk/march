@@ -47,7 +47,7 @@ params = [
     { name = "type", ty = "ident", optional = true, label = "Building" },
     { name = "tags", ty = "ident", optional = true, label = "Building tag" },
     { name = "damage", ty = "fixed", label = "Damage" },
-    { name = "repair_speed_modifier", ty = "fixed", unit = "percent", optional = true, label = "Repair speed" },
+    { name = "repair_speed_modifier", ty = "fixed", optional = true, label = "Repair speed" },
     { name = "state", ty = { scope = "State" }, optional = true, label = "State" },
     { name = "province", ty = "int", optional = true, accepts_variable = true, label = "Province" },
 ]
@@ -71,7 +71,7 @@ game_name = "add_tech_bonus"
 scopes = ["Country"]
 params = [
     { name = "name", ty = "ident", optional = true, label = "Name (loc key)" },
-    { name = "bonus", ty = "fixed", unit = "percent", optional = true, label = "Research bonus" },
+    { name = "bonus", ty = "fixed", optional = true, label = "Research bonus" },
     { name = "ahead_reduction", ty = "fixed", optional = true, label = "Ahead-of-time reduction (years)" },
     { name = "uses", ty = "int", optional = true, label = "Uses" },
     { name = "category", ty = "ident", optional = true, label = "Technology category" },

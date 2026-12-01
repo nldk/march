@@ -36,7 +36,7 @@ game_name = "add_doctrine_cost_reduction"
 scopes = ["Country"]
 params = [
     { name = "name", ty = "ident", optional = true, label = "Name (loc key)" },
-    { name = "cost_reduction", ty = "fixed", unit = "percent", label = "Cost reduction" },
+    { name = "cost_reduction", ty = "fixed", label = "Cost reduction" },
     { name = "uses", ty = "int", optional = true, label = "Uses" },
     { name = "category", ty = "ident", optional = true, label = "Doctrine category" },
 ]
@@ -49,7 +49,7 @@ game_name = "add_mastery_bonus"
 scopes = ["Country"]
 params = [
     { name = "name", ty = "ident", label = "Name (loc key)" },
-    { name = "bonus", ty = "fixed", unit = "percent", label = "Mastery bonus" },
+    { name = "bonus", ty = "fixed", label = "Mastery bonus" },
     { name = "days", ty = "int", unit = "days", label = "Duration" },
     { name = "folder", ty = "ident", optional = true, label = "Doctrine folder" },
     { name = "grand_doctrine", ty = "ident", optional = true, label = "Grand doctrine" },
