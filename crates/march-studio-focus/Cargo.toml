@@ -21,6 +21,8 @@ march-hoi4.workspace = true
 march-syntax.workspace = true
 march-project.workspace = true
 march-pdx.workspace = true
+march-driver.workspace = true
+tempfile.workspace = true
 egui_kittest = { version = "0.37", features = ["wgpu", "snapshot"] }
 image.workspace = true
 
