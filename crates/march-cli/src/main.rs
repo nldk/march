@@ -234,7 +234,11 @@ impl BuildArgs {
 }
 
 fn color() -> bool {
-    std::io::stderr().is_terminal() && std::env::var_os("NO_COLOR").is_none()
+    std::io::stderr().is_terminal()
+        && std::env::var_os("NO_COLOR").is_none()
+        // Windows: switch the console to ANSI escapes; a console that
+        // cannot (before Windows 10) gets plain text. Elsewhere `None`.
+        && anstyle_query::windows::enable_ansi_colors().unwrap_or(true)
 }
 
 fn print_diagnostics(diags: &[Diagnostic], sources: &SourceDb) {

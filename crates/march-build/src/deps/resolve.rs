@@ -212,7 +212,7 @@ impl Resolver<'_> {
             ));
         }
         let dir = r.base.join(path);
-        let dir = fs::canonicalize(&dir).map_err(|e| {
+        let dir = dunce::canonicalize(&dir).map_err(|e| {
             err(
                 codes::LIBRARY_UNRESOLVED,
                 r.span,
@@ -434,7 +434,8 @@ pub fn resolve_libraries(
     lock: &Lockfile,
     opts: &ResolveOptions,
 ) -> Result<Resolution, Vec<Diagnostic>> {
-    let project_root = fs::canonicalize(project_root).unwrap_or_else(|_| project_root.to_owned());
+    let project_root =
+        dunce::canonicalize(project_root).unwrap_or_else(|_| project_root.to_owned());
     let resolver = Resolver {
         project_root: project_root.clone(),
         lock,
@@ -542,12 +543,8 @@ pub fn default_cache_dir() -> PathBuf {
     if let Some(dir) = env("MARCH_CACHE_DIR") {
         return dir;
     }
-    let base = if cfg!(windows) {
-        env("LOCALAPPDATA")
-    } else if cfg!(target_os = "macos") {
-        env("HOME").map(|h| h.join("Library/Caches"))
-    } else {
-        env("XDG_CACHE_HOME").or_else(|| env("HOME").map(|h| h.join(".cache")))
-    };
-    base.unwrap_or_else(std::env::temp_dir).join("march")
+    march_gamepack::platform::UserDirs::current()
+        .cache
+        .unwrap_or_else(std::env::temp_dir)
+        .join("march")
 }

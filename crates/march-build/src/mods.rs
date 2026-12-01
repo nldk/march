@@ -86,7 +86,8 @@ pub fn check_mods(project: &Project, search: &ModSearch) -> (Vec<ModStatus>, Vec
         let location = match (&dep.path, dep.workshop) {
             (Some(path), _) => {
                 let dir = project.root.join(path);
-                dir.is_dir().then(|| fs::canonicalize(&dir).unwrap_or(dir))
+                dir.is_dir()
+                    .then(|| dunce::canonicalize(&dir).unwrap_or(dir))
             }
             (None, Some(id)) => find_workshop(id, search),
             (None, None) => None,
