@@ -1,0 +1,20 @@
+[package]
+name = "march-map"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Game-agnostic map data: province raster, provinces, states, countries, borders, cache and edits"
+
+[dependencies]
+thiserror.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+image.workspace = true
+# The render example uses the HOI4 pack's map source (examples may name a
+# game; src/ may not).
+march-gamepack.workspace = true
+march-hoi4.workspace = true
+
+[lints]
+workspace = true

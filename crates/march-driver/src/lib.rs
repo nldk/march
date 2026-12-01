@@ -244,6 +244,66 @@ pub fn check_project(
     }
 }
 
+/// [`check_project`] plus what `march check` reports about the program
+/// when checking found no errors: code generation's diagnostics, the lints
+/// (W1101–W1105; sprites are not checked) and save compatibility (W1130)
+/// against the variant's last build. Their diagnostics go to
+/// [`Checked::diagnostics`]. For editors that check unsaved texts (MARCH
+/// Studio): build the `Project` with the editor's texts.
+pub fn check_project_full(
+    project: &Project,
+    variant: &Variant,
+    pack: &dyn GamePack,
+    game: GameData,
+    assets: &BuiltAssets,
+) -> Checked {
+    let mut checked = check_project(project, variant, pack, game, assets);
+    if checked.has_errors() {
+        return checked;
+    }
+    let mod_id = &project.manifest.r#mod.id;
+    let out = &checked.output;
+    let generated =
+        march_codegen::generate(&out.codegen_input(mod_id), &out.construct_registry(), pack);
+    let codegen_failed = has_errors(&generated.diagnostics);
+    let mut extra = generated.diagnostics;
+    if !codegen_failed {
+        let root = project.root.join("target").join(&variant.name);
+        extra.extend(program_checks(out, pack, &root, mod_id, variant.debug));
+    }
+    checked.diagnostics.extend(extra);
+    checked
+}
+
+/// The build's lints (W1101–W1105; sprites are not checked here) and save
+/// compatibility (W1130) against the build record in `out_dir`
+/// (`target/<variant>/`), if there is one.
+pub(crate) fn program_checks(
+    out: &CheckOutput,
+    pack: &dyn GamePack,
+    out_dir: &Path,
+    mod_id: &str,
+    debug: bool,
+) -> Vec<Diagnostic> {
+    let program = out.program(mod_id);
+    let rules = pack.check_rules().cloned().unwrap_or_default();
+    let ctx = march_check::LintContext {
+        rules: &rules,
+        pack: pack.data(),
+        known_sprites: None,
+    };
+    let mut diags = march_check::lint(&program, &ctx);
+    let record = out_dir.join(march_check::build_ids_file_name(mod_id, debug));
+    if let Some(previous) = std::fs::read_to_string(record)
+        .ok()
+        .and_then(|t| march_check::SavedIds::from_json(&t).ok())
+    {
+        let current = march_check::SavedIds::collect(&program, &rules, pack.data());
+        diags.extend(march_check::save_compat(&previous, &current, &program));
+    }
+    diags
+}
+
 impl Driver {
     fn run(
         &self,

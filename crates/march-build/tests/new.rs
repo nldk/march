@@ -79,6 +79,8 @@ fn new_rejects_an_invalid_explicit_id() {
     assert!(!tmp.path().join("x").exists());
 }
 
+// `"` cannot appear in a Windows file name.
+#[cfg(not(windows))]
 #[test]
 fn display_name_with_quotes_is_escaped() {
     let tmp = tempfile::tempdir().unwrap();
