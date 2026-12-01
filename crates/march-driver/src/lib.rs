@@ -276,8 +276,8 @@ pub fn check_project_full(
 }
 
 /// The build's lints (W1101–W1105; sprites are not checked here) and save
-/// compatibility (W1130) against the build record in `out_dir`
-/// (`target/<variant>/`), if there is one.
+/// compatibility (W1130) against the installed build's record in `out_dir`
+/// (`target/<variant>/`), if a build was installed.
 pub(crate) fn program_checks(
     out: &CheckOutput,
     pack: &dyn GamePack,
@@ -293,7 +293,7 @@ pub(crate) fn program_checks(
         known_sprites: None,
     };
     let mut diags = march_check::lint(&program, &ctx);
-    let record = out_dir.join(march_check::build_ids_file_name(mod_id, debug));
+    let record = out_dir.join(march_check::installed_ids_file_name(mod_id, debug));
     if let Some(previous) = std::fs::read_to_string(record)
         .ok()
         .and_then(|t| march_check::SavedIds::from_json(&t).ok())

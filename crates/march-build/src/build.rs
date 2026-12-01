@@ -173,6 +173,7 @@ pub fn build_checked(
             ids,
             own_sprites,
             &out_dir.join(march_check::build_ids_file_name(mod_id, variant.debug)),
+            &out_dir.join(march_check::installed_ids_file_name(mod_id, variant.debug)),
             mod_id,
             env,
         );

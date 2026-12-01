@@ -2,7 +2,9 @@
 //! focuses, flags, variables, …) are recorded per build kind in
 //! `target/<variant>/<mod_id>.ids.json` (`<mod_id>.debug.ids.json` for
 //! `--debug` builds); a later build of the same kind that loses one warns
-//! (W1130). Compiler temporaries are never recorded. Each record also lists
+//! (W1130) — compared with the record of the last *installed* build
+//! ([`installed_ids_file_name`], written by `march install`), so nothing
+//! warns before a build was installed. Compiler temporaries are never recorded. Each record also lists
 //! the `march.ids.toml` keys its build used: an entry is stale (W0702,
 //! contract 3 §4) only when no known build kind used it.
 
@@ -38,6 +40,18 @@ pub fn build_ids_file_name(mod_id: &str, debug: bool) -> String {
         format!("{mod_id}.debug.ids.json")
     } else {
         ids_file_name(mod_id)
+    }
+}
+
+/// The record of the build `march install` last installed, per build kind:
+/// `<mod_id>.installed.ids.json` (`<mod_id>.debug.installed.ids.json`).
+/// W1130 compares with it, so IDs that come and go while developing never
+/// warn: only IDs a game could have saved do.
+pub fn installed_ids_file_name(mod_id: &str, debug: bool) -> String {
+    if debug {
+        format!("{mod_id}.debug.installed.ids.json")
+    } else {
+        format!("{mod_id}.installed.ids.json")
     }
 }
 

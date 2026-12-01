@@ -25,7 +25,8 @@ fn rules(pack: &dyn GamePack) -> CheckRules {
 }
 
 /// Lints, stale `march.ids.toml` entries and save compatibility against the
-/// previous build of the same kind, recorded at `record`
+/// last installed build of the same kind (`installed`, written by `march
+/// install`; nothing to compare before one), this build kind recorded at `record`
 /// (`target/<variant>/` + `build_ids_file_name`). An entry is stale only
 /// when neither this build nor any other build kind recorded in
 /// `target/*/` used it. Known sprites (W1106):
@@ -38,6 +39,7 @@ pub(crate) fn program_checks(
     ids: &IdRegistry,
     own_sprites: BTreeSet<String>,
     record: &Path,
+    installed: &Path,
     mod_id: &str,
     env: &CheckEnv,
 ) -> (Vec<Diagnostic>, SavedIds) {
@@ -68,8 +70,9 @@ pub(crate) fn program_checks(
     let elsewhere = used_keys_elsewhere(record, mod_id);
     diags.extend(stale_ids(ids, &program.used_id_keys, &elsewhere));
     let current = SavedIds::collect(program, &rules, pack.data());
-    let previous = read_ids(record).unwrap_or_default();
-    diags.extend(save_compat(&previous, &current, program));
+    if let Some(previous) = read_ids(installed) {
+        diags.extend(save_compat(&previous, &current, program));
+    }
     (diags, current)
 }
 

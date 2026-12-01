@@ -238,7 +238,7 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | W1113 | another mod's `replace_path` covers a folder this mod writes to | 3 §6, `march-check` |
 | W1114 | a file of another mod could not be read and was skipped | 2 §8, `march-check` |
 | W1120 | `error.log` entry about one of this mod's files (`march log`), at its `.march` source | 3 §7, `march-check` |
-| W1130 | an ID existing saves use (event, focus, flag, variable, …; not compiler temporaries) is gone since the previous build of the same variant and kind (debug or not) | 3 §4, `march-check` |
+| W1130 | an ID existing saves use (event, focus, flag, variable, …; not compiler temporaries) is gone since the last *installed* build of the same variant and kind (debug or not; `<mod_id>[.debug].installed.ids.json`, written by `march install`); no warning before a first install | 3 §4, §6, `march-check` |
 | E1201 | recursion between functions reached code generation (guard; normally E0501) | 4 |
 | E1202 | effect function used as a condition, or trigger function as a statement | 4 |
 | E1203 | construct cannot be lowered (unknown, pack has no such hook, or comptime lowering output missing) | 2 §6 |

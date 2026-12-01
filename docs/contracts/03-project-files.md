@@ -239,6 +239,9 @@ target/<variant>/
 ├── <mod_id>.marchmap.json     source map
 ├── <mod_id>.ids.json          IDs of this build (save compatibility, track G);
 │                              `<mod_id>.debug.ids.json` for --debug builds
+├── <mod_id>.installed.ids.json  copy of the record of the build `march install`
+│                              installed last (`<mod_id>.debug.installed.ids.json`);
+│                              W1130 compares with it
 ├── <mod_id>.tests.json        tests of the last debug build (`march test`, contract 4 §5)
 └── <mod_id>/
     ├── descriptor.mod

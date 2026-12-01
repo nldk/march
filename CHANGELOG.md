@@ -142,6 +142,10 @@ stop with E0906.
 
 ### Tool
 
+- W1130 (an id saves use is gone) compares with the last *installed*
+  build (`march install` keeps `<mod_id>.installed.ids.json`), not the
+  previous build: no noise while developing, before anything was installed.
+
 - `march new`, `build`, `check`, `install`, `watch` (with in-game reload
   hints), `fmt`, `preview` (focus trees as HTML), `lsp`, `pack sync`,
   `loc export/import/report`, `log`, `check --conflicts`.
