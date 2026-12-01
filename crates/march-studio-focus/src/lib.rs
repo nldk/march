@@ -230,9 +230,12 @@ impl FocusTreeView {
         for op in ops {
             if let Err(e) = host.apply(op) {
                 host.error(host::describe(&e));
-                // Our optimistic model is wrong now: rebuild from the next check.
+                // Our optimistic model is wrong now: rebuild from the latest
+                // check right away.
                 self.seen = None;
-                break;
+                self.waiting_for = None;
+                host.request_check();
+                return;
             }
         }
         host.request_check();

@@ -46,6 +46,8 @@ pub struct Edge {
     pub from: usize,
     pub to: usize,
     pub kind: EdgeKind,
+    /// A prerequisite in an OR group with others (drawn dashed).
+    pub alternative: bool,
 }
 
 /// What the construct schemas say about the tree's children.
@@ -80,7 +82,11 @@ pub struct TreeModel {
     pub errors: Vec<String>,
     known: HashMap<String, Known>,
     files: BTreeMap<FileId, PathBuf>,
-    problems: Vec<(Span, Severity, String)>,
+    /// The checker's first problem inside each focus, by generated ID.
+    problems: HashMap<String, (Severity, String)>,
+    /// Display labels from the first layout (with localisation); later
+    /// relayouts skip the localisation lookups.
+    labels: HashMap<String, String>,
     index: HashMap<String, usize>,
 }
 
@@ -146,12 +152,7 @@ impl TreeModel {
                 );
             }
         }
-        let problems = out
-            .diagnostics
-            .iter()
-            .filter(|d| d.severity != Severity::Note)
-            .map(|d| (d.primary.span, d.severity, d.message.clone()))
-            .collect();
+        let problems = problems_by_child(&ir, out);
         let mut model = TreeModel {
             tree: tree.clone(),
             ir,
@@ -163,6 +164,7 @@ impl TreeModel {
             known,
             files,
             problems,
+            labels: HashMap::new(),
             index: HashMap::new(),
         };
         model.relayout(pack);
@@ -172,7 +174,12 @@ impl TreeModel {
     /// Lays the (possibly locally edited) `ir` out again with the pack. On
     /// layout errors the previous nodes stay and `errors` says why.
     pub fn relayout(&mut self, pack: &dyn GamePack) -> bool {
-        let preview = match pack.preview(&self.ir, &self.loc) {
+        let loc: &[IrLoc] = if self.labels.is_empty() {
+            &self.loc
+        } else {
+            &[]
+        };
+        let preview = match pack.preview(&self.ir, loc) {
             None => {
                 self.errors = vec![format!("the game pack cannot draw `{}`", self.ir.construct)];
                 return false;
@@ -186,8 +193,15 @@ impl TreeModel {
         self.errors.clear();
         let mut nodes = Vec::with_capacity(preview.nodes.len());
         let mut index = HashMap::with_capacity(preview.nodes.len());
+        let children: HashMap<&str, usize> = self
+            .ir
+            .children
+            .iter()
+            .enumerate()
+            .map(|(i, c)| (c.generated_id.as_str(), i))
+            .collect();
         for n in &preview.nodes {
-            let Some(child) = self.ir.children.iter().position(|c| c.generated_id == n.id) else {
+            let Some(&child) = children.get(n.id.as_str()) else {
                 continue;
             };
             let span = self.ir.children[child].span;
@@ -195,19 +209,18 @@ impl TreeModel {
             let name = known
                 .map(|k| k.name.clone())
                 .unwrap_or_else(|| name_of_id(&n.id).to_string());
-            let label = if n.label == n.id {
-                name.clone()
-            } else {
-                n.label.clone()
-            };
-            let problem = self
-                .problems
-                .iter()
-                .filter(|(s, _, _)| {
-                    s.file == span.file && s.start >= span.start && s.end <= span.end
+            let label = self
+                .labels
+                .entry(n.id.clone())
+                .or_insert_with(|| {
+                    if n.label == n.id {
+                        name.clone()
+                    } else {
+                        n.label.clone()
+                    }
                 })
-                .min_by_key(|(_, sev, _)| (*sev != Severity::Error) as u8)
-                .map(|(_, sev, msg)| (*sev, msg.clone()));
+                .clone();
+            let problem = self.problems.get(&n.id).cloned();
             index.insert(n.id.clone(), nodes.len());
             nodes.push(FocusBox {
                 id: n.id.clone(),
@@ -224,6 +237,14 @@ impl TreeModel {
                 problem,
             });
         }
+        let group = |k: EdgeKind| match k {
+            EdgeKind::Prerequisite { group } => group,
+            EdgeKind::Exclusive => usize::MAX,
+        };
+        let mut groups: HashMap<(&str, usize), usize> = HashMap::new();
+        for e in &preview.edges {
+            *groups.entry((e.to.as_str(), group(e.kind))).or_default() += 1;
+        }
         self.edges = preview
             .edges
             .iter()
@@ -232,6 +253,8 @@ impl TreeModel {
                     from: *index.get(&e.from)?,
                     to: *index.get(&e.to)?,
                     kind: e.kind,
+                    alternative: matches!(e.kind, EdgeKind::Prerequisite { .. })
+                        && groups[&(e.to.as_str(), group(e.kind))] > 1,
                 })
             })
             .collect();
@@ -330,4 +353,31 @@ fn tree_schema(out: &CheckOutput, keyword: &str) -> TreeSchema {
             .collect();
     }
     ts
+}
+
+/// The first error (else warning) the checker reported inside each child.
+fn problems_by_child(tree: &IrDecl, out: &CheckOutput) -> HashMap<String, (Severity, String)> {
+    let mut found: HashMap<String, (Severity, String)> = HashMap::new();
+    for d in out
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity != Severity::Note)
+    {
+        let s: Span = d.primary.span;
+        if s.file != tree.span.file || s.start < tree.span.start || s.end > tree.span.end {
+            continue;
+        }
+        for c in &tree.children {
+            let cs = c.span;
+            if cs.file == s.file && s.start >= cs.start && s.end <= cs.end {
+                let better = found.get(&c.generated_id).is_none_or(|(sev, _)| {
+                    *sev != Severity::Error && d.severity == Severity::Error
+                });
+                if better {
+                    found.insert(c.generated_id.clone(), (d.severity, d.message.clone()));
+                }
+            }
+        }
+    }
+    found
 }

@@ -205,9 +205,23 @@ pub fn layout(nodes: &[FocusNode]) -> Result<Vec<(i32, i32)>, Vec<Diagnostic>> {
     };
     // The leftmost shift comes from a placement without pins and offsets,
     // so pinning or moving one focus never moves the others.
-    let (free, _) = tree.place(false, 0);
-    let shift = -free.iter().flatten().map(|p| p.0).min().unwrap_or(0);
-    let (pos, errors) = tree.place(true, shift);
+    // Without pins both placements are the same up to the shift (placement
+    // only depends on relative positions), so one run suffices.
+    let leftmost = |pos: &[Option<(i32, i32)>]| pos.iter().flatten().map(|p| p.0).min();
+    let has_pins = nodes
+        .iter()
+        .any(|f| matches!(f.hint, Some(LayoutHint::At { .. })));
+    let (pos, errors) = if has_pins {
+        let (free, _) = tree.place(false, 0);
+        tree.place(true, -leftmost(&free).unwrap_or(0))
+    } else {
+        let (mut pos, errors) = tree.place(true, 0);
+        let shift = -leftmost(&pos).unwrap_or(0);
+        for p in pos.iter_mut().flatten() {
+            p.0 += shift;
+        }
+        (pos, errors)
+    };
     if !errors.is_empty() {
         return Err(errors);
     }

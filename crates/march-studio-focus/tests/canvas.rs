@@ -19,7 +19,10 @@ fn harness() -> Harness<'static, State> {
     let view = FocusTreeView::new(tree_path("Belgium"));
     let mut h = Harness::builder()
         .with_size(vec2(1100.0, 700.0))
-        .build_ui_state(|ui, (view, host): &mut State| view.show(ui, host), (view, host));
+        .build_ui_state(
+            |ui, (view, host): &mut State| view.show(ui, host),
+            (view, host),
+        );
     h.step();
     h.step();
     h
@@ -117,10 +120,17 @@ fn drag_emits_offset_op() {
     let applied = &h.state().1.applied;
     assert_eq!(applied.len(), 1, "{applied:?}");
     let (name, args) = hint_of(&applied[0]);
-    assert_eq!((name.as_str(), args.as_deref()), ("Alliance", Some("dx: 2, dy: 1")));
+    assert_eq!(
+        (name.as_str(), args.as_deref()),
+        ("Alliance", Some("dx: 2, dy: 1"))
+    );
     // Shown at the new place at once; nothing else moved.
     let m = h.state().0.model().unwrap();
-    let pos: Vec<(&str, i32, i32)> = m.nodes.iter().map(|n| (n.name.as_str(), n.x, n.y)).collect();
+    let pos: Vec<(&str, i32, i32)> = m
+        .nodes
+        .iter()
+        .map(|n| (n.name.as_str(), n.x, n.y))
+        .collect();
     assert_eq!(
         pos,
         [
@@ -137,7 +147,12 @@ fn drag_emits_offset_op() {
 fn small_drag_moves_nothing() {
     let mut h = harness();
     let r = rect_of(&h, "Alliance");
-    drag(&mut h, r.center(), r.center() + Vec2::splat(12.0), Modifiers::NONE);
+    drag(
+        &mut h,
+        r.center(),
+        r.center() + Vec2::splat(12.0),
+        Modifiers::NONE,
+    );
     assert!(h.state().1.applied.is_empty());
 }
 
@@ -197,7 +212,10 @@ fn delete_key_asks_first() {
     h.key_press(egui::Key::Delete);
     h.step();
     h.step();
-    assert!(h.state().1.applied.is_empty(), "nothing deleted before confirming");
+    assert!(
+        h.state().1.applied.is_empty(),
+        "nothing deleted before confirming"
+    );
     h.get_by_label("Delete").click();
     h.step();
     h.step();
@@ -206,4 +224,27 @@ fn delete_key_asks_first() {
         matches!(applied.last(), Some(EditOp::RemoveDecl { decl }) if decl.segments[1].1 == "Fortify"),
         "{applied:?}"
     );
+}
+
+#[test]
+fn refused_edit_shows_the_checked_layout_again() {
+    let mut h = harness();
+    h.state_mut().1.refuse = true;
+    let r = rect_of(&h, "Alliance");
+    let before = (r.center(), h.state().0.model().unwrap().nodes.clone());
+    let z = h.state().0.canvas().camera.zoom;
+    drag(
+        &mut h,
+        r.center(),
+        r.center() + vec2(2.0 * UNIT_X * z, 0.0),
+        Modifiers::NONE,
+    );
+    h.step();
+    assert!(h.state().1.applied.is_empty());
+    let errors = &h.state().1.errors;
+    assert!(
+        errors.iter().any(|e| e.contains("syntax errors")),
+        "{errors:?}"
+    );
+    assert_eq!(h.state().0.model().unwrap().nodes, before.1);
 }

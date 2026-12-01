@@ -10,8 +10,8 @@ use crate::style::CanvasStyle;
 use egui::epaint::{CornerRadius, PathShape, PathStroke};
 use egui::text::{LayoutJob, TextWrapping};
 use egui::{
-    Align2, Color32, Context, CursorIcon, FontId, Key, Modifiers, PointerButton, Pos2, Rect,
-    Sense, Shape, Stroke, StrokeKind, TextFormat, TextureHandle, Ui, Vec2, pos2, vec2,
+    Align2, Color32, Context, CursorIcon, FontId, Key, Modifiers, PointerButton, Pos2, Rect, Sense,
+    Shape, Stroke, StrokeKind, TextFormat, TextureHandle, Ui, Vec2, pos2, vec2,
 };
 use march_ir::ir::LayoutHint;
 use march_preview::EdgeKind;
@@ -98,7 +98,10 @@ enum Drag {
         cur: Pos2,
     },
     /// Drawing a prerequisite from `from`'s bottom handle.
-    Link { from: String, cur: Pos2 },
+    Link {
+        from: String,
+        cur: Pos2,
+    },
     Rubber {
         start: Pos2,
         cur: Pos2,
@@ -192,8 +195,10 @@ impl Frame<'_> {
 /// The polyline of a prerequisite edge (screen space): down from the
 /// parent, across just above the child's row, down into the child.
 fn edge_path(f: &Frame, from: &FocusBox, to: &FocusBox) -> Vec<Pos2> {
-    let a = f.rect(from);
-    let b = f.rect(to);
+    edge_route(f, f.rect(from), f.rect(to))
+}
+
+fn edge_route(f: &Frame, a: Rect, b: Rect) -> Vec<Pos2> {
     let start = pos2(a.center().x, a.bottom());
     let end = pos2(b.center().x, b.top());
     if (start.x - end.x).abs() < 0.5 || end.y <= start.y {
@@ -207,7 +212,11 @@ fn edge_path(f: &Frame, from: &FocusBox, to: &FocusBox) -> Vec<Pos2> {
 fn exclusive_line(f: &Frame, a: &FocusBox, b: &FocusBox) -> (Pos2, Pos2, Pos2) {
     let (ra, rb) = (f.rect(a), f.rect(b));
     if a.y == b.y {
-        let (l, r) = if ra.center().x <= rb.center().x { (ra, rb) } else { (rb, ra) };
+        let (l, r) = if ra.center().x <= rb.center().x {
+            (ra, rb)
+        } else {
+            (rb, ra)
+        };
         let p = pos2(l.right(), l.center().y);
         let q = pos2(r.left(), r.center().y);
         (p, q, p + (q - p) * 0.5)
@@ -221,15 +230,6 @@ fn dist_to_segment(p: Pos2, a: Pos2, b: Pos2) -> f32 {
     let ab = b - a;
     let t = ((p - a).dot(ab) / ab.length_sq().max(1e-6)).clamp(0.0, 1.0);
     (a + ab * t - p).length()
-}
-
-/// Number of members of each `(to, group)` OR group.
-fn group_size(model: &TreeModel, e: &Edge) -> usize {
-    model
-        .edges
-        .iter()
-        .filter(|o| o.to == e.to && o.kind == e.kind)
-        .count()
 }
 
 fn editable(n: &FocusBox) -> bool {
@@ -269,7 +269,8 @@ impl Canvas {
             let near = match e.kind {
                 EdgeKind::Prerequisite { .. } => {
                     let path = edge_path(f, a, b);
-                    path.windows(2).any(|w| dist_to_segment(p, w[0], w[1]) <= tol)
+                    path.windows(2)
+                        .any(|w| dist_to_segment(p, w[0], w[1]) <= tol)
                 }
                 EdgeKind::Exclusive => {
                     let (s, t, m) = exclusive_line(f, a, b);
@@ -329,7 +330,9 @@ impl Canvas {
         }
 
         // ---- input -------------------------------------------------------
-        let pointer = ui.input(|i| i.pointer.hover_pos()).filter(|p| view.contains(*p));
+        let pointer = ui
+            .input(|i| i.pointer.hover_pos())
+            .filter(|p| view.contains(*p));
         let (modifiers, space) = ui.input(|i| (i.modifiers, i.key_down(Key::Space)));
         if let Some(p) = pointer {
             let (scroll, zoom) = ui.input(|i| (i.smooth_scroll_delta, i.zoom_delta()));
@@ -429,10 +432,7 @@ impl Canvas {
             match std::mem::take(&mut self.drag) {
                 Drag::Move { ids, grab, cur } => {
                     let d = cur - grab;
-                    let delta = (
-                        (d.x / UNIT_X).round() as i32,
-                        (d.y / UNIT_Y).round() as i32,
-                    );
+                    let delta = ((d.x / UNIT_X).round() as i32, (d.y / UNIT_Y).round() as i32);
                     if delta != (0, 0) {
                         let moves: Vec<(String, (i32, i32))> = ids
                             .iter()
@@ -568,10 +568,7 @@ impl Canvas {
             }
         };
         let visible = view.expand(40.0);
-        let highlight: Vec<usize> = self
-            .selected_indices(model)
-            .chain(hovered_focus)
-            .collect();
+        let highlight: Vec<usize> = self.selected_indices(model).chain(hovered_focus).collect();
         // Lines first (boxes cover their ends).
         let mut exclusives = Vec::new();
         for (k, e) in model.edges.iter().enumerate() {
@@ -581,21 +578,22 @@ impl Canvas {
                 || matches!(hover_hit, Some(Hit::Edge(h)) if h == k);
             match e.kind {
                 EdgeKind::Prerequisite { .. } => {
-                    let mut path = edge_path(&f, a, b);
-                    let (sa, sb) = (shift(&a.id), shift(&b.id));
-                    if sa != Vec2::ZERO || sb != Vec2::ZERO {
-                        let mut ra = f.rect(a);
-                        ra = ra.translate(sa);
-                        let rb = f.rect(b).translate(sb);
-                        path = vec![pos2(ra.center().x, ra.bottom()), pos2(rb.center().x, rb.top())];
-                    }
+                    let path = edge_route(
+                        &f,
+                        f.rect(a).translate(shift(&a.id)),
+                        f.rect(b).translate(shift(&b.id)),
+                    );
                     let bb = Rect::from_points(&path);
                     if !bb.intersects(visible) {
                         continue;
                     }
-                    let color = if lit { style.line_highlight } else { style.line };
+                    let color = if lit {
+                        style.line_highlight
+                    } else {
+                        style.line
+                    };
                     let width = (if lit { 2.2 } else { 1.6 }) * self.camera.zoom.clamp(0.6, 1.4);
-                    if group_size(model, e) > 1 {
+                    if e.alternative {
                         let dash = 7.0 * self.camera.zoom.max(0.5);
                         painter.extend(Shape::dashed_line(
                             &path,
@@ -656,9 +654,20 @@ impl Canvas {
                 link_target: link_target == Some(i),
                 ghost: false,
             };
-            paint_box(&painter, &ctx, rect, n, style, state, self.camera.zoom, text_ok, icons);
+            paint_box(
+                &painter,
+                &ctx,
+                rect,
+                n,
+                style,
+                state,
+                self.camera.zoom,
+                text_ok,
+                icons,
+            );
             if editable(n)
-                && (state.hovered || matches!(self.drag, Drag::Link { ref from, .. } if *from == n.id))
+                && (state.hovered
+                    || matches!(self.drag, Drag::Link { ref from, .. } if *from == n.id))
             {
                 let h = f.handle(n);
                 let r = (5.0 * self.camera.zoom).max(4.0);
@@ -678,9 +687,10 @@ impl Canvas {
                 let n = &model.nodes[i];
                 let cell = (n.x + cells.0, n.y + cells.1);
                 let slot = self.camera.rect_to_screen(view, cell_rect(cell.0, cell.1));
-                let taken = model.nodes.iter().any(|o| {
-                    !ids.contains(&o.id) && o.y == cell.1 && (o.x - cell.0).abs() < 2
-                });
+                let taken = model
+                    .nodes
+                    .iter()
+                    .any(|o| !ids.contains(&o.id) && o.y == cell.1 && (o.x - cell.0).abs() < 2);
                 let c = if taken { style.warning } else { style.accent };
                 painter.rect_filled(slot, style.corner_radius, c.gamma_multiply(0.12));
                 painter.extend(dashed_rect(slot, Stroke::new(1.5, c), 6.0));
@@ -691,20 +701,36 @@ impl Canvas {
                     link_target: false,
                     ghost: true,
                 };
-                paint_box(&painter, &ctx, rect, n, style, state, self.camera.zoom, text_ok, icons);
+                paint_box(
+                    &painter,
+                    &ctx,
+                    rect,
+                    n,
+                    style,
+                    state,
+                    self.camera.zoom,
+                    text_ok,
+                    icons,
+                );
                 if ids.len() == 1 {
                     let chip = if taken {
                         Some("occupied: it will slide aside".to_string())
                     } else {
                         neighbour_slot(model, id, cell).map(|(a, t)| {
-                            let name = model.find(&t).map_or(t.clone(), |k| model.nodes[k].name.clone());
+                            let name = model
+                                .find(&t)
+                                .map_or(t.clone(), |k| model.nodes[k].name.clone());
                             format!("{} {name}", a.label())
                         })
                     };
-                    let label = chip.unwrap_or_else(|| {
-                        format!("x {} · y {}", cell.0, cell.1)
-                    });
-                    paint_chip(&painter, pos2(slot.center().x, slot.bottom() + 6.0), &label, style, c);
+                    let label = chip.unwrap_or_else(|| format!("x {} · y {}", cell.0, cell.1));
+                    paint_chip(
+                        &painter,
+                        pos2(slot.center().x, slot.bottom() + 6.0),
+                        &label,
+                        style,
+                        c,
+                    );
                 }
             }
         }
@@ -714,14 +740,23 @@ impl Canvas {
             let end = self.camera.to_screen(view, *cur);
             let or = modifiers.command;
             let c = style.accent;
-            let pts = [start, pos2(start.x, (start.y + end.y) / 2.0), pos2(end.x, (start.y + end.y) / 2.0), end];
+            let pts = [
+                start,
+                pos2(start.x, (start.y + end.y) / 2.0),
+                pos2(end.x, (start.y + end.y) / 2.0),
+                end,
+            ];
             if or {
                 painter.extend(Shape::dashed_line(&pts, Stroke::new(2.0, c), 7.0, 5.0));
             } else {
                 painter.add(PathShape::line(pts.to_vec(), PathStroke::new(2.0, c)));
             }
             painter.circle_filled(end, 4.0, c);
-            let label = if or { "requires (OR group)" } else { "requires" };
+            let label = if or {
+                "requires (OR group)"
+            } else {
+                "requires"
+            };
             paint_chip(&painter, end + vec2(0.0, 12.0), label, style, c);
         }
         // Box select.
@@ -764,9 +799,14 @@ impl Canvas {
         let mut menu_actions = Vec::new();
         let mut open_prompt = None;
         let mut confirm = None;
-        resp.context_menu(|ui| {
-            self.context_menu(ui, model, &mut menu_actions, &mut open_prompt, &mut confirm);
-        });
+        let menu_open = resp
+            .context_menu(|ui| {
+                self.context_menu(ui, model, &mut menu_actions, &mut open_prompt, &mut confirm);
+            })
+            .is_some();
+        if !menu_open && !resp.secondary_clicked() {
+            self.context = None;
+        }
         actions.extend(menu_actions);
         if let Some(cell) = open_prompt {
             self.prompt = Some(Prompt {
@@ -875,8 +915,15 @@ impl Canvas {
                 continue;
             }
             let sx = self.camera.to_screen(view, pos2(gx as f32 * UNIT_X, 0.0)).x;
-            let c = if major { style.grid_major } else { style.grid_minor };
-            painter.line_segment([pos2(sx, view.top()), pos2(sx, view.bottom())], Stroke::new(1.0, c));
+            let c = if major {
+                style.grid_major
+            } else {
+                style.grid_minor
+            };
+            painter.line_segment(
+                [pos2(sx, view.top()), pos2(sx, view.bottom())],
+                Stroke::new(1.0, c),
+            );
         }
         let y0 = (world.min.y / UNIT_Y).floor() as i64;
         let y1 = (world.max.y / UNIT_Y).ceil() as i64;
@@ -926,7 +973,12 @@ impl Canvas {
                 vec2((view.width() - 40.0).min(620.0), 28.0),
             );
             painter.rect_filled(r, style.corner_radius, style.error.gamma_multiply(0.18));
-            painter.rect_stroke(r, style.corner_radius, Stroke::new(1.0, style.error), StrokeKind::Inside);
+            painter.rect_stroke(
+                r,
+                style.corner_radius,
+                Stroke::new(1.0, style.error),
+                StrokeKind::Inside,
+            );
             painter.text(
                 r.center(),
                 Align2::CENTER_CENTER,
@@ -934,6 +986,46 @@ impl Canvas {
                 FontId::proportional(12.0),
                 style.text,
             );
+        }
+        // Toolbar, top right.
+        let bar = Rect::from_min_size(view.right_top() + vec2(-196.0, 12.0), vec2(180.0, 26.0));
+        let button = |text: &str| {
+            egui::Button::new(egui::RichText::new(text).color(style.text).size(12.5))
+                .fill(style.box_fill)
+                .stroke(Stroke::new(1.0, style.box_border))
+                .corner_radius(style.corner_radius)
+        };
+        let (add, frame) = ui
+            .scope_builder(egui::UiBuilder::new().max_rect(bar), |ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let frame = ui
+                        .add(button("Frame  F"))
+                        .on_hover_text("Show the whole tree");
+                    let add = ui
+                        .add(button("+ Focus"))
+                        .on_hover_text("Add a focus (or double-click empty space)");
+                    (add.clicked(), frame.clicked())
+                })
+                .inner
+            })
+            .inner;
+        if frame {
+            self.frame_all(view, model, false);
+        }
+        if add {
+            let x = model
+                .nodes
+                .iter()
+                .filter(|n| n.y == 0)
+                .map(|n| n.x + 2)
+                .max()
+                .unwrap_or(0);
+            self.prompt = Some(Prompt {
+                cell: (x, 0),
+                name: String::new(),
+                error: None,
+                opened: false,
+            });
         }
         // Zoom, bottom right.
         painter.text(
@@ -946,8 +1038,12 @@ impl Canvas {
         // Hint line, bottom left.
         let hint = match &self.drag {
             Drag::Move { .. } => "Release to move (writes @layout(dx:, dy:)) · Esc cancels",
-            Drag::Link { .. } => "Release on a focus: it requires this one · hold Ctrl for an OR group",
-            _ => "Drag to move · drag the dot under a focus onto another to add a prerequisite (Ctrl: OR) · double-click to add · right-click for more",
+            Drag::Link { .. } => {
+                "Release on a focus: it requires this one · hold Ctrl for an OR group"
+            }
+            _ => {
+                "Drag to move · drag the dot under a focus onto another to add a prerequisite (Ctrl: OR) · double-click to add · right-click for more"
+            }
         };
         painter.text(
             view.left_bottom() + vec2(16.0, -10.0),
@@ -1006,7 +1102,8 @@ impl Canvas {
                     if take || dismiss {
                         self.offer = None;
                     }
-                    ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
+                    ui.ctx()
+                        .request_repaint_after(std::time::Duration::from_millis(500));
                 }
                 _ => self.offer = None,
             }
@@ -1045,7 +1142,11 @@ impl Canvas {
                         done = true;
                     }
                 } else {
-                    let hint = model.ir.children.get(n.child).and_then(|c| c.layout.clone());
+                    let hint = model
+                        .ir
+                        .children
+                        .get(n.child)
+                        .and_then(|c| c.layout.clone());
                     if ui.button("Pin here (x, y)").clicked() {
                         actions.push(Action::Pin(id.clone()));
                         done = true;
@@ -1062,10 +1163,8 @@ impl Canvas {
                         }
                     }
                     // Mutual exclusion with the other selected focus.
-                    let others: Vec<usize> = self
-                        .selected_indices(model)
-                        .filter(|&k| k != i)
-                        .collect();
+                    let others: Vec<usize> =
+                        self.selected_indices(model).filter(|&k| k != i).collect();
                     if let [k] = others.as_slice() {
                         let o = &model.nodes[*k];
                         if edits::exclusive(model, i, *k) {
@@ -1102,14 +1201,22 @@ impl Canvas {
                         "Delete…".to_string()
                     };
                     if ui.button(label).clicked() {
-                        *confirm = Some(if ids.is_empty() { vec![id.clone()] } else { ids });
+                        *confirm = Some(if ids.is_empty() {
+                            vec![id.clone()]
+                        } else {
+                            ids
+                        });
                         done = true;
                     }
                 }
             }
             ContextTarget::Edge(e, from, to) => match e.kind {
                 EdgeKind::Prerequisite { .. } => {
-                    let name = |id: &str| model.find(id).map_or(id.to_string(), |k| model.nodes[k].name.clone());
+                    let name = |id: &str| {
+                        model
+                            .find(id)
+                            .map_or(id.to_string(), |k| model.nodes[k].name.clone())
+                    };
                     ui.label(format!("{} requires {}", name(to), name(from)));
                     if ui.button("Remove prerequisite").clicked() {
                         actions.push(Action::RemovePrerequisite {
@@ -1144,7 +1251,9 @@ impl Canvas {
     }
 
     fn prompt_ui(&mut self, ctx: &Context, model: &TreeModel, actions: &mut Vec<Action>) {
-        let Some(prompt) = &mut self.prompt else { return };
+        let Some(prompt) = &mut self.prompt else {
+            return;
+        };
         let mut close = false;
         let modal = egui::Modal::new(egui::Id::unique("march_focus_new_prompt")).show(ctx, |ui| {
             ui.set_width(300.0);
@@ -1196,7 +1305,9 @@ impl Canvas {
         style: &CanvasStyle,
         actions: &mut Vec<Action>,
     ) {
-        let Some(ids) = &self.confirm_delete else { return };
+        let Some(ids) = &self.confirm_delete else {
+            return;
+        };
         let idx: Vec<usize> = ids.iter().filter_map(|id| model.find(id)).collect();
         if idx.is_empty() {
             self.confirm_delete = None;
@@ -1275,7 +1386,7 @@ fn paint_box(
 ) {
     let radius = CornerRadius::same((style.corner_radius as f32 * zoom.clamp(0.5, 1.5)) as u8);
     let alpha = if state.ghost { 0.82 } else { 1.0 };
-    if zoom > 0.35 {
+    if zoom > 0.5 {
         let mut shadow = style.shadow;
         if state.ghost {
             shadow.offset = [0, 10];
@@ -1284,7 +1395,11 @@ fn paint_box(
         painter.add(shadow.as_shape(rect, radius));
     }
     if state.selected || state.link_target {
-        painter.rect_filled(rect.expand(5.0 * zoom.max(0.5)), radius, style.selection_glow);
+        painter.rect_filled(
+            rect.expand(5.0 * zoom.max(0.5)),
+            radius,
+            style.selection_glow,
+        );
     }
     let fill = if n.read_only {
         style.box_fill_read_only
@@ -1323,7 +1438,7 @@ fn paint_box(
             Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)),
             Color32::WHITE.gamma_multiply(if n.read_only { 0.7 } else { alpha }),
         );
-    } else if z >= 0.3 {
+    } else if z >= 0.5 {
         // Placeholder emblem.
         painter.circle_stroke(
             icon_rect.center(),
@@ -1380,8 +1495,15 @@ fn paint_box(
     }
 }
 
-fn paint_chip(painter: &egui::Painter, top_center: Pos2, text: &str, style: &CanvasStyle, c: Color32) {
-    let galley = painter.layout_no_wrap(text.to_string(), FontId::proportional(11.5), Color32::WHITE);
+fn paint_chip(
+    painter: &egui::Painter,
+    top_center: Pos2,
+    text: &str,
+    style: &CanvasStyle,
+    c: Color32,
+) {
+    let galley =
+        painter.layout_no_wrap(text.to_string(), FontId::proportional(11.5), Color32::WHITE);
     let r = Rect::from_center_size(
         top_center + vec2(0.0, galley.size().y / 2.0 + 3.0),
         galley.size() + vec2(14.0, 6.0),
@@ -1391,7 +1513,13 @@ fn paint_chip(painter: &egui::Painter, top_center: Pos2, text: &str, style: &Can
 }
 
 fn dashed_rect(r: Rect, stroke: Stroke, dash: f32) -> Vec<Shape> {
-    let pts = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
+    let pts = [
+        r.left_top(),
+        r.right_top(),
+        r.right_bottom(),
+        r.left_bottom(),
+        r.left_top(),
+    ];
     Shape::dashed_line(&pts, stroke, dash, dash * 0.6)
 }
 
@@ -1399,9 +1527,12 @@ fn tooltip(ui: &mut Ui, n: &FocusBox, style: &CanvasStyle) {
     ui.set_max_width(280.0);
     ui.label(egui::RichText::new(&n.label).strong().size(14.0));
     ui.label(
-        egui::RichText::new(format!("{} · {} days · x {}, y {}", n.name, n.days, n.x, n.y))
-            .weak()
-            .size(11.5),
+        egui::RichText::new(format!(
+            "{} · {} days · x {}, y {}",
+            n.name, n.days, n.x, n.y
+        ))
+        .weak()
+        .size(11.5),
     );
     if let Some(icon) = &n.icon {
         ui.label(egui::RichText::new(icon).monospace().size(11.0).weak());

@@ -22,7 +22,13 @@ fn out_dir() -> PathBuf {
     dir
 }
 
-fn shoot(file: &str, tree: &str, theme: ThemeKind, out: &str, interact: impl Fn(&mut Harness<State>)) {
+fn shoot(
+    file: &str,
+    tree: &str,
+    theme: ThemeKind,
+    out: &str,
+    interact: impl Fn(&mut Harness<State>),
+) {
     let mut host = FakeHost::new(&example(file));
     host.theme = theme;
     host.icons = GameIcons::from_install();
@@ -32,7 +38,10 @@ fn shoot(file: &str, tree: &str, theme: ThemeKind, out: &str, interact: impl Fn(
         .with_pixels_per_point(1.5)
         .with_theme(egui::Theme::Dark)
         .wgpu()
-        .build_ui_state(|ui, (view, host): &mut State| view.show(ui, host), (view, host));
+        .build_ui_state(
+            |ui, (view, host): &mut State| view.show(ui, host),
+            (view, host),
+        );
     for _ in 0..4 {
         h.step();
     }

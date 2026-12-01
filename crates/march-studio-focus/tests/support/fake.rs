@@ -19,6 +19,8 @@ pub struct FakeHost {
     pub theme: ThemeKind,
     pub errors: Vec<String>,
     pub icons: GameIcons,
+    /// Refuse every edit (a broken file).
+    pub refuse: bool,
 }
 
 impl FakeHost {
@@ -35,6 +37,7 @@ impl FakeHost {
             theme: ThemeKind::Wartime,
             errors: Vec::new(),
             icons: GameIcons::default(),
+            refuse: false,
         }
     }
 }
@@ -53,6 +56,12 @@ impl FocusHost for FakeHost {
         Some(self.applied.len() as u64 + 1)
     }
     fn apply(&mut self, op: EditOp) -> Result<(), EditError> {
+        if self.refuse {
+            return Err(EditError::Broken {
+                file: "src/main.march".into(),
+                message: "expected `}`".into(),
+            });
+        }
         self.applied.push(op);
         Ok(())
     }
@@ -85,7 +94,9 @@ pub struct GameIcons {
 
 impl GameIcons {
     pub fn from_install() -> GameIcons {
-        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_default();
         let dir = std::env::var_os("MARCH_GAME_DIR")
             .map(PathBuf::from)
             .into_iter()
