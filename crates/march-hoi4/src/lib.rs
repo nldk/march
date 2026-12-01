@@ -15,6 +15,7 @@ mod install;
 pub mod layout;
 mod manifest;
 pub mod preview;
+mod spirit;
 mod testing;
 mod util;
 
@@ -153,6 +154,7 @@ impl GamePack for Hoi4Pack {
             "event" => Some(&event::EventHook),
             "focusTree" => Some(&focus::FocusTreeHook),
             "testRunner" => Some(&testing::TestRunnerHook),
+            "spirit" => Some(&spirit::SpiritHook),
             "option" | "focus" | "test" | "expect" => Some(&event::ChildHook),
             _ => None,
         }
@@ -213,6 +215,24 @@ impl GamePack for Hoi4Pack {
 
     fn check_rules(&self) -> Option<&CheckRules> {
         Some(&self.checks)
+    }
+
+    /// Database files wrap their entries, once per file (vanilla never
+    /// repeats the wrapper): `ideas = { country = { … } }`, `characters =
+    /// { … }`, `on_actions = { on_startup = { effect = { … } } }` and the
+    /// decisions file's `<category> = { … }`.
+    fn merge_depth(&self, path: &str) -> usize {
+        if path.starts_with("common/ideas/") {
+            2
+        } else if path.starts_with("common/characters/") {
+            1
+        } else if path.starts_with("common/on_actions/") {
+            3
+        } else if path.starts_with("common/decisions/") && !path.contains("/categories/") {
+            1
+        } else {
+            0
+        }
     }
 
     fn preview(

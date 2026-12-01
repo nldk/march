@@ -19,6 +19,7 @@ march-assets.workspace = true
 
 [dev-dependencies]
 march-syntax.workspace = true
+march-sema.workspace = true
 image.workspace = true
 
 [lints]
