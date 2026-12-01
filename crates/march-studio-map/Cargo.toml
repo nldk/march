@@ -5,9 +5,23 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+bytemuck = { version = "1", features = ["derive"] }
 egui.workspace = true
+# The wgpu paint callback; eframe (the Studio) enables the backends.
+egui-wgpu = { version = "0.37", default-features = false }
+march-gamepack.workspace = true
 march-map.workspace = true
 march-studio-ui.workspace = true
+
+[dev-dependencies]
+egui = { workspace = true, features = ["default_fonts"] }
+egui_kittest = { version = "0.37", features = ["wgpu", "snapshot"] }
+egui-wgpu = "0.37"
+image.workspace = true
+march-edit.workspace = true
+march-hoi4.workspace = true
+tempfile.workspace = true
+pollster = "1"
 
 [lints]
 workspace = true

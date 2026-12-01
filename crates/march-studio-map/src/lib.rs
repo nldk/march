@@ -1,19 +1,22 @@
-//! GPU map scene for MARCH Studio (part 2, track M1): renders `march-map` data
-//! with a custom wgpu pipeline inside egui. Plan:
-//! docs/superpowers/plans/2026-12-01-march-studio-part2.md.
+//! GPU map scene for MARCH Studio (part 2, track M1): renders `march-map`
+//! data with a custom wgpu pipeline inside egui. Plan:
+//! docs/superpowers/plans/2026-12-01-studio-m1-map-renderer.md.
 
-use march_studio_ui::StudioCtx;
+pub mod camera;
+pub mod card;
+pub mod gpu;
+pub mod labels;
+pub mod load;
+pub mod look;
+pub mod modes;
+pub mod pick;
+pub mod scene;
+pub mod style;
+mod view;
 
-/// The map scene tab.
-#[derive(Default)]
-pub struct MapView;
-
-impl MapView {
-    pub fn new() -> Self {
-        MapView
-    }
-
-    pub fn ui(&mut self, _ui: &mut egui::Ui, _cx: &mut StudioCtx) {
-        todo!("track M1")
-    }
-}
+pub use camera::MapCamera;
+pub use gpu::{init, init_with, is_initialised, renderer_ready};
+pub use load::{Loaded, MapSpec, Unavailable};
+pub use modes::{Legend, MapMode};
+pub use scene::{MapSelection, Scene, Tables};
+pub use view::MapView;

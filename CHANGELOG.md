@@ -60,7 +60,52 @@ stop with E0906.
   Game packs can merge the wrapper blocks of database files
   (`GamePack::merge_depth`).
 
+### Language: fixes from the showcase
+
+- Declarations of every construct kind can be imported by name
+  (`import events.politics.{DeManPlan}` of a `pub event`; was E0201).
+- `pub` on nested declarations (`pub focus X` inside a tree) and on single
+  `extend` members (`pub var x`, `pub effect f()`); using a private item,
+  method or variable of another module says "`x` is private to module `m`;
+  mark it `pub`" (E0202) instead of a scope error.
+- `Bool` variables (`extend var banned: Bool`, `var` locals) store 1/0
+  (was `set_variable = { x = yes }`, which the game does not read) and are
+  conditions on their own: `when (banned)` → `check_variable = { x > 0 }`
+  (was "expected Bool, found Bool").
+- `extend` methods can be called without `this.` in their scope
+  (`advanceReforms()`), and a free `effect`/`trigger` can run in another
+  scope: `owner.industrialDividend()`.
+- The mod's own flags: `flag RexBanned for Country` (prefixed name, typed;
+  `flag X for State` uses the state flag effects). `extern flag` stays for
+  flags of the game and other mods. `setFlag`/`hasFlag` take country
+  flags only; state flags use `setStateFlag`/`hasStateFlag`.
+- Warnings for silent mistakes: unused imports (W0202) and a local
+  declaration with the name of an import (W0203). Unknown event pictures
+  and focus icons were already W1106 when the game's sprites are known.
+- Where an enum value is expected it wins over a game value of the same
+  name (`slot = politicalAdvisor` after `march pack sync`, which also
+  knows the value `political_advisor`); a scope parameter passed on to an
+  effect parameter no longer fails while the function is checked.
+- `x.value`: a `Percent` as a plain `Fixed` (`5%.value` = 0.05) and `Days`
+  as a plain `Int`, at compile time and at runtime.
+
 ### HOI4 game pack
+
+- Effect-side temporaries (calculations, `var` locals, runtime arguments of
+  `effect` functions) are temporary variables (`set_temp_variable = {
+  m__tmp_1 = … }`), not persistent `global.m__tmp_1` variables, so they
+  stay out of save games (`GamePack::effect_temporaries`).
+
+- `Province(516)` and the compile-time list `provinces` (land provinces of
+  `map/definition.csv`, with `coastal`, `terrain`, `continent`, `state`);
+  province parameters typed: `addBuildingConstruction(…, province:)`,
+  `addVictoryPoints`/`setVictoryPoints`, `controlsProvince`. States gain the
+  compile-time props `coastal` and `continent`.
+- Iterators `allCountries` (`every_country`) and `allStates` (`every_state`)
+  in every scope.
+- Compile-time game data is typed: `s.id` is an `Int` for states and
+  provinces (was a `String`), numeric props are numbers even when they
+  equal another state's id, `yes`/`no` props are `Bool`.
 
 - Constructs `event` (country, news, state and unit leader events; options,
   `immediate`, `after`, mean time to happen) and `focusTree`/`focus`
@@ -101,9 +146,15 @@ stop with E0906.
   claims, buildings, victory points), country colours and names, strategic
   regions, border segments by kind, a binary cache (warm load 0.14 s) and
   an edit model with undo. `cargo run -p march-map --example render` draws
-  the political map.
+  the political map. Also state resources, 1.20 supply hubs and railways,
+  and where the game's own map pictures are (`MapSource::look`: colour,
+  water, height and river maps, read at runtime, never copied).
 
 ### Tool
+
+- W1130 (an id saves use is gone) compares with the last *installed*
+  build (`march install` keeps `<mod_id>.installed.ids.json`), not the
+  previous build: no noise while developing, before anything was installed.
 
 - `march new`, `build`, `check`, `install`, `watch` (with in-game reload
   hints), `fmt`, `preview` (focus trees as HTML), `lsp`, `pack sync`,
@@ -172,6 +223,20 @@ stop with E0906.
   - Adding a declaration after a multi-line sibling leaves a blank line
     between them, like the siblings.
 
+### Studio
+
+- Map scene (`march-studio-map`): the installed game's map drawn on the
+  GPU (wgpu shader over the province id raster; repainting a mode uploads
+  a small per-province table), wrapping east–west, with eased pan and zoom
+  (drag, wheel, arrows/WASD, +/−, F fits the selection, Home the map),
+  borders by kind, country and state names in the theme's fonts, a hover
+  card (state, owner, cores, category, buildings, victory points; tiny
+  islands stay pickable) and click selection. Modes: political, states,
+  terrain, strategic regions, supply (hubs and railways over
+  infrastructure), resources, buildings, victory points and continents,
+  each with a legend; the game's own look (terrain colours, relief, water,
+  rivers) under any mode. Without the game it says what is missing.
+
 ### Showcase
 
 - `showcase/`: "Belgium Rework", a complete HOI4 mod written in MARCH —
@@ -179,6 +244,11 @@ stop with E0906.
   28 events in chains, spirits, decisions, in-game tests, icons and a
   French translation table. A cargo test builds it against the installed
   game.
+- The showcase uses the fixes above: declarations imported by name,
+  methods without `this.`, its own `flag`s, `Province` constants for
+  bunkers, `allCountries`, a `Bool` variable, `Percent.value`, and the
+  `spirit`/`decisionCategory`/`decision`/`character` constructs instead of
+  raw files (two characters added).
 
 ### Not yet
 

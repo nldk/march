@@ -103,6 +103,9 @@ scopes = ["Country"]
 params = [{ name = "value", ty = { ref = "Decision" } }]
 description = "Remove a mission without running its effects."
 
+# `setFlag`/`clearFlag`/`hasFlag` take flags of countries (`ref_match`):
+# a `flag X for State` goes to `setStateFlag` … (ui_flags.toml).
+
 # `fire(E)`: one MARCH name, four game effects. The event's kind picks one
 # (`ref_match`, contract 2 §4.2), the same rule as the event hook
 # (crates/march-hoi4/src/event.rs). An `extern event` without `: Type`
@@ -155,21 +158,21 @@ description = "Fire a unit leader event (`event … for Character`) for this cha
 game_name = "set_country_flag"
 march_name = "setFlag"
 scopes = ["Country"]
-params = [{ name = "value", ty = { ref = "Flag" } }]
+params = [{ name = "value", ty = { ref = "Flag" }, ref_match = { scope = "Country" } }]
 description = "Set a country flag."
 
 [[effect]]
 game_name = "clr_country_flag"
 march_name = "clearFlag"
 scopes = ["Country"]
-params = [{ name = "value", ty = { ref = "Flag" } }]
+params = [{ name = "value", ty = { ref = "Flag" }, ref_match = { scope = "Country" } }]
 description = "Clear a country flag."
 
 [[trigger]]
 game_name = "has_country_flag"
 march_name = "hasFlag"
 scopes = ["Country"]
-params = [{ name = "value", ty = { ref = "Flag" } }]
+params = [{ name = "value", ty = { ref = "Flag" }, ref_match = { scope = "Country" } }]
 description = "Is this country flag set."
 
 [[trigger]]

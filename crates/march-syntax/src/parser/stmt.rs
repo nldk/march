@@ -1,7 +1,7 @@
 //! Statements (contract 1 §7).
 
 use super::{PResult, Parser};
-use crate::ast::{AssignOp, Block, CondGroup, Stmt, StmtKind};
+use crate::ast::{AssignOp, Block, CondGroup, GenericDecl, Stmt, StmtKind};
 use crate::lexer::{Keyword, TokenKind};
 
 fn assign_op(k: &TokenKind) -> Option<AssignOp> {
@@ -59,6 +59,18 @@ impl Parser<'_> {
                     | TokenKind::Kw(Keyword::For)
                     | TokenKind::LBrace
             )
+    }
+
+    /// `pub keyword …`: a nested declaration marked public.
+    pub(super) fn pub_decl(&mut self) -> PResult<GenericDecl> {
+        self.bump();
+        if !self.at_decl_start() {
+            self.expected("a declaration after `pub` (`pub focus Name { … }`)");
+            return Err(());
+        }
+        let mut g = self.generic_decl()?;
+        g.public = true;
+        Ok(g)
     }
 
     fn at_stmt_end(&self) -> bool {
@@ -130,6 +142,7 @@ impl Parser<'_> {
                 Ok(StmtKind::Comptime(self.block()?))
             }
             _ if self.at_decl_start() => Ok(StmtKind::Decl(self.generic_decl()?)),
+            TokenKind::Kw(Keyword::Pub) => Ok(StmtKind::Decl(self.pub_decl()?)),
             _ => {
                 let e = self.expr()?;
                 if let Some(op) = assign_op(self.peek()) {

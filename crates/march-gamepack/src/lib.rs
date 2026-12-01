@@ -208,11 +208,22 @@ pub trait GamePack: Send + Sync {
 
     /// How `icons/` and `flags/` are turned into game files. `None` → the
     /// build ignores those folders.
+    /// The game has temporary variables in effects too, written with the
+    /// `temp_*` forms of [`VariableSyntax`], readable from every scope the
+    /// effect enters and gone when it has run. The checker then keeps its
+    /// effect-side temporaries and runtime function arguments in them
+    /// (`IrEffect::SetTemp`/`TempOp`) instead of persistent global
+    /// variables, so they never reach save games. Default: no.
+    fn effect_temporaries(&self) -> bool {
+        false
+    }
+
     /// Prefix that makes a variable name global (one value for the whole
-    /// game, readable from any scope), e.g. `global.`. The checker stores
-    /// temporaries and runtime function arguments in global variables, so
-    /// they can be read after the code changed scope. `None`: they are kept
-    /// on the scope they are set in.
+    /// game, readable from any scope), e.g. `global.`. Without
+    /// [`GamePack::effect_temporaries`] the checker stores temporaries and
+    /// runtime function arguments in global variables, so they can be read
+    /// after the code changed scope. `None`: they are kept on the scope
+    /// they are set in.
     fn global_variable_prefix(&self) -> Option<&str> {
         None
     }

@@ -326,6 +326,10 @@ impl<'a> Walker<'a> {
             IrEffect::SetVar { name, value, span }
             | IrEffect::VarOp {
                 name, value, span, ..
+            }
+            | IrEffect::SetTemp { name, value, span }
+            | IrEffect::TempOp {
+                name, value, span, ..
             } => {
                 self.record(true, VARIABLE, name, *span);
                 self.arg(value, *span);

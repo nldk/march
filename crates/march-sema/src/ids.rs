@@ -184,6 +184,11 @@ impl<'a> Checker<'a> {
         let Some(info) = self.resolve_construct(&g.keyword.text) else {
             return;
         };
+        // `pub focus X` inside a tree: public even when the tree is not.
+        let reg = match reg {
+            Register::Module(m, public) => Register::Module(m, public || g.public),
+            other => other,
+        };
         let mut own = None;
         if matches!(info.schema.name, NameKind::IdNumeric | NameKind::IdPrefixed) {
             let name = match &g.name {

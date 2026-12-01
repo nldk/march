@@ -31,6 +31,11 @@ pub struct ScopeDef {
     /// (`GamePack::startup_effects`); without it such a default is E0311.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub every_effect: Option<String>,
+    /// Objects of this type are values only, never a scope the game can
+    /// enter (a map province passed to province parameters). Using one as
+    /// a scope (`Province(5).x`, `Province(5).f()`) is E0301.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reference_only: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -20,7 +20,7 @@ use crate::cond::and_all;
 use crate::ctx::{Ctx, Mode};
 use crate::value::{ScopeBase, ScopeVal, TExpr, TKind, wrap_effects, wrap_trigger};
 use march_diagnostics::Span;
-use march_ir::ir::{IrArg, IrEffect, IrScopeRef, IrTrigger, VarOp};
+use march_ir::ir::{IrArg, IrScopeRef, IrTrigger, VarOp};
 use march_pdx::PdxOp;
 
 /// `sv` as the scope part of a game value read at `depth`: `Some(None)` for
@@ -71,7 +71,7 @@ impl<'a> Checker<'a> {
             let t = IrTrigger::SetTemp { name, value, span };
             cx.pre_t.push(wrap_trigger(chain, t, span));
         } else {
-            let e = IrEffect::SetVar { name, value, span };
+            let e = self.effect_set(name, value, span);
             cx.pre.extend(wrap_effects(chain, vec![e], span));
         }
     }
@@ -94,12 +94,8 @@ impl<'a> Checker<'a> {
                 span,
             });
         } else {
-            cx.pre.push(IrEffect::VarOp {
-                op,
-                name,
-                value,
-                span,
-            });
+            let e = self.effect_op(op, name, value, span);
+            cx.pre.push(e);
         }
     }
 

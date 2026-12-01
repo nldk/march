@@ -17,13 +17,13 @@ mod edit;
 mod input;
 mod map;
 
-pub use bmp::{RgbImage, read_bmp, write_bmp};
+pub use bmp::{IndexedImage, RgbImage, read_bmp, read_bmp8, write_bmp, write_bmp8};
 pub use borders::{Border, BorderKind, Segment};
-pub use cache::{CacheStatus, MapSource, cache_path, load, load_cached};
+pub use cache::{CacheStatus, MapLook, MapSource, cache_path, load, load_cached};
 pub use edit::{Edited, MapEdit};
 pub use input::{
-    Adjacency, AdjacencyKind, Country, MapInput, ProvinceDef, ProvinceId, ProvinceKind, Region,
-    State, StateId,
+    Adjacency, AdjacencyKind, Country, MapInput, ProvinceDef, ProvinceId, ProvinceKind, Railway,
+    Region, State, StateId,
 };
 pub use map::{ColorMode, Map, Province, ProvinceRaster, Rect, UNOWNED_COLOR, WATER_COLOR};
 

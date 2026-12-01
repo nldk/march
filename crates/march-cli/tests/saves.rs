@@ -83,3 +83,43 @@ fn variant_only_ids_are_not_stale_in_other_variants() {
     let err = build(tmp.path(), &[]);
     assert!(!err.contains("W0702"), "{err}");
 }
+
+#[test]
+fn removed_ids_warn_only_after_an_install() {
+    let tmp = project(&format!(
+        "{HELLO}@allow(neverFired)\nevent Bye for Country BEL {{\n    title = \"Bye\"\n    option \"OK\" {{ politicalPower += 1 }}\n}}\n"
+    ));
+    build(tmp.path(), &[]);
+    fs::write(tmp.path().join("src/main.march"), HELLO).unwrap();
+    // Nothing was installed: removing an event while developing is quiet.
+    let err = build(tmp.path(), &[]);
+    assert!(!err.contains("W1130"), "{err}");
+
+    // Install the build with `Bye`, then remove it again.
+    fs::write(
+        tmp.path().join("src/main.march"),
+        format!(
+            "{HELLO}@allow(neverFired)\nevent Bye for Country BEL {{\n    title = \"Bye\"\n    option \"OK\" {{ politicalPower += 1 }}\n}}\n"
+        ),
+    )
+    .unwrap();
+    let mods = tmp.path().join("mods");
+    fs::create_dir_all(&mods).unwrap();
+    let out = march(
+        tmp.path(),
+        &["install", "--mod-dir", mods.to_str().unwrap()],
+    );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        tmp.path()
+            .join("target/default/m.installed.ids.json")
+            .is_file()
+    );
+    fs::write(tmp.path().join("src/main.march"), HELLO).unwrap();
+    let err = build(tmp.path(), &[]);
+    assert!(err.contains("W1130"), "{err}");
+}

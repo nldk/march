@@ -711,7 +711,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "117725a109d387c937a1533ce01b450cbde6b88abceea8473c4d7a85853cda3c"
 dependencies = [
  "lazy_static",
- "windows-sys 0.52.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -2550,9 +2550,18 @@ dependencies = [
 name = "march-studio-map"
 version = "0.1.0"
 dependencies = [
+ "bytemuck",
  "egui",
+ "egui-wgpu",
+ "egui_kittest",
+ "image",
+ "march-edit",
+ "march-gamepack",
+ "march-hoi4",
  "march-map",
  "march-studio-ui",
+ "pollster",
+ "tempfile",
 ]
 
 [[package]]

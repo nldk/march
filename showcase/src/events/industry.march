@@ -68,7 +68,7 @@ pub event AntwerpBoom for State State(977) {
     }
 
     option "Let trade do its work" {
-        owner.dividend()
+        owner.industrialDividend()
     }
 }
 

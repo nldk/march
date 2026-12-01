@@ -25,6 +25,14 @@ pub(crate) struct Checker<'a> {
     pub ext_vars: Vec<ExtVar<'a>>,
     pub work: Vec<Work<'a>>,
     pub pending_imports: Vec<crate::items::PendingImport<'a>>,
+    /// `import m.{x}` whose `x` may be a declaration: (importing module,
+    /// target module, name).
+    pub deferred_imports: Vec<(ModId, ModId, &'a march_syntax::ast::Ident)>,
+    /// Every import name (alias or item) with where it is written, for
+    /// the unused-import lint (W0202).
+    pub import_sites: Vec<(ModId, String, Span)>,
+    /// Import names looked up so far: (module, name).
+    pub used_imports: std::cell::RefCell<HashSet<(ModId, String)>>,
     pub pending_extends: Vec<crate::items::PendingExtend<'a>>,
     /// Extern kinds and construct `defines` kinds usable as `Ref` types.
     pub ref_kinds: HashSet<String>,
@@ -82,6 +90,9 @@ impl<'a> Checker<'a> {
             ext_vars: Vec::new(),
             work: Vec::new(),
             pending_imports: Vec::new(),
+            deferred_imports: Vec::new(),
+            import_sites: Vec::new(),
+            used_imports: Default::default(),
             pending_extends: Vec::new(),
             ref_kinds: HashSet::new(),
             diags: Vec::new(),
@@ -122,10 +133,12 @@ impl<'a> Checker<'a> {
         self.resolve_imports();
         self.check_duplicates();
         self.collect_decl_names();
+        self.resolve_deferred_imports();
         self.collect_extend_vars();
         self.check_functions();
         self.process_work();
         self.collect_externals();
+        self.lint_imports();
         self.finish()
     }
 
@@ -209,7 +222,8 @@ impl<'a> Checker<'a> {
     /// A fresh temporary variable name.
     pub fn temp(&mut self) -> String {
         self.temp_counter += 1;
-        let name = self.global_var(&format!("{}__tmp_{}", self.mod_id(), self.temp_counter));
+        let name =
+            self.persistent_or_temp(&format!("{}__tmp_{}", self.mod_id(), self.temp_counter));
         self.temporaries.insert(name.clone());
         name
     }
@@ -226,6 +240,57 @@ impl<'a> Checker<'a> {
     /// `name` as a global variable when the pack has them
     /// (`GamePack::global_variable_prefix`): temporaries are set in one
     /// scope and may be read in another.
+    /// Name of an effect-side temporary: a temporary variable when the
+    /// pack has them in effects (`GamePack::effect_temporaries`), else a
+    /// global variable ([`Checker::global_var`]).
+    pub fn persistent_or_temp(&self, name: &str) -> String {
+        if self.pack.effect_temporaries() {
+            name.to_owned()
+        } else {
+            self.global_var(name)
+        }
+    }
+
+    /// `name = value` in an effect: a temporary variable effect for the
+    /// compiler's temporaries when the pack has them, else `set_variable`.
+    pub fn effect_set(
+        &self,
+        name: String,
+        value: march_ir::ir::IrArg,
+        span: Span,
+    ) -> march_ir::ir::IrEffect {
+        if self.pack.effect_temporaries() && self.temporaries.contains(&name) {
+            march_ir::ir::IrEffect::SetTemp { name, value, span }
+        } else {
+            march_ir::ir::IrEffect::SetVar { name, value, span }
+        }
+    }
+
+    /// `name op= value` in an effect (see [`Checker::effect_set`]).
+    pub fn effect_op(
+        &self,
+        op: march_ir::ir::VarOp,
+        name: String,
+        value: march_ir::ir::IrArg,
+        span: Span,
+    ) -> march_ir::ir::IrEffect {
+        if self.pack.effect_temporaries() && self.temporaries.contains(&name) {
+            march_ir::ir::IrEffect::TempOp {
+                op,
+                name,
+                value,
+                span,
+            }
+        } else {
+            march_ir::ir::IrEffect::VarOp {
+                op,
+                name,
+                value,
+                span,
+            }
+        }
+    }
+
     pub fn global_var(&self, name: &str) -> String {
         match self.pack.global_variable_prefix() {
             Some(prefix) => format!("{prefix}{name}"),

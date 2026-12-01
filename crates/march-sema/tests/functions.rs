@@ -210,7 +210,7 @@ fn runtime_argument_is_passed_in_a_variable() {
     assert_clean(&out);
     let site = option_effects(&out, "m.1");
     assert!(
-        matches!(&site[1], IrEffect::SetVar { name, .. } if name == "global.m__give_n"),
+        matches!(&site[1], IrEffect::SetTemp { name, .. } if name == "m__give_n"),
         "{site:?}"
     );
     assert!(matches!(&site[2], IrEffect::CallScripted { .. }));
@@ -218,7 +218,7 @@ fn runtime_argument_is_passed_in_a_variable() {
         panic!()
     };
     assert!(
-        matches!(&body[0], IrEffect::Call { args, .. } if args[0].1 == IrArg::Var("global.m__give_n".into()))
+        matches!(&body[0], IrEffect::Call { args, .. } if args[0].1 == IrArg::Var("m__give_n".into()))
     );
 }
 

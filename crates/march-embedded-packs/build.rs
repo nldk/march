@@ -9,6 +9,7 @@ fn main() {
     let manifest_dir = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap());
     let packs = manifest_dir.join("../../packs");
     println!("cargo:rerun-if-changed={}", packs.display());
+    println!("cargo:rerun-if-changed=build.rs");
 
     let mut entries: Vec<(String, String, PathBuf)> = Vec::new();
     if let Ok(dir) = std::fs::read_dir(&packs) {
@@ -30,6 +31,7 @@ fn main() {
                 collect(&pack.join(sub), &mut files);
             }
             for file in files {
+                println!("cargo:rerun-if-changed={}", file.display());
                 let rel = file
                     .strip_prefix(&pack)
                     .unwrap()
@@ -57,7 +59,10 @@ fn main() {
 }
 
 /// Every file below `dir`, recursively.
+/// Cargo only notices a new file in a folder it watches directly, so
+/// every folder (and file) is watched: an added overlay file rebuilds.
 fn collect(dir: &Path, out: &mut Vec<PathBuf>) {
+    println!("cargo:rerun-if-changed={}", dir.display());
     let Ok(read) = std::fs::read_dir(dir) else {
         return;
     };

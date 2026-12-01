@@ -57,6 +57,8 @@ fn fake_install(name: &str) -> PathBuf {
                  2;3;sea;5;-1;-1;-1;-1;;after the end marker\n",
             ),
             ("map/continent.txt", "continents = {\n\teurope\n\tasia\n}\n"),
+            ("map/supply_nodes.txt", "1 1 \n1 4 \n"),
+            ("map/railways.txt", "2 3 1 2 4 \n1 2 3 4\nbad line\n"),
             (
                 "map/strategicregions/1-North.txt",
                 "strategic_region={\n\tid=1\n\tname=\"STRATEGICREGION_1\"\n\tprovinces={\n\t\t1 2 5\n\t}\n}\n",
@@ -83,6 +85,10 @@ fn fake_install(name: &str) -> PathBuf {
 	}
 	provinces={ 2 1 }
 	impassable = yes
+	resources={
+		oil=12
+		steel=4.500
+	}
 }
 ",
             ),
@@ -178,6 +184,36 @@ fn states_at_the_start_date() {
     assert_eq!(t.victory_points, vec![(3, 1.5), (4, 2.0)]);
     assert_eq!(map.owner_at(2, 1), Some("BBB"));
     assert_eq!(map.controller_of(3), Some("AAA"));
+}
+
+#[test]
+fn reads_resources_supply_nodes_railways() {
+    let install = fake_install("map-supply");
+    let (map, _) = load(&install, &common::temp_dir("map-supply-cache"));
+    let alpha = map.state(1).unwrap();
+    assert_eq!(alpha.resources["oil"], 12.0);
+    assert_eq!(alpha.resources["steel"], 4.5);
+    assert_eq!(map.supply_nodes(), &[1, 4]);
+    assert_eq!(map.railways().len(), 2);
+    assert_eq!(map.railways()[0].level, 2);
+    assert_eq!(map.railways()[0].provinces, vec![1, 2, 4]);
+    assert_eq!(map.railways()[1].provinces, vec![3, 4]);
+}
+
+#[test]
+fn look_paths_exist() {
+    let install = fake_install("map-look");
+    std::fs::write(install.join("map/rivers.bmp"), b"BM").unwrap();
+    let pack = Hoi4Pack::bundled().unwrap();
+    let look = pack.map_source().unwrap().look(&install);
+    assert_eq!(look.rivers, Some(install.join("map/rivers.bmp")));
+    assert_eq!(look.heightmap, None, "missing files are left out");
+    assert!(look.sea_level.is_some());
+    if let Some(game) = pack.detect_install() {
+        let look = pack.map_source().unwrap().look(&game);
+        assert!(look.colormap.is_some() && look.water_colormap.is_some());
+        assert!(look.heightmap.is_some() && look.rivers.is_some());
+    }
 }
 
 #[test]

@@ -50,6 +50,7 @@ impl Parser<'_> {
             None
         };
         Ok(GenericDecl {
+            public: false,
             keyword,
             name,
             for_clause,
@@ -157,6 +158,7 @@ impl Parser<'_> {
                 }
             }
             _ if self.at_decl_start() => BodyEntryKind::Nested(self.generic_decl()?),
+            TokenKind::Kw(Keyword::Pub) => BodyEntryKind::Nested(self.pub_decl()?),
             _ => {
                 let sstart = self.start();
                 let kind = self.stmt_body()?;

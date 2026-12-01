@@ -63,6 +63,26 @@ impl<'a> Checker<'a> {
             TKind::Error | TKind::Opaque => IrTrigger::Always(true),
             TKind::Const(Value::Bool(b)) => IrTrigger::Always(b),
             TKind::Cond(t) => t,
+            // A Bool variable holds 1 / 0: true when above 0.
+            TKind::Var { .. } if v.ty == Type::Bool => {
+                let num = TExpr {
+                    ty: Type::Int(march_ir::types::UnitKind::None),
+                    kind: v.kind,
+                    span,
+                };
+                let zero = TExpr::constant(
+                    Value::Int(0),
+                    Type::Int(march_ir::types::UnitKind::None),
+                    span,
+                );
+                match self
+                    .compare(cx, march_syntax::ast::BinaryOp::Gt, num, zero, span)
+                    .kind
+                {
+                    TKind::Cond(t) => t,
+                    _ => IrTrigger::Always(true),
+                }
+            }
             TKind::Prop { scope, prop } => {
                 let pd = &self.data.properties[prop];
                 match (&pd.trigger, pd.kinds.contains(&Sugar::BoolProperty)) {
