@@ -104,6 +104,13 @@ fn hoi4_sprite_names_add_gfx_prefix() {
 }
 
 #[test]
+fn hoi4_country_flags_are_the_large_tga() {
+    let pack = Hoi4Pack::bundled().unwrap();
+    let v = pack.visuals().unwrap();
+    assert_eq!(v.country_flag("BEL").as_deref(), Some("gfx/flags/BEL.tga"));
+}
+
+#[test]
 fn hoi4_picture_catalog_reads_gfx_files() {
     let tmp = tempfile::tempdir().unwrap();
     let interface = tmp.path().join("interface");

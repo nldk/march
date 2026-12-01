@@ -151,6 +151,11 @@ impl Visuals for Hoi4Visuals {
         }
     }
 
+    /// `gfx/flags/<TAG>.tga`, the large flag (82×52).
+    fn country_flag(&self, tag: &str) -> Option<String> {
+        Some(format!("gfx/flags/{tag}.tga"))
+    }
+
     fn sprite_catalog(&self, construct: &str, field: &str, install: Option<&Path>) -> Vec<String> {
         let (Some(folder), Some(install)) = (catalog_folder(construct, field), install) else {
             return Vec::new();

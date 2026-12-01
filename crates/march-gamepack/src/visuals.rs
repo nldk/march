@@ -151,6 +151,13 @@ pub trait Visuals: Send + Sync {
         let _ = (construct, field, install);
         Vec::new()
     }
+
+    /// The picture of a country's flag (a sprite name or an image path
+    /// relative to the game folder), if this game has flags. Default: none.
+    fn country_flag(&self, tag: &str) -> Option<String> {
+        let _ = tag;
+        None
+    }
 }
 
 #[cfg(test)]
@@ -166,6 +173,7 @@ mod tests {
         assert!(Nothing.focus_box().is_none());
         assert_eq!(Nothing.sprite_name("event", "picture", "x"), "x");
         assert!(Nothing.sprite_catalog("event", "picture", None).is_empty());
+        assert!(Nothing.country_flag("ABC").is_none());
         let r = Rect::new(1.0, 2.0, 3.0, 4.0);
         assert_eq!((r.right(), r.bottom()), (4.0, 6.0));
     }
