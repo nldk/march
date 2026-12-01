@@ -141,6 +141,11 @@ path        = ident { "." ident } ;
   Country { … }`), or each on its own: `pub var x: Int`, `pub effect f()`.
 - Using a private item, declaration, `extend` method or variable of another
   module is **E0202** "`x` is private to module `m`; mark it `pub`".
+- An import (module alias or name) of the project's own code that nothing
+  in the module looks up is warning **W0202** "unused import `x`" (code
+  only checked in an inactive `@if` or a class that is never pasted does
+  not count). A name the module both imports and defines itself is
+  warning **W0203** at the local definition: the module's own wins.
 
 ### 3.2 Constants
 ```

@@ -78,6 +78,9 @@ stop with E0906.
 - The mod's own flags: `flag RexBanned for Country` (prefixed name, typed;
   `flag X for State` uses the state flag effects). `extern flag` stays for
   flags of the game and other mods.
+- Warnings for silent mistakes: unused imports (W0202) and a local
+  declaration with the name of an import (W0203). Unknown event pictures
+  and focus icons were already W1106 when the game's sprites are known.
 - `x.value`: a `Percent` as a plain `Fixed` (`5%.value` = 0.05) and `Days`
   as a plain `Int`, at compile time and at runtime.
 

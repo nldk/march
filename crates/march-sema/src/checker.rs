@@ -28,6 +28,11 @@ pub(crate) struct Checker<'a> {
     /// `import m.{x}` whose `x` may be a declaration: (importing module,
     /// target module, name).
     pub deferred_imports: Vec<(ModId, ModId, &'a march_syntax::ast::Ident)>,
+    /// Every import name (alias or item) with where it is written, for
+    /// the unused-import lint (W0202).
+    pub import_sites: Vec<(ModId, String, Span)>,
+    /// Import names looked up so far: (module, name).
+    pub used_imports: std::cell::RefCell<HashSet<(ModId, String)>>,
     pub pending_extends: Vec<crate::items::PendingExtend<'a>>,
     /// Extern kinds and construct `defines` kinds usable as `Ref` types.
     pub ref_kinds: HashSet<String>,
@@ -86,6 +91,8 @@ impl<'a> Checker<'a> {
             work: Vec::new(),
             pending_imports: Vec::new(),
             deferred_imports: Vec::new(),
+            import_sites: Vec::new(),
+            used_imports: Default::default(),
             pending_extends: Vec::new(),
             ref_kinds: HashSet::new(),
             diags: Vec::new(),
@@ -131,6 +138,7 @@ impl<'a> Checker<'a> {
         self.check_functions();
         self.process_work();
         self.collect_externals();
+        self.lint_imports();
         self.finish()
     }
 

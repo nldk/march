@@ -190,6 +190,8 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E0109 | code nested too deeply (more than 100 levels of expressions, statements, bodies or items); the rest of the file is not parsed | 1 |
 | E0201 | unknown name (also an `extern … : x` whose `x` is neither a type nor a `Bool` field of the kind's construct) | 1, 1 §9.3 |
 | W0201 | project module shadows a library name | 1 §3.1 |
+| W0202 | unused import (module alias or imported name nothing in the module looks up) | 1 §3.1 |
+| W0203 | a module defines a name it also imports (its own definition wins) | 1 §3.1 |
 | E0301 | effect/trigger/property not valid in this scope | 1 §7 |
 | E0302 | type mismatch | 1 §5 |
 | E0303 | unit mismatch (`stability += 5`) | 1 §5.2 |

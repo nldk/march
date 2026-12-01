@@ -487,3 +487,70 @@ fn effect_temporaries_are_temp_variables() {
         "{temps:?}"
     );
 }
+
+// ---- silent mistakes: unused imports, shadowed imports ------------------------
+
+#[test]
+fn unused_import_warns() {
+    let out = check(&input(&[
+        (
+            "util",
+            "pub const A = 1\npub const B = 2\npub const C = 3\n",
+        ),
+        (
+            "main",
+            "import util\nimport util.{A, B}\nimport util.C\nstatic assert(A == 1)\n",
+        ),
+    ]));
+    assert_clean(&out);
+    let msgs: Vec<&str> = out
+        .diagnostics
+        .iter()
+        .filter(|d| d.code == "W0202")
+        .map(|d| d.message.as_str())
+        .collect();
+    assert_eq!(
+        msgs,
+        [
+            "unused import `util`",
+            "unused import `B`",
+            "unused import `C`"
+        ]
+    );
+}
+
+#[test]
+fn imports_used_in_functions_raw_blocks_and_aliases_do_not_warn() {
+    let out = check(&input(&[
+        ("events.p", EVENTS),
+        (
+            "util",
+            "pub const A = 1\npub effect give() { politicalPower += 1 }\n",
+        ),
+        (
+            "main",
+            "import util\nimport util.{give}\nimport events.p.{DeManPlan}\neffect go() {\n    give()\n    politicalPower += util.A\n}\n@file(\"common/x.txt\")\nparadox {\n    x = ${DeManPlan}\n}\n",
+        ),
+    ]));
+    assert_clean(&out);
+    assert!(
+        out.diagnostics.iter().all(|d| d.code != "W0202"),
+        "{:#?}",
+        out.diagnostics
+    );
+}
+
+#[test]
+fn local_declaration_shadowing_an_import_warns() {
+    let out = check(&input(&[
+        ("events.p", EVENTS),
+        (
+            "main",
+            "import events.p.{DeManPlan}\nevent DeManPlan for Country BEL {\n    title = \"T\"\n    desc = \"D\"\n    option \"O\" { fire(DeManPlan) }\n}\n",
+        ),
+    ]));
+    assert_eq!(
+        diag(&out, "W0203").message,
+        "`DeManPlan` is defined here and imported from module `events.p`; this module uses its own"
+    );
+}

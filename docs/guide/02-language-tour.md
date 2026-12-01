@@ -1138,7 +1138,9 @@ The focuses of a `pub focusTree` are public with it; in a private tree,
 mark single ones: `pub focus RecoveryPlan { … }`. In `extend`, either the
 whole block is `pub` or single members are (`pub var reformProgress: Percent`,
 `pub effect advanceReforms()`). Using something private from another file
-says so: "`advanceReforms` is private to module `common`; mark it `pub`". The first part
+says so: "`advanceReforms` is private to module `common`; mark it `pub`".
+An import nothing uses is warning W0202, and defining a name you also
+import (the local one wins) is warning W0203. The first part
 of an import may also be a library from `mod.toml`
 (`focus-utils` is imported as `focus_utils`).
 

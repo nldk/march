@@ -401,6 +401,8 @@ impl<'a> Checker<'a> {
                 }
                 (None, Some(tm)) => {
                     let alias = path.last().unwrap().to_string();
+                    let last = p.import.path.last().unwrap();
+                    self.import_sites.push((p.module, alias.clone(), last.span));
                     self.modules[p.module]
                         .imports
                         .insert(alias, Imported::Module(tm));
@@ -433,6 +435,8 @@ impl<'a> Checker<'a> {
     /// have yet may be a declaration (named in `collect_decl_names`), so it
     /// is looked up again by [`Checker::resolve_deferred_imports`].
     fn import_name(&mut self, module: ModId, target: ModId, name: &'a march_syntax::ast::Ident) {
+        self.import_sites
+            .push((module, name.text.clone(), name.span));
         if self.modules[target].items.contains_key(&name.text) {
             if let Some(ids) = self.importable(target, &name.text, name.span) {
                 self.modules[module]
@@ -684,6 +688,9 @@ impl<'a> Checker<'a> {
         }
         if let Some(Imported::Items(ids)) = self.modules[module].imports.get(name) {
             candidates.extend(ids);
+            self.used_imports
+                .borrow_mut()
+                .insert((module, name.to_owned()));
         }
         for (i, m) in self.modules.iter().enumerate() {
             if m.is_pack
@@ -701,9 +708,64 @@ impl<'a> Checker<'a> {
 
     pub fn lookup_module_alias(&self, module: ModId, name: &str) -> Option<ModId> {
         match self.modules[module].imports.get(name) {
-            Some(Imported::Module(m)) => Some(*m),
+            Some(Imported::Module(m)) => {
+                self.used_imports
+                    .borrow_mut()
+                    .insert((module, name.to_owned()));
+                Some(*m)
+            }
             _ => None,
         }
+    }
+
+    /// W0202 for imports of the project's own modules nothing looks up;
+    /// W0203 for an imported name the module also defines (its own wins).
+    pub fn lint_imports(&mut self) {
+        let sites = std::mem::take(&mut self.import_sites);
+        for (module, name, span) in &sites {
+            if self.modules[*module].origin != NameOrigin::Own {
+                continue;
+            }
+            let own = self.modules[*module]
+                .items
+                .get(name)
+                .cloned()
+                .unwrap_or_default();
+            if let (Some(&local), Some(Imported::Items(ids))) =
+                (own.first(), self.modules[*module].imports.get(name))
+            {
+                let from = ids
+                    .first()
+                    .map(|i| self.modules[self.items[*i].module].path.clone())
+                    .unwrap_or_default();
+                let d = Diagnostic::warning(
+                    codes::SHADOWED_IMPORT,
+                    format!(
+                        "`{name}` is defined here and imported from module `{from}`; this module uses its own"
+                    ),
+                    self.items[local].span,
+                )
+                .with_label(*span, "imported here")
+                .with_help("rename one of them, or remove the import");
+                self.push(d);
+                continue;
+            }
+            if !self
+                .used_imports
+                .borrow()
+                .contains(&(*module, name.clone()))
+            {
+                self.push(
+                    Diagnostic::warning(
+                        codes::UNUSED_IMPORT,
+                        format!("unused import `{name}`"),
+                        *span,
+                    )
+                    .with_help("remove it"),
+                );
+            }
+        }
+        self.import_sites = sites;
     }
 
     /// Item `name` of another module, which must be public.
