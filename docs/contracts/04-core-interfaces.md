@@ -236,7 +236,7 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E0203 | name defined twice in one module (among items active in this build) | 1 §3 |
 | E0307 | bad call arguments: missing, unknown or duplicate named argument, too many | 1 §6 |
 | E0308 | cannot assign: not a `var`, property or variable, or the property lacks that operator | 1 §7 |
-| E0309 | runtime value not possible here: a property without a readable game value (`manpower`: no `[[property]] value`), arithmetic at compile time, another scope's variable, a runtime trigger function argument | 1 §5.3 |
+| E0309 | runtime value not possible here: a property without a readable game value (`manpower`: no `[[property]] value`), arithmetic at compile time, a runtime trigger function argument | 1 §5.3 |
 | E0310 | effect used as a condition, or trigger used as a statement | 1 §7 |
 | E0311 | `extend var` default is not zero/`false` (the game starts variables at 0; no initialiser in v1) | 1 §9.2 |
 | W0301 | game object not checked: no game data (degraded mode, once per object) | 2 §3 |

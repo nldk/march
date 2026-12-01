@@ -30,6 +30,9 @@ stop with E0906.
   values `armyExperience`, `navyExperience`, `airExperience`,
   `navalFactories`, and every documented game value after
   `march pack sync`. `manpower` stays unreadable (E0309).
+- Another scope's `extend` variable in calculations and comparisons:
+  `readiness += BEL.readiness * 2` reads `BEL.m__readiness`;
+  `capital.supply` is copied inside the capital (no more E0309).
 - `effect`, `trigger` and `comptime fn` functions with defaults and named
   arguments; inlined or emitted as scripted effects/triggers automatically
   (`@inline`, `@scriptedEffect` to force).

@@ -234,6 +234,12 @@ variables, comparisons. They are runtime. Their type is the property's
 - A property with no linked game value (HOI4: `manpower`, whose game
   variable may overflow) is **E0309** in these positions; the message
   names the property and what is missing.
+- **Another scope's `extend` variable** (`BEL.readiness`,
+  `root.readiness`, `capital.supply`) is read the same way: written
+  `BEL.m__readiness` / `ROOT.m__readiness` where the game reads a variable
+  (`IrArg::ScopedVar`, as vanilla reads `RAJ.RAJ_agrarian_society_…`),
+  copied inside the scope behind links or a deep `PREV` chain, and copied
+  into a temporary for an effect parameter.
 
 **Runtime values in conditions.** Conditions cannot run effects, so in
 trigger context (conditions, trigger blocks, `trigger` function bodies)

@@ -240,6 +240,11 @@ impl<'a> Walker<'a> {
                     self.scope(s, span);
                 }
             }
+            IrArg::ScopedVar { name, scope } => {
+                self.record(false, VARIABLE, name, span);
+                self.mention(name);
+                self.scope(scope, span);
+            }
         }
     }
 

@@ -468,7 +468,8 @@ pub trait LoweringHook: Send + Sync {
   conditions compute with (`IrTrigger::SetTemp`/`TempOp`; HOI4
   `set_temp_variable`, `add_to_temp_variable`, `subtract_from_temp_variable`,
   `multiply_temp_variable`, `divide_temp_variable`, triggers that are always
-  true). `IrArg::GameValue` is written `name` or `<scope keys>.name`, and
+  true). `IrArg::GameValue` is written `name` or `<scope keys>.name`
+  (`IrArg::ScopedVar`, another scope's variable, `<scope keys>.name`), and
   `IrTrigger::CompareGameValue` with the `check` trigger. Variable names may carry
   `global_variable_prefix()` (`set_variable = { global.m__give_n = … }`,
   read as `var:global.m__give_n`).

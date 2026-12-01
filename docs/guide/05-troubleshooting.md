@@ -165,8 +165,8 @@ its game variable can overflow. Use the property only where its own
 effect or trigger works (`manpower += 1000`), or read another value in a
 `paradox { }` block. E0309 also appears for a runtime value passed to a
 `trigger` function (pass it to an `effect` function, or compare it in the
-condition directly) and for another scope's `var` (copy it into a local
-`var` first).
+condition directly). Another country's or state's `extend` variable can be
+used like any value: `readiness += BEL.readiness / 2`.
 
 ### E0306 cannot decrease this value
 

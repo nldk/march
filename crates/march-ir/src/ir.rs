@@ -34,6 +34,14 @@ pub enum IrArg {
         name: String,
         scope: Option<IrScopeRef>,
     },
+    /// A Paradox variable of another scope, read where the game reads
+    /// variables: written after the scope keyword like a game value
+    /// (`BEL.m__readiness`, `ROOT.m__x`). `scope` is a single scope
+    /// keyword (`Root`, `Prev`, `From`, `Literal`).
+    ScopedVar {
+        name: String,
+        scope: IrScopeRef,
+    },
 }
 
 /// A scope target.
