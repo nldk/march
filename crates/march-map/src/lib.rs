@@ -8,15 +8,18 @@
 //! [`Map::build`] turns that into a [`Map`], and [`load_cached`] does the
 //! same through a cache keyed by game version and input file times.
 
+mod bin;
 mod bmp;
 mod borders;
 mod build;
+mod cache;
 mod edit;
 mod input;
 mod map;
 
 pub use bmp::{RgbImage, read_bmp, write_bmp};
 pub use borders::{Border, BorderKind, Segment};
+pub use cache::{CacheStatus, MapSource, cache_path, load, load_cached};
 pub use edit::Edited;
 pub use input::{
     Adjacency, AdjacencyKind, Country, MapInput, ProvinceDef, ProvinceId, ProvinceKind, Region,

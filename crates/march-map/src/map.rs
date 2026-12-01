@@ -80,6 +80,40 @@ pub const WATER_COLOR: [u8; 4] = [62, 92, 128, 255];
 /// Colour of land without an owner (or with an unknown one).
 pub const UNOWNED_COLOR: [u8; 4] = [128, 128, 128, 255];
 
+/// A [`MapInput`] with the bitmap rasterised and definitions checked:
+/// what the cache stores. Everything else is derived from it.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Parts {
+    pub raster: ProvinceRaster,
+    pub defs: Vec<ProvinceDef>,
+    pub adjacencies: Vec<Adjacency>,
+    pub states: Vec<State>,
+    pub countries: Vec<Country>,
+    pub regions: Vec<Region>,
+    pub continents: Vec<String>,
+    pub wrap_x: bool,
+    pub warnings: Vec<MapWarning>,
+}
+
+impl Parts {
+    pub fn from_input(input: MapInput) -> Parts {
+        let mut warnings = input.warnings;
+        let (defs, by_color) = build::definitions(input.provinces, &mut warnings);
+        let raster = build::rasterise(&input.image, &by_color, &mut warnings);
+        Parts {
+            raster,
+            defs,
+            adjacencies: input.adjacencies,
+            states: input.states,
+            countries: input.countries,
+            regions: input.regions,
+            continents: input.continents,
+            wrap_x: input.wrap_x,
+            warnings,
+        }
+    }
+}
+
 /// The map of a game: build it with [`Map::build`] or
 /// [`crate::load_cached`].
 #[derive(Debug, Clone, PartialEq)]
@@ -104,35 +138,22 @@ pub struct Map {
 impl Map {
     /// Rasterises the bitmap and derives everything else.
     pub fn build(input: MapInput) -> Map {
-        let mut warnings = input.warnings;
-        let (defs, by_color) = build::definitions(input.provinces, &mut warnings);
-        let raster = build::rasterise(&input.image, &by_color, &mut warnings);
-        Map::from_parts(
-            raster,
-            defs,
-            input.adjacencies,
-            input.states,
-            input.countries,
-            input.regions,
-            input.continents,
-            input.wrap_x,
-            warnings,
-        )
+        Map::from_parts(Parts::from_input(input))
     }
 
     /// Builds from an already rasterised bitmap (the cache's form).
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn from_parts(
-        raster: ProvinceRaster,
-        defs: Vec<ProvinceDef>,
-        adjacencies: Vec<Adjacency>,
-        states: Vec<State>,
-        countries: Vec<Country>,
-        regions: Vec<Region>,
-        continents: Vec<String>,
-        wrap_x: bool,
-        mut warnings: Vec<MapWarning>,
-    ) -> Map {
+    pub(crate) fn from_parts(parts: Parts) -> Map {
+        let Parts {
+            raster,
+            defs,
+            adjacencies,
+            states,
+            countries,
+            regions,
+            continents,
+            wrap_x,
+            mut warnings,
+        } = parts;
         let derived = build::derive(&raster, &defs, &adjacencies, wrap_x, &mut warnings);
         let mut country_map = BTreeMap::new();
         for c in countries {
