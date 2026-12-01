@@ -7,6 +7,7 @@ use crate::checker::Checker;
 use crate::codes;
 use crate::ctx::{Ctx, Mode};
 use crate::decl::BodyAcc;
+use crate::filter::FilterRun;
 use crate::symbols::DefKind;
 use crate::types::fold_arith;
 use crate::value::{ScopeVal, TExpr, TKind, Value, wrap_effects};
@@ -356,12 +357,13 @@ impl<'a> Checker<'a> {
                     Type::List(t) => (**t).clone(),
                     _ => Type::Unit,
                 };
+                let mut run = FilterRun::start(cx, span, var, filter, &elem);
                 for v in items {
                     cx.push_frame();
                     self.bind_local(
                         cx,
                         var,
-                        TExpr::constant(v, elem.clone(), var.span),
+                        TExpr::constant(v.clone(), elem.clone(), var.span),
                         false,
                         DefKind::Local { mutable: false },
                     );
@@ -370,9 +372,10 @@ impl<'a> Checker<'a> {
                     let keep = match filter {
                         Some(f) => {
                             let saved = cx.enter_mode(Mode::Comptime);
-                            let keep = self.const_bool(cx, f, "a `where` filter over a list");
+                            let keep = self.where_keeps(cx, f, "a `where` filter over a list");
                             cx.leave(saved);
-                            keep
+                            run.note(&v, keep);
+                            keep.unwrap_or(false)
                         }
                         None => true,
                     };
@@ -382,6 +385,7 @@ impl<'a> Checker<'a> {
                     }
                     cx.pop_frame();
                 }
+                run.finish(self);
             }
             TKind::Opaque => {
                 let elem = match &it.ty {
@@ -791,18 +795,22 @@ impl<'a> Checker<'a> {
                 };
                 match it.kind {
                     TKind::Const(Value::List(items)) => {
+                        let mut run = FilterRun::start(cx, s.span, var, filter.as_ref(), &elem);
                         for v in items {
                             cx.push_frame();
                             self.bind_local(
                                 cx,
                                 var,
-                                TExpr::constant(v, elem.clone(), var.span),
+                                TExpr::constant(v.clone(), elem.clone(), var.span),
                                 false,
                                 DefKind::Local { mutable: false },
                             );
                             let keep = match filter {
                                 Some(f) => {
-                                    self.const_bool(cx, f, "a `where` filter at compile time")
+                                    let keep =
+                                        self.where_keeps(cx, f, "a `where` filter at compile time");
+                                    run.note(&v, keep);
+                                    keep.unwrap_or(false)
                                 }
                                 None => true,
                             };
@@ -813,9 +821,11 @@ impl<'a> Checker<'a> {
                             };
                             cx.pop_frame();
                             if let Flow::Return(v, sp) = flow {
+                                run.finish(self);
                                 return Flow::Return(v, sp);
                             }
                         }
+                        run.finish(self);
                     }
                     TKind::Opaque => {
                         cx.push_frame();

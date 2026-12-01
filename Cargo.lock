@@ -2578,8 +2578,14 @@ dependencies = [
  "image",
  "march-assets",
  "march-diagnostics",
+ "march-driver",
  "march-edit",
+<<<<<<< HEAD
  "march-map",
+=======
+ "march-gamepack",
+ "march-hoi4",
+>>>>>>> main
  "march-pdx",
  "march-syntax",
  "tempfile",

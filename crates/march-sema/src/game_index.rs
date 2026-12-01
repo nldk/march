@@ -74,3 +74,21 @@ impl<'a> GameIndex<'a> {
         self.named.get(name).map(Vec::as_slice).unwrap_or_default()
     }
 }
+
+/// A checker's index: its own, or one shared by several evaluations
+/// ([`crate::filter::GameQuery`]).
+pub(crate) enum GameIndexRef<'a> {
+    Owned(GameIndex<'a>),
+    Shared(&'a GameIndex<'a>),
+}
+
+impl<'a> std::ops::Deref for GameIndexRef<'a> {
+    type Target = GameIndex<'a>;
+
+    fn deref(&self) -> &GameIndex<'a> {
+        match self {
+            GameIndexRef::Owned(i) => i,
+            GameIndexRef::Shared(i) => i,
+        }
+    }
+}
