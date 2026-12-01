@@ -475,6 +475,7 @@ impl<'a> Checker<'a> {
             );
             return None;
         }
+        self.note_item_ref(public[0], span);
         Some(public)
     }
 
@@ -702,6 +703,7 @@ impl<'a> Checker<'a> {
 
     /// The value of an item used as an expression.
     pub fn item_value(&mut self, id: ItemId, span: Span) -> TExpr {
+        self.note_item_ref(id, span);
         if let Some(msg) = self.items[id].deprecated.clone() {
             self.deprecated_use(&self.items[id].name.clone(), &msg, span);
         }

@@ -703,6 +703,8 @@ dependencies = [
 name = "march-driver"
 version = "0.1.0"
 dependencies = [
+ "lsp-server",
+ "lsp-types",
  "march-build",
  "march-check",
  "march-codegen",
@@ -715,6 +717,7 @@ dependencies = [
  "march-project",
  "march-sema",
  "march-syntax",
+ "serde_json",
  "tempfile",
 ]
 
@@ -773,6 +776,7 @@ dependencies = [
  "march-hoi4",
  "march-pdx",
  "march-project",
+ "march-sema",
  "march-syntax",
  "serde",
  "serde_json",

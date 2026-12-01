@@ -2,14 +2,18 @@
 //! LSP types and [`Analysis`] queries.
 
 use crate::analysis::{Analysis, Semantics, SyntaxOnly};
+use crate::extras::{FoldKind, InlayConfig};
 use lsp_server::{Connection, ErrorCode, Message, Notification, Request, Response};
+use lsp_types::notification::DidChangeConfiguration;
 use lsp_types::notification::{
     DidChangeTextDocument, DidChangeWatchedFiles, DidCloseTextDocument, DidOpenTextDocument,
     LogMessage, Notification as _, PublishDiagnostics,
 };
 use lsp_types::request::{
-    Completion, DocumentSymbolRequest, Formatting, GotoDefinition, HoverRequest, Request as _,
-    SemanticTokensFullRequest,
+    CodeActionRequest, Completion, DocumentHighlightRequest, DocumentLinkRequest,
+    DocumentSymbolRequest, FoldingRangeRequest, Formatting, GotoDefinition, GotoTypeDefinition,
+    HoverRequest, InlayHintRequest, PrepareRenameRequest, References, Rename, Request as _,
+    SemanticTokensFullRequest, SignatureHelpRequest, WorkspaceSymbolRequest,
 };
 use lsp_types::{
     CompletionOptions, DiagnosticRelatedInformation, DiagnosticSeverity, Location,
@@ -75,10 +79,45 @@ fn capabilities() -> ServerCapabilities {
         ),
         hover_provider: Some(lsp_types::HoverProviderCapability::Simple(true)),
         completion_provider: Some(CompletionOptions {
-            trigger_characters: Some(vec!["@".into(), ".".into()]),
+            trigger_characters: Some(vec!["@".into(), ".".into(), "(".into(), ",".into()]),
             ..Default::default()
         }),
+        signature_help_provider: Some(lsp_types::SignatureHelpOptions {
+            trigger_characters: Some(vec!["(".into(), ",".into()]),
+            retrigger_characters: Some(vec![":".into()]),
+            work_done_progress_options: Default::default(),
+        }),
+        references_provider: Some(OneOf::Left(true)),
+        document_highlight_provider: Some(OneOf::Left(true)),
+        type_definition_provider: Some(lsp_types::TypeDefinitionProviderCapability::Simple(true)),
+        rename_provider: Some(OneOf::Right(lsp_types::RenameOptions {
+            prepare_provider: Some(true),
+            work_done_progress_options: Default::default(),
+        })),
+        code_action_provider: Some(lsp_types::CodeActionProviderCapability::Options(
+            lsp_types::CodeActionOptions {
+                code_action_kinds: Some(vec![lsp_types::CodeActionKind::QUICKFIX]),
+                ..Default::default()
+            },
+        )),
+        workspace_symbol_provider: Some(OneOf::Left(true)),
+        folding_range_provider: Some(lsp_types::FoldingRangeProviderCapability::Simple(true)),
+        inlay_hint_provider: Some(OneOf::Left(true)),
+        document_link_provider: Some(lsp_types::DocumentLinkOptions {
+            resolve_provider: Some(false),
+            work_done_progress_options: Default::default(),
+        }),
         ..Default::default()
+    }
+}
+
+/// `march.inlayHints` settings: `{ "generatedIds": bool, "parameterNames": bool }`.
+fn inlay_config(value: Option<&serde_json::Value>, current: InlayConfig) -> InlayConfig {
+    let Some(v) = value else { return current };
+    let flag = |k: &str, d: bool| v.get(k).and_then(|x| x.as_bool()).unwrap_or(d);
+    InlayConfig {
+        generated_ids: flag("generatedIds", current.generated_ids),
+        parameter_names: flag("parameterNames", current.parameter_names),
     }
 }
 
@@ -86,12 +125,18 @@ fn capabilities() -> ServerCapabilities {
 /// `exit` (or disconnects).
 pub fn run(connection: Connection, config: Config) -> Result<(), String> {
     let caps = serde_json::to_value(capabilities()).map_err(|e| e.to_string())?;
-    connection.initialize(caps).map_err(|e| e.to_string())?;
+    let init = connection.initialize(caps).map_err(|e| e.to_string())?;
+    let inlay = inlay_config(
+        init.get("initializationOptions")
+            .and_then(|o| o.get("inlayHints")),
+        InlayConfig::default(),
+    );
     let mut server = Server {
         conn: &connection,
         analysis: Analysis::new((config.semantics)(), config.packs),
         dirty: BTreeSet::new(),
         uris: HashMap::new(),
+        inlay,
     };
     while let Ok(msg) = connection.receiver.recv() {
         match msg {
@@ -124,6 +169,7 @@ struct Server<'c> {
     dirty: BTreeSet<FileId>,
     /// URIs as the client sent them, for files it opened.
     uris: HashMap<FileId, Url>,
+    inlay: InlayConfig,
 }
 
 fn path_of(uri: &Url) -> PathBuf {
@@ -206,6 +252,18 @@ impl Server<'_> {
                     self.dirty.insert(id);
                 }
             }
+            DidChangeConfiguration::METHOD => {
+                let Ok(p) = params::<lsp_types::DidChangeConfigurationParams>(n.params) else {
+                    return;
+                };
+                let s = &p.settings;
+                let hints = s
+                    .get("march")
+                    .and_then(|m| m.get("inlayHints"))
+                    .or_else(|| s.get("inlayHints"));
+                self.inlay = inlay_config(hints, self.inlay);
+                return;
+            }
             _ => return,
         }
         // Semantic diagnostics of one file can depend on every other file.
@@ -242,6 +300,17 @@ impl Server<'_> {
         let id = req.id.clone();
         let result = match req.method.as_str() {
             Formatting::METHOD => self.formatting(req.params),
+            SignatureHelpRequest::METHOD => self.signature_help(req.params),
+            References::METHOD => self.references(req.params),
+            DocumentHighlightRequest::METHOD => self.highlight(req.params),
+            GotoTypeDefinition::METHOD => self.type_definition(req.params),
+            PrepareRenameRequest::METHOD => self.prepare_rename(req.params),
+            Rename::METHOD => self.rename(req.params),
+            CodeActionRequest::METHOD => self.code_action(req.params),
+            WorkspaceSymbolRequest::METHOD => self.workspace_symbol(req.params),
+            FoldingRangeRequest::METHOD => self.folding(req.params),
+            InlayHintRequest::METHOD => self.inlay_hints(req.params),
+            DocumentLinkRequest::METHOD => self.document_links(req.params),
             Completion::METHOD => self.completion(req.params),
             DocumentSymbolRequest::METHOD => self.document_symbols(req.params),
             HoverRequest::METHOD => self.hover(req.params),
@@ -461,5 +530,300 @@ fn to_lsp_diagnostic(
         message,
         related_information: (!related.is_empty()).then_some(related),
         ..Default::default()
+    }
+}
+
+fn json<T: serde::Serialize>(v: T) -> serde_json::Value {
+    serde_json::to_value(v).expect("serialisable")
+}
+
+fn failed(msg: String) -> Response {
+    Response::new_err(
+        lsp_server::RequestId::from(0),
+        ErrorCode::RequestFailed as i32,
+        msg,
+    )
+}
+
+impl Server<'_> {
+    fn location(&self, span: march_diagnostics::Span) -> Option<Location> {
+        Some(Location {
+            uri: self.uri(span.file)?,
+            range: self
+                .analysis
+                .doc(span.file)
+                .lines
+                .range(span.start, span.end),
+        })
+    }
+
+    fn workspace_edit(&self, edits: crate::nav::Edits) -> lsp_types::WorkspaceEdit {
+        let mut changes = HashMap::new();
+        for (file, list) in edits {
+            let Some(uri) = self.uri(file) else { continue };
+            let lines = &self.analysis.doc(file).lines;
+            let edits: Vec<TextEdit> = list
+                .into_iter()
+                .map(|(s, new_text)| TextEdit {
+                    range: lines.range(s.start, s.end),
+                    new_text,
+                })
+                .collect();
+            changes.insert(uri, edits);
+        }
+        lsp_types::WorkspaceEdit {
+            changes: Some(changes),
+            ..Default::default()
+        }
+    }
+
+    fn signature_help(&mut self, p: serde_json::Value) -> Result<serde_json::Value, Response> {
+        let p: lsp_types::SignatureHelpParams = params(p)?;
+        let Some((id, offset)) = self.locate(&p.text_document_position_params) else {
+            return Ok(serde_json::Value::Null);
+        };
+        let Some(site) = crate::calls::call_at(&self.analysis.doc(id).text, offset) else {
+            return Ok(serde_json::Value::Null);
+        };
+        let Some(sig) = self.analysis.signature_of(id, &site) else {
+            return Ok(serde_json::Value::Null);
+        };
+        let active = sig.active(&site).map(|i| i as u32);
+        let info = lsp_types::SignatureInformation {
+            label: sig.label.clone(),
+            documentation: sig.doc.clone().map(lsp_types::Documentation::String),
+            parameters: Some(
+                sig.params
+                    .iter()
+                    .map(|p| lsp_types::ParameterInformation {
+                        label: lsp_types::ParameterLabel::Simple(p.label.clone()),
+                        documentation: None,
+                    })
+                    .collect(),
+            ),
+            active_parameter: active,
+        };
+        Ok(json(lsp_types::SignatureHelp {
+            signatures: vec![info],
+            active_signature: Some(0),
+            active_parameter: active,
+        }))
+    }
+
+    fn references(&mut self, p: serde_json::Value) -> Result<serde_json::Value, Response> {
+        let p: lsp_types::ReferenceParams = params(p)?;
+        let Some((id, offset)) = self.locate(&p.text_document_position) else {
+            return Ok(serde_json::Value::Null);
+        };
+        let spans = self
+            .analysis
+            .references(id, offset, p.context.include_declaration);
+        let locs: Vec<Location> = spans.into_iter().filter_map(|s| self.location(s)).collect();
+        Ok(json(locs))
+    }
+
+    fn highlight(&mut self, p: serde_json::Value) -> Result<serde_json::Value, Response> {
+        let p: lsp_types::DocumentHighlightParams = params(p)?;
+        let Some((id, offset)) = self.locate(&p.text_document_position_params) else {
+            return Ok(serde_json::Value::Null);
+        };
+        let lines = self.analysis.doc(id).lines.clone();
+        let hl: Vec<lsp_types::DocumentHighlight> = self
+            .analysis
+            .references(id, offset, true)
+            .into_iter()
+            .filter(|s| s.file == id)
+            .map(|s| lsp_types::DocumentHighlight {
+                range: lines.range(s.start, s.end),
+                kind: Some(lsp_types::DocumentHighlightKind::TEXT),
+            })
+            .collect();
+        Ok(json(hl))
+    }
+
+    fn type_definition(&mut self, p: serde_json::Value) -> Result<serde_json::Value, Response> {
+        let p: lsp_types::request::GotoTypeDefinitionParams = params(p)?;
+        let Some((id, offset)) = self.locate(&p.text_document_position_params) else {
+            return Ok(serde_json::Value::Null);
+        };
+        let locs: Vec<Location> = self
+            .analysis
+            .type_definition(id, offset)
+            .into_iter()
+            .filter_map(|s| self.location(s))
+            .collect();
+        if locs.is_empty() {
+            return Ok(serde_json::Value::Null);
+        }
+        Ok(json(lsp_types::GotoDefinitionResponse::Array(locs)))
+    }
+
+    fn prepare_rename(&mut self, p: serde_json::Value) -> Result<serde_json::Value, Response> {
+        let p: lsp_types::TextDocumentPositionParams = params(p)?;
+        let Some((id, offset)) = self.locate(&p) else {
+            return Ok(serde_json::Value::Null);
+        };
+        let (span, name) = self.analysis.prepare_rename(id, offset).map_err(failed)?;
+        let range = self.analysis.doc(id).lines.range(span.start, span.end);
+        Ok(json(
+            lsp_types::PrepareRenameResponse::RangeWithPlaceholder {
+                range,
+                placeholder: name,
+            },
+        ))
+    }
+
+    fn rename(&mut self, p: serde_json::Value) -> Result<serde_json::Value, Response> {
+        let p: lsp_types::RenameParams = params(p)?;
+        let Some((id, offset)) = self.locate(&p.text_document_position) else {
+            return Ok(serde_json::Value::Null);
+        };
+        let edits = self
+            .analysis
+            .rename(id, offset, &p.new_name)
+            .map_err(failed)?;
+        Ok(json(self.workspace_edit(edits)))
+    }
+
+    fn code_action(&mut self, p: serde_json::Value) -> Result<serde_json::Value, Response> {
+        let p: lsp_types::CodeActionParams = params(p)?;
+        let Some(id) = self.file(&p.text_document.uri) else {
+            return Ok(serde_json::Value::Null);
+        };
+        let doc = self.analysis.doc(id);
+        let (start, end) = (
+            doc.lines.offset(p.range.start),
+            doc.lines.offset(p.range.end),
+        );
+        let uri = p.text_document.uri.clone();
+        let fixes = self.analysis.code_actions(id, start, end);
+        let mut out = Vec::new();
+        for f in fixes {
+            let diag = to_lsp_diagnostic(&f.diag, &uri, self.analysis.doc(id));
+            out.push(lsp_types::CodeActionOrCommand::CodeAction(
+                lsp_types::CodeAction {
+                    title: f.title,
+                    kind: Some(lsp_types::CodeActionKind::QUICKFIX),
+                    diagnostics: Some(vec![diag]),
+                    edit: Some(self.workspace_edit(f.edits)),
+                    is_preferred: Some(f.preferred),
+                    ..Default::default()
+                },
+            ));
+        }
+        Ok(json(out))
+    }
+
+    #[allow(deprecated)] // `SymbolInformation::deprecated` must still be written
+    fn workspace_symbol(&mut self, p: serde_json::Value) -> Result<serde_json::Value, Response> {
+        let p: lsp_types::WorkspaceSymbolParams = params(p)?;
+        let found = self.analysis.workspace_symbols(&p.query);
+        let syms: Vec<lsp_types::SymbolInformation> = found
+            .into_iter()
+            .filter_map(|(_, name, detail, kind, span)| {
+                Some(lsp_types::SymbolInformation {
+                    name,
+                    kind: symbol_kind(kind),
+                    tags: None,
+                    deprecated: None,
+                    location: self.location(span)?,
+                    container_name: Some(detail),
+                })
+            })
+            .collect();
+        Ok(json(syms))
+    }
+
+    fn folding(&mut self, p: serde_json::Value) -> Result<serde_json::Value, Response> {
+        let p: lsp_types::FoldingRangeParams = params(p)?;
+        let Some(id) = self.file(&p.text_document.uri) else {
+            return Ok(serde_json::Value::Null);
+        };
+        let doc = self.analysis.doc(id);
+        let ranges: Vec<lsp_types::FoldingRange> = self
+            .analysis
+            .folding(id)
+            .into_iter()
+            .map(|(s, e, k)| lsp_types::FoldingRange {
+                start_line: doc.lines.position(s).line,
+                start_character: None,
+                end_line: doc.lines.position(e).line,
+                end_character: None,
+                kind: match k {
+                    FoldKind::Region => None,
+                    FoldKind::Comment => Some(lsp_types::FoldingRangeKind::Comment),
+                    FoldKind::Imports => Some(lsp_types::FoldingRangeKind::Imports),
+                },
+                collapsed_text: None,
+            })
+            .collect();
+        Ok(json(ranges))
+    }
+
+    fn inlay_hints(&mut self, p: serde_json::Value) -> Result<serde_json::Value, Response> {
+        let p: lsp_types::InlayHintParams = params(p)?;
+        let Some(id) = self.file(&p.text_document.uri) else {
+            return Ok(serde_json::Value::Null);
+        };
+        let lines = self.analysis.doc(id).lines.clone();
+        let (start, end) = (lines.offset(p.range.start), lines.offset(p.range.end));
+        let hints: Vec<lsp_types::InlayHint> = self
+            .analysis
+            .inlay_hints(id, start, end, self.inlay)
+            .into_iter()
+            .map(|h| lsp_types::InlayHint {
+                position: lines.position(h.offset),
+                label: lsp_types::InlayHintLabel::String(h.label),
+                kind: Some(if h.parameter {
+                    lsp_types::InlayHintKind::PARAMETER
+                } else {
+                    lsp_types::InlayHintKind::TYPE
+                }),
+                text_edits: None,
+                tooltip: (!h.tooltip.is_empty())
+                    .then_some(lsp_types::InlayHintTooltip::String(h.tooltip)),
+                padding_left: Some(!h.parameter),
+                padding_right: Some(h.parameter),
+                data: None,
+            })
+            .collect();
+        Ok(json(hints))
+    }
+
+    fn document_links(&mut self, p: serde_json::Value) -> Result<serde_json::Value, Response> {
+        let p: lsp_types::DocumentLinkParams = params(p)?;
+        let Some(id) = self.file(&p.text_document.uri) else {
+            return Ok(serde_json::Value::Null);
+        };
+        let lines = self.analysis.doc(id).lines.clone();
+        let links: Vec<lsp_types::DocumentLink> = self
+            .analysis
+            .document_links(id)
+            .into_iter()
+            .filter_map(|(s, path)| {
+                Some(lsp_types::DocumentLink {
+                    range: lines.range(s.start, s.end),
+                    target: Some(Url::from_file_path(path).ok()?),
+                    tooltip: Some("the file the last build wrote".into()),
+                    data: None,
+                })
+            })
+            .collect();
+        Ok(json(links))
+    }
+}
+
+fn symbol_kind(k: crate::symbols::SymKind) -> lsp_types::SymbolKind {
+    use crate::symbols::SymKind;
+    use lsp_types::SymbolKind;
+    match k {
+        SymKind::Function => SymbolKind::FUNCTION,
+        SymKind::Class => SymbolKind::CLASS,
+        SymKind::Const => SymbolKind::CONSTANT,
+        SymKind::Construct => SymbolKind::STRUCT,
+        SymKind::Declaration => SymbolKind::OBJECT,
+        SymKind::Extern => SymbolKind::VARIABLE,
+        SymKind::Extend => SymbolKind::NAMESPACE,
+        SymKind::ExtendVar => SymbolKind::PROPERTY,
     }
 }

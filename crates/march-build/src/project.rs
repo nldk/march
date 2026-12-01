@@ -39,6 +39,9 @@ pub struct Project {
 pub struct LoadOptions {
     /// Cache for git libraries; `None` → [`default_cache_dir`].
     pub cache_dir: Option<PathBuf>,
+    /// Never clone or fetch: git libraries must already be in the cache
+    /// (the language server must not wait for the network).
+    pub offline: bool,
 }
 
 /// The nearest folder at or above `start` holding a `mod.toml`.
@@ -160,6 +163,7 @@ impl Project {
         } else {
             let resolve_opts = ResolveOptions {
                 cache_dir: opts.cache_dir.clone().unwrap_or_else(default_cache_dir),
+                offline: opts.offline,
             };
             match resolve_libraries(root, &manifest.libraries, &text, &old_lock, &resolve_opts) {
                 Ok(r) => (r.libraries, r.lock),

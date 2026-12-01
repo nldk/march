@@ -65,6 +65,8 @@ pub(crate) struct Checker<'a> {
     pub used_id_keys: std::collections::BTreeSet<String>,
     /// Variables the compiler made up (temporaries, runtime arguments).
     pub temporaries: std::collections::BTreeSet<String>,
+    /// The resolution side table being recorded (`crate::symbols`).
+    pub syms: crate::symbols::Recorder,
 }
 
 impl<'a> Checker<'a> {
@@ -110,6 +112,7 @@ impl<'a> Checker<'a> {
             externals: Default::default(),
             used_id_keys: Default::default(),
             temporaries: Default::default(),
+            syms: Default::default(),
         }
     }
 
@@ -159,6 +162,7 @@ impl<'a> Checker<'a> {
                 diags.push(d);
             }
         }
+        let symbols = self.take_symbols();
         let mut files = BTreeMap::new();
         for f in self.input.files.iter().chain(&self.input.pack_lib) {
             files.insert(f.file, f.path.clone());
@@ -175,6 +179,7 @@ impl<'a> Checker<'a> {
             externals: self.externals,
             used_id_keys: self.used_id_keys,
             temporaries: self.temporaries,
+            symbols,
             diagnostics: diags,
         }
     }

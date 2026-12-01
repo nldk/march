@@ -14,6 +14,7 @@ march-syntax.workspace = true
 march-gamepack.workspace = true
 march-build.workspace = true
 march-project.workspace = true
+march-sema.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

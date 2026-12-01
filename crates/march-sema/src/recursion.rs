@@ -9,6 +9,7 @@ use crate::ctx::{Ctx, Mode};
 use crate::expr::scope_texpr;
 use crate::items::{Def, FnId, Owner};
 use crate::stmt::Sink;
+use crate::symbols::DefKind;
 use crate::value::{ScopeBase, ScopeVal, TExpr};
 use march_diagnostics::Diagnostic;
 use march_ir::types::Type;
@@ -69,7 +70,7 @@ impl<'a> Checker<'a> {
                     Some(t) => opaque_of(t, p.name.span),
                     None => TExpr::error(p.name.span),
                 };
-                cx.bind(&p.name.text, v, false);
+                self.bind_local(&mut cx, &p.name, v, false, DefKind::Param);
             }
             for e in &class.entries {
                 if let march_syntax::ast::ClassEntry::Const { decl: k, .. } = e {
@@ -89,8 +90,9 @@ impl<'a> Checker<'a> {
                 Some(t) => opaque_of(t, p.name.span),
                 None => TExpr::error(p.name.span),
             };
-            cx.bind(&p.name.text, v, false);
+            self.bind_local(&mut cx, &p.name, v, false, DefKind::Param);
         }
+        self.note_region(&cx, decl.body.span);
         match decl.kind {
             FnKind::Effect => {
                 if let Some(r) = &decl.ret {

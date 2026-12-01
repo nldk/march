@@ -66,6 +66,63 @@ impl Client {
         }
     }
 
+    /// Like [`Client::request`], but an error response is returned, not a panic.
+    pub fn try_request<R: lsp_types::request::Request>(
+        &mut self,
+        params: R::Params,
+    ) -> Result<R::Result, String> {
+        self.next_id += 1;
+        let id = RequestId::from(self.next_id);
+        let req = Request::new(id.clone(), R::METHOD.to_owned(), params);
+        self.conn.sender.send(Message::Request(req)).unwrap();
+        loop {
+            match self.recv() {
+                Message::Response(resp) if resp.id == id => {
+                    if let Some(err) = resp.error {
+                        return Err(err.message);
+                    }
+                    return Ok(serde_json::from_value(resp.result.unwrap_or_default()).unwrap());
+                }
+                Message::Notification(n) => self.inbox.push_back(n),
+                other => panic!("unexpected message {other:?}"),
+            }
+        }
+    }
+
+    /// Waits until the server has handled everything sent so far (and
+    /// published what that caused).
+    pub fn flush(&mut self) {
+        for _ in 0..2 {
+            self.next_id += 1;
+            let id = RequestId::from(self.next_id);
+            let req = Request::new(id.clone(), "march/ping".to_owned(), ());
+            self.conn.sender.send(Message::Request(req)).unwrap();
+            loop {
+                match self.recv() {
+                    Message::Response(resp) if resp.id == id => break,
+                    Message::Notification(n) => self.inbox.push_back(n),
+                    other => panic!("unexpected message {other:?}"),
+                }
+            }
+        }
+    }
+
+    /// The latest diagnostics published for `uri` once the server is idle
+    /// (empty when none were published since the last wait).
+    pub fn wait_diagnostics_now(&mut self, uri: &Url) -> Vec<lsp_types::Diagnostic> {
+        self.flush();
+        let mut last = Vec::new();
+        while let Some(i) = self.inbox.iter().position(|n| {
+            n.method == PublishDiagnostics::METHOD
+                && n.params.get("uri").and_then(|u| u.as_str()) == Some(uri.as_str())
+        }) {
+            let n = self.inbox.remove(i).unwrap();
+            let p: PublishDiagnosticsParams = serde_json::from_value(n.params).unwrap();
+            last = p.diagnostics;
+        }
+        last
+    }
+
     pub fn notify<N: lsp_types::notification::Notification>(&mut self, params: N::Params) {
         let n = Notification::new(N::METHOD.to_owned(), params);
         self.conn.sender.send(Message::Notification(n)).unwrap();
@@ -258,6 +315,15 @@ impl GamePack for TestPack {
     }
     fn compare_ops(&self) -> &[march_pdx::PdxOp] {
         self.inner.compare_ops()
+    }
+    fn comptime_lists(&self) -> Vec<(String, String)> {
+        self.inner.comptime_lists()
+    }
+    fn check_rules(&self) -> Option<&march_gamepack::checks::CheckRules> {
+        self.inner.check_rules()
+    }
+    fn global_variable_prefix(&self) -> Option<&str> {
+        self.inner.global_variable_prefix()
     }
 }
 
