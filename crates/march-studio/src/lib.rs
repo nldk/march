@@ -4,11 +4,14 @@
 //! saving flows. The Inspector and the scene editors come from their own
 //! crates through `seams`.
 
+pub mod close;
+pub mod conflict;
 pub mod icons;
 pub mod jobs;
 pub mod kit;
 pub mod layout;
 pub mod packs;
 pub mod seams;
+pub mod settings;
 pub mod stub;
 pub mod testing;
