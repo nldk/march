@@ -147,6 +147,13 @@ stop with E0906.
   workspace symbols, folding, document links, outline, formatting,
   semantic highlighting. It never fetches libraries.
 - VS Code extension (`editors/vscode`) with a TextMate grammar.
+- MARCH Studio (`march studio`, in progress): a Unity-style editor with a
+  welcome screen, docked panels (Hierarchy, scene tabs, Inspector, Project,
+  Console) remembered per project in `.march-studio/layout.json` (ignored
+  by `march new`'s `.gitignore`), ▶ Play (save, build, install, start the
+  game through Steam, then the game's error log in the Console), Build and
+  Preview, live checking, saving with autosave, and a dialog when a file
+  changes on disk while it has unsaved changes.
 
 ### Showcase
 
