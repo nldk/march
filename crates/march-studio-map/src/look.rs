@@ -73,7 +73,7 @@ fn color_image(path: &Path) -> Option<Image8> {
         }
     };
     // Alpha may hold something else (a city light mask): ignore it.
-    for px in img.data.chunks_exact_mut(4) {
+    for px in img.data.as_chunks_mut::<4>().0 {
         px[3] = 255;
     }
     Some(img)

@@ -105,7 +105,7 @@ impl Labels {
                 key: s.id.to_string(),
             });
         }
-        states.sort_by(|a, b| b.weight.cmp(&a.weight));
+        states.sort_by_key(|s| std::cmp::Reverse(s.weight));
 
         let mut countries = Vec::new();
         for c in map.countries() {
@@ -123,7 +123,7 @@ impl Labels {
                 });
             }
         }
-        countries.sort_by(|a, b| b.weight.cmp(&a.weight));
+        countries.sort_by_key(|c| std::cmp::Reverse(c.weight));
         Labels { countries, states }
     }
 

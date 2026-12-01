@@ -562,7 +562,7 @@ pub fn legend(scene: &Scene, mode: MapMode) -> Legend {
                 *counts.entry(p.def.terrain.as_str()).or_default() += 1;
             }
             let mut counts: Vec<_> = counts.into_iter().collect();
-            counts.sort_by(|a, b| b.1.cmp(&a.1));
+            counts.sort_by_key(|c| std::cmp::Reverse(c.1));
             Legend {
                 title,
                 entries: counts
