@@ -214,7 +214,16 @@ impl Semantics for SemaSemantics {
         if let Some(root) = &root
             && !out.has_errors()
         {
-            diags.extend(program_checks(&out, pack, root, &info.mod_id));
+            let out_dir = root
+                .join("target")
+                .join(march_build::variant::DEFAULT_VARIANT);
+            diags.extend(crate::program_checks(
+                &out,
+                pack,
+                &out_dir,
+                &info.mod_id,
+                false,
+            ));
         }
         diags
             .into_iter()
@@ -229,34 +238,4 @@ impl Semantics for SemaSemantics {
     fn game(&self, pack: &str) -> Option<Arc<GameData>> {
         self.games.get(pack).cloned()
     }
-}
-
-/// The build's lints (W1101–W1105; sprites are not checked here) and save
-/// compatibility (W1130) against the last default build, if there is one.
-fn program_checks(
-    out: &march_sema::CheckOutput,
-    pack: &dyn GamePack,
-    root: &Path,
-    mod_id: &str,
-) -> Vec<Diagnostic> {
-    let program = out.program(mod_id);
-    let rules = pack.check_rules().cloned().unwrap_or_default();
-    let ctx = march_check::LintContext {
-        rules: &rules,
-        pack: pack.data(),
-        known_sprites: None,
-    };
-    let mut diags = march_check::lint(&program, &ctx);
-    let record = root
-        .join("target")
-        .join(march_build::variant::DEFAULT_VARIANT)
-        .join(march_check::build_ids_file_name(mod_id, false));
-    if let Some(previous) = std::fs::read_to_string(record)
-        .ok()
-        .and_then(|t| march_check::SavedIds::from_json(&t).ok())
-    {
-        let current = march_check::SavedIds::collect(&program, &rules, pack.data());
-        diags.extend(march_check::save_compat(&previous, &current, &program));
-    }
-    diags
 }
