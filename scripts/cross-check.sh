@@ -85,6 +85,9 @@ if [ "$test_windows" = 1 ]; then
         echo "==> cargo test --target x86_64-pc-windows-gnu (under wine)"
         export WINEDEBUG="${WINEDEBUG:--all}"
         export WINEPREFIX="${WINEPREFIX:-$PWD/target/wineprefix}"
+        # insta cannot run the (Linux) cargo from inside wine to find the
+        # workspace root, and must not write .snap.new files there.
+        export INSTA_WORKSPACE_ROOT="$PWD" INSTA_UPDATE=no
         if ! CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUNNER=wine \
             cargo test --workspace --no-fail-fast --target x86_64-pc-windows-gnu; then
             failed+=("windows tests")
