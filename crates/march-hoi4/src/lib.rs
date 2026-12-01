@@ -10,6 +10,7 @@ mod docs;
 mod event;
 mod focus;
 mod game;
+mod game_enums;
 mod install;
 pub mod layout;
 mod manifest;
@@ -17,7 +18,9 @@ pub mod preview;
 mod testing;
 mod util;
 
-pub use docs::{default_cache_dir, parse_docs, parse_values, scope_name, sync_generated};
+pub use docs::{
+    default_cache_dir, parse_docs, parse_modifiers, parse_values, scope_name, sync_generated,
+};
 pub use install::library_paths;
 pub use manifest::{ModDirs, PackManifest};
 

@@ -27,6 +27,9 @@ pub struct PackManifest {
     /// Game values readable as variables (contract 2 §4.7); optional.
     #[serde(default)]
     pub variables_doc: Option<String>,
+    /// Modifiers (contract 2 §4.8); optional.
+    #[serde(default)]
+    pub modifiers_doc: Option<String>,
     pub mod_dir: ModDirs,
     /// MARCH list name → `GameData::objects` key.
     #[serde(default)]

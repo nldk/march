@@ -2,8 +2,8 @@
 //! shape, never copies of the game's files.
 
 use march_gamepack::GamePack;
-use march_gamepack::data::{PackData, ParamType};
-use march_hoi4::{Hoi4Pack, parse_docs, parse_values, sync_generated};
+use march_gamepack::data::{PackData, ParamType, ParamUnit};
+use march_hoi4::{Hoi4Pack, parse_docs, parse_modifiers, parse_values, sync_generated};
 
 mod common;
 
@@ -222,6 +222,78 @@ fn generated_toml_roundtrips() {
     assert_eq!(PackData::from_toml(&text).unwrap(), data);
 }
 
+/// Hand-written in the shape of `modifiers_documentation.md`.
+const MODIFIERS: &str = "# Modifiers
+
+## Table of Content
+
+* [country](#modifiers-for-scope-country)
+
+## Modifiers for scope country
+
+* [calm_factor](#calm_factor)
+
+## calm_factor
+
+* Number with 2 decimal places
+* **Categories**: country
+
+## calm
+
+* **Description**: Flat calm.
+* Number with 0 decimal places
+* **Categories**: country, politics
+
+## speed_factor
+
+* Number with 1 decimal places
+* **Categories**: army
+
+## no_retreat
+
+* Boolean
+* **Categories**: army, defensive
+
+##  <span id=\"build__factor\"></span>build_<Building>_factor
+
+* **Description**: Build speed.
+* Number with 2 decimal places
+* **Categories**: country
+
+* **Modified types**: big_hall, tiny_hut
+
+## build_big_hall_factor
+
+* Number with 2 decimal places
+* **Categories**: state
+";
+
+#[test]
+fn parses_modifiers() {
+    let mut data = PackData::default();
+    parse_modifiers(MODIFIERS, &mut data);
+    let m = |g: &str| {
+        data.modifier(g)
+            .unwrap_or_else(|| panic!("{g} missing: {:?}", data.modifiers))
+    };
+    // `_factor` is dropped unless a modifier without it exists.
+    assert_eq!(m("calm_factor").march_name, "calmFactor");
+    assert_eq!(m("calm").march_name, "calm");
+    assert_eq!(m("speed_factor").march_name, "speed");
+    assert_eq!(m("speed_factor").unit, Some(ParamUnit::Percent));
+    assert_eq!(m("calm").unit, None);
+    assert_eq!(m("calm").ty, None);
+    assert_eq!(m("calm").categories, vec!["country", "politics"]);
+    assert_eq!(m("calm").description, "Flat calm.");
+    assert_eq!(m("no_retreat").ty, Some(ParamType::Bool));
+    // Templates expand over their modified types; plain entries win.
+    assert_eq!(m("build_tiny_hut_factor").march_name, "buildTinyHut");
+    assert_eq!(m("build_tiny_hut_factor").description, "Build speed.");
+    assert_eq!(m("build_big_hall_factor").categories, vec!["state"]);
+    assert_eq!(data.modifiers.len(), 6);
+    assert!(data.modifiers.iter().all(|m| !m.game_name.contains('<')));
+}
+
 fn fake_install(name: &str, version: &str) -> std::path::PathBuf {
     let dir = common::temp_dir(name);
     common::write_tree(
@@ -237,6 +309,7 @@ fn fake_install(name: &str, version: &str) -> std::path::PathBuf {
                 "documentation/dynamic_variables_documentation.md",
                 VARIABLES,
             ),
+            ("documentation/modifiers_documentation.md", MODIFIERS),
         ],
     );
     dir
@@ -340,4 +413,34 @@ fn real_install_docs() {
     assert_eq!(stability.scopes, vec!["Country".to_string()]);
     assert!(data.value("industrial_complex_level").is_some());
     assert!(data.values.iter().all(|v| !v.game_name.contains(' ')));
+    assert!(data.modifiers.len() > 1000, "{}", data.modifiers.len());
+    let pp = data
+        .modifier("production_speed_industrial_complex_factor")
+        .unwrap();
+    assert_eq!(pp.march_name, "productionSpeedIndustrialComplex");
+    assert!(data.modifier("communism_drift").is_some());
+}
+
+/// Overlay modifiers use the generated layer's names (so a project builds
+/// the same with and without `march pack sync`) and exist in the game.
+#[test]
+#[ignore = "needs an installed game"]
+fn overlay_modifiers_match_the_game() {
+    let Some(install) = common::real_install() else {
+        return;
+    };
+    let text =
+        std::fs::read_to_string(install.join("documentation/modifiers_documentation.md")).unwrap();
+    let mut generated = PackData::default();
+    parse_modifiers(&text, &mut generated);
+    let overlay = Hoi4Pack::bundled().unwrap();
+    for m in &overlay.data().modifiers {
+        let g = generated
+            .modifier(&m.game_name)
+            .unwrap_or_else(|| panic!("modifier {} not in the game", m.game_name));
+        assert_eq!(g.march_name, m.march_name, "{}", m.game_name);
+        if g.unit.is_some() {
+            assert_eq!(g.unit, m.unit, "{}", m.game_name);
+        }
+    }
 }

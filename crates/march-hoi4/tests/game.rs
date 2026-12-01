@@ -58,6 +58,22 @@ fn fixture(name: &str) -> std::path::PathBuf {
                 "localisation/french/countries_l_french.yml",
                 "\u{feff}l_french:\n BEL: \"Belgique\"\n",
             ),
+            (
+                "common/ideologies/00_ideologies.txt",
+                "ideologies = {\n\tred = {\n\t\ttypes = {\n\t\t\tred_one = { }\n\t\t\tred_two = { }\n\t\t}\n\t\tcolor = { 1 0 0 }\n\t}\n\tblue = { types = { blue_one = { } } }\n}\n",
+            ),
+            (
+                "common/country_leader/00_traits.txt",
+                "@cost = 5\nleader_traits = {\n\twise = { stability_factor = 0.1 }\n\tsilent_type = { sprite = 1 }\n}\n",
+            ),
+            (
+                "common/unit_leader/00_traits.txt",
+                "leader_traits = {\n\tbold = { type = land }\n\tsea_dog = { type = navy }\n}\n",
+            ),
+            (
+                "common/unit_leader/00_skills.txt",
+                "leader_skills = {\n\tnot_a_trait = { }\n}\n",
+            ),
         ],
     );
     dir
@@ -122,6 +138,25 @@ fn pascal_names_unique_only() {
     assert!(!find(&data, "State", "9").props.contains_key("march_name"));
 }
 
+fn ids(data: &GameData, kind: &str) -> Vec<String> {
+    data.objects[kind].iter().map(|o| o.id.clone()).collect()
+}
+
+/// Enum values the character construct uses (`[[enum]] objects`).
+#[test]
+fn reads_sub_ideologies_and_traits() {
+    let data = Hoi4Pack::bundled()
+        .unwrap()
+        .load_game(Some(&fixture("game-traits")))
+        .unwrap();
+    assert_eq!(
+        ids(&data, "SubIdeology"),
+        ["red_one", "red_two", "blue_one"]
+    );
+    assert_eq!(ids(&data, "LeaderTrait"), ["wise", "silent_type"]);
+    assert_eq!(ids(&data, "UnitLeaderTrait"), ["bold", "sea_dog"]);
+}
+
 #[test]
 fn missing_folders_give_empty_lists() {
     let dir = common::temp_dir("game-empty");
@@ -132,6 +167,9 @@ fn missing_folders_give_empty_lists() {
     let data = Hoi4Pack::bundled().unwrap().load_game(Some(&dir)).unwrap();
     assert!(data.objects["Country"].is_empty());
     assert!(data.objects["State"].is_empty());
+    for kind in ["SubIdeology", "LeaderTrait", "UnitLeaderTrait"] {
+        assert!(data.objects[kind].is_empty(), "{kind}");
+    }
 }
 
 #[test]
@@ -157,6 +195,10 @@ fn real_install_game_data() {
     assert_eq!(s6.name, "Flanders");
     assert!(data.objects["State"].len() > 900);
     assert!(data.objects["Country"].len() > 300);
+    assert!(ids(&data, "SubIdeology").contains(&"conservatism".to_string()));
+    assert!(ids(&data, "LeaderTrait").contains(&"captain_of_industry".to_string()));
+    assert!(ids(&data, "UnitLeaderTrait").contains(&"career_officer".to_string()));
+    assert!(data.objects["LeaderTrait"].len() > 500);
 }
 
 #[test]

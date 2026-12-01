@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 /// Files in `dir` with extension `ext`, sorted; missing folder → none.
-fn files(dir: &Path, ext: &str) -> Vec<PathBuf> {
+pub(crate) fn files(dir: &Path, ext: &str) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -30,7 +30,7 @@ fn read_text(path: &Path) -> Option<String> {
         .map(|b| String::from_utf8_lossy(&b).into_owned())
 }
 
-fn script(path: &Path) -> Vec<PdxNode> {
+pub(crate) fn script(path: &Path) -> Vec<PdxNode> {
     read_text(path)
         .map(|t| read_script(&t, FileId(0)).0)
         .unwrap_or_default()
@@ -192,5 +192,6 @@ pub(crate) fn load(install: &Path) -> Result<GameData, PackError> {
     let mut objects = BTreeMap::new();
     objects.insert("Country".to_string(), countries);
     objects.insert("State".to_string(), states);
+    crate::game_enums::load(install, &mut objects);
     Ok(GameData { version, objects })
 }
