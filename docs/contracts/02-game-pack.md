@@ -43,7 +43,8 @@ effects_doc = "documentation/effects_documentation.md"
 triggers_doc = "documentation/triggers_documentation.md"
 variables_doc = "documentation/dynamic_variables_documentation.md"   # optional (§4.7)
 
-[mod_dir]                             # relative to the user's home folder
+[mod_dir]                             # relative to the user's home folder; a leading
+                                      # `Documents/` is the Documents folder (see below)
 linux = ".local/share/Paradox Interactive/Hearts of Iron IV/mod"
 windows = "Documents/Paradox Interactive/Hearts of Iron IV/mod"
 macos = "Documents/Paradox Interactive/Hearts of Iron IV/mod"
@@ -57,6 +58,12 @@ countries = "Country"
 reads it (`PackManifest`, unknown keys are errors) for the mod folder, the
 Steam folder and app id, the documentation paths, the comptime lists and the
 default `game_version` for new projects.
+
+`[mod_dir]` paths resolve with `march_gamepack::platform::resolve_user_path`:
+a leading `Documents/` means the user's Documents folder (Windows: the
+Documents known folder, which follows redirection such as OneDrive, as the
+game does; elsewhere `~/Documents`), anything else is relative to the home
+folder (Windows: `%USERPROFILE%`, never an MSYS `HOME`).
 
 ## 3. Two data layers
 
@@ -705,6 +712,17 @@ listed in the 1.20 `documentation/console_commands_documentation.md`:
 `reloadoob <TAG>`. The console documents no command that reloads
 localisation or other script files (`reload <file>`/`reloadloc` do not
 exist there), so other changes get a "restart the game" line.
+
+**Install detection**: the Steam folders per OS
+(`march_gamepack::platform::steam_roots`: Linux `~/.local/share/Steam`,
+`~/.steam/steam`, Flatpak and Snap; macOS `~/Library/Application
+Support/Steam`; Windows the registry's `SteamPath`/`InstallPath`, then
+`%ProgramFiles(x86)%\Steam` and `%ProgramFiles%\Steam`) and every library in
+their `steamapps/libraryfolders.vdf`; the game folder is recognised by
+`launcher-settings.json`. `platform::launch_game(app_id)` starts a game
+through Steam (Linux `steam -applaunch <id>`, else `xdg-open
+steam://rungameid/<id>`; Windows `cmd /C start "" steam://rungameid/<id>`;
+macOS `open steam://rungameid/<id>`).
 
 **Map** (`map_source`, `march_hoi4::map`): file names from
 `map/default.map` (`definitions`, `provinces`, `adjacencies`, `continent`;

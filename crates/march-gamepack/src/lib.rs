@@ -3,6 +3,7 @@
 
 pub mod checks;
 pub mod data;
+pub mod platform;
 
 use checks::CheckRules;
 use data::PackData;

@@ -167,7 +167,10 @@ impl GamePack for Hoi4Pack {
             Os::Windows => &dirs.windows,
             Os::MacOs => &dirs.macos,
         };
-        Some(install::home()?.join(rel))
+        // On Windows `Documents/…` follows the Documents known folder (it
+        // may be redirected, e.g. into OneDrive), as the game does.
+        let user = march_gamepack::platform::UserDirs::current();
+        march_gamepack::platform::resolve_user_path(rel, &user)
     }
 
     fn detect_install(&self) -> Option<PathBuf> {
