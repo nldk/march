@@ -356,6 +356,9 @@ impl Server<'_> {
                 let doc = p.text_document;
                 let id = self.analysis.open(&path_of(&doc.uri), doc.text);
                 self.uris.insert(id, doc.uri);
+                if let Some(diags) = self.analysis.published_diagnostics(id) {
+                    self.publish(id, &diags);
+                }
             }
             DidChangeTextDocument::METHOD => {
                 let Ok(p) = params::<lsp_types::DidChangeTextDocumentParams>(n.params) else {

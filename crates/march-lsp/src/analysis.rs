@@ -266,6 +266,14 @@ impl Analysis {
     /// Adds or replaces the text of `path` (keeping its `open` flag); returns its id.
     fn put(&mut self, path: &Path, text: String, origin: Origin) -> FileId {
         let path = normalize(path);
+        // The same text (e.g. opening a file as it is on disk): nothing to
+        // re-check.
+        if let Some(&id) = self.by_path.get(&path) {
+            let doc = self.doc(id);
+            if doc.live && doc.text == text && doc.origin == origin {
+                return id;
+            }
+        }
         self.next_version += 1;
         let id = match self.by_path.get(&path) {
             Some(&id) => {
@@ -346,8 +354,14 @@ impl Analysis {
         let origin = self.origin_for(&normalize(path));
         let id = self.put(path, text, origin);
         let doc = &mut self.files[id.0 as usize];
+        let opened = !doc.open;
         doc.open = true;
         doc.live = true;
+        if opened {
+            // Its diagnostics are wanted now (the server publishes them at
+            // once when the latest check saw this text).
+            self.touch(id);
+        }
         id
     }
 
