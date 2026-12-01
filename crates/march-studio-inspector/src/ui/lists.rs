@@ -1874,7 +1874,8 @@ fn geo_input(ui: &mut Ui, le: &ListEnv, id: Id, value: &mut String, kind: PickKi
                 PickKind::Province => "Province(…)",
                 _ => "State(…)",
             };
-            let width = if pick::is_list(kind) { 160.0 } else { 90.0 };
+            // Wide enough for the value (`Province(12345)`), a tag stays small.
+            let width = (shown.chars().count().max(4) as f32 * 8.2 + 20.0).min(180.0);
             if let Some(v) = commit_text(ui, id, &shown, width, true, hint) {
                 out = set_value(value, v.trim().to_owned());
             }
