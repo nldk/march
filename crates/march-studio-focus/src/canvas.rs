@@ -260,7 +260,11 @@ impl Canvas {
             return String::new();
         };
         let (ddx, ddy) = cells(*cur - *grab);
-        let Some(n) = ids.first().and_then(|id| model.find(id)).map(|i| &model.nodes[i]) else {
+        let Some(n) = ids
+            .first()
+            .and_then(|id| model.find(id))
+            .map(|i| &model.nodes[i])
+        else {
             return String::new();
         };
         // The base is the automatic position: known from the view, or the
@@ -279,7 +283,10 @@ impl Canvas {
         let at = (n.x + ddx, n.y + ddy);
         match base {
             Some(b) if at == b => {
-                format!("Release to put {}{more} back at its automatic place (removes @layout) · Esc cancels", n.name)
+                format!(
+                    "Release to put {}{more} back at its automatic place (removes @layout) · Esc cancels",
+                    n.name
+                )
             }
             Some(b) => {
                 let hint = LayoutHint::Offset {
@@ -287,7 +294,10 @@ impl Canvas {
                     dy: at.1 - b.1,
                 };
                 let args = edits::layout_args(&hint, &|s| s.to_owned());
-                format!("Release to move {}{more}: @layout({args}) · Esc cancels", n.name)
+                format!(
+                    "Release to move {}{more}: @layout({args}) · Esc cancels",
+                    n.name
+                )
             }
             None => format!("Release to move {}{more} · Esc cancels", n.name),
         }
@@ -1101,11 +1111,14 @@ impl Canvas {
                 "Drag to move · drag the dot under a focus onto another to add a prerequisite (Ctrl: OR) · double-click to add · right-click for more".to_owned()
             }
         };
-        painter.text(
-            view.left_bottom() + vec2(16.0, -10.0),
-            Align2::LEFT_BOTTOM,
-            hint,
-            FontId::proportional(11.5),
+        // Cut with … where the canvas is narrow (the zoom stays readable).
+        let mut job =
+            LayoutJob::simple_singleline(hint, FontId::proportional(11.5), style.text_muted);
+        job.wrap = TextWrapping::truncate_at_width((view.width() - 90.0).max(40.0));
+        let galley = painter.layout_job(job);
+        painter.galley(
+            view.left_bottom() + vec2(16.0, -10.0 - galley.size().y),
+            galley,
             style.text_muted,
         );
         // Empty tree.

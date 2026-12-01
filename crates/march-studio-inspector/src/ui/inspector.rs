@@ -193,7 +193,7 @@ fn header(
                     } else {
                         ui.horizontal(|ui| {
                             let name = if view.name.is_empty() {
-                                view.keyword.clone()
+                                label_of(&view.keyword)
                             } else {
                                 view.name.clone()
                             };

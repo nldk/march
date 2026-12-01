@@ -75,7 +75,7 @@ pub fn code_view(ui: &mut Ui, text: &str) {
         .inner_margin(8)
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
-            let job = crate::panels::scene::highlight(ui, text);
+            let job = crate::panels::scene::highlight(ui, text, &[]);
             egui::ScrollArea::horizontal()
                 .id_salt("code-view")
                 .show(ui, |ui| {

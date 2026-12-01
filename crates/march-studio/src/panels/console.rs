@@ -171,7 +171,12 @@ pub fn ui(ui: &mut Ui, console: &mut Console, job_running: bool, actions: &mut V
             if ui
                 .add_enabled(
                     !job_running,
-                    egui::Button::new(format!("{} Read game log", icons::GAME_CONTROLLER)),
+                    // Icon only where the panel is narrow.
+                    egui::Button::new(if ui.available_width() > 150.0 {
+                        format!("{} Read game log", icons::GAME_CONTROLLER)
+                    } else {
+                        icons::GAME_CONTROLLER.to_owned()
+                    }),
                 )
                 .on_hover_text("Show the game's error.log entries about this mod at their source")
                 .clicked()

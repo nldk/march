@@ -8,11 +8,11 @@ use crate::jobs::JobKind;
 use crate::kit;
 use crate::packs::StudioPackInfo;
 use crate::seams::Workspace;
-use egui::text::{CCursor, CCursorRange, LayoutJob, TextFormat};
-use egui::{Color32, FontId, RichText, Ui};
-use march_diagnostics::FileId;
+use egui::text::{CCursor, CCursorRange, LayoutJob};
+use egui::{FontId, RichText, Ui};
+use march_diagnostics::Severity;
 use march_edit::EditOp;
-use march_syntax::lexer::{TokenKind, lex};
+use march_studio_ui::highlight::CodeDiagnostic;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -49,64 +49,36 @@ pub fn minimal_edit(file: &Path, old: &str, new: &str) -> Option<EditOp> {
     })
 }
 
-/// MARCH syntax colouring from the real lexer.
-pub fn highlight(ui: &Ui, text: &str) -> LayoutJob {
-    let v = ui.visuals();
-    let font = FontId::monospace(13.0);
-    let plain = v.text_color();
-    let keyword = v.hyperlink_color;
-    let string = Color32::from_rgb(0x9c, 0xc0, 0x7a);
-    let number = Color32::from_rgb(0xd1, 0x9a, 0x66);
-    let comment = kit::weak(ui).gamma_multiply(0.85);
-    let (tokens, _) = lex(FileId(0), text);
-    let mut job = LayoutJob::default();
-    let mut at = 0usize;
-    let mut line_start = true;
-    let push = |job: &mut LayoutJob, s: &str, colour: Color32, italics: bool| {
-        if !s.is_empty() {
-            job.append(
-                s,
-                0.0,
-                TextFormat {
-                    font_id: font.clone(),
-                    color: colour,
-                    italics,
-                    ..Default::default()
-                },
-            );
-        }
+/// MARCH syntax colouring from the real lexer, in the theme's code
+/// colours; `diags` are underlined.
+pub fn highlight(ui: &Ui, text: &str, diags: &[CodeDiagnostic]) -> LayoutJob {
+    let theme = march_studio_ui::Theme::current(ui.ctx());
+    let font = FontId::monospace(theme.metrics.code_size);
+    march_studio_ui::highlight::layout_job(text, &theme, font, diags)
+}
+
+/// The live check's diagnostics of `file` as code-box marks, when the check
+/// saw the document's current text.
+pub fn live_marks(ws: &Workspace, file: &Path) -> Vec<CodeDiagnostic> {
+    let (Some(doc), Some(snap)) = (ws.document(file), ws.latest_check()) else {
+        return Vec::new();
     };
-    for t in &tokens {
-        let (s, e) = (t.span.start as usize, t.span.end as usize);
-        if s < at || e > text.len() || !text.is_char_boundary(s) || !text.is_char_boundary(e) {
-            continue;
-        }
-        let gap = &text[at..s];
-        if gap.contains('\n') {
-            line_start = true;
-        }
-        push(&mut job, gap, plain, false);
-        let (colour, italics) = match &t.kind {
-            TokenKind::Kw(_) => (keyword, false),
-            TokenKind::Ident(_) if line_start => (keyword, false),
-            TokenKind::Str(_) => (string, false),
-            TokenKind::Int(_) | TokenKind::Decimal(_) | TokenKind::Percent(_) => (number, false),
-            TokenKind::LineComment | TokenKind::BlockComment | TokenKind::DocComment(_) => {
-                (comment, true)
-            }
-            _ => (plain, false),
-        };
-        if !matches!(
-            t.kind,
-            TokenKind::LineComment | TokenKind::BlockComment | TokenKind::DocComment(_)
-        ) {
-            line_start = false;
-        }
-        push(&mut job, &text[s..e], colour, italics);
-        at = e;
+    if doc.version > snap.version {
+        return Vec::new();
     }
-    push(&mut job, &text[at.min(text.len())..], plain, false);
-    job
+    snap.diagnostics
+        .iter()
+        .filter(|(f, _)| f == file)
+        .filter_map(|(_, d)| {
+            let span = d.primary.span;
+            let range = span.start as usize..(span.end as usize).max(span.start as usize + 1);
+            match d.severity {
+                Severity::Error => Some(CodeDiagnostic::error(range, d.message.clone())),
+                Severity::Warning => Some(CodeDiagnostic::warning(range, d.message.clone())),
+                _ => None,
+            }
+        })
+        .collect()
 }
 
 #[derive(Default)]
@@ -137,8 +109,14 @@ impl CodeTabs {
         if *buffer != doc.text {
             buffer.clone_from(&doc.text);
         }
+        // Errors are underlined while the text is what was checked.
+        let marks = if *buffer == doc.text {
+            live_marks(ws, file)
+        } else {
+            Vec::new()
+        };
         let mut layouter = |ui: &Ui, text: &dyn egui::TextBuffer, wrap: f32| {
-            let mut job = highlight(ui, text.as_str());
+            let mut job = highlight(ui, text.as_str(), &marks);
             job.wrap.max_width = wrap;
             ui.fonts_mut(|f| f.layout_job(job))
         };
@@ -154,7 +132,9 @@ impl CodeTabs {
                     ui.add(
                         egui::Label::new(
                             RichText::new(numbers.trim_end())
-                                .font(FontId::monospace(13.0))
+                                .font(FontId::monospace(
+                                    march_studio_ui::Theme::current(ui.ctx()).metrics.code_size,
+                                ))
                                 .color(kit::weak(ui).gamma_multiply(0.6)),
                         )
                         .selectable(false),
@@ -206,7 +186,7 @@ pub fn start_ui(
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         ui.add_space(18.0);
         ui.vertical_centered(|ui| {
-            ui.set_max_width(560.0);
+            ui.set_max_width(720.0);
             let heading = march_studio_ui::Theme::current(ui.ctx()).heading_font(26.0);
             ui.label(RichText::new(name).font(heading));
             ui.label(
@@ -215,29 +195,48 @@ pub fn start_ui(
                     .size(12.0),
             );
             ui.add_space(16.0);
-            ui.horizontal(|ui| {
-                let count = |kw: &str| decls.iter().filter(|d| d.keyword == kw).count();
-                let mut stats: Vec<(String, usize, &str)> = info
-                    .groups
-                    .iter()
-                    .map(|g| (g.label.to_owned(), count(g.keyword), g.icon))
-                    .collect();
-                stats.push(("Source files".into(), ws.documents().count(), icons::FILE_CODE));
-                let w = (ui.available_width() - 8.0 * (stats.len() as f32 - 1.0)) / stats.len() as f32;
-                for (label, n, icon) in stats {
-                    egui::Frame::group(ui.style())
-                        .fill(ui.visuals().extreme_bg_color)
-                        .inner_margin(12)
-                        .show(ui, |ui| {
-                            ui.set_width(w - 26.0);
-                            ui.vertical_centered(|ui| {
-                                ui.label(RichText::new(icon).size(20.0).color(kit::accent(ui).1));
-                                ui.label(RichText::new(n.to_string()).size(22.0).strong());
-                                ui.label(RichText::new(label).color(kit::weak(ui)));
+            // One card per content type, as many per line as fit (labels
+            // never break inside a word).
+            let count = |kw: &str| decls.iter().filter(|d| d.keyword == kw).count();
+            let mut stats: Vec<(String, usize, &str)> = info
+                .groups
+                .iter()
+                .map(|g| (g.label.to_owned(), count(g.keyword), g.icon))
+                .collect();
+            stats.push(("Source files".into(), ws.documents().count(), icons::FILE_CODE));
+            const CARD: f32 = 108.0;
+            const GAP: f32 = 8.0;
+            let per_line = (((ui.available_width() + GAP) / (CARD + GAP)) as usize).max(1);
+            for line in stats.chunks(per_line) {
+                let used = line.len() as f32 * (CARD + GAP) - GAP;
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = GAP;
+                    ui.add_space(((ui.available_width() - used) / 2.0).max(0.0));
+                    for (label, n, icon) in line {
+                        egui::Frame::group(ui.style())
+                            .fill(ui.visuals().extreme_bg_color)
+                            .inner_margin(egui::Margin::symmetric(6, 12))
+                            .show(ui, |ui| {
+                                ui.set_width(CARD - 14.0);
+                                ui.vertical_centered(|ui| {
+                                    ui.label(
+                                        RichText::new(*icon).size(20.0).color(kit::accent(ui).1),
+                                    );
+                                    ui.label(RichText::new(n.to_string()).size(22.0).strong());
+                                    ui.add(
+                                        egui::Label::new(
+                                            RichText::new(label.as_str())
+                                                .size(12.0)
+                                                .color(kit::weak(ui)),
+                                        )
+                                        .truncate(),
+                                    );
+                                });
                             });
-                        });
-                }
-            });
+                    }
+                });
+                ui.add_space(GAP);
+            }
             ui.add_space(18.0);
             ui.horizontal(|ui| {
                 if kit::primary_button(ui, format!("{}  Play", icons::PLAY))
@@ -249,7 +248,11 @@ pub fn start_ui(
                 if ui.button(format!("{}  Build", icons::HAMMER)).clicked() {
                     actions.push(Action::Run(JobKind::Build));
                 }
-                if let Some(doc) = ws.documents().next()
+                let main = ws
+                    .documents()
+                    .find(|d| d.path == Path::new("src/main.march"))
+                    .or_else(|| ws.documents().next());
+                if let Some(doc) = main
                     && ui
                         .button(format!("{}  Open {}", icons::FILE_CODE, doc.path.display()))
                         .clicked()
@@ -259,14 +262,22 @@ pub fn start_ui(
             });
             ui.add_space(22.0);
             kit::section_header(ui, "Tips");
-            for tip in [
-                "Double-click an item in the Hierarchy to open its editor; right-click a group to create one.",
-                "Ctrl+S saves the current file, Ctrl+Shift+S all files. Unsaved items show a dot.",
-                "Files on disk are the truth: edits in VS Code show up here as you save them.",
-                "F5 builds, installs and starts the game; errors show in the Console with Go to.",
-            ] {
-                ui.label(RichText::new(format!("{}  {tip}", icons::INFO)).color(kit::weak(ui)));
-            }
+            ui.add_space(4.0);
+            // A left-aligned list in the centred column.
+            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                for tip in [
+                    "Double-click an item in the Hierarchy to open its editor; right-click a group to create one.",
+                    "Ctrl+S saves the current file, Ctrl+Shift+S all files. Unsaved items show a dot.",
+                    "Files on disk are the truth: edits in VS Code show up here as you save them.",
+                    "F5 builds, installs and starts the game; errors show in the Console with Go to.",
+                ] {
+                    ui.horizontal_top(|ui| {
+                        ui.label(RichText::new(icons::INFO).color(kit::accent(ui).1));
+                        ui.add(egui::Label::new(RichText::new(tip).color(kit::weak(ui))).wrap());
+                    });
+                    ui.add_space(2.0);
+                }
+            });
         });
     });
 }

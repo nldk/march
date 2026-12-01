@@ -410,7 +410,11 @@ pub fn refs_ui(
             if let Some(n) = picker(
                 ui,
                 id.with("and"),
-                &format!("{}  and also …", icon::PLUS),
+                &if m.groups.is_empty() {
+                    format!("{}  add …", icon::PLUS)
+                } else {
+                    format!("{}  and also …", icon::PLUS)
+                },
                 &free,
                 "",
             ) {
@@ -808,7 +812,7 @@ fn row_ui(
             op,
             value,
         } => {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 let s = scope_after(le, scope, target);
                 let p = lexicon::property(le.data, s.as_deref(), name);
                 row_icon(ui, group_icon(p.and_then(|p| p.group.as_deref())));
@@ -859,7 +863,7 @@ fn row_ui(
             let s = scope_after(le, scope, target);
             let defs = lexicon::calls(&le.data.effects, s.as_deref(), name);
             let def = defs.first().copied();
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 row_icon(ui, group_icon(def.and_then(|d| d.group.as_deref())));
                 target_chips(ui, le, target);
                 row_label(ui, &def.map(call_label).unwrap_or_else(|| humanize(name)));
@@ -1279,7 +1283,7 @@ fn cond_ui(
             op,
             value,
         } => {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 let s = scope_after(le, scope, target);
                 let p = lexicon::property(le.data, s.as_deref(), name);
                 row_icon(ui, group_icon(p.and_then(|p| p.group.as_deref())));

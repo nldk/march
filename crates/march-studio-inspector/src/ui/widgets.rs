@@ -150,6 +150,9 @@ pub fn commit_text(
     let mut buf = ui
         .data(|d| d.get_temp::<String>(id))
         .unwrap_or_else(|| current.to_owned());
+    // Narrow panels: shrink to what is left of the row (keeping room for a
+    // reset button after it), never below a usable minimum.
+    let width = width.min(ui.available_width() - 28.0).max(48.0);
     let mut edit = TextEdit::singleline(&mut buf)
         .id(id)
         .desired_width(width)
