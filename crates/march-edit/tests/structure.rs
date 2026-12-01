@@ -53,8 +53,20 @@ fn add_decl_top_level_and_nested() {
     })
     .unwrap();
     assert!(main_text(&ws).contains(
-        "        name = \"C\"\n    }\n    focus D requires (C) {\n        name = \"D\"\n    }\n}\n"
+        "        name = \"C\"\n    }\n\n    focus D requires (C) {\n        name = \"D\"\n    }\n}\n"
     ));
+    // After a one-line option: no blank line.
+    ws.apply(EditOp::AddDecl {
+        file: main_file(),
+        parent: Some(decl(&[("event", "E")])),
+        text: "option \"Later\" {\n}".into(),
+    })
+    .unwrap();
+    assert!(
+        main_text(&ws).contains("    option \"OK\" { fire(E) }\n    option \"Later\" {}\n}"),
+        "{}",
+        main_text(&ws)
+    );
     let r = ws.apply(EditOp::AddDecl {
         file: main_file(),
         parent: None,

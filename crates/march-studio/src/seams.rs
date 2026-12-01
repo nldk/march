@@ -1,9 +1,8 @@
 //! Where the shell meets the crates of the other Studio tracks. The
 //! document model (track 1), theme/fonts/toasts (track 2), the focus tree
-//! editor (track 5) and the event editor (track 6) are the real crates; the
-//! Inspector (track 4) is a local stand-in from `crate::stub` while the
-//! `stub-inspector` feature is on (default until track 4 lands; Track 7
-//! turns it off). The rest of the shell only uses these names.
+//! editor (track 5), the event editor (track 6) and the Inspector (track 4)
+//! are the real crates.
+//! The rest of the shell only uses these names.
 
 use crate::layout::SceneKind;
 use march_edit::DeclPath;
@@ -47,9 +46,6 @@ impl ViewCx<'_> {
     }
 }
 
-#[cfg(feature = "stub-inspector")]
-type Inspector = crate::stub::inspector::Inspector;
-#[cfg(not(feature = "stub-inspector"))]
 type Inspector = march_studio_inspector::Inspector;
 
 /// The Inspector and the scene views (Studio tracks 4–6), with the state
@@ -143,6 +139,16 @@ impl Views {
         if let Err(e) = result {
             self.failed.insert(decl.clone(), e);
         }
+    }
+
+    /// The focus tree editor of an open tab (tests drive its canvas).
+    pub fn tree_view(&self, tree: &DeclPath) -> Option<&march_studio_focus::FocusTreeView> {
+        self.trees.get(tree)
+    }
+
+    /// The event editor of an open tab.
+    pub fn event_view(&self, event: &DeclPath) -> Option<&march_studio_event::EventView> {
+        self.events.get(event)
     }
 
     /// Drops the view state of a closed tab (a failed view gets another

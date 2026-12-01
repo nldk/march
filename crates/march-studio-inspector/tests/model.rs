@@ -311,3 +311,25 @@ fn filter_matches_label_and_name() {
     assert!(f.find("Political power").is_some());
     assert!(cat.filter("zzzz-nothing").is_empty());
 }
+
+/// The Inspector reads the same file for every list, every frame: parsing
+/// is remembered by text, and a changed text is parsed afresh.
+#[test]
+fn parse_with_reuses_the_parse_of_the_same_text() {
+    let schemas = schemas();
+    let text = "event A for Country {\n    title = \"A\"\n}\n";
+    let a = Doc::parse_with(text, &schemas).unwrap();
+    let b = Doc::parse_with(text, &schemas).unwrap();
+    assert!(std::sync::Arc::ptr_eq(&a, &b));
+    let changed = text.replace("\"A\"", "\"B\"");
+    let c = Doc::parse_with(&changed, &schemas).unwrap();
+    assert!(!std::sync::Arc::ptr_eq(&a, &c));
+    assert!(c.orig.contains("\"B\""));
+    // Broken text stays an error, also when asked again.
+    for _ in 0..2 {
+        assert!(matches!(
+            Doc::parse_with("event {", &schemas),
+            Err(SourceError::Broken(_))
+        ));
+    }
+}

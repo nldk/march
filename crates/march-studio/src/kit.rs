@@ -38,11 +38,13 @@ pub fn primary_button(ui: &mut Ui, text: impl Into<String>) -> Response {
 
 /// A frameless icon button with a tooltip.
 pub fn icon_button(ui: &mut Ui, icon: &str, tip: &str, enabled: bool) -> Response {
-    ui.add_enabled(
+    let resp = ui.add_enabled(
         enabled,
         egui::Button::new(RichText::new(icon).size(16.0)).frame(false),
-    )
-    .on_hover_text(tip)
+    );
+    // Named by what it does (screen readers, tests), not by its glyph.
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, tip));
+    resp.on_hover_text(tip)
 }
 
 /// A centred icon, title and explanation for a panel with nothing to show.
@@ -75,7 +77,7 @@ pub fn code_view(ui: &mut Ui, text: &str) {
         .inner_margin(8)
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
-            let job = crate::panels::scene::highlight(ui, text);
+            let job = crate::panels::scene::highlight(ui, text, &[]);
             egui::ScrollArea::horizontal()
                 .id_salt("code-view")
                 .show(ui, |ui| {

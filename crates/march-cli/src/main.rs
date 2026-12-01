@@ -1,4 +1,3 @@
-mod embedded;
 mod packs;
 mod tools;
 

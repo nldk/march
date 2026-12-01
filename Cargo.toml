@@ -32,6 +32,7 @@ march-assets = { path = "crates/march-assets" }
 march-codegen = { path = "crates/march-codegen" }
 march-sema = { path = "crates/march-sema" }
 march-build = { path = "crates/march-build" }
+march-embedded-packs = { path = "crates/march-embedded-packs" }
 march-check = { path = "crates/march-check" }
 march-preview = { path = "crates/march-preview" }
 sha2 = "0.10"
@@ -49,7 +50,6 @@ march-map = { path = "crates/march-map" }
 eframe = { version = "0.37", default-features = false, features = ["wgpu", "default_fonts", "persistence", "x11", "wayland", "accesskit"] }
 egui = "0.37"
 egui_dock = "0.22"
-egui-phosphor = "0.14"
 egui_kittest = { version = "0.37", features = ["wgpu", "snapshot"] }
 similar = "2"
 march-edit = { path = "crates/march-edit" }

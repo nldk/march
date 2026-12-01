@@ -30,6 +30,8 @@ struct Toast {
 pub struct Toasts {
     items: Vec<Toast>,
     next_id: u64,
+    /// Space kept free at the bottom of the window (a status bar).
+    bottom_inset: f32,
 }
 
 /// Opacity of a toast `age` seconds after it appeared, for a lifetime of
@@ -68,6 +70,12 @@ impl Toasts {
             shown_at: None,
             id: self.next_id,
         });
+    }
+
+    /// Keeps `px` free at the bottom of the window, so toasts sit above a
+    /// status bar instead of on it.
+    pub fn set_bottom_inset(&mut self, px: f32) {
+        self.bottom_inset = px.max(0.0);
     }
 
     /// Toasts not yet expired.
@@ -122,7 +130,7 @@ impl Toasts {
                 .order(Order::Tooltip)
                 .anchor(
                     Align2::RIGHT_BOTTOM,
-                    Vec2::new(-16.0 + slide, -16.0 - offset),
+                    Vec2::new(-16.0 + slide, -16.0 - self.bottom_inset - offset),
                 )
                 .interactable(true);
             let resp = area.show(ctx, |ui| {
@@ -186,6 +194,30 @@ mod tests {
         assert_eq!(toast_alpha(1.0, 4.0), 1.0);
         assert!(toast_alpha(3.9, 4.0) < 1.0);
         assert_eq!(toast_alpha(4.0, 4.0), 0.0);
+    }
+
+    /// With a bottom inset (the Studio's status bar), toasts stay above it.
+    #[test]
+    fn toasts_stay_above_the_bottom_inset() {
+        let ctx = egui::Context::default();
+        let mut t = Toasts::default();
+        t.set_bottom_inset(30.0);
+        t.info("Saved src/main.march");
+        let input = || egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(800.0, 600.0),
+            )),
+            ..Default::default()
+        };
+        for _ in 0..4 {
+            let mut out = ctx.run_ui(input(), |ui| t.ui(ui.ctx()));
+            out.textures_delta.clear();
+        }
+        let rect = ctx
+            .memory(|m| m.area_rect(egui::Id::unique(("march_toast", 1u64))))
+            .expect("toast drawn");
+        assert!(rect.bottom() <= 600.0 - 30.0 - 15.0, "{rect:?}");
     }
 
     #[test]

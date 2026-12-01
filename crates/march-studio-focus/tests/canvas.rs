@@ -248,3 +248,40 @@ fn refused_edit_shows_the_checked_layout_again() {
     );
     assert_eq!(h.state().0.model().unwrap().nodes, before.1);
 }
+
+/// While dragging, the hint line says which `@layout` the drop writes,
+/// with the numbers (offset from the automatic position).
+#[test]
+fn drag_hint_shows_the_offset() {
+    let mut h = harness();
+    let r = rect_of(&h, "Alliance");
+    let z = h.state().0.canvas().camera.zoom;
+    let to = r.center() + vec2(2.0 * UNIT_X * z, UNIT_Y * z);
+    h.hover_at(r.center());
+    h.step();
+    press(&mut h, r.center(), true, Modifiers::NONE);
+    h.step();
+    for k in 1..=6 {
+        h.event(Event::PointerMoved(
+            r.center() + (to - r.center()) * (k as f32 / 6.0),
+        ));
+        h.step();
+    }
+    let (view, _) = h.state();
+    let hint = view.canvas().move_hint(view.model().unwrap());
+    assert_eq!(
+        hint,
+        "Release to move Alliance: @layout(dx: 2, dy: 1) · Esc cancels"
+    );
+    // Back where it started: the hint says the offset goes away.
+    h.event(Event::PointerMoved(r.center()));
+    h.step();
+    let (view, _) = h.state();
+    assert!(
+        view.canvas()
+            .move_hint(view.model().unwrap())
+            .contains("back at its automatic place"),
+    );
+    press(&mut h, r.center(), false, Modifiers::NONE);
+    h.step();
+}

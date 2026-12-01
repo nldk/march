@@ -4,8 +4,10 @@
 
 use crate::icons;
 use march_build::session::{PackRegistration, locate_pack_dir};
+use march_embedded_packs as embedded;
 use march_gamepack::GamePack;
 use march_hoi4::{Hoi4Pack, templates};
+use std::path::PathBuf;
 
 /// What the Studio shows per game, beyond what the pack itself knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,6 +71,32 @@ const NEW_EVENT: &str = "event {name} for Country {
     }
 }";
 
+const NEW_SPIRIT: &str = "spirit {name} {
+    name = \"{name}\"
+    modifiers {
+        stability = 5%
+    }
+}";
+
+const NEW_DECISION_CATEGORY: &str = "decisionCategory {name} {
+    name = \"{name}\"
+
+    decision {name}Decision {
+        name = \"{name}\"
+        cost = 50
+        complete {
+            stability += 5%
+        }
+    }
+}";
+
+const NEW_CHARACTER: &str = "character {name} {
+    name = \"{name}\"
+    advisor {
+        slot = politicalAdvisor
+    }
+}";
+
 static INFO: &[StudioPackInfo] = &[StudioPackInfo {
     id: "hoi4",
     game_name: "Hearts of Iron IV",
@@ -89,6 +117,27 @@ static INFO: &[StudioPackInfo] = &[StudioPackInfo {
             icon: icons::NEWSPAPER,
             template: NEW_EVENT,
         },
+        GroupInfo {
+            keyword: "spirit",
+            label: "National spirits",
+            noun: "national spirit",
+            icon: icons::FLAG_BANNER,
+            template: NEW_SPIRIT,
+        },
+        GroupInfo {
+            keyword: "decisionCategory",
+            label: "Decisions",
+            noun: "decision category",
+            icon: icons::STAMP,
+            template: NEW_DECISION_CATEGORY,
+        },
+        GroupInfo {
+            keyword: "character",
+            label: "Characters",
+            noun: "character",
+            icon: icons::USER,
+            template: NEW_CHARACTER,
+        },
     ],
 }];
 
@@ -105,10 +154,98 @@ pub fn studio_info(game: &str) -> &'static StudioPackInfo {
 }
 
 fn load_hoi4() -> Result<Box<dyn GamePack>, String> {
-    let pack = match locate_pack_dir("hoi4") {
+    load_hoi4_from(locate_pack_dir("hoi4"), || embedded::extract("hoi4"))
+}
+
+/// The pack from `found` (`$MARCH_PACKS_DIR`, next to the binary), else
+/// from the copy embedded in the binary (extracted by `embedded`), else
+/// from this source tree — the same order as `march`.
+fn load_hoi4_from(
+    found: Option<PathBuf>,
+    embedded: impl FnOnce() -> Option<PathBuf>,
+) -> Result<Box<dyn GamePack>, String> {
+    let pack = match found.or_else(embedded) {
         Some(dir) => Hoi4Pack::from_dir(&dir),
         None => Hoi4Pack::bundled(),
     };
     pack.map(|p| Box::new(p) as Box<dyn GamePack>)
         .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use march_driver::GameSource;
+    use march_edit::{EditOp, Workspace};
+    use march_embedded_packs as embedded;
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    /// Every "New …" template of the Hierarchy is a declaration
+    /// `march build` accepts (checked without a game install).
+    #[test]
+    fn new_declaration_templates_check_clean() {
+        let info = super::studio_info("hoi4");
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("mod.toml"),
+            "[mod]\nname = \"T\"\nid = \"t\"\nversion = \"1.0.0\"\ngame = \"hoi4\"\ngame_version = \"1.20.*\"\n",
+        )
+        .unwrap();
+        std::fs::create_dir_all(dir.path().join("src")).unwrap();
+        std::fs::write(dir.path().join("src/main.march"), "").unwrap();
+        let pack = Arc::from((super::registrations()[0].load)().unwrap());
+        let mut ws = Workspace::open(dir.path(), pack).unwrap();
+        ws.set_game_source(GameSource::Install(None));
+        assert!(info.groups.len() >= 5);
+        for g in info.groups {
+            ws.apply(EditOp::AddDecl {
+                file: "src/main.march".into(),
+                parent: None,
+                text: g
+                    .template
+                    .replace("{name}", &format!("New{}", g.noun.replace(' ', ""))),
+            })
+            .unwrap_or_else(|e| panic!("{}: {e}", g.keyword));
+        }
+        ws.request_check();
+        let start = Instant::now();
+        let snap = loop {
+            if let Some(s) = ws.latest_check() {
+                break s;
+            }
+            assert!(start.elapsed() < Duration::from_secs(60), "no check");
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        let errors: Vec<_> = snap
+            .diagnostics
+            .iter()
+            .filter(|(_, d)| d.severity == march_diagnostics::Severity::Error)
+            .map(|(_, d)| format!("{} {}", d.code, d.message))
+            .collect();
+        assert!(
+            errors.is_empty(),
+            "{errors:#?}\n{}",
+            ws.document("src/main.march".as_ref()).unwrap().text
+        );
+        let keywords: Vec<String> = ws.decls().into_iter().map(|d| d.keyword).collect();
+        for g in info.groups {
+            assert!(keywords.iter().any(|k| k == g.keyword), "{}", g.keyword);
+        }
+    }
+
+    /// An installed Studio (no `$MARCH_PACKS_DIR`, no `packs/` next to it)
+    /// loads the copy embedded in the binary, not the source tree.
+    #[test]
+    fn load_falls_back_to_the_embedded_copy() {
+        let base = tempfile::tempdir().unwrap();
+        let pack =
+            super::load_hoi4_from(None, || embedded::extract_to("hoi4", base.path()).ok()).unwrap();
+        assert!(
+            pack.lib_dir()
+                .starts_with(base.path().join("bundled-packs")),
+            "{}",
+            pack.lib_dir().display()
+        );
+        assert!(!pack.data().effects.is_empty());
+    }
 }

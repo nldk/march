@@ -9,7 +9,10 @@ use crate::model::source::{DeclView, Doc, Node, SourceError};
 use march_edit::{DeclPath, EditOp};
 
 /// The document holding `decl` and its view.
-pub fn load(env: &dyn InspectorEnv, decl: &DeclPath) -> Result<(Doc, DeclView), SourceError> {
+pub fn load(
+    env: &dyn InspectorEnv,
+    decl: &DeclPath,
+) -> Result<(std::sync::Arc<Doc>, DeclView), SourceError> {
     let text = env.text(&decl.file).ok_or(SourceError::NotFound)?;
     let doc = Doc::parse_with(&text, &env.schemas())?;
     let view = doc.view(decl, &env.schemas())?;
@@ -44,7 +47,7 @@ pub fn apply(env: &mut dyn InspectorEnv, decl: &DeclPath, op: EditOp) -> bool {
 }
 
 /// `Some(result)` when `decl` is an unnamed child (`advisor { … }`),
-/// which march-edit does not know: the edit is a text rewrite, checked to
+/// which march-edit has no field edits for: the edit is a text rewrite, checked to
 /// parse before it is applied.
 fn unnamed_edit(
     env: &mut dyn InspectorEnv,

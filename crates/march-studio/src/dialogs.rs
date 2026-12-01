@@ -12,6 +12,11 @@ use std::path::{Path, PathBuf};
 
 fn modal<R>(ctx: &egui::Context, id: &str, width: f32, body: impl FnOnce(&mut Ui) -> R) -> R {
     egui::Modal::new(egui::Id::unique(("march-studio-modal", id)))
+        // A clear dim behind dialogs: they ask before anything else goes on.
+        .backdrop_color(Color32::from_black_alpha(150))
+        .frame(
+            egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::symmetric(20, 16)),
+        )
         .show(ctx, |ui| {
             ui.set_width(width);
             body(ui)
@@ -467,7 +472,9 @@ pub fn conflict(
                     .fill(ui.visuals().code_bg_color)
                     .inner_margin(6)
                     .show(ui, |ui| {
+                        ui.set_min_width(ui.available_width());
                         egui::ScrollArea::both().max_height(360.0).show(ui, |ui| {
+                            ui.set_min_width(ui.available_width());
                             for line in line_diff(mine, disk.unwrap_or("")) {
                                 let (sign, colour) = match line.tag {
                                     DiffTag::Same => (" ", kit::weak(ui)),

@@ -68,8 +68,9 @@ pub enum Tab {
 pub fn default_layout() -> DockState<Tab> {
     let mut state = DockState::new(vec![Tab::Start]);
     let tree = state.main_surface_mut();
-    let [centre, _] = tree.split_left(NodeIndex::root(), 0.19, vec![Tab::Hierarchy]);
-    let [centre, _] = tree.split_right(centre, 0.74, vec![Tab::Inspector]);
+    let [centre, _] = tree.split_left(NodeIndex::root(), 0.18, vec![Tab::Hierarchy]);
+    // The Inspector needs room for a label column and typed inputs.
+    let [centre, _] = tree.split_right(centre, 0.66, vec![Tab::Inspector]);
     let [_, bottom] = tree.split_below(centre, 0.68, vec![Tab::Project]);
     tree.split_right(bottom, 0.5, vec![Tab::Console]);
     state

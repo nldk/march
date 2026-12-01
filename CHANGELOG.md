@@ -198,13 +198,30 @@ stop with E0906.
   workspace symbols, folding, document links, outline, formatting,
   semantic highlighting. It never fetches libraries.
 - VS Code extension (`editors/vscode`) with a TextMate grammar.
-- MARCH Studio (`march studio`, in progress): a Unity-style editor with a
+- MARCH Studio (`march studio`, `march-studio`): a Unity-style editor with a
   welcome screen, docked panels (Hierarchy, scene tabs, Inspector, Project,
   Console) remembered per project in `.march-studio/layout.json` (ignored
   by `march new`'s `.gitignore`), ▶ Play (save, build, install, start the
   game through Steam, then the game's error log in the Console), Build and
   Preview, live checking, saving with autosave, and a dialog when a file
-  changes on disk while it has unsaved changes.
+  changes on disk while it has unsaved changes. Guide chapter
+  [MARCH Studio](docs/guide/07-studio.md).
+  - Focus tree editor (the game's layout, drag to move with
+    `@layout(dx:, dy:)`, prerequisites, exclusions, new/delete) and event
+    editor (an in-game-like window, click to edit, options, picture picker,
+    fired-by list).
+  - Schema-driven Inspector for every construct (focuses, events, national
+    spirits, decisions, characters and their roles, tests) with conditions,
+    effects and modifiers as rows and MARCH code rows for the rest.
+  - The Hierarchy lists nested declarations (focuses, options, decisions,
+    character roles) under their parent; its filter finds them too.
+  - Wartime and Slate themes; bundled Inter, JetBrains Mono, Libre
+    Baskerville and Phosphor icons (vendored: one egui in the build).
+  - Checks with the same pack data as `march build`, including the
+    installed game's synced effect list; an installed Studio carries the
+    HOI4 pack like `march` (shared `march-embedded-packs` crate).
+  - Adding a declaration after a multi-line sibling leaves a blank line
+    between them, like the siblings.
 
 ### Studio
 

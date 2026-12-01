@@ -200,8 +200,8 @@ pub enum Part<'a> {
 }
 
 /// Sets (`Some`) or removes (`None`) a field, clause or block of the
-/// unnamed child `decl` by rewriting its text (march-edit does not know
-/// these children). Values are MARCH text; block values are statements.
+/// unnamed child `decl` by rewriting its text (march-edit lists these
+/// children but has no field edits for them). Values are MARCH text; block values are statements.
 pub fn unnamed_set(
     doc: &Doc,
     decl: &DeclPath,

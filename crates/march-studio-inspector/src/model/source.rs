@@ -7,8 +7,9 @@
 //! (`option "Good"` → `Good`) or `""` when unnamed; the n-th repeat of the
 //! same (keyword, name) under one parent is `name#n` (`#2` for the second
 //! unnamed one). `keyword { … }` children of `name none` constructs
-//! (`expect`, character roles) are declarations too (march-edit does not
-//! list them: the Inspector edits them as text). Declarations inside
+//! (`expect`, character roles) are declarations too (march-edit lists
+//! them, but has no field edits for them: the Inspector edits them as
+//! text). Declarations inside
 //! `@if(…) { }` groups are found as if the group were not there.
 
 use super::text::{column, dedent};
@@ -16,7 +17,19 @@ use march_diagnostics::{FileId, Span};
 use march_edit::DeclPath;
 use march_ir::construct::ConstructSchema;
 use march_syntax::ast::*;
+use std::cell::RefCell;
 use std::collections::HashMap;
+use std::sync::Arc;
+
+/// How many parsed files [`Doc::parse_with`] remembers (per thread).
+const PARSED_KEEP: usize = 8;
+
+/// (text, child keywords, result), least recently used first.
+type Parsed = Vec<(String, Vec<String>, Result<Arc<Doc>, SourceError>)>;
+
+thread_local! {
+    static PARSED: RefCell<Parsed> = const { RefCell::new(Vec::new()) };
+}
 
 /// Construct schemas by keyword.
 pub type Schemas = HashMap<String, ConstructSchema>;
@@ -166,14 +179,38 @@ impl Doc {
 
     /// [`Doc::parse`] knowing the construct schemas: `keyword { … }`
     /// blocks of `name none` child constructs are declarations too.
-    pub fn parse_with(text: &str, schemas: &Schemas) -> Result<Doc, SourceError> {
-        let mut d = Doc::parse(text)?;
-        d.child_keywords = schemas
+    ///
+    /// Remembers the last few results: the Inspector reads the same file
+    /// for every list it draws, every frame (parsing and formatting a large
+    /// file each time made frames take tens of milliseconds).
+    pub fn parse_with(text: &str, schemas: &Schemas) -> Result<Arc<Doc>, SourceError> {
+        let mut child_keywords: Vec<String> = schemas
             .values()
             .filter(|s| s.name == march_ir::construct::NameKind::None)
             .map(|s| s.keyword.clone())
             .collect();
-        Ok(d)
+        child_keywords.sort();
+        PARSED.with(|cache| {
+            let mut cache = cache.borrow_mut();
+            if let Some(i) = cache
+                .iter()
+                .position(|(t, k, _)| t.as_str() == text && *k == child_keywords)
+            {
+                let hit = cache.remove(i);
+                let result = hit.2.clone();
+                cache.push(hit);
+                return result;
+            }
+            let result = Doc::parse(text).map(|mut d| {
+                d.child_keywords = child_keywords.clone();
+                Arc::new(d)
+            });
+            if cache.len() >= PARSED_KEEP {
+                cache.drain(..1);
+            }
+            cache.push((text.to_owned(), child_keywords, result.clone()));
+            result
+        })
     }
 
     /// The node in the original text.

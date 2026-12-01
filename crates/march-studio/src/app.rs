@@ -208,12 +208,24 @@ impl Studio {
             .iter()
             .find(|r| r.id == game)
             .ok_or_else(|| format!("this Studio has no game pack `{game}` (mod.toml: game)"))?;
-        let pack: Arc<dyn GamePack> = Arc::from((registration.load)()?);
+        let mut pack: Box<dyn GamePack> = (registration.load)()?;
         let game_install = self
             .settings
             .game_dir
             .clone()
             .or_else(|| pack.detect_install());
+        // The same pack data as `march build`: with the installed game's
+        // synced effect and trigger list, when there is one.
+        let mut notes = Vec::new();
+        if let Some(install) = &game_install {
+            let cache = march_build::pack::pack_cache_dir(None, registration.id);
+            match march_build::session::with_generated_layer(&*pack, install, &cache, &mut notes) {
+                Ok(Some(loaded)) => pack = loaded,
+                Ok(None) => {}
+                Err(e) => notes.push(e.to_string()),
+            }
+        }
+        let pack: Arc<dyn GamePack> = Arc::from(pack);
         let default_mod_dir = pack.default_mod_dir(Os::current());
         let error_log = march_build::checks::error_log_path(&*pack);
         let mut ws = Workspace::open(&root, pack).map_err(|e| describe(&e))?;
@@ -232,6 +244,9 @@ impl Studio {
             LineKind::Info,
             format!("Opened {} ({})", name, root.display()),
         );
+        for note in notes {
+            console.push(LineKind::Info, format!("note: {note}"));
+        }
         let info = studio_info(&game);
         if game_install.is_none() {
             console.push(
@@ -333,6 +348,7 @@ impl Studio {
 
         match self.project.as_deref_mut() {
             None => {
+                self.toasts.set_bottom_inset(0.0);
                 egui::CentralPanel::default()
                     .frame(egui::Frame::new().fill(ctx.global_style().visuals.faint_bg_color))
                     .show(ui, |ui| {
@@ -849,18 +865,25 @@ impl Studio {
                     return;
                 };
                 p.selection = Selection::Decl(decl.clone());
-                let kind = if info.keyword == p.info.focus_tree_keyword {
+                // A nested declaration (a focus, an option) opens the
+                // editor of its top-level declaration, selected there.
+                let top = DeclPath {
+                    file: decl.file.clone(),
+                    segments: decl.segments[..1].to_vec(),
+                };
+                let top_keyword = top.segments.first().map_or("", |s| s.0.as_str());
+                let kind = if top_keyword == p.info.focus_tree_keyword {
                     Some(SceneKind::FocusTree)
-                } else if info.keyword == p.info.event_keyword {
+                } else if top_keyword == p.info.event_keyword {
                     Some(SceneKind::Event)
                 } else {
                     None
                 };
                 match kind {
-                    Some(kind) if decl.segments.len() == 1 => {
-                        layout::open_tab(&mut p.dock, Tab::Scene(SceneTab::decl_view(kind, &decl)));
+                    Some(kind) => {
+                        layout::open_tab(&mut p.dock, Tab::Scene(SceneTab::decl_view(kind, &top)));
                     }
-                    _ => go_to(p, &decl.file, info.span.start),
+                    None => go_to(p, &decl.file, info.span.start),
                 }
             }
             Action::GoTo { file, offset } => {
@@ -983,6 +1006,11 @@ impl ProjectState {
 
     pub fn job_running(&self) -> bool {
         self.job.is_some()
+    }
+
+    /// The Inspector and scene editors (tests reach into their state).
+    pub fn views(&self) -> &Views {
+        &self.views
     }
 }
 
@@ -1126,24 +1154,68 @@ fn shortcuts(ctx: &egui::Context, actions: &mut Vec<Action>) {
     });
 }
 
-fn dock_style(ui: &egui::Ui) -> egui_dock::Style {
+/// egui_dock's look from the theme's palette and metrics: the tab bar on
+/// the app background, the active tab joined to its panel, the focused
+/// panel's tab in the accent, thin theme borders, accent drop targets.
+pub fn dock_style(ui: &egui::Ui, theme: &Theme) -> egui_dock::Style {
+    let p = &theme.palette;
+    let m = &theme.metrics;
     let mut style = egui_dock::Style::from_egui(ui.style());
-    let v = ui.visuals();
-    let accent = v.hyperlink_color;
-    style.tab_bar.bg_fill = v.faint_bg_color;
-    style.tab_bar.hline_color = v.widgets.noninteractive.bg_stroke.color;
-    style.tab.tab_body.bg_fill = v.panel_fill;
-    style.tab.active.bg_fill = v.panel_fill;
-    style.tab.active.text_color = v.strong_text_color();
-    style.tab.focused.bg_fill = v.panel_fill;
-    style.tab.focused.text_color = accent;
-    style.tab.inactive.bg_fill = v.faint_bg_color;
-    style.tab.inactive.text_color = v.weak_text_color();
-    style.tab.hovered.text_color = v.text_color();
-    style.separator.color_idle = v.faint_bg_color;
-    style.separator.color_hovered = accent.gamma_multiply(0.6);
-    style.separator.color_dragged = accent;
-    style.separator.width = 3.0;
+    let r = theme.radius();
+    let top = egui::CornerRadius {
+        nw: m.radius,
+        ne: m.radius,
+        sw: 0,
+        se: 0,
+    };
+    let border = egui::Stroke::new(m.border_width, p.border);
+    style.main_surface_border_stroke = egui::Stroke::NONE;
+    style.tab_bar.bg_fill = p.bg_app;
+    style.tab_bar.hline_color = p.border;
+    style.tab_bar.height = 28.0;
+    style.tab_bar.corner_radius = egui::CornerRadius::ZERO;
+    style.tab.tab_body.bg_fill = p.bg_panel;
+    style.tab.tab_body.stroke = border;
+    style.tab.tab_body.corner_radius = egui::CornerRadius {
+        nw: 0,
+        ne: 0,
+        sw: m.radius,
+        se: m.radius,
+    };
+    style.tab.spacing = 2.0;
+    style.tab.hline_below_active_tab_name = false;
+    let tab = |bg: egui::Color32, text: egui::Color32, outline: egui::Color32| {
+        egui_dock::TabInteractionStyle {
+            bg_fill: bg,
+            text_color: text,
+            outline_color: outline,
+            corner_radius: top,
+        }
+    };
+    style.tab.active = tab(p.bg_panel, p.text, p.border);
+    style.tab.focused = tab(p.bg_panel, p.accent_text, p.border_strong);
+    style.tab.inactive = tab(p.bg_app, p.text_weak, egui::Color32::TRANSPARENT);
+    style.tab.hovered = tab(p.bg_surface, p.text, p.border);
+    style.tab.active_with_kb_focus = tab(p.bg_panel, p.text, p.accent);
+    style.tab.focused_with_kb_focus = tab(p.bg_panel, p.accent_text, p.accent);
+    style.tab.inactive_with_kb_focus = tab(p.bg_app, p.text_weak, p.accent);
+    style.separator.width = 4.0;
+    style.separator.color_idle = p.bg_app;
+    style.separator.color_hovered = p.accent_soft;
+    style.separator.color_dragged = p.accent;
+    style.buttons.close_tab_color = p.text_faint;
+    style.buttons.close_tab_active_color = p.text;
+    style.buttons.close_tab_bg_fill = p.bg_raised;
+    style.buttons.add_tab_color = p.text_weak;
+    style.buttons.add_tab_active_color = p.text;
+    style.buttons.add_tab_bg_fill = p.bg_raised;
+    style.buttons.add_tab_border_color = p.border;
+    style.overlay.selection_color = p.accent.gamma_multiply(0.35);
+    style.overlay.button_color = p.text_weak;
+    style.overlay.button_border_stroke = egui::Stroke::new(1.0, p.border_strong);
+    style.overlay.hovered_leaf_highlight.color = p.accent.gamma_multiply(0.12);
+    style.overlay.hovered_leaf_highlight.stroke = egui::Stroke::new(1.0, p.accent);
+    style.overlay.hovered_leaf_highlight.corner_radius = r;
     style
 }
 
@@ -1158,7 +1230,7 @@ fn project_ui(
     let current = current_file(p);
     let can_undo = current.as_deref().is_some_and(|f| p.ws.can_undo(f));
     let can_redo = current.as_deref().is_some_and(|f| p.ws.can_redo(f));
-    let bar_fill = ui.visuals().faint_bg_color;
+    let bar_fill = p.theme.palette.bg_app;
     egui::Panel::top("toolbar")
         .frame(
             egui::Frame::new()
@@ -1188,7 +1260,7 @@ fn project_ui(
         });
     let (errors, warnings) = p.console.counts();
     let current = current.map(|f| f.to_string_lossy().replace('\\', "/"));
-    egui::Panel::bottom("status")
+    let status = egui::Panel::bottom("status")
         .frame(
             egui::Frame::new()
                 .fill(bar_fill)
@@ -1207,7 +1279,9 @@ fn project_ui(
                 },
             );
         });
-    let style = dock_style(ui);
+    // Toasts sit above the status bar.
+    toasts.set_bottom_inset(status.response.rect.height());
+    let style = dock_style(ui, &p.theme);
     egui::CentralPanel::default()
         .frame(
             egui::Frame::new()

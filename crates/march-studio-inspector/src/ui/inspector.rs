@@ -43,6 +43,14 @@ fn keyword_icon(keyword: &str, schema: Option<&ConstructSchema>) -> &'static str
         "option" => icon::LIST_DASHES,
         "test" => icon::BUG,
         "expect" => icon::CHECK,
+        "spirit" => icon::FLAG_BANNER,
+        "decisionCategory" => icon::STAMP,
+        "decision" => icon::GAVEL,
+        "character" => icon::USER,
+        "countryLeader" => icon::CROWN,
+        "advisor" => icon::IDENTIFICATION_BADGE,
+        "corpsCommander" | "fieldMarshal" => icon::SHIELD_STAR,
+        "navyLeader" => icon::ANCHOR,
         _ if schema.is_some_and(|s| s.defines.is_some()) => icon::STACK,
         _ => icon::PUZZLE_PIECE,
     }
@@ -185,7 +193,7 @@ fn header(
                     } else {
                         ui.horizontal(|ui| {
                             let name = if view.name.is_empty() {
-                                view.keyword.clone()
+                                label_of(&view.keyword)
                             } else {
                                 view.name.clone()
                             };
@@ -236,7 +244,7 @@ fn diagnostics(ui: &mut Ui, env: &dyn InspectorEnv, decl: &DeclPath) {
     let Some(text) = env.text(&decl.file) else {
         return;
     };
-    let Ok(doc) = Doc::parse(&text) else {
+    let Ok(doc) = Doc::parse_with(&text, &env.schemas()) else {
         return;
     };
     let Some(node) = doc.orig_node(decl) else {

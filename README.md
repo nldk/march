@@ -50,6 +50,22 @@ compiled into the binary. To use pack data from a folder instead, set
 `MARCH_PACKS_DIR` to a folder containing `hoi4/`, or place `packs/` next
 to the binary (or in `<prefix>/share/march/packs/`).
 
+## MARCH Studio
+
+A Unity-style visual editor for MARCH mods: Hierarchy, focus tree and
+event editors, a schema-driven Inspector with conditions and effects as
+rows, live checking, and ▶ Play (save, build, install, start the game).
+Everything is saved as `.march` files, next to your hand-written code.
+
+```sh
+cargo install --path crates/march-studio   # self-contained, like march
+march studio "Belgium Rework"              # or: march-studio <dir>
+# from a checkout:
+cargo run --release -p march-studio -- showcase
+```
+
+See [MARCH Studio](docs/guide/07-studio.md) in the guide.
+
 ## Platforms
 
 | OS | Status | Needs (to build from source) |
@@ -78,6 +94,7 @@ The user guide, for modders:
 4. [Projects and libraries](docs/guide/04-projects-and-libraries.md) — `mod.toml`, dependencies, save compatibility, translations
 5. [Troubleshooting](docs/guide/05-troubleshooting.md) — reading errors, `march log`, common error codes
 6. [How it works](docs/guide/06-how-it-works.md) — the pipeline and game packs
+7. [MARCH Studio](docs/guide/07-studio.md) — the visual editor: focus trees, events, the Inspector, saving, ▶ Play
 
 Reference material: the [design](docs/superpowers/specs/2026-11-30-march-design.md)
 and the contracts in [`docs/contracts/`](docs/contracts/) (language,
@@ -95,6 +112,9 @@ game pack format, project files, core interfaces).
 | `crates/march-assets`, `march-check`, `march-preview` | images and translations, lints and checks, focus tree preview |
 | `crates/march-gamepack`, `march-hoi4`, `packs/hoi4` | game pack interface, the HOI4 pack (Rust part, data and constructs) |
 | `crates/march-lsp`, `editors/vscode` | language server, VS Code extension |
+| `crates/march-studio` | MARCH Studio, the visual editor (`march-studio` binary) |
+| `crates/march-edit`, `march-studio-ui`, `march-studio-inspector`, `march-studio-focus`, `march-studio-event` | the Studio's document model, theme and widgets, Inspector, focus tree and event editors |
+| `crates/march-embedded-packs` | the game packs compiled into `march` and `march-studio` |
 | `examples/` | example `.march` files (valid and intentionally invalid) |
 | `showcase/` | "Belgium Rework", a complete mod written in MARCH (60 focuses, 28 events) |
 

@@ -1,11 +1,12 @@
-//! Game pack files compiled into the `march` binary (spec §7.2), so a
-//! `march` installed with `cargo install` works without the source tree.
+//! Game pack files compiled into MARCH binaries (spec §7.2): `march` and
+//! `march-studio` installed with `cargo install` (or copied alone) work
+//! without the source tree and without `$MARCH_PACKS_DIR`.
 //!
 //! `build.rs` embeds `pack.toml`, `checks.toml`, `data/**` and `lib/**` of
 //! every folder in `packs/`. Packs are loaded from a folder (their `lib/`
 //! must be a real path), so the embedded copy is extracted once into
 //! `<march cache>/bundled-packs/<id>-<hash>/`; the hash covers every file,
-//! so a newer `march` never reuses an older extraction. Packs found by
+//! so a newer binary never reuses an older extraction. Packs found by
 //! `march_build::session::locate_pack_dir` (`$MARCH_PACKS_DIR`, next to the
 //! binary) take precedence.
 
@@ -27,13 +28,13 @@ pub fn files(id: &str) -> Vec<(&'static str, &'static [u8])> {
 /// Extracts pack `id` into `<base>/bundled-packs/<id>-<hash>/` unless that
 /// folder already exists, and returns it. The files are written to a
 /// temporary folder that is then renamed, so a folder that exists is
-/// complete (also when two `march` processes extract at once).
+/// complete (also when two processes extract at once).
 pub fn extract_to(id: &str, base: &Path) -> io::Result<PathBuf> {
     let files = files(id);
     if files.is_empty() {
         return Err(io::Error::new(
             io::ErrorKind::NotFound,
-            format!("no game pack `{id}` is embedded in this `march`"),
+            format!("no game pack `{id}` is embedded in this program"),
         ));
     }
     let parent = base.join("bundled-packs");

@@ -163,7 +163,11 @@ pub fn danger_button(ui: &mut Ui, icon: Option<&str>, text: &str) -> Response {
 
 /// Square icon-only button with a tooltip.
 pub fn icon_button(ui: &mut Ui, icon: &str, tooltip: &str) -> Response {
-    button(ui, ButtonKind::Ghost, Some(icon), "").on_hover_text(tooltip)
+    let resp = button(ui, ButtonKind::Ghost, Some(icon), "");
+    // Named by what it does (screen readers, tests), not by its glyph.
+    let enabled = ui.is_enabled();
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, tooltip));
+    resp.on_hover_text(tooltip)
 }
 
 /// Icon button that stays highlighted while `on`; flips `on` when clicked.

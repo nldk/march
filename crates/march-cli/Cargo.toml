@@ -13,6 +13,7 @@ anstyle-query.workspace = true
 march-syntax.workspace = true
 clap.workspace = true
 march-build.workspace = true
+march-embedded-packs.workspace = true
 march-diagnostics.workspace = true
 march-gamepack.workspace = true
 march-project.workspace = true

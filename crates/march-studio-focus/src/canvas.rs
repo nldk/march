@@ -157,6 +157,9 @@ pub struct Canvas {
     last_time: Option<f64>,
     /// Where the canvas was drawn last frame (screen space).
     pub view: Rect,
+    /// The automatic position of the focus being dragged (its
+    /// `@layout(dx:, dy:)` base), filled in by the view, which has the pack.
+    pub move_base: Option<(String, (i32, i32))>,
 }
 
 impl Default for Canvas {
@@ -172,6 +175,7 @@ impl Default for Canvas {
             framed: false,
             last_time: None,
             view: Rect::NOTHING,
+            move_base: None,
         }
     }
 }
@@ -236,7 +240,69 @@ fn editable(n: &FocusBox) -> bool {
     !n.read_only && n.decl.is_some()
 }
 
+/// Whole grid cells of a drag by `d` world units.
+fn cells(d: Vec2) -> (i32, i32) {
+    ((d.x / UNIT_X).round() as i32, (d.y / UNIT_Y).round() as i32)
+}
+
 impl Canvas {
+    /// The first focus of a move being dragged.
+    pub fn dragged_focus(&self) -> Option<&str> {
+        match &self.drag {
+            Drag::Move { ids, .. } => ids.first().map(String::as_str),
+            _ => None,
+        }
+    }
+
+    /// The hint line while moving: the `@layout` the drop writes.
+    pub fn move_hint(&self, model: &TreeModel) -> String {
+        let Drag::Move { ids, grab, cur } = &self.drag else {
+            return String::new();
+        };
+        let (ddx, ddy) = cells(*cur - *grab);
+        let Some(n) = ids
+            .first()
+            .and_then(|id| model.find(id))
+            .map(|i| &model.nodes[i])
+        else {
+            return String::new();
+        };
+        // The base is the automatic position: known from the view, or the
+        // current one when the focus has no hint yet.
+        let base = match (&self.move_base, &model.ir.children[n.child].layout) {
+            (Some((id, b)), _) if *id == n.id => Some(*b),
+            (_, None) => Some((n.x, n.y)),
+            (_, Some(LayoutHint::Offset { dx, dy })) => Some((n.x - dx, n.y - dy)),
+            _ => None,
+        };
+        let more = if ids.len() > 1 {
+            format!(" (and {} more)", ids.len() - 1)
+        } else {
+            String::new()
+        };
+        let at = (n.x + ddx, n.y + ddy);
+        match base {
+            Some(b) if at == b => {
+                format!(
+                    "Release to put {}{more} back at its automatic place (removes @layout) · Esc cancels",
+                    n.name
+                )
+            }
+            Some(b) => {
+                let hint = LayoutHint::Offset {
+                    dx: at.0 - b.0,
+                    dy: at.1 - b.1,
+                };
+                let args = edits::layout_args(&hint, &|s| s.to_owned());
+                format!(
+                    "Release to move {}{more}: @layout({args}) · Esc cancels",
+                    n.name
+                )
+            }
+            None => format!("Release to move {}{more} · Esc cancels", n.name),
+        }
+    }
+
     pub fn new() -> Canvas {
         Canvas::default()
     }
@@ -431,8 +497,8 @@ impl Canvas {
         if resp.drag_stopped() {
             match std::mem::take(&mut self.drag) {
                 Drag::Move { ids, grab, cur } => {
-                    let d = cur - grab;
-                    let delta = ((d.x / UNIT_X).round() as i32, (d.y / UNIT_Y).round() as i32);
+                    self.move_base = None;
+                    let delta = cells(cur - grab);
                     if delta != (0, 0) {
                         let moves: Vec<(String, (i32, i32))> = ids
                             .iter()
@@ -1037,19 +1103,22 @@ impl Canvas {
         );
         // Hint line, bottom left.
         let hint = match &self.drag {
-            Drag::Move { .. } => "Release to move (writes @layout(dx:, dy:)) · Esc cancels",
+            Drag::Move { .. } => self.move_hint(model),
             Drag::Link { .. } => {
-                "Release on a focus: it requires this one · hold Ctrl for an OR group"
+                "Release on a focus: it requires this one · hold Ctrl for an OR group".to_owned()
             }
             _ => {
-                "Drag to move · drag the dot under a focus onto another to add a prerequisite (Ctrl: OR) · double-click to add · right-click for more"
+                "Drag to move · drag the dot under a focus onto another to add a prerequisite (Ctrl: OR) · double-click to add · right-click for more".to_owned()
             }
         };
-        painter.text(
-            view.left_bottom() + vec2(16.0, -10.0),
-            Align2::LEFT_BOTTOM,
-            hint,
-            FontId::proportional(11.5),
+        // Cut with … where the canvas is narrow (the zoom stays readable).
+        let mut job =
+            LayoutJob::simple_singleline(hint, FontId::proportional(11.5), style.text_muted);
+        job.wrap = TextWrapping::truncate_at_width((view.width() - 90.0).max(40.0));
+        let galley = painter.layout_job(job);
+        painter.galley(
+            view.left_bottom() + vec2(16.0, -10.0 - galley.size().y),
+            galley,
             style.text_muted,
         );
         // Empty tree.
@@ -1086,7 +1155,13 @@ impl Canvas {
                                     .fill(style.chip_fill)
                                     .corner_radius(style.corner_radius),
                                 );
-                                let x = ui.add(egui::Button::new("✕").frame(false).small());
+                                let x = ui
+                                    .add(
+                                        egui::Button::new(march_studio_ui::icons::X)
+                                            .frame(false)
+                                            .small(),
+                                    )
+                                    .on_hover_text("Dismiss");
                                 (b.clicked(), x.clicked())
                             })
                             .inner

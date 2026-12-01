@@ -467,11 +467,14 @@ impl EventView {
                 )
                 .on_hover_text("Game ID");
             }
-            ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                ui.add_space(8.0);
-                style::hint(ui, "Click any text to edit it");
-                ui.label(RichText::new(icon::CURSOR_CLICK).color(style::weak(ui)));
-            });
+            // The hint only where it fits next to the name and ID.
+            if ui.available_width() > 200.0 {
+                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                    ui.add_space(8.0);
+                    style::hint(ui, "Click any text to edit it");
+                    ui.label(RichText::new(icon::CURSOR_CLICK).color(style::weak(ui)));
+                });
+            }
         });
     }
 
