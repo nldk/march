@@ -26,6 +26,8 @@ pub struct CatalogEntry {
     pub label: String,
     /// The MARCH name (and game name) shown greyed.
     pub detail: String,
+    /// Longer help (game name, description) for a tooltip.
+    pub help: String,
     pub template: Template,
     /// Lower-case text searched by the filter.
     pub search: String,
@@ -71,9 +73,11 @@ pub fn call_template(c: &CallDef, data: &PackData) -> String {
 
 fn entry(label: String, detail: String, template: Template, labelled: bool) -> CatalogEntry {
     let search = format!("{label} {detail}").to_lowercase();
+    let help = String::new();
     CatalogEntry {
         label,
         detail,
+        help,
         template,
         search,
         labelled,
@@ -131,7 +135,7 @@ impl Catalog {
                 c.group.as_ref(),
                 entry(
                     call_label(c),
-                    format!("{} · {}", c.march_name, c.game_name),
+                    c.march_name.clone(),
                     Template::Text(call_template(c, data)),
                     c.label.is_some(),
                 ),
