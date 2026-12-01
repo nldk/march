@@ -2231,7 +2231,7 @@ dependencies = [
  "march-gamepack",
  "march-hoi4",
  "sha2",
- "thiserror",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
