@@ -4,6 +4,7 @@
 
 import common.{BeneluxAgreed, GoldShipped, industrialDividend}
 import spirits.{ArmedNeutralitySpirit}
+import decisions.{CamilleGutt}
 
 /// News for everyone (focus `ArmedNeutrality`).
 pub event NeutralityDeclared for Country {
@@ -89,6 +90,7 @@ pub event GoldReservesShipped for Country BEL {
 
     option "Safe from any invader" {
         setFlag(GoldShipped)
+        recruitCharacter(CamilleGutt)
         stability += 2%
     }
 }

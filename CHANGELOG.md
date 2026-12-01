@@ -81,6 +81,10 @@ stop with E0906.
 - Warnings for silent mistakes: unused imports (W0202) and a local
   declaration with the name of an import (W0203). Unknown event pictures
   and focus icons were already W1106 when the game's sprites are known.
+- Where an enum value is expected it wins over a game value of the same
+  name (`slot = politicalAdvisor` after `march pack sync`, which also
+  knows the value `political_advisor`); a scope parameter passed on to an
+  effect parameter no longer fails while the function is checked.
 - `x.value`: a `Percent` as a plain `Fixed` (`5%.value` = 0.05) and `Days`
   as a plain `Int`, at compile time and at runtime.
 
@@ -222,6 +226,11 @@ stop with E0906.
   28 events in chains, spirits, decisions, in-game tests, icons and a
   French translation table. A cargo test builds it against the installed
   game.
+- The showcase uses the fixes above: declarations imported by name,
+  methods without `this.`, its own `flag`s, `Province` constants for
+  bunkers, `allCountries`, a `Bool` variable, `Percent.value`, and the
+  `spirit`/`decisionCategory`/`decision`/`character` constructs instead of
+  raw files (two characters added).
 
 ### Not yet
 

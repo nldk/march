@@ -7,7 +7,8 @@
 //   Military   — fortifications, the Ardennes hunters, air force and navy.
 //   Diplomacy  — neutrality or the French alliance, Benelux, the gold.
 
-import common.{Homeland, Ports, FocusTime, tier, fortify, industrialDividend, announce, StrikesSettled, RexBanned, BeneluxAgreed}
+import common.{Homeland, FocusTime, tier, fortify, industrialDividend, announce, StrikesSettled, RexBanned, BeneluxAgreed, Brussels, Liege, FlemishCoast}
+import decisions.{EdouardVanDenBergen}
 import spirits.{RoyalAuthoritySpirit, FortressBelgiumSpirit}
 import tree.branches.{StateDevelopment, PortDevelopment}
 import events.politics
@@ -36,7 +37,7 @@ pub focusTree BelgiumRework for BEL {
         icon = goal_generic_construct_infrastructure
         reward {
             capital.develop(infrastructure: 1)
-            this.advanceReforms()
+            advanceReforms()
         }
     }
 
@@ -44,7 +45,7 @@ pub focusTree BelgiumRework for BEL {
     // installed game: coastal provinces get a harbour as well.
     comptime {
         for (s in states where (s.owner == BEL && Homeland.contains(s.name))) {
-            if (Ports.contains(s.name)) {
+            if (s.coastal) {
                 PortDevelopment(s, PublicWorks)
             } else {
                 StateDevelopment(s, PublicWorks)
@@ -71,6 +72,7 @@ pub focusTree BelgiumRework for BEL {
         time = tier(0)
         reward {
             stability += 3%
+            addVictoryPoints(province: Liege, value: 2)
             announce(industry.WaterExhibition)
         }
     }
@@ -185,7 +187,7 @@ pub focusTree BelgiumRework for BEL {
         desc = "Degrelle's movement grows in the streets. Every party must take a side."
         icon = goal_generic_political_pressure
         reward {
-            this.rexistsGrow(10%)
+            rexistsGrow(10%)
             announce(politics.RexistRally)
         }
     }
@@ -218,7 +220,7 @@ pub focusTree BelgiumRework for BEL {
         icon = focus_generic_workers
         bypass (hasFlag(StrikesSettled) && hasFlag(RexBanned))
         reward {
-            this.advanceReforms(2)
+            advanceReforms(2)
             stability += 5%
         }
     }
@@ -227,7 +229,7 @@ pub focusTree BelgiumRework for BEL {
         name = "Reform the Parliament"
         desc = "A modern constitution for a modern democracy."
         icon = goal_support_democracy
-        available (this.reformsDone())
+        available (reformsDone())
         reward {
             addPopularity(ideology: Democratic, popularity: 10%)
             politicalPower += 100
@@ -297,7 +299,7 @@ pub focusTree BelgiumRework for BEL {
         desc = "Degrelle speaks; the crowd roars."
         icon = goal_generic_propaganda
         reward {
-            this.rexistsGrow(10%)
+            rexistsGrow(10%)
             announce(politics.RexistRally)
         }
     }
@@ -306,7 +308,7 @@ pub focusTree BelgiumRework for BEL {
         name = "March on Brussels"
         desc = "Tens of thousands of Rexists fill the streets of the capital."
         icon = focus_generic_military_dictatorship
-        available (this.rexistsThreaten() || rexistStrength > 50%)
+        available (rexistsThreaten() || rexistStrength > 50%)
         reward {
             addPopularity(ideology: Fascist, popularity: 20%)
         }
@@ -349,6 +351,7 @@ pub focusTree BelgiumRework for BEL {
         reward {
             armyExperience(10)
             manpower += 10000
+            recruitCharacter(EdouardVanDenBergen)
         }
     }
 
@@ -358,7 +361,7 @@ pub focusTree BelgiumRework for BEL {
         icon = fortress
         time = tier(3)
         reward {
-            fortify(State(6), level: 1)
+            fortify(State(6), Brussels, level: 1)
             fire(military.KWLineCompleted)
         }
     }
@@ -368,7 +371,7 @@ pub focusTree BelgiumRework for BEL {
         desc = "The strongest fort in the world guards the Albert Canal."
         icon = goal_generic_fortify_city
         reward {
-            fortify(State(34), level: 2)
+            fortify(State(34), Liege, level: 2)
             State(34).fire(military.EbenEmaelInspection)
         }
     }
@@ -433,7 +436,7 @@ pub focusTree BelgiumRework for BEL {
         desc = "Batteries along the dunes from De Panne to Knokke."
         icon = goal_generic_navy_doctrines_tactics
         reward {
-            fortify(State(6))
+            fortify(State(6), FlemishCoast)
         }
     }
 

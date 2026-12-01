@@ -554,3 +554,12 @@ fn local_declaration_shadowing_an_import_warns() {
         "`DeManPlan` is defined here and imported from module `events.p`; this module uses its own"
     );
 }
+
+#[test]
+fn a_province_parameter_passed_on_to_an_effect() {
+    let out = run(&format!(
+        "effect bunkers(state: State, province: Province) {{\n    state.addBuildingConstruction(type: bunker, level: 1, province: province)\n}}\n{}",
+        in_option("bunkers(State(6), Province(516))")
+    ));
+    assert_clean(&out);
+}

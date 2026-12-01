@@ -313,6 +313,14 @@ impl<'a> Checker<'a> {
                 }
             };
         }
+        // Where an enum is expected its values win over scope members of
+        // the same name (`slot = politicalAdvisor` vs the game value
+        // `political_advisor`).
+        if let Some(Type::Enum(e)) = expect
+            && let Some((v, t)) = self.enum_value(e, n)
+        {
+            return (TExpr::constant(v, t, span), 1);
+        }
         if cx.has_scope() {
             let this = ScopeVal::current(cx.depth(), cx.scope_ty());
             if let Some(v) = self.scope_member(cx, &this, n, span) {
@@ -1624,6 +1632,11 @@ impl<'a> Checker<'a> {
         match &v.kind {
             TKind::Error => None,
             TKind::Opaque => Some(IrArg::Const(PdxValue::Ident("?".into()))),
+            // A scope parameter while a function body is checked generically.
+            TKind::Const(Value::Scope(ScopeVal {
+                base: ScopeBase::Opaque,
+                ..
+            })) => Some(IrArg::Const(PdxValue::Ident("?".into()))),
             TKind::Const(val) => match to_pdx(val, cx.depth()) {
                 Some(p) => Some(IrArg::Const(p)),
                 None => {

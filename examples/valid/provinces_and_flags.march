@@ -25,7 +25,7 @@ event Forts for Country BEL {
     title = "Forts on the Border"
     desc = "The engineers are ready."
 
-    option "Fortify Antwerp" when (!mobilised && !hasFlag(FortsBuilt)) {
+    option "Fortify Brussels" when (!mobilised && !hasFlag(FortsBuilt)) {
         fortify(State(6))
         mobilised = true
         warnEveryone()

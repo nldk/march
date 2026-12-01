@@ -1,6 +1,6 @@
 // Military events: fortifications, the Ardennes hunters and mobilisation.
 
-import common.{fortify}
+import common.{fortify, Liege}
 import spirits.{FortressBelgiumSpirit}
 
 /// Fired by `KWLine`.
@@ -10,7 +10,7 @@ pub event KWLineCompleted for Country BEL {
     picture = report_event_bunker_01
 
     option "Extend it to the Meuse" when (fortificationsBuilt < 3) {
-        fortify(State(34))
+        fortify(State(34), Liege)
     }
 
     option "Enough concrete for now" {
@@ -54,6 +54,7 @@ pub event Mobilisation for Country BEL {
     picture = report_event_soldiers_marching
 
     option "Every man to his post" {
+        mobilised = true
         warSupport += 5%
         stability -= 3%
         manpower += 50000

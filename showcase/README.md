@@ -20,10 +20,11 @@ from the game's own state list, and some effects (`addPopularity`,
 | Part | Where | Shows |
 |---|---|---|
 | 60 focuses in four branches (industry, politics, military, diplomacy) | `src/tree/belgium.march` | `requires`/`excludes`, three mutually exclusive political roads, `available`/`bypass`, `@layout` (`x:`/`y:` for the branch roots, `rightOf:`, `below:`), cross-branch prerequisites, game-value arithmetic in `available` and in rewards |
-| Development branches per home province | `src/tree/branches.march` | classes with inheritance (`PortDevelopment : StateDevelopment`), `comptime` over the game's `states`, `@if` inside a class |
-| 28 events in chains | `src/events/*.march` | country, state and news events, options with conditions and `aiChance`, an event for the Netherlands answered by events back to Belgium, a `meanTimeToHappen` event, `fire(…, delay:)` |
-| Variables, methods, functions | `src/common.march` | `pub extend Country`/`State` with variables and methods, `effect`/`trigger`/`comptime fn`, `const`, `static assert`, `extern` |
-| National spirits and decisions | `src/spirits.march`, `src/decisions.march` | raw `paradox { }` files with `@file`, `${…}` references to MARCH events and focuses (the HOI4 pack has no spirit or decision construct yet) |
+| Development branches per home province | `src/tree/branches.march` | classes with inheritance (`PortDevelopment : StateDevelopment`), `comptime` over the game's `states` (a harbour where the state is `coastal`), `@if` inside a class |
+| 28 events in chains | `src/events/*.march` | country, state and news events, options with conditions and `aiChance`, an event for the Netherlands answered by events back to Belgium, a `meanTimeToHappen` event, `fire(…, delay:)`, a free effect run for a state's owner (`owner.industrialDividend()`) |
+| Variables, methods, functions | `src/common.march` | `pub extend Country`/`State` with variables (a `Bool` one too) and methods called without `this.`, `effect`/`trigger`/`comptime fn`, `const`, `static assert`, the mod's own `flag`s, `Province(…)` constants for bunkers, a loop over `allCountries`, `Percent.value` |
+| National spirits | `src/spirits.march` | `spirit` with typed modifiers, own and base-game pictures, `cancelIf` |
+| Decisions and characters | `src/decisions.march` | a `decisionCategory` with three decisions (one-off, timed, re-enabled), an advisor and a general recruited by an event and a focus; declarations imported by name (`import events.military.{Mobilisation}`) |
 | In-game tests | `src/tests.march` | `test` blocks for `march test` |
 | Icons | `icons/`, drawn by `tools/make_icons.py` | focus icons and spirit pictures from PNG |
 | Translations | `loc/translations.csv` | a French column, partly filled |

@@ -232,8 +232,8 @@ fn real_install_game_data() {
     assert!(ids(&data, "LeaderTrait").contains(&"captain_of_industry".to_string()));
     assert!(ids(&data, "UnitLeaderTrait").contains(&"career_officer".to_string()));
     assert!(data.objects["LeaderTrait"].len() > 500);
-    // Provinces: land only; Antwerp's port province (vanilla 6-Flanders.txt
-    // lists 516) is coastal and in Europe.
+    // Provinces: land only; Brussels (vanilla 6-Belgium.txt
+    // lists 516) is in Europe, in state 6.
     assert!(data.objects["Province"].len() > 9000);
     let p = find(&data, "Province", "516");
     assert_eq!(p.props["state"], "6");
