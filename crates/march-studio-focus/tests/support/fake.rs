@@ -132,9 +132,11 @@ fn decode_dds(bytes: &[u8]) -> Option<ColorImage> {
     };
     let data = bytes.get(128..128 + w * h * 4)?;
     let pixels = data
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .map(|c| {
-            let px = u32::from_le_bytes([c[0], c[1], c[2], c[3]]);
+            let px = u32::from_le_bytes(*c);
             egui::Color32::from_rgba_unmultiplied(
                 chan(px, masks[0]),
                 chan(px, masks[1]),
