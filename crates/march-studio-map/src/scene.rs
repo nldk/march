@@ -66,6 +66,10 @@ pub struct Scene {
     pub owners: Vec<String>,
     owner_index: HashMap<String, u32>,
     pub labels: Labels,
+    /// Province id → strategic region position + 1 (0: none).
+    pub region_index: Vec<u32>,
+    /// Building names in the data, the most widespread first.
+    pub buildings: Vec<String>,
 }
 
 impl Scene {
@@ -86,12 +90,42 @@ impl Scene {
             }
         }
         let labels = Labels::build(&map);
+        let mut region_index = vec![0; map.id_bound()];
+        for (i, r) in map.regions().iter().enumerate() {
+            for &p in &r.provinces {
+                if let Some(slot) = region_index.get_mut(p as usize) {
+                    *slot = i as u32 + 1;
+                }
+            }
+        }
+        let mut counts: HashMap<&str, usize> = HashMap::new();
+        for s in map.states() {
+            for k in s.buildings.keys() {
+                *counts.entry(k).or_default() += 1;
+            }
+            for b in s.province_buildings.values() {
+                for k in b.keys() {
+                    *counts.entry(k).or_default() += 1;
+                }
+            }
+        }
+        let mut buildings: Vec<(&str, usize)> = counts.into_iter().collect();
+        buildings.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+        let buildings = buildings.into_iter().map(|(k, _)| k.to_owned()).collect();
         Scene {
             map,
             owners,
             owner_index,
             labels,
+            region_index,
+            buildings,
         }
+    }
+
+    /// The strategic region of a province.
+    pub fn region(&self, province: ProvinceId) -> Option<&march_map::Region> {
+        let i = *self.region_index.get(province as usize)?;
+        (i > 0).then(|| &self.map.regions()[i as usize - 1])
     }
 
     pub fn owner_index(&self, tag: &str) -> u32 {

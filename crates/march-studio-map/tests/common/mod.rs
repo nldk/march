@@ -102,6 +102,52 @@ pub fn input() -> MapInput {
     }
 }
 
+/// [`input`] with data for the information modes: regions, buildings,
+/// resources, victory points, supply hubs, a railway and two continents.
+pub fn rich_input() -> MapInput {
+    let mut input = input();
+    input.regions = vec![
+        Region {
+            id: 1,
+            key: "R1".into(),
+            name: "West".into(),
+            provinces: vec![1, 2, 3, 6],
+        },
+        Region {
+            id: 2,
+            key: "R2".into(),
+            name: "East".into(),
+            provinces: vec![4, 5, 7, 8],
+        },
+    ];
+    input.continents = vec!["europe".into(), "asia".into()];
+    for p in &mut input.provinces {
+        if p.id == 4 || p.id == 5 {
+            p.continent = 2;
+        }
+    }
+    let s = &mut input.states;
+    s[0].buildings.insert("industrial_complex".into(), 2);
+    s[0].buildings.insert("infrastructure".into(), 3);
+    s[1].buildings.insert("industrial_complex".into(), 5);
+    s[1].buildings.insert("infrastructure".into(), 1);
+    s[2].buildings.insert("infrastructure".into(), 5);
+    s[0].resources.insert("oil".into(), 10.0);
+    s[2].resources.insert("steel".into(), 4.0);
+    s[0].victory_points.push((1, 15.0));
+    s[2].victory_points.push((4, 3.0));
+    input.supply_nodes = vec![1, 4];
+    input.railways = vec![Railway {
+        level: 2,
+        provinces: vec![1, 2, 4],
+    }];
+    input
+}
+
 pub fn map() -> Arc<Map> {
     Arc::new(Map::build(input()))
+}
+
+pub fn rich_map() -> Arc<Map> {
+    Arc::new(Map::build(rich_input()))
 }

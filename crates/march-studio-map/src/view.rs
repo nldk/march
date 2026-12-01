@@ -7,7 +7,7 @@ use crate::gpu::{self, FLAG_HAS_RIVERS, FLAG_LOOK, FLAG_WRAPS, MapPaint, Uniform
 use crate::labels::{self, LabelKind, Placed};
 use crate::load::{Loaded, Loading, MapSpec, Unavailable};
 use crate::look::LookImages;
-use crate::modes::{self, Legend, MapMode};
+use crate::modes::{self, Legend, MapMode, MarkerKind, Overlay};
 use crate::pick::pick;
 use crate::scene::{MapSelection, Scene, TABLE_WIDTH, Tables};
 use crate::style::{MapStyle, vec4};
@@ -56,6 +56,10 @@ pub struct MapView {
     /// Label sizes at font size 1, by text and kind.
     measured: HashMap<(String, LabelKind), Vec2>,
     show_legend: bool,
+    /// Building last chosen for the buildings mode.
+    building: usize,
+    /// Markers and lines of the current mode.
+    overlay: Option<(MapMode, Arc<Overlay>)>,
 }
 
 impl Default for MapView {
@@ -88,6 +92,8 @@ impl MapView {
             loaded_in: None,
             measured: HashMap::new(),
             show_legend: true,
+            building: 0,
+            overlay: None,
         }
     }
 
@@ -126,6 +132,8 @@ impl MapView {
         self.look = look;
         self.tables = None;
         self.tables_mode = None;
+        self.overlay = None;
+        self.building = 0;
         self.selection = None;
         self.hovered = None;
         self.measured.clear();
@@ -173,6 +181,9 @@ impl MapView {
     }
 
     pub fn set_mode(&mut self, mode: MapMode) {
+        if let MapMode::Buildings(i) = mode {
+            self.building = i;
+        }
         self.mode = mode;
     }
 
@@ -419,6 +430,7 @@ impl MapView {
             },
         ));
         let painter = ui.painter_at(rect);
+        self.draw_overlay(&painter, rect);
         self.draw_labels(&painter, &theme, &style, rect);
         if !gpu::renderer_ready() {
             let r =
@@ -561,6 +573,107 @@ impl MapView {
         }
     }
 
+    // ---- mode overlays ------------------------------------------------------
+
+    fn draw_overlay(&mut self, painter: &egui::Painter, rect: Rect) {
+        let scene = self.scene.as_ref().expect("ready");
+        if self.overlay.as_ref().is_none_or(|(m, _)| *m != self.mode) {
+            self.overlay = Some((self.mode, Arc::new(modes::overlay(scene, self.mode))));
+        }
+        let overlay = self.overlay.as_ref().expect("overlay").1.clone();
+        if overlay.markers.is_empty() && overlay.lines.is_empty() {
+            return;
+        }
+        let cam = &self.camera;
+        let zoom = cam.zoom;
+        let copies = cam.copies(rect);
+        let visible = rect.expand(40.0);
+        let map_w = cam.map_size().x;
+        // Railways: a light casing under a dark line, thicker by level.
+        for pass in 0..2 {
+            for line in &overlay.lines {
+                let w = (0.6 + line.level as f32 * 0.45) * (0.55 + zoom * 0.35).clamp(0.6, 1.6);
+                let (width, color) = if pass == 0 {
+                    (w + 2.0, Color32::from_rgba_unmultiplied(240, 232, 214, 110))
+                } else {
+                    (w, Color32::from_rgb(44, 36, 30))
+                };
+                for &dx in &copies {
+                    let pts: Vec<Pos2> = line
+                        .points
+                        .windows(2)
+                        .flat_map(|ab| {
+                            // Keep segments that cross the seam on one copy.
+                            let mut b = ab[1];
+                            let d = b.x - ab[0].x;
+                            b.x -= (d / map_w).round() * map_w;
+                            [ab[0], b]
+                        })
+                        .map(|p| cam.to_screen(rect, p + vec2(dx, 0.0)))
+                        .collect();
+                    if !pts.iter().any(|p| visible.contains(*p)) {
+                        continue;
+                    }
+                    for seg in pts.chunks(2) {
+                        painter.line_segment([seg[0], seg[1]], Stroke::new(width, color));
+                    }
+                }
+            }
+        }
+        for m in &overlay.markers {
+            let show = match m.kind {
+                MarkerKind::SupplyHub => zoom > 0.28,
+                MarkerKind::VictoryPoint => m.size > 0.75 - zoom * 0.45,
+            };
+            if !show {
+                continue;
+            }
+            for &dx in &copies {
+                let c = cam.to_screen(rect, m.at + vec2(dx, 0.0));
+                if !visible.contains(c) {
+                    continue;
+                }
+                let color = modes::marker_color(m);
+                match m.kind {
+                    MarkerKind::SupplyHub => {
+                        let r = (2.5 + zoom * 1.2).clamp(3.0, 6.5);
+                        let pts = vec![
+                            c + vec2(0.0, -r),
+                            c + vec2(r, 0.0),
+                            c + vec2(0.0, r),
+                            c + vec2(-r, 0.0),
+                        ];
+                        painter.add(egui::Shape::convex_polygon(
+                            pts,
+                            color,
+                            Stroke::new(1.2, Color32::from_rgb(40, 32, 26)),
+                        ));
+                    }
+                    MarkerKind::VictoryPoint => {
+                        let r = (1.8 + m.size * 4.5) * (0.7 + zoom * 0.25).clamp(0.7, 1.5);
+                        painter.circle(
+                            c,
+                            r,
+                            color,
+                            Stroke::new(1.2, Color32::from_rgb(50, 36, 20)),
+                        );
+                        if zoom > 1.6
+                            && let Some(t) = &m.text
+                        {
+                            painter.text(
+                                c + vec2(r + 3.0, 0.0),
+                                egui::Align2::LEFT_CENTER,
+                                t,
+                                egui::FontId::proportional(11.0),
+                                Color32::from_rgb(250, 240, 214),
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // ---- labels -------------------------------------------------------------
 
     fn label_job(
@@ -669,11 +782,15 @@ impl MapView {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 2.0;
                         for m in MapMode::ALL {
-                            let mut on = self.mode == m;
+                            let mut on = self.mode.same_kind(m);
                             if widgets::toggle_icon_button(ui, m.icon(), &mut on, m.name())
                                 .clicked()
+                                && !self.mode.same_kind(m)
                             {
-                                self.mode = m;
+                                self.mode = match m {
+                                    MapMode::Buildings(_) => MapMode::Buildings(self.building),
+                                    m => m,
+                                };
                             }
                         }
                         ui.add_space(6.0);
@@ -682,6 +799,35 @@ impl MapView {
                                 .font(theme.strong_font(13.0))
                                 .color(p.text),
                         );
+                        if let MapMode::Buildings(i) = self.mode {
+                            let names = self
+                                .scene
+                                .as_ref()
+                                .map(|s| s.buildings.clone())
+                                .unwrap_or_default();
+                            let mut chosen = i;
+                            egui::ComboBox::from_id_salt(("march_map_building", self.id))
+                                .selected_text(
+                                    names
+                                        .get(i)
+                                        .map(|n| crate::card::readable(n))
+                                        .unwrap_or_default(),
+                                )
+                                .width(150.0)
+                                .show_ui(ui, |ui| {
+                                    for (k, n) in names.iter().enumerate() {
+                                        ui.selectable_value(
+                                            &mut chosen,
+                                            k,
+                                            crate::card::readable(n),
+                                        );
+                                    }
+                                });
+                            if chosen != i {
+                                self.building = chosen;
+                                self.mode = MapMode::Buildings(chosen);
+                            }
+                        }
                         ui.add_space(4.0);
                     });
                 });
