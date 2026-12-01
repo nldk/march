@@ -6,6 +6,8 @@
 
 **Architecture:** `crates/march-studio` becomes a lib + bin. The UI is one `Studio` struct with `fn ui(&mut self, ui: &mut egui::Ui)` (eframe-independent, so egui_kittest drives it headless); `main.rs` wraps it in `eframe::App`. Everything owned by other tracks is reached through `src/seams.rs`, which switches per cargo feature between the real crate and a small local stand-in in `src/stub/` (`stub-edit`, `stub-ui`, `stub-views`, all default-on until Track 7 turns them off). Long work (build, install, launch, preview, log) runs on a worker thread and streams `JobEvent`s to the UI.
 
+**Update during execution:** Track 1 (march-edit) merged while this plan ran; the `stub-edit` stand-in was removed and the shell uses the real `Workspace` (check notify → repaint, `rescan` on focus regained, `conflict_text` for the diff, `can_undo/can_redo`, `set_variant`, `set_game_source`). ▶ Play starts the game with `march_gamepack::platform::launch_game`.
+
 **Tech Stack:** Rust 2024, eframe/egui 0.37 (wgpu), egui_dock 0.22 (serde), egui-phosphor 0.14 (codepoints + TTF bytes only), egui_kittest 0.37 (tests, wgpu snapshots), similar 2 (diff), march-build, march-driver, march-preview.
 
 **Spec:** `docs/superpowers/specs/2026-12-01-march-studio-part1-design.md` (§5.4, §8, §8a, §8b); parent plan `docs/superpowers/plans/2026-12-01-march-studio-part1.md` (Global Constraints, Task 0 interfaces, Track 3 brief).

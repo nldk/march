@@ -141,6 +141,8 @@ fn dirty_files(ws: &Workspace) -> Vec<PathBuf> {
 }
 
 impl Studio {
+    // `Toasts` is a unit struct in the pinned march-studio-ui skeleton.
+    #[allow(clippy::default_constructed_unit_structs)]
     pub fn new(settings: Settings, recent: RecentProjects, toolchain: Toolchain) -> Studio {
         Studio {
             settings,
