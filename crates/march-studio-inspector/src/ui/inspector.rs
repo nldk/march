@@ -244,7 +244,7 @@ fn diagnostics(ui: &mut Ui, env: &dyn InspectorEnv, decl: &DeclPath) {
     let Some(text) = env.text(&decl.file) else {
         return;
     };
-    let Ok(doc) = Doc::parse(&text) else {
+    let Ok(doc) = Doc::parse_with(&text, &env.schemas()) else {
         return;
     };
     let Some(node) = doc.orig_node(decl) else {

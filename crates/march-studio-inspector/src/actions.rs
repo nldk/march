@@ -9,7 +9,10 @@ use crate::model::source::{DeclView, Doc, Node, SourceError};
 use march_edit::{DeclPath, EditOp};
 
 /// The document holding `decl` and its view.
-pub fn load(env: &dyn InspectorEnv, decl: &DeclPath) -> Result<(Doc, DeclView), SourceError> {
+pub fn load(
+    env: &dyn InspectorEnv,
+    decl: &DeclPath,
+) -> Result<(std::sync::Arc<Doc>, DeclView), SourceError> {
     let text = env.text(&decl.file).ok_or(SourceError::NotFound)?;
     let doc = Doc::parse_with(&text, &env.schemas())?;
     let view = doc.view(decl, &env.schemas())?;
