@@ -694,10 +694,16 @@ body entry, which the checker reinterprets as the `name none` child
   then other hinted focuses, then the rest: `At` exact, `Below` one row
   under, `RightOf`/`LeftOf` two units beside the anchor's *final* position,
   auto-placed focuses at their tidy offset from their parent's final
-  position (so whole subtrees move). Boxes are two units wide: a focus
+  position (so whole subtrees move); `Offset` focuses are placed as if
+  unhinted (their base position). Boxes are two units wide: a focus
   closer than two units to a placed one on its row slides away (left for
-  `LeftOf`, else right); pins that close are E1314. Without pins
-  everything is shifted to x ≥ 0. Hint targets are generated IDs, or a MARCH
+  `LeftOf`, else right); pins that close are E1314. Auto-placed roots are
+  shifted so that the same placement without pins and offsets starts at
+  x = 0 (pins and offsets never change the shift). Last, each `Offset`
+  focus (source order) moves by `(dx, dy)` from its base position,
+  sliding on (left if `dx < 0`, else right) while closer than two units
+  to another focus on its row; nothing else moves (dependants use the
+  base position). Hint targets are generated IDs, or a MARCH
   name matching a unique `…__<name>` (E1312 otherwise); hint cycles are E1313.
 - `option`, `focus` → empty output (lowered by their parent).
 - `test`, `expect` → empty output: tests never reach a normal build. Debug

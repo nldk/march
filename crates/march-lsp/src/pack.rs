@@ -336,7 +336,7 @@ pub const ATTRIBUTES: &[(&str, &str, &str)] = &[
     ("id", "@id(\"x\") / @id(12)", "Pin the generated ID."),
     (
         "layout",
-        "@layout(below: X) / @layout(x: 3, y: 2)",
+        "@layout(below: X) / @layout(x: 3, y: 2) / @layout(dx: 1, dy: 0)",
         "Placement override for constructs whose schema enables layout.",
     ),
     (

@@ -234,7 +234,16 @@ pub enum LayoutHint {
     Below(String),
     RightOf(String),
     LeftOf(String),
-    At { x: i32, y: i32 },
+    At {
+        x: i32,
+        y: i32,
+    },
+    /// `@layout(dx:, dy:)`: moved by this much from the automatic position;
+    /// nothing else moves with it.
+    Offset {
+        dx: i32,
+        dy: i32,
+    },
 }
 
 /// One localisation entry.

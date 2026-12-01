@@ -874,7 +874,8 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// `@layout(below: X)`, `rightOf`, `leftOf`, `@layout(x: 3, y: 2)`.
+    /// `@layout(below: X)`, `rightOf`, `leftOf`, `@layout(x: 3, y: 2)`,
+    /// `@layout(dx: 1, dy: -1)` (either may be left out: 0).
     fn layout(&mut self, cx: &mut Ctx, info: &SchemaInfo<'a>, a: &Attribute) -> Option<LayoutHint> {
         if !info.schema.layout {
             self.error(
@@ -887,18 +888,20 @@ impl<'a> Checker<'a> {
         let saved = cx.enter_mode(Mode::Comptime);
         let mut x = None;
         let mut y = None;
+        let mut dx = None;
+        let mut dy = None;
         let mut rel = None;
         for arg in &a.args {
             let Some(n) = &arg.name else {
                 self.error(
                     codes::BAD_LAYOUT,
-                    "`@layout` takes named arguments: `below:`, `rightOf:`, `leftOf:` or `x:` and `y:`",
+                    "`@layout` takes named arguments: `below:`, `rightOf:`, `leftOf:`, `x:` and `y:`, or `dx:` and `dy:`",
                     arg.value.span,
                 );
                 continue;
             };
             match n.text.as_str() {
-                "x" | "y" => {
+                "x" | "y" | "dx" | "dy" => {
                     let v = self.expr(
                         cx,
                         &arg.value,
@@ -907,10 +910,11 @@ impl<'a> Checker<'a> {
                     match v.value() {
                         Some(Value::Int(i)) => {
                             let i = i32::try_from(*i).unwrap_or(0);
-                            if n.text == "x" {
-                                x = Some(i)
-                            } else {
-                                y = Some(i)
+                            match n.text.as_str() {
+                                "x" => x = Some(i),
+                                "y" => y = Some(i),
+                                "dx" => dx = Some(i),
+                                _ => dy = Some(i),
                             }
                         }
                         _ => self.error(
@@ -947,14 +951,19 @@ impl<'a> Checker<'a> {
             }
         }
         cx.leave(saved);
-        match (rel, x, y) {
-            (Some(r), None, None) => Some(r),
-            (None, Some(x), Some(y)) => Some(LayoutHint::At { x, y }),
-            (None, None, None) => None,
+        let offset = dx.is_some() || dy.is_some();
+        match (rel, x, y, offset) {
+            (Some(r), None, None, false) => Some(r),
+            (None, Some(x), Some(y), false) => Some(LayoutHint::At { x, y }),
+            (None, None, None, true) => Some(LayoutHint::Offset {
+                dx: dx.unwrap_or(0),
+                dy: dy.unwrap_or(0),
+            }),
+            (None, None, None, false) => None,
             _ => {
                 self.error(
                     codes::BAD_LAYOUT,
-                    "`@layout` takes either one of `below:`/`rightOf:`/`leftOf:` or both `x:` and `y:`",
+                    "`@layout` takes one of `below:`/`rightOf:`/`leftOf:`, both `x:` and `y:`, or `dx:`/`dy:`",
                     a.span,
                 );
                 None
