@@ -732,6 +732,10 @@ impl MapView {
         };
         let placed: Vec<Placed> = labels::place(&scene.labels, &self.camera, rect, &mut measure);
         for l in placed {
+            if l.angle.abs() > 1e-3 || l.bend.abs() > 1e-7 {
+                Self::draw_turned_label(painter, theme, style, &l);
+                continue;
+            }
             let alpha = l.alpha;
             let halo =
                 painter.layout_job(Self::label_job(theme, style, &l.text, l.kind, l.size, true));
@@ -766,6 +770,70 @@ impl MapView {
                 LabelKind::State => style.label_state,
             };
             painter.galley_with_override_text_color(at, main, color.gamma_multiply(alpha));
+        }
+    }
+
+    /// A turned and bent label, glyph by glyph along its midline (the
+    /// spacing of the text laid out level).
+    fn draw_turned_label(painter: &egui::Painter, theme: &Theme, style: &MapStyle, l: &Placed) {
+        let full = painter.layout_job(Self::label_job(
+            theme, style, &l.text, l.kind, l.size, false,
+        ));
+        let Some(row) = full.rows.first() else {
+            return;
+        };
+        let w = full.size().x;
+        let (c, s) = (l.angle.cos(), l.angle.sin());
+        let (u, n) = (vec2(c, s), vec2(-s, c));
+        // Keep the text centred on its spot: the midline's mean offset.
+        let mean = l.bend * (w * 0.5) * (w * 0.5) / 3.0;
+        let color = match l.kind {
+            LabelKind::Country => style.label_country,
+            LabelKind::State => style.label_state,
+        }
+        .gamma_multiply(l.alpha);
+        let halo_color = style.label_halo.gamma_multiply(l.alpha);
+        let r = if l.kind == LabelKind::Country {
+            1.4
+        } else {
+            1.0
+        };
+        let offsets = [
+            (-r, 0.0),
+            (r, 0.0),
+            (0.0, -r),
+            (0.0, r),
+            (-r * 0.7, -r * 0.7),
+            (r * 0.7, -r * 0.7),
+            (-r * 0.7, r * 0.7),
+            (r * 0.7, r * 0.7),
+        ];
+        let mut glyphs = Vec::new();
+        for g in &row.glyphs {
+            if g.chr.is_whitespace() {
+                continue;
+            }
+            let t = row.pos.x + g.pos.x + g.advance_width * 0.5 - w * 0.5;
+            let at = l.center + u * t + n * (l.bend * t * t - mean);
+            let angle = l.angle + (2.0 * l.bend * t).atan();
+            let mut job = Self::label_job(theme, style, &g.chr.to_string(), l.kind, l.size, false);
+            for section in &mut job.sections {
+                section.format.extra_letter_spacing = 0.0;
+            }
+            glyphs.push((at, angle, painter.layout_job(job)));
+        }
+        let shape = |at: Pos2, angle: f32, galley: &Arc<egui::Galley>, color: Color32| {
+            egui::epaint::TextShape::new(at - galley.rect.center().to_vec2(), galley.clone(), color)
+                .with_override_text_color(color)
+                .with_angle_and_anchor(angle, Align2::CENTER_CENTER)
+        };
+        for (at, angle, galley) in &glyphs {
+            for (dx, dy) in offsets {
+                painter.add(shape(*at + vec2(dx, dy), *angle, galley, halo_color));
+            }
+        }
+        for (at, angle, galley) in &glyphs {
+            painter.add(shape(*at, *angle, galley, color));
         }
     }
 
