@@ -47,8 +47,9 @@ pub extern flag BeneluxAgreed = "showcase_belgium_benelux_agreed": Country
 pub extend Country {
     /// How far the government's reforms have come (0–100%).
     var reformProgress: Percent = 0%
-    /// How strong the Rexist movement is (0–100%).
-    var rexistStrength: Percent = 0%
+    /// How strong the Rexist movement is (0–100%); Rex starts 1936 with
+    /// a tenth of the vote (set for every country when a game starts).
+    var rexistStrength: Percent = 10%
     /// Fortification projects finished along the borders.
     var fortificationsBuilt: Int = 0
 
