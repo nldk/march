@@ -3,25 +3,20 @@
 //! docs/superpowers/plans/2026-12-01-studio-m1-map-renderer.md.
 
 pub mod camera;
+pub mod card;
+pub mod gpu;
 pub mod labels;
+pub mod load;
+pub mod look;
 pub mod modes;
 pub mod pick;
 pub mod scene;
+pub mod style;
+mod view;
 
 pub use camera::MapCamera;
+pub use gpu::{init, init_with, is_initialised, renderer_ready};
+pub use load::{Loaded, MapSpec, Unavailable};
 pub use modes::{Legend, MapMode};
 pub use scene::{MapSelection, Scene, Tables};
-
-use march_studio_ui::StudioCtx;
-
-/// The map scene tab.
-#[derive(Default)]
-pub struct MapView;
-
-impl MapView {
-    pub fn new() -> Self {
-        MapView
-    }
-
-    pub fn ui(&mut self, _ui: &mut egui::Ui, _cx: &mut StudioCtx) {}
-}
+pub use view::MapView;

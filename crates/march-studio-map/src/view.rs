@@ -1,0 +1,915 @@
+//! The map scene tab: the GPU-drawn map, labels, toolbar, legend, hover
+//! card, pan/zoom and selection.
+
+use crate::camera::MapCamera;
+use crate::card::{HoverCard, hover_card};
+use crate::gpu::{self, FLAG_HAS_RIVERS, FLAG_LOOK, FLAG_WRAPS, MapPaint, Uniforms};
+use crate::labels::{self, LabelKind, Placed};
+use crate::load::{Loaded, Loading, MapSpec, Unavailable};
+use crate::look::LookImages;
+use crate::modes::{self, Legend, MapMode};
+use crate::pick::pick;
+use crate::scene::{MapSelection, Scene, TABLE_WIDTH, Tables};
+use crate::style::{MapStyle, vec4};
+use egui::text::{LayoutJob, TextFormat};
+use egui::{
+    Align, Color32, CornerRadius, Key, Layout, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui,
+    UiBuilder, Vec2, pos2, vec2,
+};
+use march_map::{Map, ProvinceId, StateId};
+use march_studio_ui::{StudioCtx, Theme, icons, widgets};
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+
+static NEXT_VIEW: AtomicU64 = AtomicU64::new(1);
+
+enum Status {
+    /// Not asked to load yet.
+    Idle,
+    Loading(Loading),
+    Ready,
+    Unavailable(Unavailable),
+}
+
+/// The map scene tab.
+pub struct MapView {
+    id: u64,
+    status: Status,
+    scene: Option<Scene>,
+    look: Option<Arc<LookImages>>,
+    mode: MapMode,
+    /// Draw over the game's own terrain (when its images were found).
+    pub game_look: bool,
+    camera: MapCamera,
+    framed: bool,
+    tables: Option<Arc<Tables>>,
+    tables_mode: Option<MapMode>,
+    tables_selection: Option<MapSelection>,
+    tables_version: u64,
+    selection: Option<MapSelection>,
+    hovered: Option<ProvinceId>,
+    view: Rect,
+    last_time: Option<f64>,
+    loaded_in: Option<Duration>,
+    /// Label sizes at font size 1, by text and kind.
+    measured: HashMap<(String, LabelKind), Vec2>,
+    show_legend: bool,
+}
+
+impl Default for MapView {
+    fn default() -> Self {
+        MapView::new()
+    }
+}
+
+impl MapView {
+    /// A view that loads the project's map the first time it is shown
+    /// with [`MapView::ui`].
+    pub fn new() -> Self {
+        MapView {
+            id: NEXT_VIEW.fetch_add(1, Ordering::Relaxed),
+            status: Status::Idle,
+            scene: None,
+            look: None,
+            mode: MapMode::default(),
+            game_look: true,
+            camera: MapCamera::default(),
+            framed: false,
+            tables: None,
+            tables_mode: None,
+            tables_selection: None,
+            tables_version: 0,
+            selection: None,
+            hovered: None,
+            view: Rect::NOTHING,
+            last_time: None,
+            loaded_in: None,
+            measured: HashMap::new(),
+            show_legend: true,
+        }
+    }
+
+    /// A view of an already loaded map.
+    pub fn with_map(map: Arc<Map>) -> Self {
+        let mut v = MapView::new();
+        v.set_map(map, None);
+        v
+    }
+
+    /// A view of a loaded map and its look images.
+    pub fn with_loaded(loaded: Loaded) -> Self {
+        let mut v = MapView::new();
+        v.loaded_in = Some(loaded.took);
+        v.set_map(loaded.map, loaded.look);
+        v
+    }
+
+    /// A view that explains why there is no map.
+    pub fn unavailable(reason: Unavailable) -> Self {
+        let mut v = MapView::new();
+        v.status = Status::Unavailable(reason);
+        v
+    }
+
+    /// Starts loading from `spec` on a background thread.
+    pub fn load(&mut self, spec: MapSpec, ctx: &egui::Context) {
+        let ctx = ctx.clone();
+        self.status = Status::Loading(Loading::start(spec, move || ctx.request_repaint()));
+    }
+
+    fn set_map(&mut self, map: Arc<Map>, look: Option<Arc<LookImages>>) {
+        self.camera = MapCamera::new(vec2(map.width() as f32, map.height() as f32), map.wraps_x());
+        self.framed = false;
+        self.scene = Some(Scene::new(map));
+        self.look = look;
+        self.tables = None;
+        self.tables_mode = None;
+        self.selection = None;
+        self.hovered = None;
+        self.measured.clear();
+        self.status = Status::Ready;
+    }
+
+    /// The scene tab: loads the map of the project's game the first time.
+    pub fn ui(&mut self, ui: &mut Ui, cx: &mut StudioCtx) {
+        if matches!(self.status, Status::Idle) {
+            match MapSpec::from_pack(cx.ws.pack().clone()) {
+                Ok(spec) => self.load(spec, ui.ctx()),
+                Err(reason) => self.status = Status::Unavailable(reason),
+            }
+        }
+        self.show(ui);
+    }
+
+    pub fn map(&self) -> Option<&Arc<Map>> {
+        self.scene.as_ref().map(|s| &s.map)
+    }
+
+    pub fn scene(&self) -> Option<&Scene> {
+        self.scene.as_ref()
+    }
+
+    pub fn is_loading(&self) -> bool {
+        matches!(self.status, Status::Loading(_))
+    }
+
+    /// Why there is no map, if there is none.
+    pub fn unavailable_reason(&self) -> Option<&Unavailable> {
+        match &self.status {
+            Status::Unavailable(u) => Some(u),
+            _ => None,
+        }
+    }
+
+    /// How long loading took (map and look images).
+    pub fn loaded_in(&self) -> Option<Duration> {
+        self.loaded_in
+    }
+
+    pub fn mode(&self) -> MapMode {
+        self.mode
+    }
+
+    pub fn set_mode(&mut self, mode: MapMode) {
+        self.mode = mode;
+    }
+
+    pub fn has_game_look(&self) -> bool {
+        self.look.is_some()
+    }
+
+    pub fn selection(&self) -> Option<&MapSelection> {
+        self.selection.as_ref()
+    }
+
+    pub fn select_province(&mut self, province: ProvinceId) {
+        if let Some(scene) = &self.scene {
+            self.selection = Some(scene.select(province));
+        }
+    }
+
+    /// Selects a state (by its first province).
+    pub fn select_state(&mut self, state: StateId) {
+        let first = self
+            .map()
+            .and_then(|m| m.state(state))
+            .and_then(|s| s.provinces.first().copied());
+        if let Some(p) = first {
+            self.select_province(p);
+        }
+    }
+
+    pub fn clear_selection(&mut self) {
+        self.selection = None;
+    }
+
+    /// The province under the cursor.
+    pub fn hovered(&self) -> Option<ProvinceId> {
+        self.hovered
+    }
+
+    pub fn camera(&self) -> &MapCamera {
+        &self.camera
+    }
+
+    pub fn camera_mut(&mut self) -> &mut MapCamera {
+        &mut self.camera
+    }
+
+    /// The screen rectangle of the map last frame.
+    pub fn view_rect(&self) -> Rect {
+        self.view
+    }
+
+    /// The lookup tables the GPU draws with (after the first frame).
+    pub fn tables(&self) -> Option<&Arc<Tables>> {
+        self.tables.as_ref()
+    }
+
+    /// Where a province's label point is on screen (nearest copy).
+    pub fn province_on_screen(&self, province: ProvinceId) -> Option<Pos2> {
+        let p = self.map()?.province(province)?;
+        let w = self
+            .camera
+            .nearest_copy(pos2(p.label[0] as f32 + 0.5, p.label[1] as f32 + 0.5));
+        Some(self.camera.to_screen(self.view, w))
+    }
+
+    /// The selection's bounding box in map pixels.
+    fn selection_box(&self) -> Option<Rect> {
+        let scene = self.scene.as_ref()?;
+        let sel = self.selection.as_ref()?;
+        let mut r: Option<Rect> = None;
+        for p in scene.highlighted(sel) {
+            let Some(p) = scene.map.province(p) else {
+                continue;
+            };
+            let b = Rect::from_min_max(
+                pos2(p.bbox.x0 as f32, p.bbox.y0 as f32),
+                pos2(p.bbox.x1 as f32, p.bbox.y1 as f32),
+            );
+            r = Some(r.map_or(b, |r| r.union(b)));
+        }
+        r
+    }
+
+    /// Eases to the selection.
+    pub fn fit_selection(&mut self) {
+        if let Some(b) = self.selection_box()
+            && self.view.is_positive()
+        {
+            let b = b.expand(b.size().max_elem() * 0.6 + 8.0);
+            self.camera.fit(self.view, b, false);
+        }
+    }
+
+    /// Eases to the whole map.
+    pub fn fit_map(&mut self) {
+        if self.view.is_positive() {
+            self.camera.fit_map(self.view, false);
+        }
+    }
+
+    fn poll(&mut self) {
+        let Status::Loading(loading) = &self.status else {
+            return;
+        };
+        match loading.poll() {
+            Some(Ok(loaded)) => {
+                self.loaded_in = Some(loaded.took);
+                self.set_map(loaded.map, loaded.look);
+            }
+            Some(Err(reason)) => self.status = Status::Unavailable(reason),
+            None => {}
+        }
+    }
+
+    /// Rebuilds the lookup tables when the mode or selection changed.
+    /// Returns how long a rebuild took.
+    pub fn refresh_tables(&mut self) -> Option<Duration> {
+        let scene = self.scene.as_ref()?;
+        let start = std::time::Instant::now();
+        if self.tables.is_none() || self.tables_mode != Some(self.mode) {
+            self.tables = Some(Arc::new(scene.tables(self.mode, self.selection.as_ref())));
+            self.tables_mode = Some(self.mode);
+            self.tables_selection = self.selection.clone();
+            self.tables_version += 1;
+            return Some(start.elapsed());
+        }
+        if self.tables_selection != self.selection {
+            let mut t = Tables::clone(self.tables.as_ref().expect("tables"));
+            match &self.selection {
+                Some(sel) => scene.mark_selected(&mut t, sel),
+                None => Scene::clear_selected(&mut t),
+            }
+            self.tables = Some(Arc::new(t));
+            self.tables_selection = self.selection.clone();
+            self.tables_version += 1;
+            return Some(start.elapsed());
+        }
+        None
+    }
+
+    /// Draws the view into the rest of `ui`.
+    pub fn show(&mut self, ui: &mut Ui) {
+        self.poll();
+        let theme = Theme::current(ui.ctx());
+        let style = MapStyle::for_theme(&theme);
+        let (rect, resp) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
+        self.view = rect;
+        ui.painter().rect_filled(rect, 0.0, style.outside);
+        match &self.status {
+            Status::Ready => {}
+            Status::Loading(l) => {
+                let waited = l.since.elapsed().as_secs_f32();
+                self.loading_ui(ui, rect, waited);
+                ui.ctx().request_repaint_after(Duration::from_millis(100));
+                return;
+            }
+            Status::Unavailable(reason) => {
+                let reason = reason.clone();
+                ui.scope_builder(UiBuilder::new().max_rect(rect.shrink(24.0)), |ui| {
+                    ui.add_space((rect.height() * 0.22).max(0.0));
+                    widgets::empty_state(ui, icons::MAP_TRIFOLD, &reason.title, &reason.body, None);
+                });
+                return;
+            }
+            Status::Idle => {
+                ui.scope_builder(UiBuilder::new().max_rect(rect.shrink(24.0)), |ui| {
+                    ui.add_space((rect.height() * 0.22).max(0.0));
+                    widgets::empty_state(
+                        ui,
+                        icons::MAP_TRIFOLD,
+                        "No map loaded",
+                        "Open a project to see its game's map here.",
+                        None,
+                    );
+                });
+                return;
+            }
+        }
+
+        // ---- input -------------------------------------------------------
+        let now = ui.input(|i| i.time);
+        let dt = self.last_time.map_or(1.0 / 60.0, |t| (now - t) as f32);
+        self.last_time = Some(now);
+        if !self.framed {
+            self.camera.fit_map(rect, true);
+            self.framed = true;
+        }
+        if resp.clicked() || resp.drag_started() {
+            resp.request_focus();
+        }
+        if resp.dragged() {
+            self.camera.pan_by(resp.drag_delta());
+        }
+        let pointer = ui
+            .input(|i| i.pointer.hover_pos())
+            .filter(|p| rect.contains(*p) && resp.contains_pointer());
+        if let Some(p) = pointer {
+            let (scroll, zoom, shift) =
+                ui.input(|i| (i.smooth_scroll_delta, i.zoom_delta(), i.modifiers.shift));
+            let mut factor = zoom;
+            if scroll.y != 0.0 && !shift {
+                factor *= (scroll.y * 0.0030).exp();
+            }
+            if (factor - 1.0).abs() > 1e-4 {
+                self.camera.zoom_at(rect, p, factor);
+            }
+            if shift && (scroll.y != 0.0 || scroll.x != 0.0) {
+                self.camera.pan_by(vec2(scroll.y + scroll.x, 0.0));
+            }
+        }
+        if resp.has_focus() || pointer.is_some() {
+            self.keys(ui, rect, dt);
+        }
+        if self.camera.animate(rect, dt) {
+            ui.ctx().request_repaint();
+        }
+
+        // ---- hover and click ----------------------------------------------
+        let scene = self.scene.as_ref().expect("ready");
+        self.hovered = pointer
+            .filter(|_| !resp.dragged())
+            .and_then(|p| self.camera.to_map(rect, p))
+            .and_then(|w| pick(&scene.map, [w.x, w.y], self.camera.zoom));
+        if resp.clicked() {
+            self.selection = self.hovered.map(|p| scene.select(p));
+        }
+        if resp.double_clicked() {
+            self.fit_selection();
+        }
+        self.refresh_tables();
+
+        // ---- the map ------------------------------------------------------
+        let scene = self.scene.as_ref().expect("ready");
+        let ppp = ui.ctx().pixels_per_point();
+        let uniforms = self.uniforms(&style, rect, ppp, now as f32);
+        ui.painter().add(egui_wgpu::Callback::new_paint_callback(
+            rect,
+            MapPaint {
+                view_id: self.id,
+                map: scene.map.clone(),
+                tables: self.tables.clone().expect("tables"),
+                tables_version: self.tables_version,
+                look: self.look.clone().filter(|_| self.game_look),
+                uniforms,
+            },
+        ));
+        let painter = ui.painter_at(rect);
+        self.draw_labels(&painter, &theme, &style, rect);
+        if !gpu::renderer_ready() {
+            let r =
+                Rect::from_center_size(rect.center_bottom() - vec2(0.0, 40.0), vec2(520.0, 24.0));
+            ui.put(
+                r,
+                egui::Label::new(
+                    RichText::new(
+                        "The GPU map renderer is not set up (march_studio_map::init); \
+                         hover and selection still work.",
+                    )
+                    .color(theme.palette.text_weak)
+                    .size(12.5),
+                ),
+            );
+        }
+
+        // ---- overlays -----------------------------------------------------
+        self.toolbar(ui, rect, &theme, &style);
+        if self.show_legend {
+            self.legend_ui(ui, rect, &theme, &style);
+        }
+        if let (Some(p), Some(pos)) = (self.hovered, pointer)
+            && !resp.dragged()
+            && let Some(card) = hover_card(self.scene.as_ref().expect("ready"), self.mode, p)
+        {
+            self.hover_card_ui(ui, rect, pos, &card, &theme, &style);
+        }
+    }
+
+    fn keys(&mut self, ui: &Ui, rect: Rect, dt: f32) {
+        let (left, right, up, down, zin, zout, fit, home, esc, typing) = ui.input(|i| {
+            let d = |a, b| i.key_down(a) || i.key_down(b);
+            (
+                d(Key::ArrowLeft, Key::A),
+                d(Key::ArrowRight, Key::D),
+                d(Key::ArrowUp, Key::W),
+                d(Key::ArrowDown, Key::S),
+                i.key_pressed(Key::Plus) || i.key_pressed(Key::Equals),
+                i.key_pressed(Key::Minus),
+                i.key_pressed(Key::F),
+                i.key_pressed(Key::Home),
+                i.key_pressed(Key::Escape),
+                i.modifiers.command || i.modifiers.alt,
+            )
+        });
+        if typing || ui.ctx().text_edit_focused() {
+            return;
+        }
+        let speed = 700.0 * dt;
+        let mut d = Vec2::ZERO;
+        if left {
+            d.x += speed;
+        }
+        if right {
+            d.x -= speed;
+        }
+        if up {
+            d.y += speed;
+        }
+        if down {
+            d.y -= speed;
+        }
+        if d != Vec2::ZERO {
+            self.camera.nudge(d);
+            ui.ctx().request_repaint();
+        }
+        if zin {
+            self.camera.zoom_at(rect, rect.center(), 1.4);
+        }
+        if zout {
+            self.camera.zoom_at(rect, rect.center(), 1.0 / 1.4);
+        }
+        if fit {
+            self.fit_selection();
+        }
+        if home {
+            self.fit_map();
+        }
+        if esc {
+            self.selection = None;
+        }
+    }
+
+    fn uniforms(&self, style: &MapStyle, rect: Rect, ppp: f32, time: f32) -> Uniforms {
+        let scene = self.scene.as_ref().expect("ready");
+        let map = &scene.map;
+        let zoom = self.camera.zoom;
+        let (hover_state, hover_province) = match self.hovered {
+            Some(p) => match map.state_of(p) {
+                Some(s) if map.province(p).is_some_and(|q| !q.kind().is_water()) => (s, 0),
+                _ => (0, p),
+            },
+            None => (0, 0),
+        };
+        let look = self.look.as_ref().filter(|_| self.game_look);
+        let mut flags = 0;
+        if map.wraps_x() {
+            flags |= FLAG_WRAPS;
+        }
+        if look.is_some() {
+            flags |= FLAG_LOOK;
+        }
+        if look.is_some_and(|l| l.rivers.is_some()) {
+            flags |= FLAG_HAS_RIVERS;
+        }
+        let smooth = |a: f32, b: f32, x: f32| {
+            let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+            t * t * (3.0 - 2.0 * t)
+        };
+        let state_fade = smooth(0.22, 0.6, zoom);
+        let province_fade = smooth(2.2, 4.5, zoom);
+        let country_w = (1.3 + zoom * 0.35).clamp(1.5, 3.0);
+        Uniforms {
+            center_zoom: [self.camera.center.x, self.camera.center.y, zoom * ppp, time],
+            view_map: [
+                rect.width() * ppp,
+                rect.height() * ppp,
+                map.width() as f32,
+                map.height() as f32,
+            ],
+            params: [hover_state, hover_province, flags, TABLE_WIDTH],
+            look: [self.mode.look_blend(), state_fade, province_fade, ppp],
+            bg: vec4(style.outside),
+            sea: vec4(style.sea),
+            land: vec4(style.land),
+            border_province: vec4(style.border_province),
+            border_state: vec4(style.border_state),
+            border_group: vec4(style.border_group),
+            border_country: vec4(style.border_country),
+            border_coast: vec4(style.border_coast),
+            selection: vec4(style.selection),
+            widths: [
+                1.0 * ppp,
+                1.8 * ppp,
+                country_w * ppp,
+                (1.1 + zoom * 0.15).clamp(1.2, 2.0) * ppp,
+            ],
+            shading: [0.85, smooth(0.9, 2.0, zoom), 1.0, self.mode.sea_tint()],
+        }
+    }
+
+    // ---- labels -------------------------------------------------------------
+
+    fn label_job(
+        theme: &Theme,
+        style: &MapStyle,
+        text: &str,
+        kind: LabelKind,
+        size: f32,
+        halo: bool,
+    ) -> LayoutJob {
+        let (font, color, spacing) = match kind {
+            LabelKind::Country => (theme.heading_font(size), style.label_country, size * 0.14),
+            LabelKind::State => (theme.strong_font(size), style.label_state, size * 0.02),
+        };
+        let mut job = LayoutJob::default();
+        job.append(
+            text,
+            0.0,
+            TextFormat {
+                font_id: font,
+                color: if halo { style.label_halo } else { color },
+                extra_letter_spacing: spacing,
+                ..Default::default()
+            },
+        );
+        job
+    }
+
+    fn draw_labels(
+        &mut self,
+        painter: &egui::Painter,
+        theme: &Theme,
+        style: &MapStyle,
+        rect: Rect,
+    ) {
+        let scene = self.scene.as_ref().expect("ready");
+        let measured = &mut self.measured;
+        let mut measure = |text: &str, kind: LabelKind| -> Vec2 {
+            *measured.entry((text.to_owned(), kind)).or_insert_with(|| {
+                let job = MapView::label_job(theme, style, text, kind, 20.0, false);
+                painter.layout_job(job).size() / 20.0
+            })
+        };
+        let placed: Vec<Placed> = labels::place(&scene.labels, &self.camera, rect, &mut measure);
+        for l in placed {
+            let alpha = l.alpha;
+            let halo =
+                painter.layout_job(Self::label_job(theme, style, &l.text, l.kind, l.size, true));
+            let main = painter.layout_job(Self::label_job(
+                theme, style, &l.text, l.kind, l.size, false,
+            ));
+            let at = l.rect.min;
+            let r = if l.kind == LabelKind::Country {
+                1.4
+            } else {
+                1.0
+            };
+            let halo_color = style.label_halo.gamma_multiply(alpha);
+            for (dx, dy) in [
+                (-r, 0.0),
+                (r, 0.0),
+                (0.0, -r),
+                (0.0, r),
+                (-r * 0.7, -r * 0.7),
+                (r * 0.7, -r * 0.7),
+                (-r * 0.7, r * 0.7),
+                (r * 0.7, r * 0.7),
+            ] {
+                painter.galley_with_override_text_color(
+                    at + vec2(dx, dy),
+                    halo.clone(),
+                    halo_color,
+                );
+            }
+            let color = match l.kind {
+                LabelKind::Country => style.label_country,
+                LabelKind::State => style.label_state,
+            };
+            painter.galley_with_override_text_color(at, main, color.gamma_multiply(alpha));
+        }
+    }
+
+    // ---- overlays -----------------------------------------------------------
+
+    fn card_frame(theme: &Theme, style: &MapStyle) -> egui::Frame {
+        egui::Frame::new()
+            .fill(style.card_fill)
+            .stroke(Stroke::new(1.0, style.card_border))
+            .corner_radius(theme.radius_large())
+            .inner_margin(egui::Margin::symmetric(8, 6))
+            .shadow(egui::Shadow {
+                offset: [0, 3],
+                blur: 12,
+                spread: 0,
+                color: Color32::from_black_alpha(90),
+            })
+    }
+
+    fn toolbar(&mut self, ui: &mut Ui, rect: Rect, theme: &Theme, style: &MapStyle) {
+        let p = &theme.palette;
+        let left =
+            Rect::from_min_size(rect.min + vec2(12.0, 12.0), vec2(rect.width() - 24.0, 40.0));
+        ui.scope_builder(UiBuilder::new().max_rect(left), |ui| {
+            ui.horizontal(|ui| {
+                Self::card_frame(theme, style).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 2.0;
+                        for m in MapMode::ALL {
+                            let mut on = self.mode == m;
+                            if widgets::toggle_icon_button(ui, m.icon(), &mut on, m.name())
+                                .clicked()
+                            {
+                                self.mode = m;
+                            }
+                        }
+                        ui.add_space(6.0);
+                        ui.label(
+                            RichText::new(self.mode.name())
+                                .font(theme.strong_font(13.0))
+                                .color(p.text),
+                        );
+                        ui.add_space(4.0);
+                    });
+                });
+                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                    Self::card_frame(theme, style).show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 2.0;
+                            ui.label(
+                                RichText::new(format!("{:.0}%", self.camera.zoom * 100.0))
+                                    .font(theme.code_font())
+                                    .color(p.text_weak),
+                            );
+                            ui.add_space(4.0);
+                            if widgets::icon_button(
+                                ui,
+                                icons::GLOBE_HEMISPHERE_WEST,
+                                "Whole map (Home)",
+                            )
+                            .clicked()
+                            {
+                                self.fit_map();
+                            }
+                            let can_fit = self.selection.is_some();
+                            let r = ui.add_enabled_ui(can_fit, |ui| {
+                                widgets::icon_button(ui, icons::CROSSHAIR, "Fit the selection (F)")
+                            });
+                            if r.inner.clicked() {
+                                self.fit_selection();
+                            }
+                            if self.look.is_some() {
+                                widgets::toggle_icon_button(
+                                    ui,
+                                    icons::MOUNTAINS,
+                                    &mut self.game_look,
+                                    "The game's own look (terrain, water, rivers)",
+                                );
+                            }
+                            widgets::toggle_icon_button(
+                                ui,
+                                icons::LIST_BULLETS,
+                                &mut self.show_legend,
+                                "Legend",
+                            );
+                        });
+                    });
+                });
+            });
+        });
+    }
+
+    fn legend_ui(&mut self, ui: &mut Ui, rect: Rect, theme: &Theme, style: &MapStyle) {
+        let scene = self.scene.as_ref().expect("ready");
+        let legend: Legend = modes::legend(scene, self.mode);
+        let p = &theme.palette;
+        let area = Rect::from_min_max(
+            pos2(rect.left() + 12.0, rect.top() + 60.0),
+            pos2(rect.left() + 12.0 + 250.0, rect.bottom() - 12.0),
+        );
+        if area.height() < 60.0 {
+            return;
+        }
+        ui.scope_builder(
+            UiBuilder::new()
+                .max_rect(area)
+                .layout(Layout::bottom_up(Align::Min)),
+            |ui| {
+                Self::card_frame(theme, style).show(ui, |ui| {
+                    ui.set_max_width(226.0);
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 3.0;
+                        ui.label(
+                            RichText::new(legend.title.to_uppercase())
+                                .font(theme.strong_font(10.5))
+                                .color(p.text_faint)
+                                .extra_letter_spacing(theme.metrics.caps_spacing),
+                        );
+                        for e in &legend.entries {
+                            ui.horizontal(|ui| {
+                                let (r, _) =
+                                    ui.allocate_exact_size(vec2(12.0, 12.0), Sense::hover());
+                                ui.painter().rect(
+                                    r.shrink(0.5),
+                                    CornerRadius::same(2),
+                                    e.color,
+                                    Stroke::new(1.0, Color32::from_black_alpha(120)),
+                                    StrokeKind::Inside,
+                                );
+                                ui.label(RichText::new(&e.label).color(p.text).size(12.0));
+                                if let Some(v) = &e.value {
+                                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                        ui.label(RichText::new(v).color(p.text_weak).size(11.5));
+                                    });
+                                }
+                            });
+                        }
+                        if let Some(g) = &legend.gradient {
+                            let (r, _) = ui.allocate_exact_size(vec2(210.0, 10.0), Sense::hover());
+                            let mut mesh = egui::Mesh::default();
+                            mesh.colored_vertex(r.left_top(), g.low);
+                            mesh.colored_vertex(r.right_top(), g.high);
+                            mesh.colored_vertex(r.right_bottom(), g.high);
+                            mesh.colored_vertex(r.left_bottom(), g.low);
+                            mesh.add_triangle(0, 1, 2);
+                            mesh.add_triangle(0, 2, 3);
+                            ui.painter().add(mesh);
+                            ui.painter().rect_stroke(
+                                r,
+                                0.0,
+                                Stroke::new(1.0, Color32::from_black_alpha(120)),
+                                StrokeKind::Inside,
+                            );
+                            ui.horizontal(|ui| {
+                                ui.label(RichText::new(&g.low_label).color(p.text_weak).size(11.0));
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    ui.label(
+                                        RichText::new(&g.high_label).color(p.text_weak).size(11.0),
+                                    );
+                                });
+                            });
+                        }
+                        if let Some(n) = &legend.note {
+                            ui.label(RichText::new(n).color(p.text_weak).size(11.5));
+                        }
+                    });
+                });
+            },
+        );
+    }
+
+    fn hover_card_ui(
+        &self,
+        ui: &mut Ui,
+        rect: Rect,
+        pointer: Pos2,
+        card: &HoverCard,
+        theme: &Theme,
+        style: &MapStyle,
+    ) {
+        let p = &theme.palette;
+        let width = 260.0;
+        let mut pos = pointer + vec2(18.0, 18.0);
+        if pos.x + width > rect.right() - 8.0 {
+            pos.x = pointer.x - width - 18.0;
+        }
+        let est_h = 44.0 + 18.0 * card.rows.len() as f32;
+        if pos.y + est_h > rect.bottom() - 8.0 {
+            pos.y = (pointer.y - est_h - 12.0).max(rect.top() + 8.0);
+        }
+        egui::Area::new(egui::Id::new(("march_map_hover", self.id)))
+            .order(egui::Order::Tooltip)
+            .fixed_pos(pos)
+            .interactable(false)
+            .show(ui.ctx(), |ui| {
+                Self::card_frame(theme, style)
+                    .inner_margin(egui::Margin::symmetric(10, 8))
+                    .show(ui, |ui| {
+                        ui.set_width(width - 20.0);
+                        ui.spacing_mut().item_spacing.y = 2.0;
+                        ui.label(
+                            RichText::new(&card.title)
+                                .font(theme.heading_font(15.0))
+                                .color(p.text),
+                        );
+                        if let Some((owner, color)) = &card.owner {
+                            ui.horizontal(|ui| {
+                                let (r, _) =
+                                    ui.allocate_exact_size(vec2(16.0, 11.0), Sense::hover());
+                                ui.painter().rect(
+                                    r,
+                                    CornerRadius::same(1),
+                                    *color,
+                                    Stroke::new(1.0, Color32::from_black_alpha(140)),
+                                    StrokeKind::Inside,
+                                );
+                                ui.label(
+                                    RichText::new(owner)
+                                        .font(theme.strong_font(12.5))
+                                        .color(p.text),
+                                );
+                            });
+                        }
+                        ui.add_space(3.0);
+                        egui::Grid::new(("map_card_rows", self.id))
+                            .num_columns(2)
+                            .spacing(vec2(8.0, 2.0))
+                            .show(ui, |ui| {
+                                for (k, v) in &card.rows {
+                                    ui.label(RichText::new(k).color(p.text_faint).size(11.5));
+                                    ui.add(
+                                        egui::Label::new(
+                                            RichText::new(v).color(p.text_weak).size(12.0),
+                                        )
+                                        .wrap(),
+                                    );
+                                    ui.end_row();
+                                }
+                            });
+                        if let Some(d) = &card.detail {
+                            ui.add_space(2.0);
+                            ui.label(RichText::new(d).color(p.accent).size(12.0));
+                        }
+                    });
+            });
+    }
+
+    fn loading_ui(&self, ui: &mut Ui, rect: Rect, waited: f32) {
+        let theme = Theme::current(ui.ctx());
+        let p = &theme.palette;
+        ui.scope_builder(UiBuilder::new().max_rect(rect), |ui| {
+            ui.add_space((rect.height() * 0.4).max(0.0));
+            ui.vertical_centered(|ui| {
+                ui.add(egui::Spinner::new().size(22.0).color(p.accent));
+                ui.add_space(8.0);
+                ui.label(
+                    RichText::new("Loading the map…")
+                        .font(theme.heading_font(16.0))
+                        .color(p.text),
+                );
+                if waited > 1.5 {
+                    ui.label(
+                        RichText::new(
+                            "The first time reads the game's files; later opens use the cache.",
+                        )
+                        .color(p.text_weak)
+                        .size(12.0),
+                    );
+                }
+            });
+        });
+    }
+}

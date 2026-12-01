@@ -32,6 +32,13 @@ impl MapMode {
         }
     }
 
+    /// How much the mode colour tints the sea (modes about water).
+    pub fn sea_tint(self) -> f32 {
+        match self {
+            MapMode::Political | MapMode::States => 0.0,
+        }
+    }
+
     /// How strongly the mode colour covers the game's terrain in the game
     /// look (the flat look always shows it fully).
     pub fn look_blend(self) -> f32 {

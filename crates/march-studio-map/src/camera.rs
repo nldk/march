@@ -141,7 +141,7 @@ impl MapCamera {
         let avail = (view.size() - vec2(2.0 * margin, 2.0 * margin)).max(vec2(32.0, 32.0));
         let zoom = (avail.x / world.width().max(1.0))
             .min(avail.y / world.height().max(1.0))
-            .clamp(self.min_zoom(view), MAX_ZOOM.min(12.0));
+            .clamp(self.min_zoom(view), self.min_zoom(view).max(12.0));
         self.target_zoom = zoom;
         self.target_center = world.center().to_vec2();
         // Ease along the short way round a wrapping map.
