@@ -1,0 +1,95 @@
+---
+source: crates/march-cli/tests/e2e.rs
+expression: "format!(\"# common/characters/corpus_BEL.txt\\n{tagged}\\\n         # common/characters/corpus_characters.txt\\n{untagged}\\\n         # common/on_actions/corpus_on_actions.txt\\n{start}\\\n         # localisation/english/corpus_l_english.yml\\n{}\",\nloc.trim_start_matches('\\u{feff}'))"
+---
+# common/characters/corpus_BEL.txt
+characters = {
+	corpus__LeopoldIII = {
+		name = corpus__LeopoldIII
+		portraits = {
+			civilian = {
+				large = GFX_portrait_unknown
+			}
+			army = {
+				large = GFX_portrait_unknown
+			}
+		}
+		country_leader = {
+			ideology = conservatism
+		}
+		corps_commander = {
+			traits = {
+				career_officer
+				organizer
+			}
+			skill = 3
+			attack_skill = 2
+			defense_skill = 3
+			planning_skill = 2
+			logistics_skill = 2
+		}
+	}
+	corpus__PaulVanZeeland = {
+		name = corpus__PaulVanZeeland
+		portraits = {
+			civilian = {
+				large = GFX_portrait_unknown
+			}
+		}
+		advisor = {
+			slot = political_advisor
+			idea_token = corpus__PaulVanZeeland
+			cost = 150
+			allowed = {
+				original_tag = BEL
+			}
+			available = {
+				has_stability > 0.3
+			}
+			traits = {
+				captain_of_industry
+			}
+		}
+	}
+}
+# common/characters/corpus_characters.txt
+characters = {
+	corpus__EmileMuselier = {
+		name = corpus__EmileMuselier
+		portraits = {
+			navy = {
+				large = GFX_portrait_unknown
+			}
+		}
+		navy_leader = {
+			traits = {
+				seawolf
+			}
+			skill = 3
+			attack_skill = 1
+			defense_skill = 1
+			maneuvering_skill = 3
+			coordination_skill = 1
+		}
+	}
+}
+# common/on_actions/corpus_on_actions.txt
+on_actions = {
+	on_startup = {
+		effect = {
+			BEL = {
+				recruit_character = corpus__LeopoldIII
+			}
+			BEL = {
+				recruit_character = corpus__PaulVanZeeland
+			}
+		}
+	}
+}
+# localisation/english/corpus_l_english.yml
+l_english:
+ corpus__LeopoldIII:0 "Leopold III"
+ corpus__PaulVanZeeland:0 "Paul van Zeeland"
+ corpus__EmileMuselier:0 "Émile Muselier"
+ corpus.1.title:0 "An Admiral Arrives"
+ corpus.1.option1:0 "Welcome him"
