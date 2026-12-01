@@ -61,6 +61,8 @@ pub enum Tab {
     /// new scene tabs always have a place to open.
     Start,
     Scene(SceneTab),
+    /// The game map (Studio part 2), a scene tab.
+    Map,
 }
 
 /// Hierarchy left, scene centre, Inspector right, Project and Console

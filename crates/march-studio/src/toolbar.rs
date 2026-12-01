@@ -92,6 +92,9 @@ fn menus(ui: &mut Ui, s: &ToolbarState<'_>, actions: &mut Vec<Action>) {
         }
     });
     ui.menu_button("View", |ui| {
+        if ui.button(format!("{}  Map", icons::MAP_TRIFOLD)).clicked() {
+            actions.push(Action::OpenMap);
+        }
         if ui
             .button(format!("{}  Reset layout", icons::STACK))
             .clicked()
@@ -204,6 +207,13 @@ pub fn toolbar(ui: &mut Ui, s: ToolbarState<'_>, actions: &mut Vec<Action>) {
             .clicked()
         {
             actions.push(Action::Run(JobKind::Preview));
+        }
+        if ui
+            .button(format!("{}  Map", icons::MAP_TRIFOLD))
+            .on_hover_text("Open the game map")
+            .clicked()
+        {
+            actions.push(Action::OpenMap);
         }
         ui.add_space(4.0);
         egui::ComboBox::from_id_salt("variant")

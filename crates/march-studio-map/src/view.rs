@@ -212,6 +212,12 @@ impl MapView {
         }
     }
 
+    /// Sets the selection as is (e.g. a province without its state, so
+    /// only the province is highlighted).
+    pub fn set_selection(&mut self, selection: Option<MapSelection>) {
+        self.selection = selection;
+    }
+
     pub fn clear_selection(&mut self) {
         self.selection = None;
     }
@@ -283,7 +289,10 @@ impl MapView {
         }
     }
 
-    fn poll(&mut self) {
+    /// Takes the loading result when it is there (also called by
+    /// [`MapView::show`]; hosts call it to get the map while the view is
+    /// not shown).
+    pub fn poll(&mut self) {
         let Status::Loading(loading) = &self.status else {
             return;
         };

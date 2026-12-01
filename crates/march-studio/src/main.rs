@@ -64,6 +64,14 @@ fn main() -> eframe::Result {
                 launcher: Arc::new(SystemLauncher),
             };
             let mut studio = Studio::new(settings, recent, toolchain);
+            // The Map tab draws with its own wgpu pipeline inside egui.
+            match cc.wgpu_render_state.as_ref() {
+                Some(render_state) => march_studio_map::init(render_state),
+                None => studio.toasts.error(
+                    "The GPU map renderer is not available (no wgpu render state): the Map \
+                     tab cannot draw the map. Everything else works.",
+                ),
+            }
             if let Some(dir) = dir
                 && let Err(e) = studio.open_project(&dir)
             {

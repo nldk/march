@@ -18,6 +18,7 @@ use crate::layout::{self, SceneKind, SceneTab, Tab};
 use crate::packs::{StudioPackInfo, studio_info};
 use crate::panels::console::Console;
 use crate::panels::hierarchy::HierarchyState;
+use crate::panels::map::MapPanel;
 use crate::panels::project::{ProjectPanel, set_toml_string};
 use crate::panels::scene::CodeTabs;
 use crate::seams::{self, Toasts, Views, Workspace};
@@ -78,6 +79,8 @@ pub struct ProjectState {
     /// What the Map tab highlights (filter preview, Studio part 2).
     pub highlight: march_studio_ui::MapHighlight,
     views: Views,
+    /// The Map tab and the loaded map (Studio part 2).
+    map: MapPanel,
     hierarchy: HierarchyState,
     pub console: Console,
     project_panel: ProjectPanel,
@@ -221,6 +224,7 @@ impl Studio {
         let game_install = setup.game_install;
         let default_mod_dir = pack.default_mod_dir(Os::current());
         let error_log = march_build::checks::error_log_path(&*pack);
+        let map = MapPanel::new(&root, pack.clone(), game_install.clone());
         let mut ws = Workspace::open(&root, pack).map_err(|e| describe(&e))?;
         ws.set_game_source(GameSource::Install(game_install.clone()));
         let mut variants = vec![DEFAULT_VARIANT.to_owned()];
@@ -263,6 +267,7 @@ impl Studio {
             picker: march_studio_ui::Picker::default(),
             highlight: march_studio_ui::MapHighlight::default(),
             views: Views::default(),
+            map,
             hierarchy: HierarchyState::default(),
             console,
             project_panel: ProjectPanel::default(),
@@ -302,16 +307,18 @@ impl Studio {
 
     /// Saves the layout and forgets the project.
     pub fn close_project(&mut self) {
-        if let Some(p) = &self.project {
+        if let Some(p) = &mut self.project {
             let _ = layout::save_layout(&p.root, &p.dock);
+            p.map.save_if_changed();
         }
         self.project = None;
     }
 
     /// Called when the app exits.
     pub fn on_exit(&mut self) {
-        if let Some(p) = &self.project {
+        if let Some(p) = &mut self.project {
             let _ = layout::save_layout(&p.root, &p.dock);
+            p.map.save_if_changed();
         }
     }
 
@@ -392,6 +399,9 @@ impl Studio {
             return;
         };
         let now = Instant::now();
+
+        // The map: loading, publishing it to the views, remembering the camera.
+        p.map.tick(ctx);
 
         // Job events.
         let mut finished = false;
@@ -855,6 +865,11 @@ impl Studio {
         match action {
             Action::Select(sel) => p.selection = sel,
             Action::Open(tab) => layout::open_tab(&mut p.dock, Tab::Scene(tab)),
+            Action::OpenMap => layout::open_tab(&mut p.dock, Tab::Map),
+            Action::ShowOnMap(sel) => {
+                p.selection = sel;
+                layout::open_tab(&mut p.dock, Tab::Map);
+            }
             Action::OpenDecl(decl) => {
                 let Some(info) = p.ws.decls().into_iter().find(|d| d.path == decl) else {
                     return;
@@ -1006,6 +1021,15 @@ impl ProjectState {
     /// The Inspector and scene editors (tests reach into their state).
     pub fn views(&self) -> &Views {
         &self.views
+    }
+
+    /// The Map tab (tests reach into its view).
+    pub fn map_panel(&self) -> &MapPanel {
+        &self.map
+    }
+
+    pub fn map_panel_mut(&mut self) -> &mut MapPanel {
+        &mut self.map
     }
 }
 
@@ -1296,6 +1320,7 @@ fn project_ui(
                 picker: &mut p.picker,
                 highlight: &mut p.highlight,
                 views: &mut p.views,
+                map: &mut p.map,
                 hierarchy: &mut p.hierarchy,
                 console: &mut p.console,
                 project_panel: &mut p.project_panel,
@@ -1313,4 +1338,12 @@ fn project_ui(
                 .show_leaf_close_all_buttons(false)
                 .show_inside(ui, &mut viewer);
         });
+    // Requests views made while drawing: "Show on map" of a highlight,
+    // "Used in" rows (show the code).
+    if p.highlight.take_show() {
+        actions.push(Action::OpenMap);
+    }
+    if let Some((file, offset)) = march_studio_ui::shared::take_go_to(ui.ctx()) {
+        actions.push(Action::GoTo { file, offset });
+    }
 }
