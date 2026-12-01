@@ -186,6 +186,42 @@ fn event_conditions_script() {
 }
 
 #[test]
+fn spirit_basic_script() {
+    insta::assert_snapshot!(generated("spirit_basic", "common/ideas/corpus_ideas.txt"));
+}
+
+#[test]
+fn decisions_basic_script() {
+    let categories = generated(
+        "decisions_basic",
+        "common/decisions/categories/corpus_decision_categories.txt",
+    );
+    let decisions = generated("decisions_basic", "common/decisions/corpus_decisions.txt");
+    insta::assert_snapshot!(format!(
+        "# common/decisions/categories/corpus_decision_categories.txt\n{categories}\
+         # common/decisions/corpus_decisions.txt\n{decisions}"
+    ));
+}
+
+#[test]
+fn character_basic_script() {
+    let tagged = generated("character_basic", "common/characters/corpus_BEL.txt");
+    let untagged = generated("character_basic", "common/characters/corpus_characters.txt");
+    let start = generated("character_basic", "common/on_actions/corpus_on_actions.txt");
+    let loc = generated(
+        "character_basic",
+        "localisation/english/corpus_l_english.yml",
+    );
+    insta::assert_snapshot!(format!(
+        "# common/characters/corpus_BEL.txt\n{tagged}\
+         # common/characters/corpus_characters.txt\n{untagged}\
+         # common/on_actions/corpus_on_actions.txt\n{start}\
+         # localisation/english/corpus_l_english.yml\n{}",
+        loc.trim_start_matches('\u{feff}')
+    ));
+}
+
+#[test]
 fn invalid_examples_fail_with_their_code_and_write_nothing() {
     let mut failures = Vec::new();
     for file in examples("invalid") {

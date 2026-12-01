@@ -1,0 +1,35 @@
+// A decision category with a decision and a mission.
+decisionCategory BelgianPolitics for BEL {
+    name = "Belgian Politics"
+    desc = "Steer the government through the crisis."
+    icon = generic_political_actions
+    visible (stability < 70%)
+
+    decision ReformCabinet {
+        name = "Reform the Cabinet"
+        icon = generic_political_discourse
+        cost = 50
+        days = 30 days
+        fireOnlyOnce = true
+        available (!atWar)
+        modifiers { politicalPowerGain = 0.2 }
+        complete { stability += 5% }
+        remove { politicalPower += 25 }
+    }
+
+    decision GovernmentCrisis {
+        name = "Government Crisis"
+        missionDays = 60 days
+        isGood = false
+        activation (stability < 20%)
+        available (stability > 40%)
+        timeout { stability -= 10% }
+    }
+}
+
+event CrisisLooms for Country BEL {
+    title = "Crisis Looms"
+    option "Act now" {
+        activateMission(GovernmentCrisis)
+    }
+}

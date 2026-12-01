@@ -42,6 +42,14 @@ construct cap {
     lower with hook "cap"
 }
 
+construct buff for Country {
+    name id prefixed
+    field leader: LeaderTrait = brave
+    field traits: List<LeaderTrait> = []
+    block mods: modifier
+    lower with hook "buff"
+}
+
 construct statePlan for State {
     name id prefixed
     block plan: effect

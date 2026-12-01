@@ -129,6 +129,7 @@ fn construct_info(c: &ast::ConstructDecl, doc: String) -> ConstructInfo {
                 let mut k = match ctx {
                     Context::Effect => "effect".to_owned(),
                     Context::Trigger => "trigger".to_owned(),
+                    Context::Modifier => "modifier".to_owned(),
                 };
                 if let Some(s) = scope {
                     k.push_str(&format!(" in {}", type_text(s)));

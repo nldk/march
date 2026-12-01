@@ -2440,6 +2440,7 @@ dependencies = [
  "march-pdx",
  "march-preview",
  "march-project",
+ "march-sema",
  "march-syntax",
  "serde",
  "serde_json",

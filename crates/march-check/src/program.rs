@@ -207,6 +207,7 @@ impl<'a> Walker<'a> {
             match block {
                 IrBlock::Effect(effects) => self.effects(effects),
                 IrBlock::Trigger(t) => self.trigger(t),
+                IrBlock::Modifiers(_) => {}
             }
         }
         if let Some(LayoutHint::Below(x) | LayoutHint::RightOf(x) | LayoutHint::LeftOf(x)) =

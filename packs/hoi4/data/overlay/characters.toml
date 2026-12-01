@@ -1,0 +1,38 @@
+# Character data: enums for the `character` construct (packs/hoi4/lib/
+# character.march) and the effects/triggers that take characters.
+
+# Advisor slots (`character_slot` of common/idea_tags/00_idea.txt).
+[[enum]]
+name = "AdvisorSlot"
+values = [
+    ["politicalAdvisor", "political_advisor"],
+    ["theorist", "theorist"],
+    ["armyChief", "army_chief"],
+    ["navyChief", "navy_chief"],
+    ["airChief", "air_chief"],
+    ["highCommand", "high_command"],
+]
+
+[[enum]]
+name = "Gender"
+values = [["Male", "male"], ["Female", "female"]]
+
+# Values read from the installed game (`GameData::objects`, crates/march-hoi4/
+# src/game_enums.rs), named as in the game files. Without the game any name
+# is accepted with W0301.
+
+# Sub-ideologies: `types` of common/ideologies/*.txt (`conservatism`).
+[[enum]]
+name = "SubIdeology"
+objects = "SubIdeology"
+
+# Country leader and advisor traits: `leader_traits` of
+# common/country_leader/*.txt.
+[[enum]]
+name = "LeaderTrait"
+objects = "LeaderTrait"
+
+# Army and navy leader traits: `leader_traits` of common/unit_leader/*.txt.
+[[enum]]
+name = "UnitLeaderTrait"
+objects = "UnitLeaderTrait"

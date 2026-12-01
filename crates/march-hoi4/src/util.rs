@@ -3,7 +3,7 @@
 use crate::{COMPARE_OPS, VARIABLES};
 use march_codegen::{LowerCtx, lower_effects, lower_trigger};
 use march_ir::LoweringInput;
-use march_ir::ir::{IrArg, IrBlock, IrClause, IrDecl, IrLoc};
+use march_ir::ir::{IrArg, IrBlock, IrClause, IrDecl, IrLoc, IrScopeRef};
 use march_pdx::{Fixed, PdxNode, PdxValue};
 
 pub(crate) fn ctx() -> LowerCtx<'static> {
@@ -89,6 +89,7 @@ pub(crate) fn block_nodes(decl: &IrDecl, name: &str) -> Option<Vec<PdxNode>> {
     match decl.blocks.get(name)? {
         IrBlock::Effect(e) => Some(lower_effects(e, &ctx())),
         IrBlock::Trigger(t) => Some(lower_trigger(t, &ctx())),
+        IrBlock::Modifiers(m) => Some(march_codegen::lower_modifiers(m)),
     }
 }
 
@@ -118,4 +119,39 @@ pub(crate) fn loc_text(
         span: typed.span,
     });
     Some(text.clone())
+}
+
+/// `key = { original_tag = TAG <clause> }`: the `for` tag (vanilla writes
+/// `original_tag` in `allowed`) and the trigger clause; `None` when both
+/// are absent.
+pub(crate) fn allowed_block(decl: &IrDecl, clause: &str, key: &str) -> Option<PdxNode> {
+    let mut nodes = Vec::new();
+    if let Some(IrScopeRef::Literal(tag)) = &decl.for_target {
+        nodes.push(kv("original_tag", ident(tag.clone())));
+    }
+    nodes.extend(trigger_clause(decl, clause).unwrap_or_default());
+    (!nodes.is_empty()).then(|| block(key, nodes))
+}
+
+/// Localisation `<id>` (field `name`) and `<id>_desc` (field `desc`, when
+/// not empty): the keys the game reads for ideas, decisions and their
+/// categories.
+pub(crate) fn name_and_desc(input: &LoweringInput, decl: &IrDecl) -> Vec<IrLoc> {
+    let id = &decl.generated_id;
+    let mut loc = Vec::new();
+    if let Some(name) = crate::focus::field_text(&input.loc, decl, "name") {
+        loc.push(IrLoc {
+            key: id.clone(),
+            ..name
+        });
+    }
+    if let Some(desc) =
+        crate::focus::field_text(&input.loc, decl, "desc").filter(|d| !d.text.is_empty())
+    {
+        loc.push(IrLoc {
+            key: format!("{id}_desc"),
+            ..desc
+        });
+    }
+    loc
 }

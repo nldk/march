@@ -555,6 +555,7 @@ impl<'a> Formatter<'a> {
                 let c = match ctx {
                     Context::Effect => "effect",
                     Context::Trigger => "trigger",
+                    Context::Modifier => "modifier",
                 };
                 let mut s = format!("block {}: {c}", name.text);
                 if let Some(t) = scope {
