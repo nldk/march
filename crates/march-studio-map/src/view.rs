@@ -266,8 +266,8 @@ impl MapView {
         }
     }
 
-    /// Eases the camera to show these provinces.
-    pub fn fly_to(&mut self, provinces: &[ProvinceId]) {
+    /// Eases (or jumps) the camera to show these provinces.
+    pub fn fly_to(&mut self, provinces: &[ProvinceId], instant: bool) {
         let Some(map) = self.map() else {
             return;
         };
@@ -286,7 +286,7 @@ impl MapView {
             && self.view.is_positive()
         {
             let b = b.expand(b.size().max_elem() * 0.6 + 8.0);
-            self.camera.fit(self.view, b, false);
+            self.camera.fit(self.view, b, instant);
         }
     }
 
