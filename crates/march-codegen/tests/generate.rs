@@ -606,3 +606,120 @@ fn files_without_merge_depth_keep_repeated_blocks() {
     ]));
     assert_eq!(file(&out, "other/m.txt").matches("ideas = {").count(), 2);
 }
+
+fn var(
+    name: &str,
+    scope: &str,
+    ty: march_ir::types::Type,
+    default: PdxValue,
+) -> march_ir::ir::IrVar {
+    march_ir::ir::IrVar {
+        name: name.into(),
+        scope: scope.into(),
+        ty,
+        default: IrArg::Const(default),
+        span: sp(0, 1),
+    }
+}
+
+#[test]
+fn variable_defaults_are_set_when_a_game_starts() {
+    use march_ir::types::{Type, UnitKind};
+    let mut inp = input(vec![]);
+    inp.vars = vec![
+        var(
+            "m__a",
+            "Thing",
+            Type::Fixed(UnitKind::Percent),
+            fixed("0.1"),
+        ),
+        var(
+            "m__zero",
+            "Thing",
+            Type::Int(UnitKind::None),
+            PdxValue::Int(0),
+        ),
+        var("m__p", "Place", Type::Int(UnitKind::None), PdxValue::Int(3)),
+        var("m__b", "Thing", Type::Int(UnitKind::None), PdxValue::Int(5)),
+        var("m__on", "Thing", Type::Bool, ident("yes")),
+        var("m__off", "Thing", Type::Bool, ident("no")),
+    ];
+    let out = generate(&inp, &registry(), &TestPack::with_startup());
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    // Grouped per scope type in declaration order; zero defaults are the
+    // game's own; Bool `true` is the number 1.
+    assert_eq!(
+        file(&out, "start/m_start.txt"),
+        "hooks = {\n\ton_start = {\n\t\trun = {\n\
+         \t\t\tevery_thing = {\n\
+         \t\t\t\tset_var = {\n\t\t\t\t\tm__a = 0.1\n\t\t\t\t}\n\
+         \t\t\t\tset_var = {\n\t\t\t\t\tm__b = 5\n\t\t\t\t}\n\
+         \t\t\t\tset_var = {\n\t\t\t\t\tm__on = 1\n\t\t\t\t}\n\
+         \t\t\t}\n\
+         \t\t\tevery_place = {\n\
+         \t\t\t\tset_var = {\n\t\t\t\t\tm__p = 3\n\t\t\t\t}\n\
+         \t\t\t}\n\
+         \t\t}\n\t}\n}\n"
+    );
+}
+
+/// A lowering writing the pack's startup blocks (HOI4: `recruitAtStart`
+/// characters in `on_startup`) merges into the variable initialiser, so the
+/// file keeps one wrapper; source map lines stay exact.
+#[test]
+fn lowerings_merge_into_the_startup_blocks() {
+    use march_ir::types::{Type, UnitKind};
+    let mut inp = input(vec![lowered(
+        "start/m_start.txt",
+        vec![block(
+            "hooks",
+            vec![block(
+                "on_start",
+                vec![block(
+                    "run",
+                    vec![PdxNode::new("recruit", PdxValue::Ident("x".into()))],
+                )],
+            )],
+        )],
+        sp(70, 80),
+    )]);
+    inp.vars = vec![var(
+        "m__b",
+        "Thing",
+        Type::Int(UnitKind::None),
+        PdxValue::Int(5),
+    )];
+    let out = generate(&inp, &registry(), &TestPack::with_startup());
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    assert_eq!(
+        file(&out, "start/m_start.txt"),
+        "hooks = {\n\ton_start = {\n\t\trun = {\n\
+         \t\t\tevery_thing = {\n\
+         \t\t\t\tset_var = {\n\t\t\t\t\tm__b = 5\n\t\t\t\t}\n\
+         \t\t\t}\n\
+         \t\t\trecruit = x\n\
+         \t\t}\n\t}\n}\n"
+    );
+    let map: Vec<(u32, u32)> = out
+        .source_map
+        .entries
+        .iter()
+        .filter(|e| e.out_file == "start/m_start.txt")
+        .map(|e| (e.out_line, e.src_start))
+        .collect();
+    assert!(map.contains(&(9, 70)), "{map:?}");
+}
+
+#[test]
+fn no_startup_file_without_nonzero_defaults() {
+    use march_ir::types::{Type, UnitKind};
+    let mut inp = input(vec![]);
+    inp.vars = vec![var(
+        "m__z",
+        "Thing",
+        Type::Int(UnitKind::None),
+        PdxValue::Int(0),
+    )];
+    let out = generate(&inp, &registry(), &TestPack::with_startup());
+    assert!(paths(&out).is_empty(), "{:?}", paths(&out));
+}

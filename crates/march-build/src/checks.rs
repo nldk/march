@@ -135,7 +135,7 @@ pub fn test_log_path(pack: &dyn GamePack) -> Option<PathBuf> {
 }
 
 fn canonical(p: &Path) -> PathBuf {
-    fs::canonicalize(p).unwrap_or_else(|_| p.to_owned())
+    dunce::canonicalize(p).unwrap_or_else(|_| p.to_owned())
 }
 
 impl Session<'_> {

@@ -4,7 +4,9 @@
 use march_codegen::{LowerCtx, lower_effects};
 use march_diagnostics::{Diagnostic, FileId, Span};
 use march_gamepack::data::{PackData, PackError};
-use march_gamepack::{GameData, GamePack, LoweringHook, Os, OutputKind, VariableSyntax};
+use march_gamepack::{
+    GameData, GamePack, LoweringHook, Os, OutputKind, StartupEffects, VariableSyntax,
+};
 use march_ir::ir::{IrBlock, IrLoc, OutputFile};
 use march_ir::{LoweringInput, LoweringOutput};
 use march_pdx::{Fixed, PdxNode, PdxOp, PdxValue, write_script};
@@ -90,6 +92,7 @@ impl LoweringHook for WidgetHook {
 pub struct TestPack {
     data: PackData,
     hook: WidgetHook,
+    startup: bool,
 }
 
 impl TestPack {
@@ -97,6 +100,23 @@ impl TestPack {
         TestPack {
             data: PackData::default(),
             hook: WidgetHook,
+            startup: false,
+        }
+    }
+
+    /// Runs effects when a game starts (`start/<mod_id>_start.txt`,
+    /// `hooks = { on_start = { run = { … } } }`); scopes `Thing`
+    /// (`every_thing`) and `Place` (`every_place`).
+    pub fn with_startup() -> Self {
+        let data = PackData::from_toml(
+            "[[scope]]\nname = \"Thing\"\ngame_name = \"THING\"\nevery_effect = \"every_thing\"\n\
+             [[scope]]\nname = \"Place\"\ngame_name = \"PLACE\"\nevery_effect = \"every_place\"\n",
+        )
+        .unwrap();
+        TestPack {
+            data,
+            hook: WidgetHook,
+            startup: true,
         }
     }
 }
@@ -139,8 +159,21 @@ impl GamePack for TestPack {
     fn compare_ops(&self) -> &[PdxOp] {
         &OPS
     }
-    /// `db/` files wrap their entries two levels deep (`ideas = { country = { … } }`).
+    /// `db/` files wrap their entries two levels deep (`ideas = { country = { … } }`);
+    /// `start/` files three (`hooks = { on_start = { run = { … } } }`).
     fn merge_depth(&self, path: &str) -> usize {
-        if path.starts_with("db/") { 2 } else { 0 }
+        if path.starts_with("db/") {
+            2
+        } else if path.starts_with("start/") {
+            3
+        } else {
+            0
+        }
+    }
+    fn startup_effects(&self, mod_id: &str) -> Option<StartupEffects> {
+        self.startup.then(|| StartupEffects {
+            path: format!("start/{mod_id}_start.txt"),
+            blocks: vec!["hooks".into(), "on_start".into(), "run".into()],
+        })
     }
 }

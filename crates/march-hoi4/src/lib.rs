@@ -26,13 +26,14 @@ pub use docs::{
     default_cache_dir, parse_docs, parse_modifiers, parse_values, scope_name, sync_generated,
 };
 pub use install::library_paths;
-pub use manifest::{ModDirs, PackManifest};
+pub use manifest::{ModDirs, PackManifest, StartupFile};
 
 use march_diagnostics::Diagnostic;
 use march_gamepack::checks::CheckRules;
 use march_gamepack::data::{PackData, PackError};
 use march_gamepack::{
-    GameData, GamePack, GeneratedLayer, LoweringHook, Os, OutputKind, VariableSyntax,
+    GameData, GamePack, GeneratedLayer, LoweringHook, Os, OutputKind, StartupEffects,
+    VariableSyntax,
 };
 use march_ir::ir::{IrDecl, IrLoc};
 use march_pdx::PdxOp;
@@ -178,7 +179,10 @@ impl GamePack for Hoi4Pack {
             Os::Windows => &dirs.windows,
             Os::MacOs => &dirs.macos,
         };
-        Some(install::home()?.join(rel))
+        // On Windows `Documents/…` follows the Documents known folder (it
+        // may be redirected, e.g. into OneDrive), as the game does.
+        let user = march_gamepack::platform::UserDirs::current();
+        march_gamepack::platform::resolve_user_path(rel, &user)
     }
 
     fn detect_install(&self) -> Option<PathBuf> {
@@ -288,6 +292,16 @@ impl GamePack for Hoi4Pack {
 
     fn asset_spec(&self) -> Option<march_assets::AssetSpec> {
         Some(assets::spec())
+    }
+
+    /// `pack.toml [startup]`: `on_actions = { on_startup = { effect = { … } } }`
+    /// in `common/on_actions/<mod_id>_on_actions.txt`.
+    fn startup_effects(&self, mod_id: &str) -> Option<StartupEffects> {
+        let s = self.manifest.startup.as_ref()?;
+        Some(StartupEffects {
+            path: s.path.replace("{mod_id}", mod_id),
+            blocks: s.blocks.clone(),
+        })
     }
 
     /// The 1936 map: `map/`, `history/states`, country tags and colours.

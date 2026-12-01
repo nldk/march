@@ -234,6 +234,12 @@ variables, comparisons. They are runtime. Their type is the property's
 - A property with no linked game value (HOI4: `manpower`, whose game
   variable may overflow) is **E0309** in these positions; the message
   names the property and what is missing.
+- **Another scope's `extend` variable** (`BEL.readiness`,
+  `root.readiness`, `capital.supply`) is read the same way: written
+  `BEL.m__readiness` / `ROOT.m__readiness` where the game reads a variable
+  (`IrArg::ScopedVar`, as vanilla reads `RAJ.RAJ_agrarian_society_…`),
+  copied inside the scope behind links or a deep `PREV` chain, and copied
+  into a temporary for an effect parameter.
 
 **Runtime values in conditions.** Conditions cannot run effects, so in
 trigger context (conditions, trigger blocks, `trigger` function bodies)
@@ -494,9 +500,19 @@ class_entry = function | const_decl | body_entry ;
 extend      = "extend" type "{" { "var" ident ":" type [ "=" expr ] | function } "}" ;
 ```
 - `var` declares a persistent Paradox variable stored on every scope of that
-  type (name: `<mod_id>__<var>`). The game starts every variable at 0, so
-  the default, when given, must be zero (`0`, `0%`, `0 days`, `false`);
-  anything else is E0311 (v1 has no variable initialiser).
+  type (name: `<mod_id>__<var>`). The game starts every variable at 0. A
+  non-zero default (compile-time constant) is set when a **new game
+  starts**: code generation writes the pack's startup effects
+  (contract 2 §6 `startup_effects`) running the scope type's
+  `every_effect` (contract 2 §4.1) over `set` effects, one per variable,
+  grouped per scope type in declaration order; `true` is written `1`.
+  When the pack has no startup effects or the scope type no
+  `every_effect` (HOI4: `Character`), a non-zero default is **E0311**.
+  Limits: games already running (a save from before the mod or the
+  variable existed) keep 0, and so do objects that appear later (HOI4:
+  released or civil-war countries); a game cannot tell a loaded save from
+  a new one, and setting it later would overwrite values the mod set
+  meanwhile.
 - Functions inside `extend` are methods; `this` is the extended scope.
   `BEL.mobilize(2)`.
 
@@ -520,7 +536,11 @@ extern         = "extern" ident ident [ "=" string ] [ ":" type ] ;
   game-side name (default: same as the MARCH name). `: Type` gives the scope
   type a flag/variable lives on, or the scope an event is for (`extern
   event KrRiot = "kr.456": State`, which makes `fire` choose the state
-  event effect, contract 2 §4.2 `ref_match`). Externs are never prefixed.
+  event effect, contract 2 §4.2 `ref_match`). Instead of a type, the name
+  of a `Bool` field of the construct that defines the kind says that
+  field is true: `extern event KrNews = "kr.5": news` is a news event
+  (`fire` writes `news_event`). A name after `:` that is neither a type
+  nor such a field is E0201. Externs are never prefixed.
 
 ## 10. Expressions
 

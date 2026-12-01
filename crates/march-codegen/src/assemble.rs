@@ -6,7 +6,7 @@ use crate::{CodegenInput, CodegenOutput, GeneratedFile, Item};
 use march_diagnostics::{Diagnostic, Span};
 use march_gamepack::{GamePack, OutputKind};
 use march_ir::construct::{ConstructRegistry, Lowering};
-use march_ir::ir::{IrDecl, IrLoc, OutputFile};
+use march_ir::ir::{IrArg, IrDecl, IrEffect, IrLoc, OutputFile};
 use march_ir::{LoweringInput, LoweringOutput};
 use march_pdx::{LocFile, PdxNode, PdxValue, line_count, write_loc, write_script};
 use march_project::paths::{SourceMap, SourceMapEntry};
@@ -34,6 +34,15 @@ pub fn generate(
 
     let mut files: BTreeMap<String, FileAcc> = BTreeMap::new();
     let mut loc = LocAcc::default();
+
+    // First, so lowerings writing the same startup blocks (a pack's
+    // start-of-game on-action) merge into it (`GamePack::merge_depth`).
+    if let Some((path, nodes)) = startup_node(input, pack, &ctx) {
+        let acc = files.entry(path).or_default();
+        for node in &nodes {
+            acc.push_spanned(node);
+        }
+    }
 
     for item in &input.items {
         match item {
@@ -172,6 +181,78 @@ pub fn generate(
         functions: plan.decisions().clone(),
         loc: default_loc,
         diagnostics: diags,
+    }
+}
+
+/// The start-of-game initialiser of `extend` variables with a non-zero
+/// default: per scope type (in declaration order) the pack's
+/// `every_effect` over `set` effects, nested in the pack's
+/// [`StartupEffects`](march_gamepack::StartupEffects) blocks. `None` when
+/// nothing needs setting or the pack cannot run startup effects (the
+/// checker reported E0311 then).
+fn startup_node(
+    input: &CodegenInput,
+    pack: &dyn GamePack,
+    ctx: &LowerCtx,
+) -> Option<(String, Vec<SNode>)> {
+    let vars: Vec<_> = input.vars.iter().filter(|v| v.needs_init()).collect();
+    let startup = pack.startup_effects(&input.mod_id)?;
+    let mut groups: Vec<(&str, Vec<IrEffect>)> = Vec::new();
+    for v in vars {
+        let value = match &v.default {
+            // Variables are numbers: `true` is 1.
+            IrArg::Const(PdxValue::Ident(s)) if s == "yes" => IrArg::Const(PdxValue::Int(1)),
+            other => other.clone(),
+        };
+        let set = IrEffect::SetVar {
+            name: v.name.clone(),
+            value,
+            span: v.span,
+        };
+        match groups.iter_mut().find(|(s, _)| *s == v.scope) {
+            Some((_, effects)) => effects.push(set),
+            None => groups.push((&v.scope, vec![set])),
+        }
+    }
+    let effects: Vec<IrEffect> = groups
+        .into_iter()
+        .filter_map(|(scope, body)| {
+            let every = pack
+                .data()
+                .scopes
+                .iter()
+                .find(|s| s.name == scope)?
+                .every_effect
+                .clone()?;
+            let span = body.first().map(effect_span)?;
+            Some(IrEffect::Iterate {
+                effect_form: every,
+                filter: None,
+                body,
+                span,
+            })
+        })
+        .collect();
+    if effects.is_empty() {
+        return None;
+    }
+    let mut node = lower_effects_spanned(&effects, ctx);
+    for key in startup.blocks.iter().rev() {
+        node = vec![SNode::block(key.clone(), node, None)];
+    }
+    Some((startup.path, node))
+}
+
+fn effect_span(e: &IrEffect) -> Span {
+    match e {
+        IrEffect::Call { span, .. }
+        | IrEffect::If { span, .. }
+        | IrEffect::Scoped { span, .. }
+        | IrEffect::Iterate { span, .. }
+        | IrEffect::SetVar { span, .. }
+        | IrEffect::VarOp { span, .. }
+        | IrEffect::CallScripted { span, .. }
+        | IrEffect::Raw { span, .. } => *span,
     }
 }
 

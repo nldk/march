@@ -135,6 +135,7 @@ pub fn lower_arg(arg: &IrArg, ctx: &LowerCtx) -> PdxValue {
                 .collect(),
         ),
         IrArg::GameValue { name, scope } => PdxValue::Ident(game_value(name, scope.as_ref(), ctx)),
+        IrArg::ScopedVar { name, scope } => PdxValue::Ident(game_value(name, Some(scope), ctx)),
     }
 }
 

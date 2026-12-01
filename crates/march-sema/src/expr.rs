@@ -1577,17 +1577,6 @@ impl<'a> Checker<'a> {
                 }
             },
             TKind::Var { name, scope } => {
-                if scope
-                    .as_ref()
-                    .is_some_and(|s| !s.chain(cx.depth()).is_empty())
-                {
-                    self.error(
-                        codes::RUNTIME_MATH,
-                        "a variable of another scope cannot be used here; copy it into a `var` first",
-                        span,
-                    );
-                    return None;
-                }
                 if !accepts_var {
                     self.error(
                         codes::NOT_CONST,
@@ -1596,7 +1585,21 @@ impl<'a> Checker<'a> {
                     );
                     return None;
                 }
-                Some(IrArg::Var(name.clone()))
+                match scope {
+                    // Another scope's variable: a parameter reads `var:`
+                    // references of the current scope, so it gets a copy.
+                    Some(sv) if !sv.chain(cx.depth()).is_empty() => {
+                        match self.scoped_var_read(cx, name, sv, span) {
+                            (arg @ IrArg::ScopedVar { .. }, _) => {
+                                let tmp = self.new_temp(cx);
+                                self.emit_set(cx, &[], &tmp, arg, span);
+                                Some(IrArg::Var(tmp))
+                            }
+                            (arg, _) => Some(arg),
+                        }
+                    }
+                    _ => Some(IrArg::Var(name.clone())),
+                }
             }
             TKind::Prop { .. } | TKind::GameValue { .. } => {
                 if let Some(Err(())) = self.game_read(v) {

@@ -18,6 +18,8 @@ insta = { version = "1", features = ["json"] }
 unicode-normalization = "0.1"
 image = { version = "0.25", default-features = false, features = ["png", "tga"] }
 ddsfile = "0.6"
+texpresso = "2.0.2"
+bcdec_rs = "0.2.1"
 csv = "1"
 march-diagnostics = { path = "crates/march-diagnostics" }
 march-syntax = { path = "crates/march-syntax" }
@@ -39,6 +41,10 @@ lsp-server = "0.7"
 lsp-types = "0.95"
 march-lsp = { path = "crates/march-lsp" }
 march-driver = { path = "crates/march-driver" }
+dirs = "6"
+dunce = "1"
+windows-registry = "0.6"
+anstyle-query = "1"
 march-map = { path = "crates/march-map" }
 eframe = { version = "0.37", default-features = false, features = ["wgpu", "default_fonts", "persistence", "x11", "wayland", "accesskit"] }
 egui = "0.37"

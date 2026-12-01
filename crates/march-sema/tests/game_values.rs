@@ -314,6 +314,71 @@ fn temporaries_are_registered() {
     );
 }
 
+// ---- another scope's `extend` variable ------------------------------------
+//
+// Vanilla reads other scopes' variables as `<scope>.<name>` where the game
+// reads a variable (`events/*.txt`: `set_variable = { x =
+// RAJ.RAJ_agrarian_society_mobilization_speed }`, `check_variable = {
+// ETH.ETH_war_escalation_level > 1 }`).
+
+#[test]
+fn other_scope_variable_in_arithmetic() {
+    assert_eq!(
+        opt("readiness += BEL.readiness * 2"),
+        flat(
+            "set_variable = { global.m__tmp_1 = BEL.m__readiness }
+             multiply_variable = { global.m__tmp_1 = 2 }
+             add_to_variable = { m__readiness = var:global.m__tmp_1 }"
+        )
+    );
+    assert_eq!(
+        opt("readiness = root.readiness"),
+        flat("set_variable = { m__readiness = ROOT.m__readiness }")
+    );
+}
+
+#[test]
+fn other_scope_variable_as_an_effect_parameter() {
+    // Effect parameters read `var:` references: copied first.
+    assert_eq!(
+        opt("warSupport += BEL.readiness"),
+        flat(
+            "set_variable = { global.m__tmp_1 = BEL.m__readiness }
+             add_war_support = var:global.m__tmp_1"
+        )
+    );
+}
+
+#[test]
+fn other_scope_variable_through_a_link() {
+    let out = run(&format!(
+        "extend State {{\n    var supply: Int = 0\n}}\n{}",
+        in_option("politicalPower += capital.supply * 10")
+    ));
+    assert_clean(&out);
+    assert_eq!(
+        effects_script(option_effects(&out, "m.1")),
+        flat(
+            "capital_scope = { set_variable = { global.m__tmp_1 = var:m__supply } }
+             multiply_variable = { global.m__tmp_1 = 10 }
+             add_political_power = var:global.m__tmp_1"
+        )
+    );
+}
+
+#[test]
+fn other_scope_variable_in_a_condition() {
+    assert_eq!(
+        when("readiness > BEL.readiness"),
+        "check_variable = { m__readiness > BEL.m__readiness }"
+    );
+    has(
+        &when("stability > BEL.readiness * 2"),
+        "set_temp_variable = { m__tmp_1 = BEL.m__readiness }
+         multiply_temp_variable = { m__tmp_1 = 2 }",
+    );
+}
+
 // ---- errors ----------------------------------------------------------------
 
 #[test]

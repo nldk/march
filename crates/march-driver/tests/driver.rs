@@ -287,3 +287,22 @@ fn copy_dir(from: &Path, to: &Path) {
         }
     }
 }
+
+/// The editor's check reports what `march check` reports about the
+/// program (lints), on top of what `check_project` finds.
+#[test]
+fn check_project_full_adds_lints() {
+    let tmp = tempfile::tempdir().unwrap();
+    let pack = Hoi4Pack::bundled().unwrap();
+    let (project, variant) = load(tmp.path(), &[("src/main.march", EVENT)], &pack);
+    let game = march_gamepack::GameData::default();
+    let assets = march_build::compiler::BuiltAssets::default();
+    let plain = march_driver::check_project(&project, &variant, &pack, game.clone(), &assets);
+    let full = march_driver::check_project_full(&project, &variant, &pack, game, &assets);
+    let codes = |c: &march_driver::Checked| -> Vec<&str> {
+        c.all_diagnostics().iter().map(|d| d.code).collect()
+    };
+    assert!(!codes(&plain).contains(&"W1101"), "{:?}", codes(&plain));
+    assert!(codes(&full).contains(&"W1101"), "{:?}", codes(&full));
+    assert!(!full.has_errors());
+}
