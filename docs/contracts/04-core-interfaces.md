@@ -142,6 +142,13 @@ snippets) is track E/H's job; `LineIndex` maps offsets to line/column.
   `TempOp` are trigger-side temporaries for arithmetic inside conditions
   (`VariableSyntax::temp_*`). `march-check` records temporaries as variable
   writes and never game values (contract 1 §5.3).
+- `ir::IrArg::ScopedVar { name, scope }` — another scope's variable read
+  where the game reads variables (`BEL.m__readiness`); `march-check`
+  records it as a read of `name`.
+- `ir::IrVar` (`CheckOutput::vars`, `CodegenInput::vars`) — an `extend`
+  variable; `needs_init()` when its default is not 0/`no`: code generation
+  sets it in `GamePack::startup_effects` (contract 2 §6) and `march-check`
+  counts that as a write (W1103).
 - `construct::ConstructRegistry::resolve(namespace_path, keyword)` — searches
   namespaces in order. In v1 the path is just `[pack_id]`.
 
@@ -163,7 +170,7 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E0107 | top-level raw block without `@file` | 1 §10 |
 | E0108 | number literal too large (does not fit in 64 bits) | 1 §2.4 |
 | E0109 | code nested too deeply (more than 100 levels of expressions, statements, bodies or items); the rest of the file is not parsed | 1 |
-| E0201 | unknown name | 1 |
+| E0201 | unknown name (also an `extern … : x` whose `x` is neither a type nor a `Bool` field of the kind's construct) | 1, 1 §9.3 |
 | W0201 | project module shadows a library name | 1 §3.1 |
 | E0301 | effect/trigger/property not valid in this scope | 1 §7 |
 | E0302 | type mismatch | 1 §5 |
