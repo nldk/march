@@ -1,0 +1,6 @@
+//! The shell's own panels.
+
+pub mod console;
+pub mod hierarchy;
+pub mod project;
+pub mod scene;

@@ -11,7 +11,9 @@ use march_edit::{DeclInfo, DeclPath};
 use march_studio_ui::Selection;
 
 #[derive(Default)]
-pub struct Views;
+pub struct Views {
+    _private: (),
+}
 
 fn decl_text(cx: &ViewCx<'_>, info: &DeclInfo) -> String {
     cx.ws

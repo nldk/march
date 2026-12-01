@@ -52,6 +52,8 @@ pub enum LineKind {
 /// Where a group of diagnostics came from (the Console keeps one list each).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DiagSource {
+    /// The Studio's own check while editing.
+    Live,
     Build,
     GameLog,
 }
@@ -270,21 +272,24 @@ pub fn run_job(req: &JobRequest, tc: &Toolchain, emit: &mut dyn FnMut(JobEvent))
     let force = match req.kind {
         JobKind::Check => return run.done("No errors."),
         JobKind::Build => {
-            return run.done(format!("Built `{variant}` → {}", report.mod_dir.display()));
+            return run.done(format!(
+                "Built `{variant}` into {}",
+                report.mod_dir.display()
+            ));
         }
         JobKind::Play { force } => force,
         _ => unreachable!(),
     };
     run.line(
         LineKind::Info,
-        format!("Built `{variant}` → {}", report.mod_dir.display()),
+        format!("Built `{variant}` into {}", report.mod_dir.display()),
     );
 
     let mod_dir = match session.mod_dir(req.mod_dir.as_deref()) {
         Ok(d) => d,
         Err(_) => {
             return run.fail(
-                "The game's mod folder is not known on this system: set it in Settings → Mod folder.",
+                "The game's mod folder is not known on this system: set it in Settings (Mod folder).",
             );
         }
     };
@@ -380,7 +385,7 @@ fn preview(session: &Session, tc: &Toolchain, run: &mut Run<'_>) {
         return run.fail(format!("Cannot write {}: {e}", path.display()));
     }
     let _ = tc.launcher.open(&path);
-    run.done(format!("Preview → {}", path.display()));
+    run.done(format!("Preview written to {}", path.display()));
 }
 
 /// Runs `req` on a worker thread; events arrive on the receiver.

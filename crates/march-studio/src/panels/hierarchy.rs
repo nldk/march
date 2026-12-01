@@ -1,0 +1,489 @@
+//! The Hierarchy: declarations grouped by construct keyword (the pack's
+//! groups first), functions and classes, tests, then the source files.
+//! Search filter, unsaved dots, context menus to create and delete.
+
+use crate::actions::Action;
+use crate::icons;
+use crate::kit;
+use crate::packs::StudioPackInfo;
+use crate::seams::Workspace;
+use egui::{RichText, Ui};
+use march_edit::{DeclInfo, EditOp};
+use march_studio_ui::Selection;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+
+/// Keywords shown under "Functions & classes".
+const CODE_KEYWORDS: &[&str] = &[
+    "fn", "function", "effect", "trigger", "comptime", "class", "extend",
+];
+const TEST_KEYWORD: &str = "test";
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct HierarchyGroup {
+    /// Stable id (the keyword, or `#code` / `#tests`).
+    pub id: String,
+    pub label: String,
+    pub icon: &'static str,
+    pub items: Vec<DeclInfo>,
+    /// Template for "New …" (pack groups only).
+    pub new: Option<(String, String)>,
+}
+
+/// "focusTree" → "Focus trees", "spirit" → "Spirits", "ability" → "Abilities".
+pub fn humanize(keyword: &str) -> String {
+    let mut words = String::new();
+    for (i, c) in keyword.chars().enumerate() {
+        if c.is_uppercase() && i > 0 {
+            words.push(' ');
+            words.extend(c.to_lowercase());
+        } else if c == '_' {
+            words.push(' ');
+        } else if i == 0 {
+            words.extend(c.to_uppercase());
+        } else {
+            words.push(c);
+        }
+    }
+    if let Some(stem) = words.strip_suffix('y')
+        && !stem.ends_with(['a', 'e', 'i', 'o', 'u'])
+    {
+        format!("{stem}ies")
+    } else if words.ends_with(['s', 'x']) || words.ends_with("ch") || words.ends_with("sh") {
+        format!("{words}es")
+    } else {
+        format!("{words}s")
+    }
+}
+
+fn matches(d: &DeclInfo, filter: &str) -> bool {
+    filter.is_empty() || d.name.to_lowercase().contains(&filter.to_lowercase())
+}
+
+/// Groups for the Hierarchy. Pack groups are always present (possibly
+/// empty, so they can offer "New …"); the others only when they have items
+/// after filtering.
+pub fn group_decls(decls: &[DeclInfo], info: &StudioPackInfo, filter: &str) -> Vec<HierarchyGroup> {
+    let filter = filter.trim();
+    let mut groups: Vec<HierarchyGroup> = info
+        .groups
+        .iter()
+        .map(|g| HierarchyGroup {
+            id: g.keyword.to_owned(),
+            label: g.label.to_owned(),
+            icon: g.icon,
+            items: Vec::new(),
+            new: Some((g.noun.to_owned(), g.template.to_owned())),
+        })
+        .collect();
+    let mut others: Vec<HierarchyGroup> = Vec::new();
+    let mut code = HierarchyGroup {
+        id: "#code".into(),
+        label: "Functions & classes".into(),
+        icon: icons::FUNCTION,
+        items: Vec::new(),
+        new: None,
+    };
+    let mut tests = HierarchyGroup {
+        id: "#tests".into(),
+        label: "Tests".into(),
+        icon: icons::FLASK,
+        items: Vec::new(),
+        new: None,
+    };
+    for d in decls.iter().filter(|d| matches(d, filter)) {
+        let kw = d.keyword.as_str();
+        if let Some(g) = groups.iter_mut().find(|g| g.id == kw) {
+            g.items.push(d.clone());
+        } else if CODE_KEYWORDS.contains(&kw) {
+            code.items.push(d.clone());
+        } else if kw == TEST_KEYWORD {
+            tests.items.push(d.clone());
+        } else if let Some(g) = others.iter_mut().find(|g| g.id == kw) {
+            g.items.push(d.clone());
+        } else {
+            others.push(HierarchyGroup {
+                id: kw.to_owned(),
+                label: humanize(kw),
+                icon: icons::CUBE,
+                items: vec![d.clone()],
+                new: None,
+            });
+        }
+    }
+    others.sort_by(|a, b| a.label.cmp(&b.label));
+    groups.extend(others);
+    groups.extend([code, tests].into_iter().filter(|g| !g.items.is_empty()));
+    groups
+}
+
+#[derive(Default)]
+pub struct HierarchyState {
+    pub filter: String,
+    collapsed: HashSet<String>,
+}
+
+fn new_decl_file(group: &HierarchyGroup, ws: &Workspace) -> PathBuf {
+    if let Some(first) = group.items.first() {
+        return first.path.file.clone();
+    }
+    let main = Path::new("src/main.march");
+    if ws.document(main).is_some() {
+        return main.to_owned();
+    }
+    ws.documents()
+        .next()
+        .map_or_else(|| main.to_owned(), |d| d.path.clone())
+}
+
+fn file_dirty(ws: &Workspace, file: &Path) -> bool {
+    ws.document(file).is_some_and(|d| d.dirty)
+}
+
+pub fn ui(
+    ui: &mut Ui,
+    st: &mut HierarchyState,
+    ws: &Workspace,
+    selection: &Selection,
+    info: &StudioPackInfo,
+    actions: &mut Vec<Action>,
+) {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(icons::MAGNIFYING_GLASS).color(kit::weak(ui)));
+        ui.add(
+            egui::TextEdit::singleline(&mut st.filter)
+                .hint_text("Filter by name")
+                .desired_width(f32::INFINITY),
+        );
+    });
+    ui.add_space(4.0);
+    let decls = ws.decls();
+    let groups = group_decls(&decls, info, &st.filter);
+    egui::ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 1.0;
+            for group in &groups {
+                group_ui(ui, st, ws, selection, group, actions);
+            }
+            files_ui(ui, st, ws, selection, actions);
+        });
+}
+
+fn header(
+    ui: &mut Ui,
+    st: &mut HierarchyState,
+    id: &str,
+    icon: &str,
+    label: &str,
+    count: usize,
+) -> egui::Response {
+    let open = !st.collapsed.contains(id) || !st.filter.trim().is_empty();
+    let caret = if open {
+        icons::CARET_DOWN
+    } else {
+        icons::CARET_RIGHT
+    };
+    let resp = kit::list_row(
+        ui,
+        0.0,
+        false,
+        caret,
+        &format!("{icon}  {label}"),
+        Some(&count.to_string()),
+        false,
+    );
+    if resp.clicked() && !st.collapsed.remove(id) {
+        st.collapsed.insert(id.to_owned());
+    }
+    resp
+}
+
+fn group_ui(
+    ui: &mut Ui,
+    st: &mut HierarchyState,
+    ws: &Workspace,
+    selection: &Selection,
+    group: &HierarchyGroup,
+    actions: &mut Vec<Action>,
+) {
+    let resp = header(
+        ui,
+        st,
+        &group.id,
+        group.icon,
+        &group.label,
+        group.items.len(),
+    );
+    let new = group.new.as_ref().map(|(noun, template)| Action::NewDecl {
+        keyword: group.id.clone(),
+        noun: noun.clone(),
+        template: template.clone(),
+        file: new_decl_file(group, ws),
+    });
+    if let Some(new) = &new {
+        resp.context_menu(|ui| {
+            if ui
+                .button(format!(
+                    "{}  New {}…",
+                    icons::PLUS,
+                    group.new.as_ref().unwrap().0
+                ))
+                .clicked()
+            {
+                actions.push(new.clone());
+            }
+        });
+    }
+    let open = !st.collapsed.contains(&group.id) || !st.filter.trim().is_empty();
+    if !open {
+        return;
+    }
+    if group.items.is_empty() {
+        if let (Some(new), Some((noun, _))) = (new, &group.new)
+            && st.filter.trim().is_empty()
+        {
+            ui.horizontal(|ui| {
+                ui.add_space(30.0);
+                ui.label(RichText::new(format!("No {}s yet", noun)).color(kit::weak(ui)));
+                if ui.link(format!("{} New {noun}", icons::PLUS)).clicked() {
+                    actions.push(new);
+                }
+            });
+        }
+        return;
+    }
+    for d in &group.items {
+        let selected = *selection == Selection::Decl(d.path.clone());
+        let name = if d.name.is_empty() {
+            "(unnamed)"
+        } else {
+            &d.name
+        };
+        let r = kit::list_row(
+            ui,
+            18.0,
+            selected,
+            group.icon,
+            name,
+            None,
+            file_dirty(ws, &d.path.file),
+        );
+        let r = r.on_hover_text(format!(
+            "{} {}\n{}{}",
+            d.keyword,
+            d.name,
+            d.path.file.display(),
+            if d.read_only {
+                "\nGenerated: read-only"
+            } else {
+                ""
+            }
+        ));
+        if r.clicked() {
+            actions.push(Action::Select(Selection::Decl(d.path.clone())));
+        }
+        if r.double_clicked() {
+            actions.push(Action::OpenDecl(d.path.clone()));
+        }
+        r.context_menu(|ui| {
+            if ui
+                .button(format!("{}  Open", icons::ARROW_SQUARE_OUT))
+                .clicked()
+            {
+                actions.push(Action::OpenDecl(d.path.clone()));
+            }
+            if ui
+                .button(format!("{}  Show code", icons::FILE_CODE))
+                .clicked()
+            {
+                actions.push(Action::GoTo {
+                    file: d.path.file.clone(),
+                    offset: d.span.start,
+                });
+            }
+            if let Some(new) = &new
+                && ui
+                    .button(format!(
+                        "{}  New {}…",
+                        icons::PLUS,
+                        group.new.as_ref().unwrap().0
+                    ))
+                    .clicked()
+            {
+                actions.push(new.clone());
+            }
+            ui.separator();
+            let delete = ui.add_enabled(
+                !d.read_only,
+                egui::Button::new(format!("{}  Delete", icons::X_CIRCLE)),
+            );
+            if delete.clicked() {
+                actions.push(Action::Edit(EditOp::RemoveDecl {
+                    decl: d.path.clone(),
+                }));
+            }
+        });
+    }
+}
+
+fn files_ui(
+    ui: &mut Ui,
+    st: &mut HierarchyState,
+    ws: &Workspace,
+    selection: &Selection,
+    actions: &mut Vec<Action>,
+) {
+    let filter = st.filter.trim().to_lowercase();
+    let mut files: Vec<(PathBuf, bool)> = ws
+        .documents()
+        .filter(|d| filter.is_empty() || d.path.to_string_lossy().to_lowercase().contains(&filter))
+        .map(|d| (d.path.clone(), d.dirty))
+        .collect();
+    files.sort();
+    if files.is_empty() {
+        return;
+    }
+    ui.add_space(6.0);
+    header(
+        ui,
+        st,
+        "#files",
+        icons::FOLDER_SIMPLE,
+        "Source files",
+        files.len(),
+    );
+    if st.collapsed.contains("#files") && filter.is_empty() {
+        return;
+    }
+    for (file, dirty) in files {
+        let selected = *selection == Selection::File(file.clone());
+        let r = kit::list_row(
+            ui,
+            18.0,
+            selected,
+            icons::FILE_CODE,
+            &file.to_string_lossy().replace('\\', "/"),
+            None,
+            dirty,
+        );
+        if r.clicked() {
+            actions.push(Action::Select(Selection::File(file.clone())));
+        }
+        if r.double_clicked() {
+            actions.push(Action::Open(crate::layout::SceneTab::code(&file)));
+        }
+        r.context_menu(|ui| {
+            if ui
+                .button(format!("{}  Open", icons::ARROW_SQUARE_OUT))
+                .clicked()
+            {
+                actions.push(Action::Open(crate::layout::SceneTab::code(&file)));
+            }
+            if ui
+                .add_enabled(
+                    dirty,
+                    egui::Button::new(format!("{}  Save", icons::FLOPPY_DISK)),
+                )
+                .clicked()
+            {
+                actions.push(Action::Save(file.clone()));
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::packs::GroupInfo;
+    use march_diagnostics::{FileId, Span};
+    use march_edit::DeclPath;
+
+    fn decl(kw: &str, name: &str) -> DeclInfo {
+        DeclInfo {
+            path: DeclPath {
+                file: "a.march".into(),
+                segments: vec![(kw.into(), name.into())],
+            },
+            keyword: kw.into(),
+            name: name.into(),
+            span: Span::new(FileId(0), 0, 0),
+            generated_id: None,
+            read_only: false,
+        }
+    }
+
+    fn summary(groups: &[HierarchyGroup]) -> Vec<(String, Vec<String>)> {
+        groups
+            .iter()
+            .map(|g| {
+                (
+                    g.label.clone(),
+                    g.items.iter().map(|d| d.name.clone()).collect(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn hierarchy_groups_by_keyword_with_filter() {
+        const GROUPS: &[GroupInfo] = &[
+            GroupInfo {
+                keyword: "focusTree",
+                label: "Focus trees",
+                noun: "focus tree",
+                icon: icons::TREE_STRUCTURE,
+                template: "",
+            },
+            GroupInfo {
+                keyword: "event",
+                label: "Events",
+                noun: "event",
+                icon: icons::NEWSPAPER,
+                template: "",
+            },
+        ];
+        let info = &StudioPackInfo {
+            groups: GROUPS,
+            ..StudioPackInfo::GENERIC
+        };
+        let decls = [
+            decl("event", "Crisis"),
+            decl("fn", "helper"),
+            decl("focusTree", "Belgium"),
+            decl("idea", "Neutrality"),
+            decl("test", "Works"),
+            decl("event", "Peace"),
+            decl("decisionCategory", "Politics"),
+        ];
+        let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            summary(&group_decls(&decls, info, "")),
+            [
+                ("Focus trees".to_owned(), s(&["Belgium"])),
+                ("Events".to_owned(), s(&["Crisis", "Peace"])),
+                ("Decision categories".to_owned(), s(&["Politics"])),
+                ("Ideas".to_owned(), s(&["Neutrality"])),
+                ("Functions & classes".to_owned(), s(&["helper"])),
+                ("Tests".to_owned(), s(&["Works"])),
+            ]
+        );
+        assert_eq!(
+            summary(&group_decls(&decls, info, "PEA")),
+            [
+                ("Focus trees".to_owned(), s(&[])),
+                ("Events".to_owned(), s(&["Peace"])),
+            ]
+        );
+    }
+
+    #[test]
+    fn humanize_pluralises_keywords() {
+        assert_eq!(humanize("focusTree"), "Focus trees");
+        assert_eq!(humanize("ability"), "Abilities");
+        assert_eq!(humanize("key"), "Keys");
+        assert_eq!(humanize("branch"), "Branches");
+        assert_eq!(humanize("national_spirit"), "National spirits");
+    }
+}

@@ -2494,10 +2494,12 @@ dependencies = [
  "march-studio-inspector",
  "march-studio-ui",
  "march-syntax",
+ "semver",
  "serde",
  "serde_json",
  "similar",
  "tempfile",
+ "toml 0.8.23",
 ]
 
 [[package]]

@@ -162,7 +162,7 @@ impl Entry {
     }
 
     fn edit(&mut self, text: String, index: usize) {
-        let old = std::mem::replace(&mut self.doc.text, String::new());
+        let old = std::mem::take(&mut self.doc.text);
         self.undo.push(old);
         self.redo.clear();
         self.set_text(text, index);
@@ -309,7 +309,7 @@ impl Workspace {
         let Some(prev) = e.undo.pop() else {
             return false;
         };
-        let cur = std::mem::replace(&mut e.doc.text, String::new());
+        let cur = std::mem::take(&mut e.doc.text);
         e.redo.push(cur);
         e.set_text(prev, i);
         self.bump();
@@ -324,7 +324,7 @@ impl Workspace {
         let Some(next) = e.redo.pop() else {
             return false;
         };
-        let cur = std::mem::replace(&mut e.doc.text, String::new());
+        let cur = std::mem::take(&mut e.doc.text);
         e.undo.push(cur);
         e.set_text(next, i);
         self.bump();

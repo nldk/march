@@ -77,6 +77,83 @@ pub fn code_view(ui: &mut Ui, text: &str) {
         });
 }
 
+/// One full-width row of a tree or list: hover and selection backgrounds,
+/// an accent bar on the selected row, icon, text, optional trailing badge
+/// and unsaved dot. Click and double-click on the returned response.
+pub fn list_row(
+    ui: &mut Ui,
+    indent: f32,
+    selected: bool,
+    icon: &str,
+    text: &str,
+    badge: Option<&str>,
+    dirty: bool,
+) -> Response {
+    let height = 24.0;
+    let width = ui.available_width();
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::TreeItem, true, selected, text));
+    if !ui.is_rect_visible(rect) {
+        return response;
+    }
+    let v = ui.visuals();
+    let (fill, accent_text) = accent(ui);
+    let radius = v.widgets.inactive.corner_radius;
+    let painter = ui.painter();
+    if selected {
+        painter.rect_filled(rect, radius, fill.gamma_multiply(0.35));
+        let bar = egui::Rect::from_min_size(rect.min, Vec2::new(2.0, rect.height()));
+        painter.rect_filled(bar, 0.0, accent_text);
+    } else if response.hovered() {
+        painter.rect_filled(rect, radius, v.widgets.hovered.weak_bg_fill);
+    }
+    let text_colour = if selected {
+        v.strong_text_color()
+    } else {
+        v.text_color()
+    };
+    let mut x = rect.left() + 8.0 + indent;
+    let y = rect.center().y;
+    let icon_colour = if selected { accent_text } else { weak(ui) };
+    painter.text(
+        egui::pos2(x, y),
+        egui::Align2::LEFT_CENTER,
+        icon,
+        egui::FontId::proportional(14.0),
+        icon_colour,
+    );
+    x += 20.0;
+    let mut right = rect.right() - 8.0;
+    if dirty {
+        painter.circle_filled(egui::pos2(right - 3.0, y), 3.5, accent_text);
+        right -= 12.0;
+    }
+    if let Some(badge) = badge {
+        let galley =
+            painter.layout_no_wrap(badge.to_owned(), egui::FontId::proportional(11.0), weak(ui));
+        let w = galley.size().x + 10.0;
+        let badge_rect =
+            egui::Rect::from_center_size(egui::pos2(right - w / 2.0, y), Vec2::new(w, 16.0));
+        painter.rect_filled(badge_rect, 8.0, v.widgets.inactive.weak_bg_fill);
+        painter.galley(badge_rect.center() - galley.size() / 2.0, galley, weak(ui));
+        right -= w + 6.0;
+    }
+    let galley = painter.layout(
+        text.to_owned(),
+        egui::FontId::proportional(13.5),
+        text_colour,
+        (right - x).max(10.0),
+    );
+    let clip =
+        egui::Rect::from_min_max(egui::pos2(x, rect.top()), egui::pos2(right, rect.bottom()));
+    painter.with_clip_rect(clip).galley(
+        egui::pos2(x, y - galley.size().y / 2.0),
+        galley,
+        text_colour,
+    );
+    response
+}
+
 /// A label/value row in a two-column grid.
 pub fn field_row(ui: &mut Ui, label: &str, value: impl FnOnce(&mut Ui)) {
     ui.label(RichText::new(label).color(weak(ui)));
