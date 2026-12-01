@@ -444,13 +444,7 @@ impl<'a> Checker<'a> {
                 .map(|s| s.name.clone());
         }
         let kind = kind?;
-        let objs = self
-            .input
-            .game
-            .objects
-            .get(&kind)
-            .cloned()
-            .unwrap_or_default();
+        let objs = self.game.list(&kind);
         let (items, elem) = if self.is_scope_type(&kind) {
             (
                 objs.iter()
@@ -473,19 +467,15 @@ impl<'a> Checker<'a> {
 
     /// `State(6)`: a game object of a scope type.
     pub fn literal_scope(&mut self, ty: &str, id: &str, span: Span) -> TExpr {
-        let objs = self.input.game.objects.get(ty);
-        match objs {
-            Some(v) if !v.is_empty() => {
-                if !v.iter().any(|o| o.id == id) {
-                    self.error(
-                        codes::UNKNOWN_NAME,
-                        format!("the game has no {ty} `{id}`"),
-                        span,
-                    );
-                    return TExpr::error(span);
-                }
-            }
-            _ => self.degraded(ty, id, span),
+        if !self.game.has_kind(ty) {
+            self.degraded(ty, id, span);
+        } else if self.game.get(ty, id).is_none() {
+            self.error(
+                codes::UNKNOWN_NAME,
+                format!("the game has no {ty} `{id}`"),
+                span,
+            );
+            return TExpr::error(span);
         }
         scope_texpr(ScopeVal::literal(id, ty), span)
     }
@@ -503,25 +493,15 @@ impl<'a> Checker<'a> {
     /// A bare identifier naming a game object: a tag (`BEL`) or a
     /// predeclared object name (`Brabant`).
     fn bare_object(&mut self, name: &str, span: Span) -> Option<TExpr> {
-        let game = &self.input.game;
         for s in self.data.scopes.iter().filter(|s| s.bare_literal) {
-            if let Some(objs) = game.objects.get(&s.name)
-                && objs.iter().any(|o| o.id == name)
-            {
+            if self.game.get(&s.name, name).is_some() {
                 return Some(scope_texpr(ScopeVal::literal(name, &s.name), span));
             }
         }
-        let mut named = Vec::new();
-        for (kind, objs) in &game.objects {
-            for o in objs {
-                if o.props.get("march_name").map(String::as_str) == Some(name) {
-                    named.push((kind.clone(), o.id.clone()));
-                }
-            }
-        }
-        if named.len() == 1 && self.is_scope_type(&named[0].0) {
-            let (kind, id) = named.remove(0);
-            return Some(scope_texpr(ScopeVal::literal(&id, &kind), span));
+        if let [(kind, id)] = self.game.named(name)
+            && self.is_scope_type(kind)
+        {
+            return Some(scope_texpr(ScopeVal::literal(id, kind), span));
         }
         let looks_like_tag = name.len() >= 2
             && name.chars().next().is_some_and(|c| c.is_ascii_uppercase())
@@ -533,7 +513,7 @@ impl<'a> Checker<'a> {
                 .data
                 .scopes
                 .iter()
-                .find(|s| s.bare_literal && game.objects.get(&s.name).is_none_or(|o| o.is_empty()))
+                .find(|s| s.bare_literal && !self.game.has_kind(&s.name))
                 .map(|s| s.name.clone());
             if let Some(scope) = scope {
                 self.degraded(&scope, name, span);
@@ -545,18 +525,14 @@ impl<'a> Checker<'a> {
 
     /// A property of a game object read at compile time (`state.owner`).
     fn game_prop(&mut self, ty: &str, id: &str, name: &str, span: Span) -> Option<TExpr> {
-        let objs = self.input.game.objects.get(ty).cloned().unwrap_or_default();
         let str_val = |s: &str| TExpr::constant(Value::Str(s.to_owned()), Type::String, span);
-        match objs.iter().find(|o| o.id == id) {
+        match self.game.get(ty, id) {
             Some(o) => match name {
                 "name" => Some(str_val(if o.name.is_empty() { &o.id } else { &o.name })),
                 "id" => Some(str_val(&o.id)),
-                p => {
-                    let raw = o.props.get(p)?.clone();
-                    Some(self.parse_prop(&raw, span))
-                }
+                p => Some(self.parse_prop(o.props.get(p)?, span)),
             },
-            None if objs.is_empty() => match name {
+            None if !self.game.has_kind(ty) => match name {
                 "name" | "id" => Some(str_val(id)),
                 _ => None,
             },
@@ -565,10 +541,8 @@ impl<'a> Checker<'a> {
     }
 
     fn parse_prop(&self, raw: &str, span: Span) -> TExpr {
-        for (kind, objs) in &self.input.game.objects {
-            if self.is_scope_type(kind) && objs.iter().any(|o| o.id == raw) {
-                return scope_texpr(ScopeVal::literal(raw, kind), span);
-            }
+        if let Some(kind) = self.game.scope_of(raw) {
+            return scope_texpr(ScopeVal::literal(raw, kind), span);
         }
         if let Ok(i) = raw.parse::<i64>() {
             return TExpr::constant(Value::Int(i), Type::Int(UnitKind::None), span);
