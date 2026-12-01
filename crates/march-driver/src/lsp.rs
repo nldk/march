@@ -5,8 +5,9 @@
 //! buffers included) plus the pack's `lib/` files. Modules and name prefixes
 //! follow the build ([`crate::check_project`]): own files by their path
 //! below `src/`, library files by the library they belong to (from loading
-//! the project once per root). Game data is read once per pack from the
-//! detected install; without one the checker runs in degraded mode.
+//! the project once per root). Game data is read once per pack and install
+//! from the install the server set the pack up for (`Semantics::set_game`,
+//! like `march build`); without one the checker runs in degraded mode.
 //! Diagnostics are returned for the checked files only (problems reading
 //! game data have no file and are dropped).
 

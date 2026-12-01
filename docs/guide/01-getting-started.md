@@ -273,6 +273,15 @@ runs `march lsp`, which type-checks your project as you type:
   `march.inlayHints.generatedIds` / `march.inlayHints.parameterNames`),
   workspace symbols, folding, an outline and formatting on save.
 
+The language server reports exactly what `march build` reports: it loads the
+game pack the same way, with the effect and trigger list of your installed
+game once you have run `march pack sync` (until then VS Code shows the same
+"run `march pack sync`" note as a warning), and it reads the game from the
+same place (`MARCH_GAME_DIR`, else the detected install). It checks a project
+once a burst of changes has settled (150 ms after your last keystroke) on a
+background thread, so opening many files costs one check and hover and
+completion stay responsive while it runs.
+
 ```sh
 cd editors/vscode
 npm install
