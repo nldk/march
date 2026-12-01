@@ -44,3 +44,8 @@ march-map = { path = "crates/march-map" }
 [workspace.lints.clippy]
 # Diagnostics are returned on the error path everywhere; boxing them adds noise.
 result_large_err = "allow"
+
+# The map library loops over every pixel of the province map (millions);
+# unoptimised it takes seconds, so dev builds (tests, the Studio) optimise it.
+[profile.dev.package.march-map]
+opt-level = 3
