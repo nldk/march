@@ -1,0 +1,31 @@
+next = 29
+
+[ids]
+"events.diplomacy::BeneluxAccepted" = 4
+"events.diplomacy::BeneluxProposal" = 3
+"events.diplomacy::BeneluxRejected" = 5
+"events.diplomacy::FrenchMilitaryMission" = 2
+"events.diplomacy::GoldReservesShipped" = 6
+"events.diplomacy::NeutralityDeclared" = 1
+"events.industry::AlbertCanalOpened" = 7
+"events.industry::AntwerpBoom" = 10
+"events.industry::CockerillContracts" = 8
+"events.industry::FNExportOrder" = 9
+"events.industry::KatangaUranium" = 11
+"events.industry::UnionMiniereDeal" = 12
+"events.industry::WaterExhibition" = 13
+"events.military::ArdennesExercise" = 16
+"events.military::EbenEmaelInspection" = 15
+"events.military::KWLineCompleted" = 14
+"events.military::Mobilisation" = 17
+"events.politics::BrusselsByElection" = 22
+"events.politics::CabinetCrisis" = 23
+"events.politics::CorporateStateProclaimed" = 28
+"events.politics::DeManPlan" = 18
+"events.politics::KingAddressesTheChambers" = 25
+"events.politics::LanguageQuestion" = 20
+"events.politics::ParliamentSuspended" = 26
+"events.politics::RexEntersGovernment" = 27
+"events.politics::RexistRally" = 21
+"events.politics::UnityGovernment" = 24
+"events.politics::WalloonStrikes" = 19

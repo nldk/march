@@ -1,0 +1,94 @@
+// Diplomatic events: neutrality, the French alliance, Benelux and the gold
+// reserves. `BeneluxProposal` is an event for the Netherlands and answers
+// with an event back to Belgium.
+
+import common.{BeneluxAgreed, GoldShipped, industrialDividend}
+import spirits.{ArmedNeutralitySpirit}
+
+/// News for everyone (focus `ArmedNeutrality`).
+pub event NeutralityDeclared for Country {
+    title = "Belgium Returns to Neutrality"
+    desc = "In a speech to his ministers, King Leopold III announces a policy 'exclusively and entirely Belgian'. The alliance with France is over; Belgium will defend itself against anyone."
+    news = true
+    picture = news_event_king_speech
+
+    option "Brave little Belgium" {
+        if (this == BEL) {
+            addIdeas(ArmedNeutralitySpirit)
+        }
+    }
+
+    option "Paris will not be pleased" when (this == FRA) {
+        politicalPower -= 10
+    }
+}
+
+/// Fired by `ReturnToEntente`.
+pub event FrenchMilitaryMission for Country BEL {
+    title = "A French Military Mission"
+    desc = "General Gamelin offers to send staff officers to coordinate the defence of the Meuse. The Flemish parties fear being dragged into a French war."
+    picture = report_event_french_british_officers
+
+    option "Welcome them" {
+        aiChance = 60
+        addOpinionModifier(target: FRA, modifier: large_increase)
+        warSupport += 3%
+    }
+
+    option "Only an exchange of letters" when (stability < 60%) {
+        aiChance = 40
+        stability += 2%
+    }
+}
+
+/// Sent to the Netherlands by `BeneluxCustomsUnion`.
+pub event BeneluxProposal for Country HOL {
+    title = "A Proposal from Brussels"
+    desc = "The Belgian government proposes a customs union of Belgium, the Netherlands and Luxembourg."
+    picture = report_event_generic_sign_treaty1
+
+    option "Accept" {
+        aiChance = 70
+        BEL.fire(BeneluxAccepted)
+    }
+
+    option "Decline politely" {
+        aiChance = 30
+        BEL.fire(BeneluxRejected)
+    }
+}
+
+/// The Dutch answer, yes.
+pub event BeneluxAccepted for Country BEL {
+    title = "The Hague Agrees"
+    desc = "The Dutch government accepts: from next year goods will cross the Scheldt and the Meuse without tariffs."
+    picture = report_event_generic_sign_treaty2
+
+    option "Benelux is born" {
+        setFlag(BeneluxAgreed)
+        industrialDividend()
+    }
+}
+
+/// The Dutch answer, no.
+pub event BeneluxRejected for Country BEL {
+    title = "The Hague Declines"
+    desc = "The Dutch government prefers to wait. Perhaps after the crisis."
+    picture = report_event_generic_read_write
+
+    option "A pity" {
+        politicalPower += 10
+    }
+}
+
+/// Fired by the decision to ship the gold reserves abroad.
+pub event GoldReservesShipped for Country BEL {
+    title = "The Gold Leaves Brussels"
+    desc = "Under armed guard, crates of the National Bank's gold leave for London, New York and Dakar."
+    picture = report_event_generic_train
+
+    option "Safe from any invader" {
+        setFlag(GoldShipped)
+        stability += 2%
+    }
+}

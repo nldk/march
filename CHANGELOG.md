@@ -125,6 +125,14 @@ stop with E0906.
   semantic highlighting. It never fetches libraries.
 - VS Code extension (`editors/vscode`) with a TextMate grammar.
 
+### Showcase
+
+- `showcase/`: "Belgium Rework", a complete HOI4 mod written in MARCH —
+  a 60-focus tree with class-generated branches over the game's states,
+  28 events in chains, spirits, decisions, in-game tests, icons and a
+  French translation table. A cargo test builds it against the installed
+  game.
+
 ### Not yet
 
 - `march test` (in progress), `march publish`, `march doc`, doc comments

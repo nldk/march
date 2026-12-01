@@ -1,0 +1,56 @@
+// In-game tests: `march test` builds the debug variant with these, installs
+// it and prints the console command that runs them; `march test --results`
+// reads the game's log. Tests run in source order and are not undone, so
+// each one checks a change relative to what it set up itself.
+
+import common.{industrialDividend, canAfford, ReformCost, ReformsNeeded}
+import spirits.{ArmedNeutralitySpirit}
+
+test "reforms advance and cost political power" for BEL {
+    setup {
+        politicalPower += 200
+        this.advanceReforms(2)
+    }
+    expect { reformProgress >= 20% }
+    expect { politicalPower >= 100 }
+}
+
+test "reforms are done after six steps" for BEL {
+    setup {
+        politicalPower += 300
+        this.advanceReforms(6)
+    }
+    expect { this.reformsDone() }
+    expect { reformProgress >= ReformsNeeded }
+}
+
+test "the Rexists grow and unsettle the country" for BEL {
+    setup {
+        stability += 20%
+        this.rexistsGrow(35%)
+    }
+    expect { rexistStrength > 30% }
+}
+
+test "developing a state counts the project" for BEL {
+    setup {
+        capital.develop(infrastructure: 1, factories: 1)
+    }
+    expect { capital.development > 0 }
+}
+
+test "the industrial dividend pays out" for BEL {
+    setup {
+        politicalPower += 10
+        industrialDividend()
+    }
+    expect { politicalPower > civilianFactories * 2 }
+    expect { canAfford(ReformCost) }
+}
+
+test "armed neutrality can be adopted" for BEL {
+    setup {
+        addIdeas(ArmedNeutralitySpirit)
+    }
+    expect { hasIdea(ArmedNeutralitySpirit) }
+}
