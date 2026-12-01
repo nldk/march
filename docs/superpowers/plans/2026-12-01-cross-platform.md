@@ -72,12 +72,12 @@ folder, Steam library detection, file watching, line endings, docs.
 
 ### Task 3: Steam roots and launching
 
-**Files:** modify `crates/march-hoi4/src/install.rs`; create `crates/march-build/src/launch.rs`.
+**Files:** modify `crates/march-hoi4/src/install.rs`, `crates/march-gamepack/src/platform.rs` (Steam and launching live next to the user folders: every pack, the build tool and the Studio depend on `march-gamepack`).
 
 **Interfaces — Produces:**
 - `pub fn steam_roots(os: Os, dirs: &UserDirs, env: &dyn Fn(&str) -> Option<OsString>, registry: &[PathBuf]) -> Vec<PathBuf>` (Windows: registry values first, then `%ProgramFiles(x86)%\Steam`, `%ProgramFiles%\Steam`, `C:\Program Files (x86)\Steam`; macOS: `~/Library/Application Support/Steam`; Linux unchanged); de-duplicated.
-- `march_build::launch::launch_commands(os: Os, app_id: u64) -> Vec<LaunchCommand>`; `LaunchCommand { program: String, args: Vec<String> }`. Linux: `steam -applaunch <id>`, then `xdg-open steam://rungameid/<id>`; Windows: `cmd /C start "" steam://rungameid/<id>` (no console window); macOS: `open steam://rungameid/<id>`.
-- `march_build::launch::launch_game(app_id: u64) -> Result<(), BuildError>`: tries each command until one spawns.
+- `march_gamepack::platform::launch_commands(os: Os, app_id: u64) -> Vec<LaunchCommand>`; `LaunchCommand { program: String, args: Vec<String> }`. Linux: `steam -applaunch <id>`, then `xdg-open steam://rungameid/<id>`; Windows: `cmd /C start "" steam://rungameid/<id>` (no console window); macOS: `open steam://rungameid/<id>`.
+- `march_gamepack::platform::launch_game(app_id: u64) -> std::io::Result<()>`: tries each command until one spawns (child reaped on a thread).
 
 - [ ] Tests: `windows_registry_steam_path_first`, `macos_steam_root`,
   `launch_commands_per_os`.

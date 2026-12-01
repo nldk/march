@@ -88,7 +88,8 @@ if [ "$test_windows" = 1 ]; then
         # insta cannot run the (Linux) cargo from inside wine to find the
         # workspace root, and must not write .snap.new files there.
         export INSTA_WORKSPACE_ROOT="$PWD" INSTA_UPDATE=no
-        if ! CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUNNER=wine \
+        # No debug info: the test binaries are about 10 GB with it.
+        if ! CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUNNER=wine CARGO_PROFILE_DEV_DEBUG=0 \
             cargo test --workspace --no-fail-fast --target x86_64-pc-windows-gnu; then
             failed+=("windows tests")
         fi

@@ -2117,6 +2117,7 @@ dependencies = [
 name = "march-cli"
 version = "0.1.0"
 dependencies = [
+ "anstyle-query",
  "clap",
  "image",
  "insta",

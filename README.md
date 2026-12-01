@@ -50,6 +50,24 @@ compiled into the binary. To use pack data from a folder instead, set
 `MARCH_PACKS_DIR` to a folder containing `hoi4/`, or place `packs/` next
 to the binary (or in `<prefix>/share/march/packs/`).
 
+## Platforms
+
+| OS | Status | Needs (to build from source) |
+|---|---|---|
+| Linux | developed and tested here | Rust (rustup), Git |
+| Windows 10/11 | compiles; platform logic unit-tested | Rust (rustup, MSVC toolchain + Visual Studio Build Tools), Git |
+| macOS (Apple silicon, Intel) | compiles; platform logic unit-tested | Rust (rustup), `xcode-select --install` |
+
+Per-OS steps: [Getting started](docs/guide/01-getting-started.md#install-march).
+On Windows the mod folder follows the real Documents folder (also when
+OneDrive moved it) and Steam is found through the registry; on macOS the
+mod folder is `~/Documents/Paradox Interactive/Hearts of Iron IV/mod`.
+
+`scripts/cross-check.sh` runs `cargo check` for `x86_64-pc-windows-gnu`,
+`x86_64-pc-windows-msvc`, `aarch64-apple-darwin` and `x86_64-apple-darwin`
+(only rustup is needed); `--test-windows` also runs the test suite for
+Windows under wine (needs mingw-w64 and wine).
+
 ## Documentation
 
 The user guide, for modders:

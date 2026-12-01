@@ -42,6 +42,7 @@ march-driver = { path = "crates/march-driver" }
 dirs = "6"
 dunce = "1"
 windows-registry = "0.6"
+anstyle-query = "1"
 eframe = { version = "0.37", default-features = false, features = ["wgpu", "default_fonts", "persistence", "x11", "wayland", "accesskit"] }
 egui = "0.37"
 egui_dock = "0.22"
