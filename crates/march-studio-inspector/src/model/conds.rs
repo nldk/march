@@ -212,10 +212,30 @@ fn path_parts(e: &Expr) -> Option<(Vec<String>, String)> {
     }
 }
 
-pub(crate) fn call_args(src: &str, args: &[Arg]) -> Option<Vec<CallArg>> {
+/// End of a value ending at `end`, with a one-line `/* … */` written
+/// right after it (a name the map picker wrote: `State(6) /* Flanders */`)
+/// when that comment ends before `limit`.
+pub(crate) fn value_end(src: &str, end: usize, limit: usize) -> usize {
+    let Some(rest) = src.get(end..limit.max(end)) else {
+        return end;
+    };
+    let gap = rest.len() - rest.trim_start_matches([' ', '\t']).len();
+    let Some(body) = rest[gap..].strip_prefix("/*") else {
+        return end;
+    };
+    match body.find("*/") {
+        Some(i) if !body[..i].contains(['\n', '\r']) => end + gap + 2 + i + 2,
+        _ => end,
+    }
+}
+
+/// The arguments of a call ending at `call_end`; each value includes a
+/// name comment right after it ([`value_end`]).
+pub(crate) fn call_args(src: &str, args: &[Arg], call_end: usize) -> Option<Vec<CallArg>> {
     args.iter()
         .map(|a| {
-            let v = &src[a.value.span.start as usize..a.value.span.end as usize];
+            let end = value_end(src, a.value.span.end as usize, call_end);
+            let v = &src[a.value.span.start as usize..end];
             if matches!(a.value.kind, ExprKind::Raw(_)) || v.contains('\n') {
                 return None;
             }
@@ -229,7 +249,14 @@ pub(crate) fn call_args(src: &str, args: &[Arg]) -> Option<Vec<CallArg>> {
 
 /// Parses one condition expression of canonical text `src`.
 pub fn cond_from_expr(src: &str, e: &Expr, lex: &Lexicon) -> Cond {
-    let text = &src[e.span.start as usize..e.span.end as usize];
+    cond_from_expr_in(src, e, lex, e.span.end as usize)
+}
+
+/// [`cond_from_expr`] where the text up to `limit` may still belong to
+/// the condition (a name comment after its value, before `&&` or `)`).
+pub(crate) fn cond_from_expr_in(src: &str, e: &Expr, lex: &Lexicon, limit: usize) -> Cond {
+    let end = value_end(src, e.span.end as usize, limit);
+    let text = &src[e.span.start as usize..end];
     let code = || Cond::Code(text.to_owned());
     let wrapped = is_wrapped(text);
     let c = match &e.kind {
@@ -243,7 +270,7 @@ pub fn cond_from_expr(src: &str, e: &Expr, lex: &Lexicon) -> Cond {
                 Logic::Or
             };
             let mut items = Vec::new();
-            flatten(src, e, *op, lex, &mut items, true);
+            flatten(src, e, *op, lex, &mut items, true, limit);
             Cond::Group {
                 op: logic,
                 items,
@@ -254,13 +281,14 @@ pub fn cond_from_expr(src: &str, e: &Expr, lex: &Lexicon) -> Cond {
         ExprKind::Unary {
             op: UnaryOp::Not,
             operand,
-        } => Cond::Not(Box::new(cond_from_expr(src, operand, lex))),
+        } => Cond::Not(Box::new(cond_from_expr_in(src, operand, lex, limit))),
         ExprKind::Binary { op, lhs, rhs } => match (CmpOp::from_binary(*op), path_parts(lhs)) {
             (Some(op), Some((target, name))) if lex.is_readable(&name) => Cond::Compare {
                 target,
                 name,
                 op,
-                value: src[rhs.span.start as usize..rhs.span.end as usize].to_owned(),
+                value: src[rhs.span.start as usize..value_end(src, rhs.span.end as usize, limit)]
+                    .to_owned(),
             },
             _ => return code(),
         },
@@ -268,12 +296,17 @@ pub fn cond_from_expr(src: &str, e: &Expr, lex: &Lexicon) -> Cond {
             Some((target, name)) if lex.is_bool_property(&name) => Cond::Flag { target, name },
             _ => return code(),
         },
-        ExprKind::Call { callee, args } => match (path_parts(callee), call_args(src, args)) {
-            (Some((target, name)), Some(args)) if lex.is_trigger(&name) => {
-                Cond::Call { target, name, args }
+        ExprKind::Call { callee, args } => {
+            match (
+                path_parts(callee),
+                call_args(src, args, e.span.end as usize),
+            ) {
+                (Some((target, name)), Some(args)) if lex.is_trigger(&name) => {
+                    Cond::Call { target, name, args }
+                }
+                _ => return code(),
             }
-            _ => return code(),
-        },
+        }
         _ => return code(),
     };
     if render(&c) != text {
@@ -282,14 +315,23 @@ pub fn cond_from_expr(src: &str, e: &Expr, lex: &Lexicon) -> Cond {
     c
 }
 
-fn flatten(src: &str, e: &Expr, op: BinaryOp, lex: &Lexicon, out: &mut Vec<Cond>, top: bool) {
-    let text = &src[e.span.start as usize..e.span.end as usize];
+fn flatten(
+    src: &str,
+    e: &Expr,
+    op: BinaryOp,
+    lex: &Lexicon,
+    out: &mut Vec<Cond>,
+    top: bool,
+    limit: usize,
+) {
+    let end = value_end(src, e.span.end as usize, limit);
+    let text = &src[e.span.start as usize..end];
     match &e.kind {
         ExprKind::Binary { op: o, lhs, rhs } if *o == op && (top || !is_wrapped(text)) => {
-            flatten(src, lhs, op, lex, out, false);
-            flatten(src, rhs, op, lex, out, false);
+            flatten(src, lhs, op, lex, out, false, rhs.span.start as usize);
+            flatten(src, rhs, op, lex, out, false, limit);
         }
-        _ => out.push(cond_from_expr(src, e, lex)),
+        _ => out.push(cond_from_expr_in(src, e, lex, limit)),
     }
 }
 
@@ -317,8 +359,10 @@ pub fn parse_cond_list(text: &str, lex: &Lexicon) -> Vec<Cond> {
     let Some((src, e)) = canonical_expr(text) else {
         return vec![Cond::Code(text.to_owned())];
     };
-    let whole = &src[e.span.start as usize..e.span.end as usize];
-    let list = match cond_from_expr(&src, &e, lex) {
+    // Up to the `)` of the wrapper's `if (…)`: a name comment may end it.
+    let end = value_end(&src, e.span.end as usize, src.len());
+    let whole = &src[e.span.start as usize..end];
+    let list = match cond_from_expr_in(&src, &e, lex, src.len()) {
         Cond::Group {
             op: Logic::And,
             items,
