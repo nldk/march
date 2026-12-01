@@ -105,6 +105,14 @@ impl FocusTreeView {
             self.told = Some(outside);
         }
         let actions = self.canvas.show(ui, model, host.icons(), &style);
+        // Moving a focus: its automatic position, once, for the hint line.
+        if let Some(id) = self.canvas.dragged_focus().map(str::to_owned)
+            && self.canvas.move_base.as_ref().is_none_or(|(b, _)| *b != id)
+            && let Some(i) = model.find(&id)
+            && let Ok(base) = model.base_positions(&*host.pack(), &[i])
+        {
+            self.canvas.move_base = base.get(&id).map(|p| (id, *p));
+        }
         for a in actions {
             self.perform(a, host, now);
         }
