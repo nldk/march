@@ -191,7 +191,9 @@ impl EventModel {
                 BodyEntryKind::Field { key, value } => {
                     let source = slice(text, value.span.start, value.span.end).to_owned();
                     let v = match &value.kind {
-                        ExprKind::Str(s) if s.parts.iter().all(|p| matches!(p, StrPart::Text(_))) => {
+                        ExprKind::Str(s)
+                            if s.parts.iter().all(|p| matches!(p, StrPart::Text(_))) =>
+                        {
                             TextValue::Literal(str_text(s, text))
                         }
                         _ => TextValue::Code(source.clone()),
@@ -310,7 +312,10 @@ mod tests {
         let m = EventModel::read(EXAMPLE, &path("CrisisInBrussels"), "option").unwrap();
         assert_eq!(m.keyword, "event");
         assert_eq!(m.name, "CrisisInBrussels");
-        assert_eq!(m.field_text("title"), TextValue::Literal("Crisis in Brussels".into()));
+        assert_eq!(
+            m.field_text("title"),
+            TextValue::Literal("Crisis in Brussels".into())
+        );
         assert_eq!(
             m.field_text("desc"),
             TextValue::Literal("The government is under pressure.".into())
@@ -342,14 +347,17 @@ mod tests {
 
     #[test]
     fn model_survives_broken_neighbour() {
-        let text = format!("event Broken for Country {{\n    title = \n}}\n\n{EXAMPLE}\nfocusTree {{ ((( \n");
+        let text = format!(
+            "event Broken for Country {{\n    title = \n}}\n\n{EXAMPLE}\nfocusTree {{ ((( \n"
+        );
         let m = EventModel::read(&text, &path("CrisisInBrussels"), "option").unwrap();
         assert_eq!(m.options.len(), 2);
     }
 
     #[test]
     fn non_literal_title_reads_as_code() {
-        let text = "const T = \"x\"\nevent A for Country {\n    title = T\n    desc = \"Hi ${T}!\"\n}\n";
+        let text =
+            "const T = \"x\"\nevent A for Country {\n    title = T\n    desc = \"Hi ${T}!\"\n}\n";
         let m = EventModel::read(text, &path("A"), "option").unwrap();
         assert_eq!(m.field_text("title"), TextValue::Code("T".into()));
         assert_eq!(m.field_text("desc"), TextValue::Code("\"Hi ${T}!\"".into()));
@@ -357,8 +365,17 @@ mod tests {
 
     #[test]
     fn option_text_with_quotes_round_trips() {
-        for text in ["He said \"no\"", "back\\slash", "100$ ${x}", "Ça va — 日本", "tab\there"] {
-            let src = format!("event A for Country {{\n    option {} {{\n    }}\n}}\n", quote(text));
+        for text in [
+            "He said \"no\"",
+            "back\\slash",
+            "100$ ${x}",
+            "Ça va — 日本",
+            "tab\there",
+        ] {
+            let src = format!(
+                "event A for Country {{\n    option {} {{\n    }}\n}}\n",
+                quote(text)
+            );
             let (_, diags) = march_syntax::parse(FileId(0), &src);
             assert!(diags.is_empty(), "{text}: {diags:?}");
             let m = EventModel::read(&src, &path("A"), "option").unwrap();
