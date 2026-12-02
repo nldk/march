@@ -166,6 +166,11 @@ impl<'a> Walker<'_, 'a> {
         let (name, name_span, string_name) = match &d.name {
             Some(DeclName::Ident(i)) => (i.text.clone(), Some(i.span), false),
             Some(DeclName::Str(s)) => (str_name(self.text, s), Some(s.span), true),
+            Some(DeclName::Object(e)) => (
+                self.text[e.span.start as usize..e.span.end as usize].to_owned(),
+                Some(e.span),
+                false,
+            ),
             None => (String::new(), None, false),
         };
         let head = Head {

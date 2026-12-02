@@ -101,6 +101,7 @@ impl LoweringHook for TestRunnerHook {
                 nodes: vec![kv("add_namespace", ident(namespace)), event],
             }],
             loc: Vec::new(),
+            ..Default::default()
         })
     }
 }

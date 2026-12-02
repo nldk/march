@@ -78,6 +78,73 @@ fn listed(dir: &Path, key: &str) -> Vec<GameObject> {
     out
 }
 
+/// Keys two levels inside `key = { group = { name = { … } } }`
+/// (`ideas = { country = { BEL_x = { … } } }`), without duplicates.
+fn nested_entries(dir: &Path, key: &str) -> Vec<GameObject> {
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for path in super::game::files(dir, "txt") {
+        for node in super::game::script(&path) {
+            if node.key != key {
+                continue;
+            }
+            for group in block(&node.value) {
+                for entry in block(&group.value) {
+                    if matches!(entry.value, PdxValue::Block(_)) && seen.insert(entry.key.clone()) {
+                        out.push(object(&entry.key));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// `common/autonomous_states`: the `id` of every `autonomy_state`.
+fn autonomy_levels(dir: &Path) -> Vec<GameObject> {
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for path in super::game::files(dir, "txt") {
+        for node in super::game::script(&path) {
+            if node.key != "autonomy_state" {
+                continue;
+            }
+            for entry in block(&node.value) {
+                if let (true, PdxValue::Ident(id)) = (entry.key == "id", &entry.value)
+                    && seen.insert(id.clone())
+                {
+                    out.push(object(id));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// `dlc_metadata/dlc_info`: every DLC's `name` as `has_dlc` takes it
+/// (`"By Blood Alone"`), owned or not.
+pub(crate) fn dlc_names(install: &Path) -> Vec<String> {
+    let mut out = Vec::new();
+    for path in super::game::files(&install.join("dlc_metadata/dlc_info"), "txt") {
+        for node in super::game::script(&path) {
+            if node.key != "dlcs" {
+                continue;
+            }
+            for dlc in block(&node.value) {
+                for entry in block(&dlc.value) {
+                    if let (true, PdxValue::Str(n) | PdxValue::Ident(n)) =
+                        (entry.key == "name", &entry.value)
+                        && !out.contains(n)
+                    {
+                        out.push(n.clone());
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
 /// `common/ideologies`: the `types` of every ideology (`conservatism`).
 fn sub_ideologies(install: &Path) -> Vec<GameObject> {
     let mut seen = HashSet::new();
@@ -300,4 +367,46 @@ pub(crate) fn load(
     unit_trait_roles(install, &mut unit);
     localise(&mut unit, loc);
     objects.insert("UnitLeaderTrait".into(), unit);
+    // Starting positions (lib/setup.march).
+    let common = install.join("common");
+    objects.insert(
+        "PartyIdeology".into(),
+        entries_of(&common.join("ideologies"), "ideologies"),
+    );
+    objects.insert(
+        "Idea".into(),
+        nested_entries(&common.join("ideas"), "ideas"),
+    );
+    objects.insert(
+        "Technology".into(),
+        entries_of(&common.join("technologies"), "technologies"),
+    );
+    objects.insert(
+        "Character".into(),
+        entries_of(&common.join("characters"), "characters"),
+    );
+    objects.insert(
+        "StateCategory".into(),
+        entries_of(&common.join("state_category"), "state_categories"),
+    );
+    objects.insert(
+        "Building".into(),
+        entries_of(&common.join("buildings"), "buildings"),
+    );
+    objects.insert(
+        "Resource".into(),
+        entries_of(&common.join("resources"), "resources"),
+    );
+    objects.insert(
+        "FactionTemplate".into(),
+        top_level_blocks(&common.join("factions/templates")),
+    );
+    objects.insert(
+        "AutonomyLevel".into(),
+        autonomy_levels(&common.join("autonomous_states")),
+    );
+    objects.insert(
+        "Dlc".into(),
+        dlc_names(install).iter().map(|n| object(n)).collect(),
+    );
 }

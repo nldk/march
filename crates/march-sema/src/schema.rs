@@ -6,7 +6,7 @@ use crate::codes;
 use crate::items::ModId;
 use march_ir::construct::{
     BlockCtx, BlockSchema, BodyCtx, ChildSchema, ClauseKind, ClauseSchema, ConstructRegistry,
-    ConstructSchema, FieldSchema, ForKind, Lowering, NameKind,
+    ConstructSchema, FieldSchema, ForKind, Lowering, MapTypes, NameKind, SectionSchema,
 };
 use march_ir::types::Type;
 use march_syntax::ast::{
@@ -37,12 +37,19 @@ impl SchemaInfo<'_> {
     pub fn child(&self, keyword: &str) -> Option<&ChildSchema> {
         self.schema.children.iter().find(|c| c.keyword == keyword)
     }
+    pub fn section(&self, keyword: &str) -> Option<&SectionSchema> {
+        self.schema.sections.iter().find(|s| s.keyword == keyword)
+    }
 }
 
 #[derive(Default)]
 pub(crate) struct SchemaSet<'a> {
     pub registry: ConstructRegistry,
+    /// By keyword (an overloaded keyword: its first schema).
     pub info: HashMap<String, Rc<SchemaInfo<'a>>>,
+    /// Every schema of an overloaded keyword (`name object T` with
+    /// different `T`s): (keyword, `T`) → schema.
+    pub named: HashMap<(String, String), Rc<SchemaInfo<'a>>>,
     /// Keywords that are a `child` of some construct.
     pub children: HashSet<String>,
 }
@@ -103,11 +110,38 @@ impl<'a> Checker<'a> {
             let keyword = info.schema.keyword.clone();
             match self.schemas.registry.register(info.schema.clone()) {
                 Ok(()) => {
-                    self.schemas.info.insert(keyword, Rc::new(info));
+                    let info = Rc::new(info);
+                    if let Some(t) = info.schema.name_object() {
+                        self.schemas
+                            .named
+                            .insert((keyword.clone(), t.to_owned()), info.clone());
+                    }
+                    self.schemas.info.entry(keyword).or_insert(info);
                 }
                 Err(d) => self.push(d),
             }
         }
+    }
+
+    /// A `map K -> V`'s types.
+    fn map_types(
+        &mut self,
+        k: &march_syntax::ast::TypeExpr,
+        v: &march_syntax::ast::TypeExpr,
+    ) -> Option<MapTypes> {
+        let mut get = |t: &march_syntax::ast::TypeExpr| match self.basic_type(t) {
+            Ok(ty) => Some(ty),
+            Err(msg) => {
+                self.error(codes::UNKNOWN_NAME, msg, t.span);
+                None
+            }
+        };
+        let key = get(k);
+        let value = get(v);
+        Some(MapTypes {
+            key: key?,
+            value: value?,
+        })
     }
 
     fn convert_schema(&mut self, ns: &str, module: ModId, c: &'a ConstructDecl) -> SchemaInfo<'a> {
@@ -132,7 +166,9 @@ impl<'a> Checker<'a> {
             clauses: Vec::new(),
             blocks: Vec::new(),
             body: BodyCtx::Decls,
+            body_map: None,
             children: Vec::new(),
+            sections: Vec::new(),
             layout: false,
             from_field: None,
             lowering: Lowering::Hook(c.keyword.text.clone()),
@@ -148,10 +184,16 @@ impl<'a> Checker<'a> {
                         SchemaName::Text => NameKind::Text,
                         SchemaName::None => NameKind::None,
                         SchemaName::Object(t) => {
-                            if !self.is_enum_type(&t.text) {
+                            if !(self.is_enum_type(&t.text)
+                                || self.is_scope_type(&t.text)
+                                || t.text == "Date")
+                            {
                                 self.error(
                                     codes::UNKNOWN_NAME,
-                                    format!("`name object` needs an enum, `{}` is none", t.text),
+                                    format!(
+                                        "`name object` needs an enum, a scope type or `Date`, `{}` is none",
+                                        t.text
+                                    ),
                                     t.span,
                                 );
                             }
@@ -227,14 +269,23 @@ impl<'a> Checker<'a> {
                         }
                         None => None,
                     };
+                    let map = match ctx {
+                        Context::Map(k, v) => match self.map_types(k, v) {
+                            Some(m) => Some(m),
+                            None => continue,
+                        },
+                        _ => None,
+                    };
                     schema.blocks.push(BlockSchema {
                         name: name.text.clone(),
                         ctx: match ctx {
                             Context::Effect => BlockCtx::Effect,
                             Context::Trigger => BlockCtx::Trigger,
                             Context::Modifier => BlockCtx::Modifier,
+                            Context::Map(..) => BlockCtx::Map,
                         },
                         scope,
+                        map,
                     });
                 }
                 SchemaEntryKind::Body(b) => {
@@ -243,8 +294,20 @@ impl<'a> Checker<'a> {
                         BodyContext::Trigger => BodyCtx::Trigger,
                         BodyContext::Decls => BodyCtx::Decls,
                         BodyContext::None => BodyCtx::None,
+                        BodyContext::Patch => BodyCtx::Patch,
+                        BodyContext::Map(k, v) => {
+                            schema.body_map = self.map_types(k, v);
+                            BodyCtx::Map
+                        }
                     }
                 }
+                SchemaEntryKind::Section { keyword, ty } => match self.basic_type(ty) {
+                    Ok(t) => schema.sections.push(SectionSchema {
+                        keyword: keyword.text.clone(),
+                        ty: t,
+                    }),
+                    Err(msg) => self.error(codes::UNKNOWN_NAME, msg, ty.span),
+                },
                 SchemaEntryKind::Child { keyword, count } => schema.children.push(ChildSchema {
                     keyword: keyword.text.clone(),
                     many: !matches!(count, Some(ChildCount::One)),
@@ -278,6 +341,29 @@ impl<'a> Checker<'a> {
         let ns = self.pack.id();
         self.schemas.registry.resolve(&[ns], keyword)?;
         self.schemas.info.get(keyword).cloned()
+    }
+
+    /// The schema of an overloaded keyword whose `name object` type is
+    /// `name_type`.
+    pub fn resolve_named_construct(
+        &self,
+        keyword: &str,
+        name_type: &str,
+    ) -> Option<Rc<SchemaInfo<'a>>> {
+        self.schemas
+            .named
+            .get(&(keyword.to_owned(), name_type.to_owned()))
+            .cloned()
+    }
+
+    /// Whether `keyword` has several schemas (`name object T` overloads).
+    pub fn is_overloaded(&self, keyword: &str) -> bool {
+        self.schemas
+            .named
+            .keys()
+            .filter(|(k, _)| k == keyword)
+            .count()
+            > 1
     }
 }
 

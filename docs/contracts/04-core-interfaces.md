@@ -10,7 +10,7 @@ registry.
 |---|---|---|
 | `march-diagnostics` | `FileId`, `Span`, `LineIndex`, `Diagnostic`, `Severity`, `Label` | shared (changes need review) |
 | `march-syntax` | `ast` (contract), `lexer`, `parse`, `format` | A |
-| `march-pdx` | `PdxNode`/`PdxValue`/`Fixed`, script + localisation writers; later a Paradox reader for other mods' files | C (reader: G) |
+| `march-pdx` | `PdxNode`/`PdxValue`/`Fixed`, script + localisation writers, Paradox reader (`reader`: `read_script`, `read_script_verbatim`, `read_loc`), patch engine (`patch`: `PatchOp`, `apply`, `drop_later_resets`, `view`, `CondEval`; contract 2 §8.1) | C (reader: G, patch: part 4 A) |
 | `march-ir` | `types` (`Type`, `UnitKind`, `Constness`), `ir` (typed IR, `LoweringInput`, `IrVar`), `construct` (`ConstructSchema`, `ConstructRegistry`) — plain types only | B |
 | `march-sema` | type checker and comptime evaluator: `check(&CheckInput, &dyn GamePack) -> CheckOutput` (→ `march_codegen::CodegenInput` / `march_check::Program`), `load_pack_lib` | B |
 | `march-project` | `mod.toml`, `march.lock`, `march.ids.toml`, naming, output layout, source maps | E |
@@ -169,6 +169,12 @@ snippets) is track E/H's job; `LineIndex` maps offsets to line/column.
   counts that as a write (W1103).
 - `construct::ConstructRegistry::resolve(namespace_path, keyword)` — searches
   namespaces in order. In v1 the path is just `[pack_id]`.
+- `march_pdx::patch::{PatchOp, PatchNote, CondEval}` — changes on top of a
+  game file (Studio part 4): `apply(&mut nodes, &ops, &cond) -> Vec<PatchNote>`,
+  `drop_later_resets(&mut nodes, path, from)`, `view(&nodes, at, &cond)`; the
+  pack's `CondEval` says which `if` limits are DLC conditions. Semantics in
+  contract 2 §8.1. `march_build::mods::game_file_layers(install, mods, rel)`
+  finds the file to patch for a variant.
 
 ## 4. Diagnostic code registry
 
@@ -284,6 +290,8 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E0609 | attribute not valid here (`@file` outside a top-level raw block) | 1 §4 |
 | E0610 | `refs` clause of a child declaration names a child of another parent (a focus of another tree) | 1 §8.4 |
 | E0611 | unknown modifier in a modifier block (`block x: modifier`) | 1 §8.4, 2 §4.8 |
+| E0612 | a second `body: patch` declaration of the same game object (`setup BEL` twice, in the project or a library); labelled at the first | 1 §8.2 |
+| E0613 | date literal out of range (month 1–12, day 1–31) | 1 §2.4 |
 | E0704 | `@id`/`@renamedFrom` argument of the wrong kind (`@id("x")` on a numeric ID, …) | 3 §4–§5 |
 | E0901 | invalid `mod.toml`, `march.lock`, `march.ids.toml` or library manifest | 3 §2–§4 |
 | E0902 | `mod.game` names a game pack this `march` does not have | 3 §2 |

@@ -299,7 +299,7 @@ pub(crate) struct Recorder {
     exprs: HashMap<Span, ExprInfo>,
     regions: HashMap<Span, Region>,
     /// Construct keyword uses, resolved to the construct's span at the end.
-    construct_uses: HashMap<Span, String>,
+    pub(crate) construct_uses: HashMap<Span, String>,
     filters: HashMap<Span, FilterInfo>,
 }
 
@@ -535,6 +535,7 @@ impl<'a> Checker<'a> {
             BlockCtx::Effect => RegionMode::Effect,
             BlockCtx::Trigger => RegionMode::Trigger,
             BlockCtx::Modifier => RegionMode::Modifier,
+            BlockCtx::Map => RegionMode::Comptime,
         };
         self.note_region_at(span, scope, mode);
     }
@@ -544,7 +545,7 @@ impl<'a> Checker<'a> {
         let mode = match body {
             BodyCtx::Effect => RegionMode::Effect,
             BodyCtx::Trigger => RegionMode::Trigger,
-            BodyCtx::Decls | BodyCtx::None => RegionMode::Comptime,
+            BodyCtx::Decls | BodyCtx::None | BodyCtx::Patch | BodyCtx::Map => RegionMode::Comptime,
         };
         self.note_region_at(span, scope, mode);
     }
@@ -572,13 +573,10 @@ impl<'a> Checker<'a> {
         self.syms
             .construct_uses
             .insert(g.keyword.span, g.keyword.text.clone());
-        let name_span = match &g.name {
-            Some(DeclName::Ident(i)) => i.span,
-            Some(DeclName::Str(s)) => s.span,
-            None => g.keyword.span,
-        };
+        let name_span = g.name.as_ref().map_or(g.keyword.span, DeclName::span);
         let name = match &g.name {
             Some(DeclName::Ident(i)) => i.text.clone(),
+            Some(DeclName::Object(_)) => decl.generated_id.clone(),
             _ => String::new(),
         };
         // Localisation of this declaration itself, not of its children.

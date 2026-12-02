@@ -1140,3 +1140,62 @@ ignored test `real_install_timings`).
 - `read_loc(text, file) -> (language, entries, diagnostics)`: `l_<lang>:`
   header, ` key:0 "text"` (version optional; `\"`, `\\`, `\n` unescaped;
   inner unescaped quotes tolerated), E1305 for malformed lines.
+- `read_script_verbatim(text, file)`: `read_script` for a file that is
+  written back whole (a patched game file, §8.1): script constants are kept
+  as nodes keyed `@name`, and quoted keys keep their quotes (stored quoted
+  in `PdxNode::key`). Comments and layout are not kept; `?=` still reads as
+  `=`. Values, operators and order survive `write_script`.
+
+### 8.1 Patching a game file
+
+`march_pdx::patch` (game-agnostic; Studio part 4, spec
+`2026-12-02-march-studio-part4-setup-design.md` §2–3, §7). A pack turns a
+setup into `PatchOp`s and applies them to the game's own parsed file; the
+complete file is written back under the same name. What a DLC condition is,
+is the pack's: `trait CondEval { is_dlc_branch(limit), takes(limit) }`
+(the implementation carries the previewed DLC set).
+
+- **Scopes.** `Set`, `RemoveItem`, `Remove` reach the top level and the
+  body of every member of a *DLC chain*, recursively: an `if = { … }` with
+  its `else_if` siblings and `else`, when any `if`/`else_if` `limit` is a
+  DLC condition. Non-DLC `if`s and date blocks are not reached. `if`,
+  `else_if`, `else`, `limit` and path keys compare case-insensitively.
+- **New top-level content** (Set of a key the file never sets, AddItem
+  without an existing key, `Raw`) goes before the first top-level date
+  block, else at the end.
+- `Set { path, value }`: replaces the value (operator kept) everywhere in
+  scope; nested paths (`["set_politics", "ruling_party"]`) walk the parent
+  blocks of every scope. Set nowhere: the missing part goes under the last
+  top-level block of the longest existing prefix, else new content.
+- `RemoveItem { path, item }`: a scalar `key = item` goes; inside
+  `key = { … }` bare items equal to `item` and a keyed child named `item`
+  go; a block this empties goes. `Ident`/`Str` of the same text are equal.
+  Nothing removed → `PatchNote` "the game file doesn't have …" (Track B turns
+  it into the warning).
+- `AddItem { path, item }`: top level only, unconditional; appended to the
+  last top-level list at `path`, else `key = item` after the last scalar
+  `key = …`, else new content; nothing if already there at top level.
+- `Remove { path }`: every node at `path` in scope; an emptied parent block
+  goes. Nothing removed → note.
+- `AppendDateBlock { date, nodes }`: after the last top-level block of that
+  date (numeric compare), else before the first later one, else after the
+  last date block, else at the end.
+- `Raw(nodes)`: new top-level content, in order.
+- `drop_later_resets(nodes, path, from)`: removes `path` from every date
+  block later than `from`, inside any `if`/`else_if`/`else` there too
+  (whatever the condition); emptied parent blocks go, the date block stays;
+  one note per removal: "the game changes this again on <date> — your value
+  is kept".
+- `view(nodes, at, cond)`: top-level nodes, then every date block ≤ `at` in
+  date order (file order for equal dates), DLC chains whose every limit is a
+  DLC condition replaced by the first member `cond.takes` (`else` always),
+  without its `limit`; other chains kept whole.
+- Dates are 3 or 4 dot-separated integers (`1939.1.1`, `1936.1.1.12`).
+- Untouched nodes are never rebuilt: `write_script` of the patched tree
+  differs from the original only where an op changed something.
+
+`march_build::mods::game_file_layers(install, variant_mods, rel)`: the file
+`rel` as it stands after a variant's `[mods]` — the last mod (in order) that
+has it, else the install's, else `None`; a mod whose `descriptor.mod` has
+`replace_path` equal to `rel`'s folder hides the layers before it (that
+folder only).

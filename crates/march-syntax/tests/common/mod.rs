@@ -28,6 +28,7 @@ pub fn expr(e: &Expr) -> String {
         ExprKind::Decimal(n) => format!("dec:{n}"),
         ExprKind::Percent(n) => format!("pct:{n}"),
         ExprKind::Bool(b) => b.to_string(),
+        ExprKind::Date { year, month, day } => format!("date:{year}.{month}.{day}"),
         ExprKind::Str(s) => strlit(s),
         ExprKind::Duration { amount, unit } => format!("({unit:?} {})", expr(amount)),
         ExprKind::Path(p) => path(p),
@@ -194,6 +195,7 @@ pub fn decl(d: &GenericDecl) -> String {
     match &d.name {
         Some(DeclName::Ident(i)) => s.push_str(&format!(" {}", i.text)),
         Some(DeclName::Str(st)) => s.push_str(&format!(" {}", strlit(st))),
+        Some(DeclName::Object(e)) => s.push_str(&format!(" <{}>", expr(e))),
         None => {}
     }
     if let Some(f) = &d.for_clause {

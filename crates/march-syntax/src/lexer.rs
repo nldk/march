@@ -132,6 +132,8 @@ pub enum TokenKind {
     Decimal(i64),
     /// Thousandths of the fraction (`5%` → 50).
     Percent(i64),
+    /// A game date, `1936.1.1`: year, month, day (as written, not checked).
+    Date(u32, u32, u32),
     Str(Vec<StrSeg>),
     Raw(RawTok),
     LineComment,
@@ -186,6 +188,7 @@ impl TokenKind {
             Ident(s) => format!("identifier `{s}`"),
             Kw(k) => format!("`{}`", k.as_str()),
             Int(_) | Decimal(_) | Percent(_) => "number".into(),
+            Date(..) => "date".into(),
             Str(_) => "string".into(),
             Raw(_) => "`paradox { … }` block".into(),
             LineComment | BlockComment | DocComment(_) => "comment".into(),
@@ -471,8 +474,40 @@ impl Lexer<'_> {
         segs
     }
 
+    /// `1936.1.1` at `pos`: (end, year, month, day). Three dot-separated
+    /// runs of digits, not followed by another digit, `.` or letter.
+    fn date_at(&self, pos: usize) -> Option<(usize, u32, u32, u32)> {
+        let mut parts = [0u32; 3];
+        let mut p = pos;
+        for (i, part) in parts.iter_mut().enumerate() {
+            if i > 0 {
+                if self.at(p) != Some(b'.') {
+                    return None;
+                }
+                p += 1;
+            }
+            let digits = p;
+            while let Some(c @ b'0'..=b'9') = self.at(p) {
+                *part = part.checked_mul(10)?.checked_add(u32::from(c - b'0'))?;
+                p += 1;
+            }
+            if p == digits || p - digits > 5 {
+                return None;
+            }
+        }
+        match self.at(p) {
+            Some(b'.' | b'0'..=b'9' | b'A'..=b'Z' | b'a'..=b'z' | b'_' | b'%') => None,
+            _ => Some((p, parts[0], parts[1], parts[2])),
+        }
+    }
+
     fn number(&mut self) {
         let start = self.pos;
+        if let Some((end, y, m, d)) = self.date_at(start) {
+            self.pos = end;
+            self.push(TokenKind::Date(y, m, d), start);
+            return;
+        }
         let mut mantissa: i128 = 0;
         let mut overflow = false;
         let mut scale: u32 = 0;

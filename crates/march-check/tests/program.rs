@@ -56,6 +56,7 @@ fn loc_entries_come_from_everywhere() {
             output: LoweringOutput {
                 files: Vec::new(),
                 loc: vec![loc("d")],
+                ..Default::default()
             },
             loc: vec![loc("c")],
             span: sp(0, 1),

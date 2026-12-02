@@ -58,7 +58,7 @@ fn corpus_blocks() -> Vec<(String, String, Mode)> {
                 let mode = match schema.blocks.iter().find(|x| &x.name == b).unwrap().ctx {
                     BlockCtx::Effect => Mode::Effect,
                     BlockCtx::Trigger => Mode::Trigger,
-                    BlockCtx::Modifier => Mode::Modifier,
+                    BlockCtx::Modifier | BlockCtx::Map => Mode::Modifier,
                 };
                 out.push((format!("{name} {p:?} block {b}"), stmts.clone(), mode));
             }
