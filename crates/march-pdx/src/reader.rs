@@ -180,6 +180,19 @@ impl Frame {
 /// reads as `color = rgb` followed by a bare block (and writes back the same
 /// way). Spans are byte offsets into `text`, BOM included.
 pub fn read_script(text: &str, file: FileId) -> (Vec<PdxNode>, Vec<Diagnostic>) {
+    read(text, file, false)
+}
+
+/// [`read_script`] for a file that is written back whole (a patched game
+/// file, `march_pdx::patch`): script constants (`@name = value`) are kept as
+/// nodes with key `@name`, and a quoted key keeps its quotes (the key is
+/// stored quoted and escaped, e.g. `"a b"`), so `write_script` gives them
+/// back. Comments and layout are still not kept.
+pub fn read_script_verbatim(text: &str, file: FileId) -> (Vec<PdxNode>, Vec<Diagnostic>) {
+    read(text, file, true)
+}
+
+fn read(text: &str, file: FileId, verbatim: bool) -> (Vec<PdxNode>, Vec<Diagnostic>) {
     let mut diags = Vec::new();
     let tokens = lex(text, file, &mut diags);
     let mut stack = vec![Frame {
@@ -242,7 +255,12 @@ pub fn read_script(text: &str, file: FileId) -> (Vec<PdxNode>, Vec<Diagnostic>) 
                 };
                 let op = *op;
                 i += 1;
-                let drop = is_word && key.starts_with('@');
+                let drop = !verbatim && is_word && key.starts_with('@');
+                let key = if verbatim && !is_word {
+                    crate::quote(&key)
+                } else {
+                    key
+                };
                 match tokens.get(i).map(|v| (&v.tok, v.start, v.end)) {
                     Some((Tok::Word(w), _, _)) => {
                         i += 1;

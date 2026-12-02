@@ -188,6 +188,19 @@ stop with E0906.
   per check, so `for (s in states where (s.owner == BEL))` over the game's
   1,000 states takes about 2 ms (was 400 ms); the showcase builds in about
   0.25 s (was 1.4 s).
+- Patching a game file (groundwork for starting positions, Studio part 4):
+  `march_pdx::patch` applies changes on top of the game's own parsed file
+  and keeps everything else as it was, in order. A plain change replaces
+  the value at top level and in every DLC branch (with its `else` /
+  `else_if`); removing an item reaches every branch, in both the
+  `add_ideas = X` and `add_ideas = { X Y }` forms; additions are
+  unconditional; a later bookmark block goes after the game's blocks of
+  that date. Later game re-sets of a changed value can be dropped with a
+  note ("the game changes this again on 1939.1.1 — your value is kept"),
+  and `view` gives what a player with a given set of DLC gets at a date.
+  `read_script_verbatim` keeps script constants and quoted keys for files
+  written back whole. `game_file_layers` finds the file as it stands after
+  a variant's `[mods]` (last mod wins, `replace_path` respected).
 
 - `march new`, `build`, `check`, `install`, `watch` (with in-game reload
   hints), `fmt`, `preview` (focus trees as HTML), `lsp`, `pack sync`,
