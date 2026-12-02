@@ -150,9 +150,10 @@ stop with E0906.
   common/unit_leader (E1321 for fields of the other family). Characters
   use them in their roles' `traits`; a trait whose kind does not fit the
   role is E0302. The game's unit leader traits are now checked per role
-  (`CorpsCommanderTrait`, `FieldMarshalTrait`, `NavyLeaderTrait`, by the
-  trait's `type`). Pack enums can take the mod's declarations
-  (`[[enum]] declared`).
+  (`CorpsCommanderTrait`, `FieldMarshalTrait`, `NavyLeaderTrait`: the
+  traits whose `roles` include it, `[[enum]] objects_with`). Pack enums
+  can take the mod's declarations (`[[enum]] declared`); Studio's trait
+  picker offers the mod's traits to the roles their `kind` fits.
 - Characters (`character`) with `countryLeader`, `advisor`,
   `corpsCommander`, `fieldMarshal` and `navyLeader` roles; ideologies and
   traits checked against the installed game; `recruitAtStart` /
@@ -286,6 +287,15 @@ stop with E0906.
   game's ids with their names (state, owner, terrain; type digits or a
   name), and hovering `Province(516)` / `State(6)` shows the name, state,
   owner and terrain from the same game data the checker uses.
+- Character editor (`march-studio-character`): a character card like the
+  game's (portrait, name, roles with their key values, trait chips;
+  placeholder for a missing portrait) and a side panel with a portrait
+  picker (the game's portraits, or a PNG dropped on the editor, copied to
+  `icons/portraits/`), roles as switches with their settings, traits
+  picked from those the role can have, game start and "recruited by / used
+  in". The HOI4 pack's `character_card()` template, a `portraits` icon
+  group (`icons/portraits/x.png` → `GFX_<mod>__x`, `gfx/leaders/<mod>/`),
+  and trait game data with `roles` and English names.
 
 ### Showcase
 

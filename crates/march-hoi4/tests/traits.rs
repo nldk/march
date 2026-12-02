@@ -163,20 +163,24 @@ fn trait_fields_must_fit_its_kind() {
     }
 }
 
-/// The game's own unit leader traits are split by their `type`: a navy
-/// trait of the game on a general is unknown there.
+/// The game's own unit leader traits are checked per role by their `roles`
+/// (from the trait's `type`): a navy trait of the game on a general is
+/// unknown there.
 #[test]
 fn game_unit_traits_are_checked_per_role() {
     let mut game = march_gamepack::GameData::default();
-    let obj = |id: &str| march_gamepack::GameObject {
+    let obj = |id: &str, roles: &str| march_gamepack::GameObject {
         id: id.into(),
         name: id.into(),
-        props: Default::default(),
+        props: [("roles".to_owned(), roles.to_owned())].into(),
     };
-    game.objects
-        .insert("CorpsCommanderTrait".into(), vec![obj("career_officer")]);
-    game.objects
-        .insert("NavyLeaderTrait".into(), vec![obj("seawolf")]);
+    game.objects.insert(
+        "UnitLeaderTrait".into(),
+        vec![
+            obj("career_officer", "corpsCommander fieldMarshal"),
+            obj("seawolf", "navyLeader"),
+        ],
+    );
     let ok = compile_with(
         "character C {\n name = \"C\"\n corpsCommander { traits = [career_officer] }\n navyLeader { traits = [seawolf] }\n}\n",
         game.clone(),

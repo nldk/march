@@ -377,6 +377,11 @@ values = [["Democratic", "democratic"], ["Fascist", "fascism"]]   # [MARCH, game
 name = "LeaderTrait"
 objects = "LeaderTrait"   # optional: values from GameData::objects["LeaderTrait"]
 declared = { kind = "Trait", field = "kind", values = ["countryLeader"] }   # optional
+
+[[enum]]
+name = "NavyLeaderTrait"
+objects = "UnitLeaderTrait"
+objects_with = ["roles", "navyLeader"]   # optional
 ```
 
 `objects` (optional): the installed game's objects of that kind
@@ -385,6 +390,11 @@ declared = { kind = "Trait", field = "kind", values = ["countryLeader"] }   # op
 identifier is accepted with W0301 and written as it is; with them an
 unknown name is E0201. `values` defaults to empty. Values resolve where
 the enum type is expected (fields, parameters).
+
+`objects_with` (optional, `[prop, word]`): only the `objects` whose prop
+`prop` (space-separated words) contains `word`, or that have no such
+prop; another object of the kind is E0201 here (a navy trait of the game
+in a general's `traits`).
 
 `declared` (optional): the mod's own declarations are values too —
 references of kind `kind` (a construct's `defines`) whose enum field
@@ -488,8 +498,7 @@ names map to `GameData::objects` kinds through `GamePack::comptime_lists()`
 | `provinces: List<Province>` | `Province` | land province id from `map/definition.csv` (the file `map/default.map` names), sorted | English victory point name (`VICTORY_POINTS_<id>`), else the id | `coastal` (Bool), `terrain` (Ident), `continent` (Ident, from `map/continent.txt`), `state` (the State listing it) |
 | — | `SubIdeology` | each key of an ideology's `types` in `common/ideologies/*.txt` (`conservatism`) | the id | — |
 | — | `LeaderTrait` | each key of `leader_traits` in `common/country_leader/*.txt` (country leader and advisor traits) | the id | — |
-| — | `UnitLeaderTrait` | each key of `leader_traits` in `common/unit_leader/*.txt` (army and navy leader traits; `leader_skills` files are not traits) | the id | — |
-| — | `CorpsCommanderTrait`, `FieldMarshalTrait`, `NavyLeaderTrait` | the `UnitLeaderTrait`s each role takes, by the trait's `type` (`all`, `land`, `corps_commander`, `field_marshal`, `navy`, or a list): corps commanders `all`/`land`/`corps_commander`, field marshals `all`/`land`/`field_marshal`, admirals `all`/`navy`; other land types (`cavalry`, …) count as `land`, `operative` as none; no `type` (vanilla always writes one) as `all` | the id | — |
+| — | `UnitLeaderTrait` | each key of `leader_traits` in `common/unit_leader/*.txt` (army and navy leader traits; `leader_skills` files are not traits) | the id | `roles` (the character roles taking it, by the trait's `type`, one name or a list: `land`/`corps_commander` → `corpsCommander fieldMarshal`, `field_marshal` → `fieldMarshal`, `navy` → `navyLeader`, `operative` → `operative`, others (`all`, `cavalry`, …) → all three commanders) |
 | — | `GameDecisionCategory` | each top-level key of `common/decisions/categories/*.txt` (`political_actions`) | the id | — |
 | — | `ResearchCategory` | each item of `technology_categories = { … }` in `common/technology_tags/*.txt` (`industry`) | the id | — |
 | — | `EquipmentType` | each key of `equipments` in `common/units/equipment/*.txt` (types and archetypes: `infantry_equipment`, `light_tank_chassis`), then each top-level key of `common/equipment_groups/*.txt` (`mio_cat_eq_all_small_plane`) | the id | — |
@@ -958,7 +967,8 @@ body entry, which the checker reinterprets as the `name none` child
   a fitting kind (`[[enum]] declared`, §4.6): `LeaderTrait` (country
   leaders, advisors) `countryLeader`; `CorpsCommanderTrait` `land`,
   `corpsCommander`, `anyUnitLeader`; `FieldMarshalTrait` `land`,
-  `fieldMarshal`, `anyUnitLeader`; `NavyLeaderTrait` `navy`,
+  `corpsCommander`, `fieldMarshal`, `anyUnitLeader` (field marshals take
+  corps commander traits, as in the game); `NavyLeaderTrait` `navy`,
   `anyUnitLeader`. The roles' `traits` are `List<LeaderTrait>`,
   `List<CorpsCommanderTrait>`, `List<FieldMarshalTrait>`,
   `List<NavyLeaderTrait>`.
@@ -1020,6 +1030,7 @@ generated layer is §3's `sync_generated`. `steam_app_id` from `pack.toml`.
 | `ideas/` | `gfx/interface/ideas/<mod_id>/<name>.dds` | `interface/<mod_id>_ideas.gfx`: `GFX_idea_<name>` |
 | `decisions/` | `gfx/interface/decisions/<mod_id>/<name>.dds` | `interface/<mod_id>_decisions.gfx`: `GFX_decision_<name>` |
 | `decision_categories/` | `gfx/interface/decisions/categories/<mod_id>/<name>.dds` | `interface/<mod_id>_decision_categories.gfx`: `GFX_decision_category_<name>` |
+| `portraits/` | `gfx/leaders/<mod_id>/<name>.dds` | `interface/<mod_id>_portraits.gfx`: `GFX_<name>` (character `portrait = <key>`; 156 × 210 like the game's) |
 
 Textures are `DxtAuto` (`march_assets::dds::DdsFormat`): DXT1 (BC1) when
 every pixel is opaque, else DXT5 (BC3), no mipmaps, header like the game's

@@ -460,17 +460,20 @@ impl<'a> Checker<'a> {
     /// object of that kind, named as in the game. No objects of the kind
     /// (degraded mode): accepted with W0301. Unknown with data: E0201.
     pub(crate) fn game_enum_value(&mut self, ty: &str, name: &str, span: Span) -> Option<TExpr> {
-        let kind = self
-            .data
-            .enums
-            .iter()
-            .find(|e| e.name == ty)?
-            .objects
-            .clone()?;
+        let def = self.data.enums.iter().find(|e| e.name == ty)?;
+        let kind = def.objects.clone()?;
+        let with = def.objects_with.clone();
         let objs = self.input.game.objects.get(&kind);
+        let fits = |o: &march_gamepack::GameObject| match &with {
+            Some((prop, word)) => o
+                .props
+                .get(prop)
+                .is_none_or(|v| v.split_whitespace().any(|w| w == word)),
+            None => true,
+        };
         match objs {
             Some(v) if !v.is_empty() => {
-                if !v.iter().any(|o| o.id == name) {
+                if !v.iter().any(|o| o.id == name && fits(o)) {
                     self.error(
                         codes::UNKNOWN_NAME,
                         format!("the game has no {ty} `{name}`"),

@@ -92,9 +92,21 @@ fn fixture(name: &str) -> std::path::PathBuf {
             ),
             (
                 "common/unit_leader/00_traits.txt",
-                "leader_traits = {\n\tbold = { type = land }\n\tsea_dog = { type = navy }\n\tlucky = { type = all }\n\
-                 \tstaff = { type = corps_commander }\n\tgrand = { type = field_marshal }\n\
-                 \tamphibious = { type = { land navy } }\n\tspy = { type = operative }\n\tplain = { }\n}\n",
+                "leader_traits = {\n\tbold = { type = land }\n\tsea_dog = { type = navy }\n\
+                 \tbrave = { type = { land navy } }\n\tstaff = { type = field_marshal }\n\
+                 \tspy = { type = operative }\n\tlucky = { type = all }\n\
+                 \tcorps = { type = corps_commander }\n}\n",
+            ),
+            (
+                "common/characters/BEL.txt",
+                "characters = {\n\tBEL_a = {\n\t\tcountry_leader = { ideology = red_one traits = { wise } }\n\t}\n\
+                 \tBEL_b = { advisor = { slot = political_advisor traits = { silent_type } } }\n\
+                 \tBEL_c = { country_leader = { traits = { silent_type } } }\n}\n",
+            ),
+            (
+                "localisation/english/traits_l_english.yml",
+                "\u{feff}l_english:\n wise: \"Wise §YOld§! One\"\n sea_dog:0 \"Sea Dog\"\n \
+                 bold: \"$brave_key$\"\n brave_key: \"Brave\"\n staff: \"$missing$\"\n",
             ),
             (
                 "map/definition.csv",
@@ -215,29 +227,46 @@ fn reads_sub_ideologies_and_traits() {
     assert_eq!(ids(&data, "LeaderTrait"), ["wise", "silent_type"]);
     assert_eq!(
         ids(&data, "UnitLeaderTrait"),
-        [
-            "bold",
-            "sea_dog",
-            "lucky",
-            "staff",
-            "grand",
-            "amphibious",
-            "spy",
-            "plain"
-        ]
+        ["bold", "sea_dog", "brave", "staff", "spy", "lucky", "corps"]
     );
-    // By role, from each trait's `type` (none = all).
+    // `roles`: the character role constructs a trait is offered for
+    // (Studio's trait picker): unit leader traits by `type`, country leader
+    // traits by where the game's characters use them.
+    let roles = |kind: &str, id: &str| {
+        find(&data, kind, id)
+            .props
+            .get("roles")
+            .cloned()
+            .unwrap_or_default()
+    };
     assert_eq!(
-        ids(&data, "CorpsCommanderTrait"),
-        ["bold", "lucky", "staff", "amphibious", "plain"]
+        roles("UnitLeaderTrait", "bold"),
+        "corpsCommander fieldMarshal"
     );
+    assert_eq!(roles("UnitLeaderTrait", "sea_dog"), "navyLeader");
     assert_eq!(
-        ids(&data, "FieldMarshalTrait"),
-        ["bold", "lucky", "grand", "amphibious", "plain"]
+        roles("UnitLeaderTrait", "brave"),
+        "corpsCommander fieldMarshal navyLeader"
     );
+    assert_eq!(roles("UnitLeaderTrait", "staff"), "fieldMarshal");
+    assert_eq!(roles("UnitLeaderTrait", "spy"), "operative");
     assert_eq!(
-        ids(&data, "NavyLeaderTrait"),
-        ["sea_dog", "lucky", "amphibious", "plain"]
+        roles("UnitLeaderTrait", "lucky"),
+        "corpsCommander fieldMarshal navyLeader"
+    );
+    assert_eq!(roles("LeaderTrait", "wise"), "countryLeader");
+    assert_eq!(roles("LeaderTrait", "silent_type"), "countryLeader advisor");
+    // Names from the English localisation, formatting removed.
+    assert_eq!(find(&data, "LeaderTrait", "wise").name, "Wise Old One");
+    assert_eq!(find(&data, "UnitLeaderTrait", "sea_dog").name, "Sea Dog");
+    // `$key$` names another key; unknown references keep the id.
+    assert_eq!(find(&data, "UnitLeaderTrait", "bold").name, "Brave");
+    assert_eq!(find(&data, "UnitLeaderTrait", "staff").name, "staff");
+    assert_eq!(find(&data, "UnitLeaderTrait", "lucky").name, "lucky");
+    // Field marshals also take corps commander traits.
+    assert_eq!(
+        roles("UnitLeaderTrait", "corps"),
+        "corpsCommander fieldMarshal"
     );
 }
 
@@ -289,9 +318,6 @@ fn missing_folders_give_empty_lists() {
         "GameDecisionCategory",
         "ResearchCategory",
         "EquipmentType",
-        "CorpsCommanderTrait",
-        "FieldMarshalTrait",
-        "NavyLeaderTrait",
     ] {
         assert!(data.objects[kind].is_empty(), "{kind}");
     }
@@ -324,12 +350,18 @@ fn real_install_game_data() {
     assert!(ids(&data, "LeaderTrait").contains(&"captain_of_industry".to_string()));
     assert!(ids(&data, "UnitLeaderTrait").contains(&"career_officer".to_string()));
     // career_officer is `type = land`, seawolf `type = navy`.
-    assert!(ids(&data, "CorpsCommanderTrait").contains(&"career_officer".to_string()));
-    assert!(ids(&data, "FieldMarshalTrait").contains(&"career_officer".to_string()));
-    assert!(!ids(&data, "NavyLeaderTrait").contains(&"career_officer".to_string()));
-    assert!(ids(&data, "NavyLeaderTrait").contains(&"seawolf".to_string()));
-    assert!(!ids(&data, "CorpsCommanderTrait").contains(&"seawolf".to_string()));
+    let roles = |id: &str| find(&data, "UnitLeaderTrait", id).props["roles"].clone();
+    assert_eq!(roles("career_officer"), "corpsCommander fieldMarshal");
+    assert_eq!(roles("seawolf"), "navyLeader");
     assert!(data.objects["LeaderTrait"].len() > 500);
+    let co = find(&data, "UnitLeaderTrait", "career_officer");
+    assert_eq!(co.props["roles"], "corpsCommander fieldMarshal");
+    assert_eq!(co.name, "Career Officer");
+    assert_eq!(
+        find(&data, "UnitLeaderTrait", "seawolf").props["roles"],
+        "navyLeader"
+    );
+    assert!(find(&data, "LeaderTrait", "captain_of_industry").props["roles"].contains("advisor"));
     for cat in ["political_actions", "economy_decisions", "foreign_politics"] {
         assert!(ids(&data, "GameDecisionCategory").contains(&cat.to_string()));
     }

@@ -252,6 +252,11 @@ pub struct EnumDef {
     /// any identifier is accepted with W0301.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub objects: Option<String>,
+    /// `[prop, word]`: only the `objects` whose prop `prop` (space-separated
+    /// words) contains `word`, or that have no such prop (`["roles",
+    /// "navyLeader"]`: the traits an admiral takes).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub objects_with: Option<(String, String)>,
     /// The mod's own declarations are values too: references of kind
     /// `kind` whose field `field` is one of `values` (a pack's leader
     /// trait declarations of a kind that fits a role). Their game name is

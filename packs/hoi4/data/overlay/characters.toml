@@ -40,23 +40,27 @@ name = "UnitLeaderTrait"
 objects = "UnitLeaderTrait"
 declared = { kind = "Trait", field = "kind", values = ["land", "corpsCommander", "fieldMarshal", "navy", "anyUnitLeader"] }
 
-# The unit leader traits each role takes, by the trait's `type` in the game
-# files (`all`, `land`, `corps_commander`, `field_marshal`, `navy`; a list
-# such as `{ land navy }` fits each), and the mod's `trait`s of a fitting
-# kind.
+# The unit leader traits each role takes (game objects whose `roles`
+# include the role, from the trait's `type` in the game files: `land` and `corps_commander` traits fit corps
+# commanders and field marshals, `field_marshal` field marshals, `navy`
+# admirals, `all` everyone; a list such as `{ land navy }` fits each), and
+# the mod's `trait`s of a fitting kind.
 [[enum]]
 name = "CorpsCommanderTrait"
-objects = "CorpsCommanderTrait"
+objects = "UnitLeaderTrait"
+objects_with = ["roles", "corpsCommander"]
 declared = { kind = "Trait", field = "kind", values = ["land", "corpsCommander", "anyUnitLeader"] }
 
 [[enum]]
 name = "FieldMarshalTrait"
-objects = "FieldMarshalTrait"
-declared = { kind = "Trait", field = "kind", values = ["land", "fieldMarshal", "anyUnitLeader"] }
+objects = "UnitLeaderTrait"
+objects_with = ["roles", "fieldMarshal"]
+declared = { kind = "Trait", field = "kind", values = ["land", "corpsCommander", "fieldMarshal", "anyUnitLeader"] }
 
 [[enum]]
 name = "NavyLeaderTrait"
-objects = "NavyLeaderTrait"
+objects = "UnitLeaderTrait"
+objects_with = ["roles", "navyLeader"]
 declared = { kind = "Trait", field = "kind", values = ["navy", "anyUnitLeader"] }
 
 # `trait` kinds (packs/hoi4/lib/trait.march): the game name is the unit
