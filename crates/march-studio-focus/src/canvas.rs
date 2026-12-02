@@ -84,6 +84,8 @@ pub enum Action {
     },
     Delete(Vec<String>),
     GoToSource(String),
+    /// Pick the tree's country on the map (the "for BEL" chip).
+    PickTarget,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -160,6 +162,9 @@ pub struct Canvas {
     /// The automatic position of the focus being dragged (its
     /// `@layout(dx:, dy:)` base), filled in by the view, which has the pack.
     pub move_base: Option<(String, (i32, i32))>,
+    /// The tree's country as shown under the title (`BEL · Belgium`),
+    /// filled in by the view; `None`: no chip.
+    pub target: Option<String>,
 }
 
 impl Default for Canvas {
@@ -176,6 +181,7 @@ impl Default for Canvas {
             last_time: None,
             view: Rect::NOTHING,
             move_base: None,
+            target: None,
         }
     }
 }
@@ -1025,13 +1031,41 @@ impl Canvas {
         if generated > 0 {
             counts.push_str(&format!(" · {generated} generated (read-only)"));
         }
-        painter.text(
+        let counts = painter.text(
             pos2(t.left(), t.bottom() + 3.0),
             Align2::LEFT_TOP,
             counts,
             FontId::proportional(11.5),
             style.text_muted,
         );
+        // The tree's country, with a map button.
+        if let Some(target) = &self.target {
+            let at = Rect::from_min_size(pos2(t.left(), counts.bottom() + 6.0), vec2(320.0, 24.0));
+            let picked = ui
+                .scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
+                    ui.horizontal(|ui| {
+                        let chip = egui::Button::new(
+                            egui::RichText::new(format!(
+                                "{}  for {target}",
+                                march_studio_ui::icons::MAP_TRIFOLD
+                            ))
+                            .color(style.text)
+                            .size(12.0),
+                        )
+                        .fill(style.chip_fill)
+                        .stroke(Stroke::new(1.0, style.box_border))
+                        .corner_radius(style.corner_radius);
+                        ui.add(chip)
+                            .on_hover_text("The country this tree is for: pick it on the map")
+                            .clicked()
+                    })
+                    .inner
+                })
+                .inner;
+            if picked {
+                actions.push(Action::PickTarget);
+            }
+        }
         // Layout errors.
         if let Some(err) = model.errors.first() {
             let r = Rect::from_center_size(
