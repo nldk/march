@@ -113,6 +113,10 @@ fn fake_install(name: &str) -> PathBuf {
             ),
             ("common/countries/Beta.txt", "color = { 40 50 60 }\n"),
             (
+                "history/countries/AAA - Alphaland.txt",
+                "capital = 2 # Beta\nset_politics = { ruling_party = neutrality }\n",
+            ),
+            (
                 "common/countries/colors.txt",
                 "BBB = {\n\tcolor = HSV { 0 1 1 }\n\tcolor_ui = rgb { 1 2 3 }\n}\n",
             ),
@@ -273,10 +277,12 @@ fn countries_and_regions() {
     let (map, _) = load(&install, &common::temp_dir("map-countries-cache"));
     let a = map.country("AAA").unwrap();
     assert_eq!((a.name.as_str(), a.color), ("Alphaland", [10, 20, 30]));
+    assert_eq!(a.capital, Some(2), "from history/countries");
     let b = map.country("BBB").unwrap();
     assert_eq!(b.name, "Betaland", "the _DEF name when the tag has none");
     assert_eq!(b.color, [255, 0, 0], "colors.txt wins; HSV converted");
     assert!(map.country("D01").is_none(), "dynamic tags are skipped");
+    assert_eq!(b.capital, None, "no history file");
     let region = map.region_of(5).unwrap();
     assert_eq!((region.id, region.name.as_str()), (1, "North Sea"));
     assert_eq!(region.provinces, vec![1, 2, 5]);

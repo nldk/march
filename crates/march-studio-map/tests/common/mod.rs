@@ -51,6 +51,7 @@ pub fn country(tag: &str, color: [u8; 3]) -> Country {
         tag: tag.into(),
         name: format!("Country {tag}"),
         color,
+        capital: None,
     }
 }
 

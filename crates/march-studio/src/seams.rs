@@ -37,7 +37,7 @@ pub struct ViewCx<'a> {
 }
 
 impl ViewCx<'_> {
-    fn studio_ctx(&mut self) -> StudioCtx<'_> {
+    pub fn studio_ctx(&mut self) -> StudioCtx<'_> {
         StudioCtx {
             ws: self.ws,
             selection: self.selection,
