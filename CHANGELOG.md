@@ -144,6 +144,15 @@ stop with E0906.
 - A block written inside a child declared `role { … }` (an advisor's
   `onAdd { … }`, a targeted modifier's `modifiers { … }`) is the child's
   block (it was an unknown construct, E0601).
+- Mod-defined leader traits: `trait X { kind = countryLeader|land|
+  corpsCommander|fieldMarshal|navy|anyUnitLeader … }` with modifiers,
+  skills and bonuses, written to common/country_leader or
+  common/unit_leader (E1321 for fields of the other family). Characters
+  use them in their roles' `traits`; a trait whose kind does not fit the
+  role is E0302. The game's unit leader traits are now checked per role
+  (`CorpsCommanderTrait`, `FieldMarshalTrait`, `NavyLeaderTrait`, by the
+  trait's `type`). Pack enums can take the mod's declarations
+  (`[[enum]] declared`).
 - Characters (`character`) with `countryLeader`, `advisor`,
   `corpsCommander`, `fieldMarshal` and `navyLeader` roles; ideologies and
   traits checked against the installed game; `recruitAtStart` /

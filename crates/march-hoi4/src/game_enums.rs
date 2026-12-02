@@ -78,6 +78,57 @@ fn listed(dir: &Path, key: &str) -> Vec<GameObject> {
     out
 }
 
+/// `common/unit_leader` traits by role: (corps commanders, field marshals,
+/// admirals). A trait's `type` (`all`, `land`, `corps_commander`,
+/// `field_marshal`, `navy`, or a list of them) says which roles take it;
+/// `operative` traits are for spies; other land types (`cavalry`, …)
+/// count as `land`. Without a `type` the game reads `all`.
+fn unit_traits_by_role(dir: &Path) -> [Vec<GameObject>; 3] {
+    let mut out: [Vec<GameObject>; 3] = Default::default();
+    let mut seen = HashSet::new();
+    for path in super::game::files(dir, "txt") {
+        for node in super::game::script(&path) {
+            if node.key != "leader_traits" {
+                continue;
+            }
+            for t in block(&node.value) {
+                if !matches!(t.value, PdxValue::Block(_)) || !seen.insert(t.key.clone()) {
+                    continue;
+                }
+                let types: Vec<String> = match block(&t.value).iter().find(|n| n.key == "type") {
+                    None => vec!["all".into()],
+                    Some(n) => match &n.value {
+                        PdxValue::Block(items) => items
+                            .iter()
+                            .filter_map(|i| super::game::scalar(&i.value))
+                            .collect(),
+                        v => super::game::scalar(v).into_iter().collect(),
+                    },
+                };
+                let has = |k: &str| types.iter().any(|t| t == k);
+                let other_land = types.iter().any(|t| {
+                    !matches!(
+                        t.as_str(),
+                        "all" | "land" | "corps_commander" | "field_marshal" | "navy" | "operative"
+                    )
+                });
+                let land = has("all") || has("land") || other_land;
+                let fits = [
+                    land || has("corps_commander"),
+                    land || has("field_marshal"),
+                    has("all") || has("navy"),
+                ];
+                for (list, fit) in out.iter_mut().zip(fits) {
+                    if fit {
+                        list.push(object(&t.key));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
 /// `common/ideologies`: the `types` of every ideology (`conservatism`).
 fn sub_ideologies(install: &Path) -> Vec<GameObject> {
     let mut seen = HashSet::new();
@@ -102,7 +153,9 @@ fn sub_ideologies(install: &Path) -> Vec<GameObject> {
 }
 
 /// Adds `SubIdeology`, `LeaderTrait` (country leaders and advisors),
-/// `UnitLeaderTrait` (army and navy leaders), `GameDecisionCategory`
+/// `UnitLeaderTrait` (army and navy leaders) and the ones each role takes
+/// (`CorpsCommanderTrait`, `FieldMarshalTrait`, `NavyLeaderTrait`),
+/// `GameDecisionCategory`
 /// (common/decisions/categories), `ResearchCategory` (common/
 /// technology_tags) and `EquipmentType` (common/units/equipment, common/
 /// equipment_groups) to `objects`.
@@ -135,4 +188,8 @@ pub(crate) fn load(install: &Path, objects: &mut BTreeMap<String, Vec<GameObject
         "UnitLeaderTrait".into(),
         entries_of(&install.join("common/unit_leader"), "leader_traits"),
     );
+    let [corps, marshal, navy] = unit_traits_by_role(&install.join("common/unit_leader"));
+    objects.insert("CorpsCommanderTrait".into(), corps);
+    objects.insert("FieldMarshalTrait".into(), marshal);
+    objects.insert("NavyLeaderTrait".into(), navy);
 }

@@ -1,0 +1,54 @@
+// Mod-defined leader traits. Lowered by the pack's Rust hook "trait"
+// (crates/march-hoi4/src/traits.rs): country leader (and advisor) traits
+// into `leader_traits = { … }` of common/country_leader/<mod>_traits.txt,
+// army and navy leader traits into common/unit_leader/<mod>_traits.txt.
+//
+//     trait IronWill {
+//         kind = countryLeader
+//         name = "Iron Will"
+//         modifiers { stability = 5% }
+//     }
+//     trait TrenchVeteran {
+//         kind = land
+//         name = "Trench Veteran"
+//         defense = 2
+//     }
+//
+// Characters use them like the game's traits: `countryLeader { traits =
+// [IronWill] }`, `corpsCommander { traits = [TrenchVeteran, career_officer] }`.
+// The kind must fit the role: country leaders and advisors take
+// `countryLeader` traits; corps commanders `land`, `corpsCommander` and
+// `anyUnitLeader`; field marshals `land`, `fieldMarshal` and
+// `anyUnitLeader`; admirals `navy` and `anyUnitLeader` (E0302 otherwise).
+construct trait {
+    name id prefixed
+    defines Trait
+
+    // Who can have it (the game's `type` of unit leader traits).
+    field kind: TraitKind
+    // Localisation `<id>` and `<id>_desc`.
+    field name: String
+    field desc: String = ""
+
+    // Unit leaders only: `trait_type` (personality traits are what a
+    // leader is; assignable ones are picked by the player) and skill
+    // bonuses `attack_skill`, ….
+    field traitType: UnitTraitType = personality
+    field attack: Int = 0
+    field defense: Int = 0
+    field planning: Int = 0
+    field logistics: Int = 0
+    field maneuvering: Int = 0
+    field coordination: Int = 0
+
+    // Country leaders: the modifiers are written in the trait (as vanilla
+    // does); unit leaders: `modifier = { … }`.
+    block modifiers: modifier
+
+    // Country leaders only (packs/hoi4/lib/bonus.march).
+    body: decls
+    child equipmentBonus many
+    child targetedModifier many
+
+    lower with hook "trait"
+}

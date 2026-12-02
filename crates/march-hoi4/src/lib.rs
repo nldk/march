@@ -22,6 +22,7 @@ pub mod preview;
 mod spirit;
 pub mod templates;
 mod testing;
+mod traits;
 mod util;
 mod visuals;
 
@@ -165,6 +166,7 @@ impl GamePack for Hoi4Pack {
             "decisionCategory" => Some(&decision::DecisionCategoryHook),
             "extendCategory" => Some(&decision::ExtendCategoryHook),
             "character" => Some(&character::CharacterHook),
+            "trait" => Some(&traits::TraitHook),
             "option" | "focus" | "test" | "expect" | "decision" | "characterRole" | "flag"
             | "bonus" => Some(&event::ChildHook),
             _ => None,
@@ -233,12 +235,15 @@ impl GamePack for Hoi4Pack {
 
     /// Database files wrap their entries, once per file (vanilla never
     /// repeats the wrapper): `ideas = { country = { … } }`, `characters =
-    /// { … }`, `on_actions = { on_startup = { effect = { … } } }` and the
+    /// { … }`, `leader_traits = { … }`, `on_actions = { on_startup = { effect = { … } } }` and the
     /// decisions file's `<category> = { … }`.
     fn merge_depth(&self, path: &str) -> usize {
         if path.starts_with("common/ideas/") {
             2
-        } else if path.starts_with("common/characters/") {
+        } else if path.starts_with("common/characters/")
+            || path.starts_with("common/country_leader/")
+            || path.starts_with("common/unit_leader/")
+        {
             1
         } else if path.starts_with("common/on_actions/") {
             3

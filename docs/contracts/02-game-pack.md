@@ -376,6 +376,7 @@ values = [["Democratic", "democratic"], ["Fascist", "fascism"]]   # [MARCH, game
 [[enum]]
 name = "LeaderTrait"
 objects = "LeaderTrait"   # optional: values from GameData::objects["LeaderTrait"]
+declared = { kind = "Trait", field = "kind", values = ["countryLeader"] }   # optional
 ```
 
 `objects` (optional): the installed game's objects of that kind
@@ -384,6 +385,15 @@ objects = "LeaderTrait"   # optional: values from GameData::objects["LeaderTrait
 identifier is accepted with W0301 and written as it is; with them an
 unknown name is E0201. `values` defaults to empty. Values resolve where
 the enum type is expected (fields, parameters).
+
+`declared` (optional): the mod's own declarations are values too —
+references of kind `kind` (a construct's `defines`) whose enum field
+`field` has one of `values` (MARCH names); the value's game name is the
+declaration's generated ID (`m__IronWill`). A reference of that kind
+whose field has another value is E0302 ("`IronWill` is a Trait with
+`kind = countryLeader`, but CorpsCommanderTrait takes kind `land`, …").
+References carry their declaration's `Bool` and enum fields for this
+(read before the declaration is checked).
 
 ### 4.7 `[[value]]` — key: `game_name`
 ```toml
@@ -479,6 +489,7 @@ names map to `GameData::objects` kinds through `GamePack::comptime_lists()`
 | — | `SubIdeology` | each key of an ideology's `types` in `common/ideologies/*.txt` (`conservatism`) | the id | — |
 | — | `LeaderTrait` | each key of `leader_traits` in `common/country_leader/*.txt` (country leader and advisor traits) | the id | — |
 | — | `UnitLeaderTrait` | each key of `leader_traits` in `common/unit_leader/*.txt` (army and navy leader traits; `leader_skills` files are not traits) | the id | — |
+| — | `CorpsCommanderTrait`, `FieldMarshalTrait`, `NavyLeaderTrait` | the `UnitLeaderTrait`s each role takes, by the trait's `type` (`all`, `land`, `corps_commander`, `field_marshal`, `navy`, or a list): corps commanders `all`/`land`/`corps_commander`, field marshals `all`/`land`/`field_marshal`, admirals `all`/`navy`; other land types (`cavalry`, …) count as `land`, `operative` as none; no `type` (vanilla always writes one) as `all` | the id | — |
 | — | `GameDecisionCategory` | each top-level key of `common/decisions/categories/*.txt` (`political_actions`) | the id | — |
 | — | `ResearchCategory` | each item of `technology_categories = { … }` in `common/technology_tags/*.txt` (`industry`) | the id | — |
 | — | `EquipmentType` | each key of `equipments` in `common/units/equipment/*.txt` (types and archetypes: `infantry_equipment`, `light_tank_chassis`), then each top-level key of `common/equipment_groups/*.txt` (`mio_cat_eq_all_small_plane`) | the id | — |
@@ -778,7 +789,10 @@ targeted modifiers. Enums (`decisions.toml`): `DecisionTarget`, `StateTarget`,
 game data (§5). Enums (`characters.toml`): `AdvisorSlot`
 (`politicalAdvisor` … `highCommand` → the `character_slot`s of
 `common/idea_tags/00_idea.txt`), `Gender`, and `SubIdeology`,
-`LeaderTrait`, `UnitLeaderTrait` backed by game data (§5). Every name is checked against the 1.20 documentation by an ignored
+`LeaderTrait`, `UnitLeaderTrait`, `CorpsCommanderTrait`,
+`FieldMarshalTrait`, `NavyLeaderTrait` backed by game data (§5) and
+taking the mod's `trait`s of a fitting kind (`declared`), `TraitKind`,
+`UnitTraitType`. Every name is checked against the 1.20 documentation by an ignored
 test (`crates/march-hoi4/tests/overlay.rs`), game values against
 `dynamic_variables_documentation.md` (the part before `@`, in the scope
 they are read in).
@@ -928,8 +942,29 @@ body entry, which the checker reinterprets as the `name none` child
   runs once when a new game starts; history files are not touched).
   **E1318**: either without a `for` tag, or `promoteAtStart` without a
   `countryLeader` role. Loc `<id>`.
+- `trait` (`name id prefixed`, `defines Trait`; fields `kind: TraitKind`,
+  `name`, `desc`, `traitType`, skills `attack` … `coordination`; block
+  `modifiers`; children `equipmentBonus`, `targetedModifier`): kind
+  `countryLeader` → `common/country_leader/<mod_id>_traits.txt` (merge
+  depth 1): `leader_traits = { <id> = { random = no <modifiers> <bonuses>
+  } }` (modifiers written in the trait, as in vanilla
+  `country_leader/00_traits.txt`); other kinds →
+  `common/unit_leader/<mod_id>_traits.txt` (merge depth 1): `leader_traits
+  = { <id> = { type = land|corps_commander|field_marshal|navy|all
+  trait_type = personality_trait <skill>_skill = N modifier = { … } } }`
+  (fields of the `unit_leader/00_traits.txt` header). Loc `<id>`,
+  `<id>_desc`. **E1321**: skills or `traitType` on a country leader trait,
+  bonuses on a unit leader trait. The role enums take the mod's traits of
+  a fitting kind (`[[enum]] declared`, §4.6): `LeaderTrait` (country
+  leaders, advisors) `countryLeader`; `CorpsCommanderTrait` `land`,
+  `corpsCommander`, `anyUnitLeader`; `FieldMarshalTrait` `land`,
+  `fieldMarshal`, `anyUnitLeader`; `NavyLeaderTrait` `navy`,
+  `anyUnitLeader`. The roles' `traits` are `List<LeaderTrait>`,
+  `List<CorpsCommanderTrait>`, `List<FieldMarshalTrait>`,
+  `List<NavyLeaderTrait>`.
 - `option`, `focus`, `decision`, the character roles (hook
-  `characterRole`) → empty output (lowered by their parent).
+  `characterRole`), the bonus children (hook `bonus`) → empty output
+  (lowered by their parent).
 - `test`, `expect` → empty output: tests never reach a normal build. Debug
   builds call **`testRunner`** once (`checks.toml [tests]`, contract 4 §5)
   with a synthetic declaration (`generated_id` = `<mod_id>_tests.1`, field

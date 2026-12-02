@@ -14,7 +14,9 @@
 //
 // Effects: `recruitCharacter(C)`, `retireCharacter(C)`,
 // `promoteCharacter(C)`; trigger `hasCharacter(C)`. Ideologies and traits
-// are the installed game's names (`conservatism`, `career_officer`).
+// are the installed game's names (`conservatism`, `career_officer`) or the
+// mod's own `trait`s (packs/hoi4/lib/trait.march) of a kind that fits the
+// role.
 construct character for Country {
     name id prefixed
     defines Character
@@ -76,7 +78,7 @@ construct corpsCommander {
     field defense: Int = 1
     field planning: Int = 1
     field logistics: Int = 1
-    field traits: List<UnitLeaderTrait> = []
+    field traits: List<CorpsCommanderTrait> = []
     clause visible: trigger
     lower with hook "characterRole"
 }
@@ -88,7 +90,7 @@ construct fieldMarshal {
     field defense: Int = 1
     field planning: Int = 1
     field logistics: Int = 1
-    field traits: List<UnitLeaderTrait> = []
+    field traits: List<FieldMarshalTrait> = []
     clause visible: trigger
     lower with hook "characterRole"
 }
@@ -100,7 +102,7 @@ construct navyLeader {
     field defense: Int = 1
     field maneuvering: Int = 1
     field coordination: Int = 1
-    field traits: List<UnitLeaderTrait> = []
+    field traits: List<NavyLeaderTrait> = []
     clause visible: trigger
     lower with hook "characterRole"
 }

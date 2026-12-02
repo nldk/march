@@ -92,7 +92,9 @@ fn fixture(name: &str) -> std::path::PathBuf {
             ),
             (
                 "common/unit_leader/00_traits.txt",
-                "leader_traits = {\n\tbold = { type = land }\n\tsea_dog = { type = navy }\n}\n",
+                "leader_traits = {\n\tbold = { type = land }\n\tsea_dog = { type = navy }\n\tlucky = { type = all }\n\
+                 \tstaff = { type = corps_commander }\n\tgrand = { type = field_marshal }\n\
+                 \tamphibious = { type = { land navy } }\n\tspy = { type = operative }\n\tplain = { }\n}\n",
             ),
             (
                 "map/definition.csv",
@@ -211,7 +213,32 @@ fn reads_sub_ideologies_and_traits() {
         ["red_one", "red_two", "blue_one"]
     );
     assert_eq!(ids(&data, "LeaderTrait"), ["wise", "silent_type"]);
-    assert_eq!(ids(&data, "UnitLeaderTrait"), ["bold", "sea_dog"]);
+    assert_eq!(
+        ids(&data, "UnitLeaderTrait"),
+        [
+            "bold",
+            "sea_dog",
+            "lucky",
+            "staff",
+            "grand",
+            "amphibious",
+            "spy",
+            "plain"
+        ]
+    );
+    // By role, from each trait's `type` (none = all).
+    assert_eq!(
+        ids(&data, "CorpsCommanderTrait"),
+        ["bold", "lucky", "staff", "amphibious", "plain"]
+    );
+    assert_eq!(
+        ids(&data, "FieldMarshalTrait"),
+        ["bold", "lucky", "grand", "amphibious", "plain"]
+    );
+    assert_eq!(
+        ids(&data, "NavyLeaderTrait"),
+        ["sea_dog", "lucky", "amphibious", "plain"]
+    );
 }
 
 /// Research categories and equipment (spirit and trait bonuses).
@@ -262,6 +289,9 @@ fn missing_folders_give_empty_lists() {
         "GameDecisionCategory",
         "ResearchCategory",
         "EquipmentType",
+        "CorpsCommanderTrait",
+        "FieldMarshalTrait",
+        "NavyLeaderTrait",
     ] {
         assert!(data.objects[kind].is_empty(), "{kind}");
     }
@@ -293,6 +323,12 @@ fn real_install_game_data() {
     assert!(ids(&data, "SubIdeology").contains(&"conservatism".to_string()));
     assert!(ids(&data, "LeaderTrait").contains(&"captain_of_industry".to_string()));
     assert!(ids(&data, "UnitLeaderTrait").contains(&"career_officer".to_string()));
+    // career_officer is `type = land`, seawolf `type = navy`.
+    assert!(ids(&data, "CorpsCommanderTrait").contains(&"career_officer".to_string()));
+    assert!(ids(&data, "FieldMarshalTrait").contains(&"career_officer".to_string()));
+    assert!(!ids(&data, "NavyLeaderTrait").contains(&"career_officer".to_string()));
+    assert!(ids(&data, "NavyLeaderTrait").contains(&"seawolf".to_string()));
+    assert!(!ids(&data, "CorpsCommanderTrait").contains(&"seawolf".to_string()));
     assert!(data.objects["LeaderTrait"].len() > 500);
     for cat in ["political_actions", "economy_decisions", "foreign_politics"] {
         assert!(ids(&data, "GameDecisionCategory").contains(&cat.to_string()));

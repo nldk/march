@@ -27,12 +27,62 @@ name = "SubIdeology"
 objects = "SubIdeology"
 
 # Country leader and advisor traits: `leader_traits` of
-# common/country_leader/*.txt.
+# common/country_leader/*.txt, and the mod's `trait`s of kind
+# `countryLeader` (`declared`).
 [[enum]]
 name = "LeaderTrait"
 objects = "LeaderTrait"
+declared = { kind = "Trait", field = "kind", values = ["countryLeader"] }
 
 # Army and navy leader traits: `leader_traits` of common/unit_leader/*.txt.
 [[enum]]
 name = "UnitLeaderTrait"
 objects = "UnitLeaderTrait"
+declared = { kind = "Trait", field = "kind", values = ["land", "corpsCommander", "fieldMarshal", "navy", "anyUnitLeader"] }
+
+# The unit leader traits each role takes, by the trait's `type` in the game
+# files (`all`, `land`, `corps_commander`, `field_marshal`, `navy`; a list
+# such as `{ land navy }` fits each), and the mod's `trait`s of a fitting
+# kind.
+[[enum]]
+name = "CorpsCommanderTrait"
+objects = "CorpsCommanderTrait"
+declared = { kind = "Trait", field = "kind", values = ["land", "corpsCommander", "anyUnitLeader"] }
+
+[[enum]]
+name = "FieldMarshalTrait"
+objects = "FieldMarshalTrait"
+declared = { kind = "Trait", field = "kind", values = ["land", "fieldMarshal", "anyUnitLeader"] }
+
+[[enum]]
+name = "NavyLeaderTrait"
+objects = "NavyLeaderTrait"
+declared = { kind = "Trait", field = "kind", values = ["navy", "anyUnitLeader"] }
+
+# `trait` kinds (packs/hoi4/lib/trait.march): the game name is the unit
+# leader trait's `type` (unit_leader/00_traits.txt: `type = all # or
+# either of field_marshal, corps_commander, navy`; vanilla also writes
+# `land`); `countryLeader` traits go to common/country_leader.
+[[enum]]
+name = "TraitKind"
+values = [
+    ["countryLeader", "country_leader"],
+    ["land", "land"],
+    ["corpsCommander", "corps_commander"],
+    ["fieldMarshal", "field_marshal"],
+    ["navy", "navy"],
+    ["anyUnitLeader", "all"],
+]
+
+# `trait_type` of unit leader traits (unit_leader/00_traits.txt header).
+[[enum]]
+name = "UnitTraitType"
+values = [
+    ["basic", "basic_trait"],
+    ["status", "status_trait"],
+    ["personality", "personality_trait"],
+    ["assignable", "assignable_trait"],
+    ["basicTerrain", "basic_terrain_trait"],
+    ["assignableTerrain", "assignable_terrain_trait"],
+    ["exile", "exile"],
+]

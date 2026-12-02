@@ -835,6 +835,43 @@ character PaulVanZeeland for BEL {
   party (the country leader if it rules). Both need `for` a tag, and
   `promoteAtStart` a `countryLeader` role (error E1318).
 
+Your own traits are `trait`s; characters use them like the game's:
+
+```march
+trait IronWill {
+    kind = countryLeader
+    name = "Iron Will"
+    desc = "Never bends."
+    modifiers { stability = 5%; politicalPowerGain = 0.1 }
+}
+
+trait TrenchVeteran {
+    kind = land
+    name = "Trench Veteran"
+    defense = 2
+    modifiers { armyCoreDefence = 5% }
+}
+
+character Emile for BEL {
+    name = "Émile Galet"
+    countryLeader { ideology = conservatism; traits = [IronWill] }
+    corpsCommander { traits = [TrenchVeteran, career_officer] }
+}
+```
+
+- `kind` — who can have it: `countryLeader` (country leaders and
+  advisors), `land` (generals and field marshals), `corpsCommander`,
+  `fieldMarshal`, `navy`, or `anyUnitLeader`. A trait on a role it does
+  not fit (an Iron Will general) is error E0302; the game's own traits are
+  checked per role too (a navy trait of the game on a general is unknown
+  there).
+- Country leader traits: `modifiers`, `equipmentBonus`,
+  `targetedModifier` (as in spirits). Army and navy leader traits:
+  `modifiers` (for the troops they lead), skill bonuses `attack`,
+  `defense`, `planning`, `logistics`, `maneuvering`, `coordination`, and
+  `traitType` (`personality` by default; `basic`, `status`, `assignable`,
+  …). Mixing the two is error E1321.
+
 During the game: `recruitCharacter(C)`, `retireCharacter(C)`,
 `promoteCharacter(C)` and the condition `hasCharacter(C)`. A character
 of the base game is `extern character GER_erwin_rommel`.

@@ -294,6 +294,27 @@ impl<'a> Checker<'a> {
                 attrs.insert(f.name.clone(), if b { "yes" } else { "no" }.to_owned());
             }
         }
+        // Enum fields by MARCH name (`kind = countryLeader`), for enums that
+        // take declarations (`[[enum]] declared`).
+        for f in &info.schema.fields {
+            let Type::Enum(_) = &f.ty else {
+                continue;
+            };
+            let given = g.body.iter().flatten().find_map(|e| match &e.kind {
+                BodyEntryKind::Field { key, value } if key.text == f.name => Some(value),
+                _ => None,
+            });
+            let value = match given {
+                Some(e) => match self.expr(cx, e, Some(&f.ty)).kind {
+                    TKind::Const(Value::Enum { march, .. }) => Some(march),
+                    _ => None,
+                },
+                None => f.default.clone(),
+            };
+            if let Some(v) = value {
+                attrs.insert(f.name.clone(), v);
+            }
+        }
         cx.leave(saved);
         self.diags.truncate(diags);
         self.degraded_warned = warned;
