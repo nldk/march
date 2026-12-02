@@ -413,6 +413,7 @@ impl Studio {
 
         // The map: loading, publishing it to the views, remembering the camera.
         p.map.tick(ctx);
+        p.map.sync_setup(ctx, &p.ws);
         // One map for the Map tab and the map picker.
         if let Some(m) = p.map.map() {
             p.map_picker.set_map(m.clone());
@@ -1140,7 +1141,11 @@ fn current_file(p: &mut ProjectState) -> Option<PathBuf> {
     match &p.selection {
         Selection::Decl(d) => Some(d.file.clone()),
         Selection::File(f) => Some(f.clone()),
-        Selection::None | Selection::State(_) | Selection::Province(_) | Selection::Country(_) => {
+        Selection::None
+        | Selection::State(_)
+        | Selection::States(_)
+        | Selection::Province(_)
+        | Selection::Country(_) => {
             layout::scene_tabs(&p.dock).last().map(|s| s.file.clone())
         }
     }

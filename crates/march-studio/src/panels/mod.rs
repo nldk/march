@@ -3,5 +3,6 @@
 pub mod console;
 pub mod hierarchy;
 pub mod map;
+pub mod map_setup;
 pub mod project;
 pub mod scene;
