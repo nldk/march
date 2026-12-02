@@ -3,7 +3,9 @@
 //! files, the game data it is checked against, and reading / importing the
 //! game's own armies. Spec: docs/superpowers/specs/2026-12-02-march-studio-part4-setup-design.md §3, §7.
 
+pub mod country;
 pub mod data;
 pub mod lower;
 
+pub use country::{DlcCond, army_patch_ops, drop_later_oob_resets};
 pub use lower::{ArmyCx, ArmyLowered, OOB_KEYS, lower_army, oob_name};

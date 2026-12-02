@@ -339,3 +339,72 @@ fn no_game_data_warns() {
     out.assert_clean();
     assert!(out.codes().contains(&"W1340"), "{:?}", out.codes());
 }
+
+/// Every set_oob / oob / set_air_oob node anywhere in `nodes`.
+fn oob_nodes(nodes: &[march_pdx::PdxNode]) -> Vec<String> {
+    let mut out = Vec::new();
+    for n in nodes {
+        if march_hoi4::army::OOB_KEYS.contains(&n.key.as_str()) {
+            out.push(
+                march_pdx::write_script(std::slice::from_ref(n))
+                    .trim()
+                    .to_string(),
+            );
+        }
+        if let march_pdx::PdxValue::Block(b) = &n.value {
+            out.extend(oob_nodes(b));
+        }
+    }
+    out
+}
+
+#[test]
+fn army_output_replaces_every_oob_branch() {
+    use march_gamepack::start::{Date, DlcSet};
+    use march_hoi4::army::{DlcCond, army_patch_ops, drop_later_oob_resets};
+    use march_pdx::patch::{apply, view};
+    let (mut nodes, _) = march_pdx::reader::read_script_verbatim(
+        &format!("oob = \"BEL_OLD\"\n{}", army_common::BEL_HISTORY),
+        march_diagnostics::FileId(0),
+    );
+    let effects = march_pdx::reader::read_script(
+        "set_oob = \"m_BEL_1936\"\nset_air_oob = \"m_BEL_1936_air\"\n",
+        march_diagnostics::FileId(0),
+    )
+    .0;
+    let all = DlcSet::all(&[
+        "Gotterdammerung".into(),
+        "La Resistance".into(),
+        "By Blood Alone".into(),
+        "Man the Guns".into(),
+    ]);
+    apply(
+        &mut nodes,
+        &army_patch_ops(&effects),
+        &DlcCond::new(all.clone()),
+    );
+    let notes = drop_later_oob_resets(&mut nodes, Date(1936, 1, 1));
+    assert_eq!(notes.len(), 2, "{notes:?}");
+    assert_eq!(
+        oob_nodes(&nodes),
+        ["set_oob = \"m_BEL_1936\"", "set_air_oob = \"m_BEL_1936_air\""],
+        "no game registration is left in any branch or bookmark"
+    );
+    let text = march_pdx::write_script(&nodes);
+    assert!(text.contains("set_naval_oob = \"BEL_1936_naval_mtg\""), "{text}");
+    assert!(text.contains("set_naval_oob = \"BEL_1936_naval_legacy\""), "{text}");
+    assert!(text.contains("ruling_party = democratic"), "{text}");
+    for (dlc, at) in [
+        (all.clone(), "1936.1.1"),
+        (DlcSet::none(), "1936.1.1"),
+        (all, "1939.1.1"),
+        (DlcSet::none(), "1939.1.1"),
+    ] {
+        let seen = view(&nodes, at, &DlcCond::new(dlc.clone()));
+        assert_eq!(
+            oob_nodes(&seen),
+            ["set_oob = \"m_BEL_1936\"", "set_air_oob = \"m_BEL_1936_air\""],
+            "{dlc:?} at {at}"
+        );
+    }
+}
