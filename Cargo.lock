@@ -2525,6 +2525,7 @@ dependencies = [
  "march-gamepack",
  "march-hoi4",
  "march-ir",
+ "march-map",
  "march-sema",
  "march-studio-event",
  "march-studio-inspector",
