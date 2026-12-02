@@ -73,6 +73,8 @@ Done: Tasks 1–5. Changes from the plan while building:
 Limits:
 - `CodeBox::map_picks` exists and is tested, but no Inspector code box uses
   it yet (Inspector rows are track C's).
+- Current values are parsed with the Inspector's `model::pick::parse_current`
+  (track C); code literals are found with the lexer (`maplit::find_literals`).
 - Event fields typed State/Province/Country get a 🗺️; the HOI4 event
   construct has none today, so only "Fires for" shows one in practice.
   A field written for the first time gets `/* name */` (SetField), later

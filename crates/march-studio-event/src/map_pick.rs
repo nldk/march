@@ -7,17 +7,13 @@
 use crate::model::EventModel;
 use march_edit::EditOp;
 use march_ir::types::Type;
-use march_studio_ui::maplit::{ends_line, parse_value, replace_value};
+use march_studio_inspector::model::pick::{kind_of_scope, parse_current};
+use march_studio_ui::maplit::{ends_line, replace_value};
 use march_studio_ui::{PickKind, PickRequest};
 
 /// The picker kind for a scope type name (`State`, `Province`, `Country`).
 pub fn kind_for_scope(scope: &str) -> Option<PickKind> {
-    match scope {
-        "State" => Some(PickKind::State),
-        "Province" => Some(PickKind::Province),
-        "Country" => Some(PickKind::Country),
-        _ => None,
-    }
+    kind_of_scope(scope)
 }
 
 /// The picker kind for a field type (`State`, `List<Country>`…).
@@ -58,7 +54,7 @@ pub fn fires_for_request(m: &EventModel, text: &str) -> Option<PickRequest> {
     Some(match target {
         Some((s, e)) => PickRequest {
             kind,
-            current: parse_value(&text[s as usize..e as usize], kind),
+            current: parse_current(&text[s as usize..e as usize], kind),
             constraint: None,
             on_pick: Box::new(move |p| vec![replace_value(&file, &doc, s as usize..e as usize, p)]),
         },
@@ -85,7 +81,7 @@ pub fn fires_for_request(m: &EventModel, text: &str) -> Option<PickRequest> {
 /// option, read from `text`); `kind` from the field's type.
 pub fn field_request(m: &EventModel, text: &str, field: &str, kind: PickKind) -> PickRequest {
     let span = m.field_spans.get(field).copied();
-    let current = span.and_then(|(s, e)| parse_value(&text[s as usize..e as usize], kind));
+    let current = span.and_then(|(s, e)| parse_current(&text[s as usize..e as usize], kind));
     let (file, decl, field, doc) = (
         m.path.file.clone(),
         m.path.clone(),

@@ -3,10 +3,8 @@
 //! country on the map rewrites the tag with its name comment.
 
 use march_edit::{DeclPath, EditOp};
-use march_studio_ui::maplit::{
-    MapLitKind, MapLiteral, Names, ends_line, parse_value, replace_value,
-};
-use march_studio_ui::{PickKind, PickRequest};
+use march_studio_ui::maplit::{MapLitKind, MapLiteral, Names, ends_line, replace_value};
+use march_studio_ui::{PickKind, PickRequest, Picked};
 use march_syntax::ast::{DeclName, GenericDecl};
 use std::path::{Path, PathBuf};
 
@@ -80,7 +78,7 @@ impl TreeTarget {
         );
         PickRequest {
             kind,
-            current: self.tag().and_then(|t| parse_value(t, kind)),
+            current: self.tag().map(|t| Picked::Country(t.to_owned())),
             constraint: None,
             on_pick: Box::new(move |p| match range {
                 Some((s, e)) => vec![replace_value(&file, &text, s as usize..e as usize, p)],
@@ -109,7 +107,7 @@ pub fn of_workspace(ws: &march_edit::Workspace, tree: &DeclPath) -> Option<(Stri
 mod tests {
     use super::*;
     use march_diagnostics::FileId;
-    use march_studio_ui::{PickNames, Picked, pick};
+    use march_studio_ui::{PickNames, pick};
     use march_syntax::ast::ItemKind;
 
     fn target(text: &str) -> TreeTarget {

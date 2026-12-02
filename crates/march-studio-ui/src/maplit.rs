@@ -449,39 +449,6 @@ fn shifted(op: EditOp, base: usize) -> EditOp {
     }
 }
 
-/// The current value of a field of `kind` written as `src` (`State(6)`,
-/// `BEL`, `[State(6), State(7)]`), for preselecting it in the picker.
-/// `None` for anything else (an expression, a variable).
-pub fn parse_value(src: &str, kind: PickKind) -> Option<Picked> {
-    let src = src.trim();
-    let lits = find_literals(src, &TagOracle::heuristic());
-    let of = |k: MapLitKind| lits.iter().filter(move |l| l.kind == k);
-    let single = |k: MapLitKind| match lits.as_slice() {
-        [l] if l.kind == k && l.range == (0..src.len()) => l.picked(),
-        _ => None,
-    };
-    let list = src.starts_with('[') && src.ends_with(']');
-    match kind {
-        PickKind::State => single(MapLitKind::State),
-        PickKind::Province => single(MapLitKind::Province),
-        PickKind::Country => single(MapLitKind::Country),
-        PickKind::States if list => Some(Picked::States(
-            of(MapLitKind::State)
-                .filter_map(|l| l.id.parse().ok())
-                .collect(),
-        )),
-        PickKind::Provinces if list => Some(Picked::Provinces(
-            of(MapLitKind::Province)
-                .filter_map(|l| l.id.parse().ok())
-                .collect(),
-        )),
-        PickKind::Countries if list => Some(Picked::Countries(
-            of(MapLitKind::Country).map(|l| l.id.clone()).collect(),
-        )),
-        _ => None,
-    }
-}
-
 /// The picker request re-picking `lit` of `text`, a piece of `file`
 /// starting at byte `base` (0 for the whole document).
 pub fn repick_request(file: &Path, text: &str, base: usize, lit: &MapLiteral) -> PickRequest {
@@ -797,30 +764,6 @@ mod tests {
             names.hover_text(&lit(MapLitKind::Country, "BEL")),
             "BEL · Belgium"
         );
-    }
-
-    #[test]
-    fn parse_current_values() {
-        assert_eq!(
-            parse_value(" State(6) ", PickKind::State),
-            Some(Picked::State(6))
-        );
-        assert_eq!(
-            parse_value("BEL", PickKind::Country),
-            Some(Picked::Country("BEL".into()))
-        );
-        assert_eq!(parse_value("State(6).owner", PickKind::State), None);
-        assert_eq!(parse_value("capital", PickKind::State), None);
-        assert_eq!(parse_value("BEL", PickKind::State), None);
-        assert_eq!(
-            parse_value("[State(6), State(7)]", PickKind::States),
-            Some(Picked::States(vec![6, 7]))
-        );
-        assert_eq!(
-            parse_value("[]", PickKind::Countries),
-            Some(Picked::Countries(vec![]))
-        );
-        assert_eq!(parse_value("State(6)", PickKind::States), None);
     }
 
     #[test]
