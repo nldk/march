@@ -2514,6 +2514,7 @@ dependencies = [
  "march-studio-map",
  "march-studio-ui",
  "march-syntax",
+ "similar",
  "tempfile",
 ]
 

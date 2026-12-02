@@ -475,11 +475,25 @@ impl<'a> Checker<'a> {
         match objs {
             Some(v) if !v.is_empty() => {
                 if !v.iter().any(|o| o.id == name && fits(o)) {
-                    self.error(
+                    let mut d = march_diagnostics::Diagnostic::error(
                         codes::UNKNOWN_NAME,
                         format!("the game has no {ty} `{name}`"),
                         span,
                     );
+                    // The mod's own declaration in another file, not
+                    // imported here (`spirits += [RecoveryPlanSpirit]`).
+                    if def.declared.is_some()
+                        && let Some(m) = self
+                            .modules
+                            .iter()
+                            .find(|m| !m.is_pack && m.items.contains_key(name))
+                    {
+                        d = d.with_help(format!(
+                            "`{name}` is declared in `{}`: add `import {}.{{{name}}}`",
+                            m.path, m.path
+                        ));
+                    }
+                    self.push(d);
                     return Some(TExpr::error(span));
                 }
             }

@@ -395,3 +395,242 @@ fn real_install_bel_army_has_no_errors() {
         assert!(!has(&h, "This army uses units from"), "after {action}");
     }
 }
+
+fn copy_dir(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for e in fs::read_dir(from).unwrap() {
+        let e = e.unwrap();
+        let name = e.file_name();
+        if name == "target" {
+            continue;
+        }
+        if e.path().is_dir() {
+            copy_dir(&e.path(), &to.join(&name));
+        } else {
+            fs::copy(e.path(), to.join(&name)).unwrap();
+        }
+    }
+}
+
+/// The game's file as the writer prints it (the build's formatting).
+fn normalised(text: &str) -> String {
+    let (nodes, _) = march_pdx::reader::read_script_verbatim(
+        text.trim_start_matches('\u{feff}'),
+        march_diagnostics::FileId(0),
+    );
+    march_pdx::write_script(&nodes)
+}
+
+/// The lines the build changed in `rel` against the game's own file:
+/// (`-` removed, `+` added), header comments left out.
+fn changes(install: &Path, out: &Path, rel: &str) -> Vec<String> {
+    let game = normalised(&fs::read_to_string(install.join(rel)).unwrap());
+    let ours: String = fs::read_to_string(out.join(rel))
+        .unwrap_or_else(|_| panic!("no {rel} in the output"))
+        .trim_start_matches('\u{feff}')
+        .lines()
+        .filter(|l| !l.starts_with("# Patched by MARCH") && !l.starts_with("# Rebuild after"))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    similar::TextDiff::from_lines(&game, &ours)
+        .iter_all_changes()
+        .filter_map(|c| {
+            let sign = match c.tag() {
+                similar::ChangeTag::Delete => '-',
+                similar::ChangeTag::Insert => '+',
+                similar::ChangeTag::Equal => return None,
+            };
+            let line = c.value().trim();
+            (!line.is_empty()).then(|| format!("{sign} {line}"))
+        })
+        .collect()
+}
+
+/// The setup the end-to-end check adds to the showcase (the army comes
+/// from "Edit the army" in the Studio).
+const SHOWCASE_SETUP: &str = r#"import spirits.{RecoveryPlanSpirit}
+
+setup BEL {
+    stability = 65%
+    politics {
+        popularity { democratic = 70%; fascism = 10%; communism = 5%; neutrality = 15% }
+    }
+    spirits += [RecoveryPlanSpirit]
+    diplomacy { guarantee += [LUX] }
+    at 1939.1.1 { warSupport = 40% }
+}
+
+setup State(6) {
+    owner = HOL
+    cores += [HOL]
+}
+"#;
+
+/// Part 4's integration check (plan "Integration"): the showcase with a
+/// Belgium setup, Flanders given to the Netherlands and Belgium's army
+/// edited in the Studio ("Edit the army", then "Also keep an army for
+/// players without them"), built against the installed game. The built
+/// history files are the game's files except exactly those changes.
+#[test]
+#[ignore = "needs the installed game; builds the showcase"]
+fn showcase_setup_output_matches_game_except_changes() {
+    let Some(game) = Hoi4Pack::bundled().unwrap().detect_install() else {
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("showcase");
+    copy_dir(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../showcase"),
+        &root,
+    );
+    write(&root, FILE, SHOWCASE_SETUP);
+    let mut h = harness(&root, &game);
+    let errors = edit_the_army(&mut h, 600);
+    assert!(errors.iter().all(|e| e.contains("E1342")), "{errors:#?}");
+    h.get_by_label_contains("Also keep an army for players without them")
+        .click();
+    h.run_steps(2);
+    settle(&mut h, 600);
+    assert_eq!(h.state().errors(), Vec::<String>::new());
+    h.state_mut().ws.save_all().unwrap();
+    let setup = h.state().text();
+    if let Some(keep) = std::env::var_os("MARCH_SHOWCASE_SETUP_OUT") {
+        fs::write(keep, &setup).unwrap();
+    }
+    drop(h);
+
+    let pack = Hoi4Pack::bundled().unwrap();
+    let (mut p, _) = Project::load(&root, &LoadOptions::default()).unwrap();
+    p.register_pack_lib(&pack);
+    let variant = resolve_variant(&p.manifest, &VariantSpec::Default, false).unwrap();
+    let driver = Driver {
+        game: GameSource::Install(Some(game.clone())),
+    };
+    let env = CheckEnv {
+        game_install: Some(game.clone()),
+        ..CheckEnv::default()
+    };
+    let r = build_checked(&p, &variant, &pack, &driver, BuildMode::Write, &env).unwrap();
+    let findings: Vec<String> = r
+        .diagnostics
+        .iter()
+        .map(|d| format!("{:?} {} {}", d.severity, d.code, d.message))
+        .collect();
+    eprintln!("findings:\n{}", findings.join("\n"));
+    assert!(
+        !r.diagnostics.iter().any(|d| d.severity == Severity::Error),
+        "{findings:#?}"
+    );
+
+    // Belgium: every changed line is one of the setup's.
+    let country = changes(&game, &r.mod_dir, "history/countries/BEL - Belgium.txt");
+    eprintln!("BEL changes:\n{}", country.join("\n"));
+    let expected = [
+        // stability, 1936 and every DLC branch
+        "- set_stability = ",
+        "+ set_stability = 0.65",
+        // popularity
+        "- set_popularities = {",
+        "+ set_popularities = {",
+        "- democratic = ",
+        "- fascism = ",
+        "- communism = ",
+        "- neutrality = ",
+        "+ democratic = 70",
+        "+ fascism = 10",
+        "+ communism = 5",
+        "+ neutrality = 15",
+        "+ add_ideas = showcase_belgium_",
+        "+ give_guarantee = LUX",
+        // the army: the game's OOB registrations go, the mod's come
+        "- set_oob = ",
+        "- oob = ",
+        "- set_air_oob = ",
+        "+ set_oob = \"showcase_belgium_BEL",
+        "+ set_air_oob = \"showcase_belgium_BEL",
+        "+ if = {",
+        "+ limit = {",
+        "+ has_dlc = ",
+        // the 1939 bookmark
+        "+ 1939.1.1 = {",
+        "+ set_war_support = 0.4",
+        "+ }",
+        "- }",
+    ];
+    let unexpected: Vec<&String> = country
+        .iter()
+        .filter(|l| !expected.iter().any(|e| l.starts_with(e)))
+        .collect();
+    assert!(unexpected.is_empty(), "unexpected changes: {unexpected:#?}");
+    for must in [
+        "+ set_stability = 0.65",
+        "+ give_guarantee = LUX",
+        "+ set_war_support = 0.4",
+        "+ democratic = 70",
+    ] {
+        assert!(country.iter().any(|l| l.starts_with(must)), "{must}");
+    }
+
+    // The spirit added at start is one the mod's ideas define.
+    let idea = country
+        .iter()
+        .find_map(|l| l.strip_prefix("+ add_ideas = "))
+        .expect("the spirit is added")
+        .to_owned();
+    let ideas: String = fs::read_dir(r.mod_dir.join("common/ideas"))
+        .unwrap()
+        .map(|e| fs::read_to_string(e.unwrap().path()).unwrap())
+        .collect();
+    assert!(
+        ideas.contains(&format!("\t{idea} = {{")),
+        "`{idea}` is not an idea of the mod"
+    );
+
+    // Flanders: the owner and the core, nothing else.
+    let state = fs::read_dir(game.join("history/states"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .find(|n| n.starts_with("6-"))
+        .unwrap();
+    let state = changes(&game, &r.mod_dir, &format!("history/states/{state}"));
+    eprintln!("State 6 changes:\n{}", state.join("\n"));
+    // The controller follows a new owner (spec §3).
+    let expected = [
+        "- owner = BEL",
+        "+ owner = HOL",
+        "+ add_core_of = HOL",
+        "+ controller = HOL",
+    ];
+    let unexpected: Vec<&String> = state
+        .iter()
+        .filter(|l| !expected.iter().any(|e| l.starts_with(e)))
+        .collect();
+    assert!(unexpected.is_empty(), "unexpected changes: {unexpected:#?}");
+    assert!(state.iter().any(|l| l == "+ owner = HOL"));
+    assert!(state.iter().any(|l| l == "+ add_core_of = HOL"));
+
+    // Both armies' OOB files.
+    assert!(setup.contains("withDlc"), "{setup}");
+    let units = r.mod_dir.join("history/units");
+    let mut oobs: Vec<String> = fs::read_dir(&units)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    oobs.sort();
+    eprintln!("OOB files: {oobs:?}");
+    assert!(
+        oobs.contains(&"showcase_belgium_BEL.txt".to_string()),
+        "{oobs:?}"
+    );
+    assert!(
+        oobs.contains(&"showcase_belgium_BEL_air.txt".to_string()),
+        "{oobs:?}"
+    );
+    assert!(
+        oobs.iter()
+            .filter(|o| o.len() > "showcase_belgium_BEL_air.txt".len())
+            .count()
+            >= 1,
+        "the DLC army's files: {oobs:?}"
+    );
+}

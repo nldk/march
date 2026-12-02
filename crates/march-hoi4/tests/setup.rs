@@ -403,3 +403,61 @@ fn state_only_fields_cannot_be_dated() {
     let errs = common::lower("setup", &input).unwrap_err();
     assert_eq!(errs[0].code, "E1322");
 }
+
+/// A spirit of the mod declared in another file and not imported: the
+/// error says where it is and how to import it (found building the
+/// showcase with a setup in its own file).
+#[test]
+fn spirit_from_another_file_needs_an_import() {
+    let pack = march_hoi4::Hoi4Pack::bundled().unwrap();
+    let (pack_lib, _) = march_sema::load_pack_lib(&pack, FileId(80));
+    let file = |id: u32, module: &str, src: &str| {
+        let (ast, syntax) = march_syntax::parse(FileId(id), src);
+        assert!(syntax.is_empty(), "{syntax:#?}");
+        march_sema::SourceInput {
+            path: format!("src/{module}.march"),
+            module: module.into(),
+            file: FileId(id),
+            source: src.into(),
+            ast,
+            origin: march_project::naming::NameOrigin::Own,
+        }
+    };
+    let mut game = march_gamepack::GameData::default();
+    game.objects.insert(
+        "Idea".into(),
+        vec![march_gamepack::GameObject {
+            id: "BEL_neutrality".into(),
+            name: "Neutrality".into(),
+            props: Default::default(),
+        }],
+    );
+    let check = |setup: &str| {
+        let input = march_sema::CheckInput {
+            mod_id: "m".into(),
+            files: vec![
+                file(0, "setup", setup),
+                file(
+                    1,
+                    "spirits",
+                    "pub spirit Recovery for BEL {\n    name = \"Recovery\"\n}\n",
+                ),
+            ],
+            pack_lib: pack_lib.clone(),
+            libraries: Vec::new(),
+            variant: march_sema::Variant::default(),
+            game: game.clone(),
+            ids: march_project::ids::IdRegistry::default(),
+            icons: Vec::new(),
+        };
+        march_sema::check(&input, &pack).diagnostics.clone()
+    };
+    let diags = check("setup BEL { spirits += [Recovery] }\n");
+    let e = diags.iter().find(|d| d.code == "E0201").expect("E0201");
+    assert_eq!(
+        e.help.as_deref(),
+        Some("`Recovery` is declared in `spirits`: add `import spirits.{Recovery}`")
+    );
+    let diags = check("import spirits.{Recovery}\n\nsetup BEL { spirits += [Recovery] }\n");
+    assert!(errors(&diags).is_empty(), "{diags:#?}");
+}
