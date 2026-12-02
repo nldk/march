@@ -63,4 +63,20 @@ Constraints, Review Focus 1).
       map ↔ Inspector, list selection flies, persistence round trip.
 - [x] 7. `Visuals::country_flag`, map capital.
 - [x] 8. Screenshots (both themes) to `target/studio-screens/map-tab/`; iterate.
-- [ ] 9. Merge main, full test/clippy/fmt.
+- [x] 9. Merge main, full test/clippy/fmt.
+
+## Done, and limits
+
+- Highlight: the map view (track E) syncs `cx.highlight` and takes
+  `take_fit()` itself inside `MapView::ui`; the shell only turns
+  `take_show()` into opening/focusing the Map tab.
+- A country selection is not highlighted on the map (`MapSelection` is
+  province/state based): the camera flies to the country's home continent
+  (the capital's), and the Inspector shows its card.
+- Camera restore goes through `MapCamera::fit`, which caps zoom at 12×: a
+  saved closer zoom reopens at 12×.
+- "Used in" lists names resolved to the object and constructor literals
+  (`State(6)`); later uses through a variable (`let s = State(6)`) are only
+  counted at the literal.
+- The map cache format is bumped (capitals): the first open after updating
+  rebuilds it once.

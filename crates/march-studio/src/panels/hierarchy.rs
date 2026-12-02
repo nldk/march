@@ -129,8 +129,11 @@ pub struct HierarchyState {
     open_lists: HashSet<&'static str>,
     /// Countries `(tag, name)` and states `(id, name)` of the map, sorted
     /// by name, for the map they were made from (its address).
-    lists: Option<(usize, Vec<(String, String)>, Vec<(u32, String)>)>,
+    lists: Option<MapListCache>,
 }
+
+/// Map address, countries `(tag, name)`, states `(id, name)`.
+type MapListCache = (usize, Vec<(String, String)>, Vec<(u32, String)>);
 
 /// What the "Map & setup" group lists.
 #[derive(Clone, Copy)]
@@ -592,7 +595,7 @@ fn map_group_ui(
                     (c.tag.clone(), name.clone())
                 })
                 .collect();
-            countries.sort_by(|a, b| a.1.to_lowercase().cmp(&b.1.to_lowercase()));
+            countries.sort_by_key(|c| c.1.to_lowercase());
             let mut states: Vec<(u32, String)> =
                 m.states().map(|s| (s.id, s.name.clone())).collect();
             states.sort_by(|a, b| {
