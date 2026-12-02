@@ -36,8 +36,8 @@
 //!   Σ over their needed equipment of that equipment's value.
 //! - **Organisation** = the mean `max_organisation` of the sub-units
 //!   (regiments and support companies alike).
-//! - **Speed** = the slowest sub-unit: its own `maximum_speed`, else its
-//!   slowest needed equipment's.
+//! - **Speed** = the slowest needed equipment's `maximum_speed` over all
+//!   sub-units (the sub-units' own speed factors are left out).
 //! - **Production cost** = Σ need amount × equipment `build_cost_ic`.
 //! - Sub-units the game doesn't know are listed and add nothing.
 

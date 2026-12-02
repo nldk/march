@@ -10,6 +10,11 @@
 //! The map mode, game look and camera are remembered per project in
 //! `.march-studio/map.json`. The loaded map is published to every view with
 //! `march_studio_ui::shared::set_map`.
+//!
+//! Studio part 4 adds editing modes over the map ([`MapEdit`]), drawn as
+//! `march_studio_map::MapOverlay`s: **Army** (track E) shows a setup's
+//! divisions as counters to drag, select and place
+//! (`march_studio_army::ArmyLayer`).
 
 use crate::layout::STATE_DIR;
 use egui::{Rect, Ui, pos2};
@@ -135,8 +140,62 @@ fn is_map_selection(sel: &Selection) -> bool {
     )
 }
 
+/// What the map edits (Studio part 4): nothing (the map modes only), or
+/// a setup's army.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MapEdit {
+    #[default]
+    View,
+    Army,
+}
+
+impl MapEdit {
+    pub const ALL: [MapEdit; 2] = [MapEdit::View, MapEdit::Army];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            MapEdit::View => "View",
+            MapEdit::Army => "Army",
+        }
+    }
+}
+
+/// The project's setups that own an army, with a name to show
+/// (`Belgium (BEL)`).
+pub fn army_setups(cx: &StudioCtx) -> Vec<(march_edit::DeclPath, String)> {
+    use march_studio_army::model::ArmyModel;
+    let game = cx.ws.latest_check().and_then(|c| c.game.clone());
+    let names = march_studio_ui::maplit::Names::cached(game.as_ref());
+    cx.ws
+        .decls()
+        .into_iter()
+        .filter(|d| {
+            d.keyword == march_studio_army::syntax::SETUP
+                && d.path.segments.len() == 1
+                && !d.read_only
+        })
+        .filter(|d| {
+            cx.ws
+                .document(&d.path.file)
+                .and_then(|doc| ArmyModel::read(&doc.text, &d.path).ok())
+                .is_some_and(|m| m.army.is_some())
+        })
+        .map(|d| {
+            let tag = d.name.clone();
+            let name = names
+                .country(&tag)
+                .map_or_else(|| tag.clone(), |n| format!("{n} ({tag})"));
+            (d.path, name)
+        })
+        .collect()
+}
+
 pub struct MapPanel {
     view: MapView,
+    /// The editing mode over the map (Studio part 4).
+    edit: MapEdit,
+    /// The Army mode's layer.
+    army: march_studio_army::ArmyLayer,
     root: PathBuf,
     /// Where to load from; `Err` explains why there is no map.
     spec: Option<Result<MapSpec, march_studio_map::Unavailable>>,
@@ -167,6 +226,8 @@ impl MapPanel {
         }
         MapPanel {
             view,
+            edit: MapEdit::View,
+            army: march_studio_army::ArmyLayer::new(),
             root: root.to_owned(),
             spec: Some(MapSpec::with_install(pack, install)),
             restored: saved.is_none(),
@@ -187,6 +248,67 @@ impl MapPanel {
         self.view.game_look = look;
         self.spec = None;
         self.synced = Selection::None;
+        self.install_overlay();
+    }
+
+    /// The editing mode over the map.
+    pub fn edit(&self) -> MapEdit {
+        self.edit
+    }
+
+    /// Switches the editing mode (and the overlay drawn over the map).
+    pub fn set_edit(&mut self, edit: MapEdit) {
+        if self.edit != edit {
+            self.edit = edit;
+            self.army.overlay.set_placing(false);
+            self.install_overlay();
+        }
+    }
+
+    /// The Army mode's layer.
+    pub fn army(&self) -> &march_studio_army::ArmyLayer {
+        &self.army
+    }
+
+    pub fn army_mut(&mut self) -> &mut march_studio_army::ArmyLayer {
+        &mut self.army
+    }
+
+    fn install_overlay(&mut self) {
+        match self.edit {
+            MapEdit::View => self.view.set_overlay(None),
+            MapEdit::Army => self
+                .view
+                .set_overlay(Some(Box::new(self.army.overlay.clone()))),
+        }
+    }
+
+    /// The mode switch over the map, below its toolbar.
+    fn edit_switch(&mut self, ui: &mut Ui) {
+        let theme = march_studio_ui::Theme::current(ui.ctx());
+        let style = march_studio_map::style::MapStyle::for_theme(&theme);
+        let r = self.view.view_rect();
+        let at = Rect::from_min_size(r.min + egui::vec2(12.0, 58.0), egui::vec2(320.0, 40.0));
+        ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
+            egui::Frame::new()
+                .fill(style.card_fill)
+                .stroke(egui::Stroke::new(1.0, style.card_border))
+                .corner_radius(theme.radius_large())
+                .inner_margin(egui::Margin::symmetric(8, 5))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            egui::RichText::new(march_studio_ui::icons::PENCIL_SIMPLE)
+                                .color(theme.palette.text_weak),
+                        );
+                        let mut edit = self.edit;
+                        let options: Vec<(MapEdit, &str)> =
+                            MapEdit::ALL.iter().map(|m| (*m, m.label())).collect();
+                        march_studio_ui::widgets::segmented(ui, &mut edit, &options);
+                        self.set_edit(edit);
+                    });
+                });
+        });
     }
 
     pub fn view(&self) -> &MapView {
@@ -269,6 +391,14 @@ impl MapPanel {
 
     /// The tab.
     pub fn ui(&mut self, ui: &mut Ui, cx: &mut StudioCtx) {
+        // "Show on map" of an army: Army mode for that setup.
+        if let Some(decl) = march_studio_army::shared::take_army_mode(ui.ctx()) {
+            self.army.decl = Some(decl);
+            self.set_edit(MapEdit::Army);
+        }
+        if self.edit == MapEdit::Army {
+            self.army.sync(&*cx);
+        }
         if *cx.selection != self.synced && self.view.map().is_some() {
             let sel = cx.selection.clone();
             self.apply(&sel);
@@ -280,6 +410,13 @@ impl MapPanel {
         let ready = self.view.map().is_some() && self.view.view_rect().is_positive();
         if !ready {
             return;
+        }
+        self.edit_switch(ui);
+        if self.edit == MapEdit::Army {
+            self.army.handle(cx);
+            let setups = army_setups(cx);
+            let rect = self.view.view_rect();
+            self.army.controls_ui(ui, rect, cx, &setups);
         }
         if !self.restored {
             self.restored = true;

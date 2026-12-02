@@ -94,7 +94,7 @@ pub fn compute(t: &TemplateStart, catalog: &ArmyCatalog, arsenal: &Arsenal) -> S
         s.combat_width += u.combat_width;
         s.manpower += u.manpower;
         org.push(u.max_organisation);
-        let mut speed = u.maximum_speed;
+        let mut speed: Option<f64> = None;
         for (archetype, amount) in &u.need {
             let Some(e) = arsenal.equipment(catalog, archetype) else {
                 continue;
@@ -105,10 +105,13 @@ pub fn compute(t: &TemplateStart, catalog: &ArmyCatalog, arsenal: &Arsenal) -> S
             s.breakthrough += e.stat("breakthrough");
             s.cost += amount * e.stat("build_cost_ic");
             let v = e.stat("maximum_speed");
-            if u.maximum_speed.is_none() && v > 0.0 {
+            if v > 0.0 {
                 speed = Some(speed.map_or(v, |s: f64| s.min(v)));
             }
         }
+        // The sub-unit's own `maximum_speed` is a factor the game applies
+        // in ways not modelled here; the equipment's speed is what the
+        // game shows for a plain template (infantry: 4 km/h).
         if let Some(v) = speed {
             s.speed = Some(s.speed.map_or(v, |x| x.min(v)));
         }

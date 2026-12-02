@@ -24,6 +24,8 @@ use march_gamepack::start::{
 };
 use march_studio_inspector::model::text::quote;
 
+/// The country setup construct (the army lives in it).
+pub const SETUP: &str = "setup";
 /// The block inside a country setup.
 pub const ARMY: &str = "army";
 pub const TEMPLATE: &str = "template";

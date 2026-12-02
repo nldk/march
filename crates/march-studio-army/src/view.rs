@@ -1131,7 +1131,7 @@ fn equipment_name(catalog: Option<&ArmyCatalog>, id: &str) -> String {
 
 /// A 0–100 % field; `Some(fraction)` once the user finished changing it.
 fn percent_field(ui: &mut Ui, id: Id, name: &str, current: f64) -> Option<f64> {
-    let v = number_field(ui, id, name, current * 100.0, 0.0..=100.0, "%")?;
+    let v = number_field(ui, id, name, current * 100.0, 0.0..=100.0, "%", 1)?;
     Some((v / 100.0 * 1000.0).round() / 1000.0)
 }
 
@@ -1143,7 +1143,7 @@ fn count_field(
     current: f64,
     range: std::ops::RangeInclusive<f64>,
 ) -> Option<f64> {
-    number_field(ui, id, name, current, range, "").map(f64::round)
+    number_field(ui, id, name, current, range, "", 0).map(f64::round)
 }
 
 /// A number that commits when the user stops dragging or typing.
@@ -1154,6 +1154,7 @@ fn number_field(
     current: f64,
     range: std::ops::RangeInclusive<f64>,
     suffix: &str,
+    decimals: usize,
 ) -> Option<f64> {
     let held: Option<f64> = ui.data(|d| d.get_temp(id));
     let mut v = held.unwrap_or(current);
@@ -1162,7 +1163,7 @@ fn number_field(
             .range(range)
             .suffix(suffix)
             .speed(0.5)
-            .max_decimals(1),
+            .max_decimals(decimals),
     );
     let label = name.to_owned();
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, &label));

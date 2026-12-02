@@ -52,17 +52,18 @@ fn group_rank(group: &str) -> usize {
         .unwrap_or(GROUPS.len())
 }
 
-/// Hue (degrees) of a group's slot tint.
-fn group_hue(group: &str, support: bool) -> f32 {
+/// Hue (degrees) of a group's slot tint; `None` for a group without one
+/// (or a sub-unit the game data doesn't know): a neutral grey.
+fn group_hue(group: &str, support: bool) -> Option<f32> {
     if support {
-        return 210.0;
+        return Some(210.0);
     }
     match group {
-        "infantry" => 95.0,
-        "mobile" => 165.0,
-        "armor" => 45.0,
-        g if g.ends_with("combat_support") => 25.0,
-        _ => 0.0,
+        "infantry" => Some(95.0),
+        "mobile" => Some(165.0),
+        "armor" => Some(45.0),
+        g if g.ends_with("combat_support") => Some(25.0),
+        _ => None,
     }
 }
 
@@ -72,12 +73,12 @@ fn hsv(h: f32, s: f32, v: f32) -> Color32 {
 
 /// Fill and border of a filled slot in the theme.
 fn tint(theme: &Theme, group: &str, support: bool) -> (Color32, Color32) {
-    let hue = group_hue(group, support);
+    let (hue, sat) = group_hue(group, support).map_or((0.0, 0.0), |h| (h, 1.0));
     let dark = march_studio_ui::luminance(theme.palette.bg_surface) < 0.4;
     if dark {
-        (hsv(hue, 0.38, 0.30), hsv(hue, 0.42, 0.62))
+        (hsv(hue, 0.38 * sat, 0.30), hsv(hue, 0.42 * sat, 0.62))
     } else {
-        (hsv(hue, 0.22, 0.90), hsv(hue, 0.45, 0.62))
+        (hsv(hue, 0.22 * sat, 0.90), hsv(hue, 0.45 * sat, 0.62))
     }
 }
 
@@ -141,6 +142,21 @@ enum SlotKind<'a> {
 impl TemplateDesigner {
     /// Draws the designer for `t`. Returns the user's pick this frame.
     pub fn ui(
+        &mut self,
+        ui: &mut Ui,
+        host: &mut dyn ArmyHost,
+        t: &TemplateStart,
+        catalog: Option<&ArmyCatalog>,
+        editable: bool,
+    ) -> Option<SlotPick> {
+        ui.vertical(|ui| {
+            ui.set_max_width((MAX_COLUMNS + 1) as f32 * (SLOT.x + GAP) + 10.0);
+            self.grid(ui, host, t, catalog, editable)
+        })
+        .inner
+    }
+
+    fn grid(
         &mut self,
         ui: &mut Ui,
         host: &mut dyn ArmyHost,

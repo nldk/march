@@ -26,7 +26,8 @@ pub struct SubUnitDef {
     pub max_organisation: f64,
     pub max_strength: f64,
     pub manpower: f64,
-    /// Own speed, when it sets one (else its equipment's).
+    /// Its own `maximum_speed` value, when it sets one (a factor on its
+    /// equipment's speed in the game).
     pub maximum_speed: Option<f64>,
     /// Equipment archetype → amount.
     pub need: Vec<(String, f64)>,
