@@ -120,6 +120,89 @@ pub struct Faction {
     pub members: Vec<String>,
 }
 
+/// `0.65` → `65%`.
+fn percent(x: f64) -> String {
+    let p = (x * 1000.0).round() / 10.0;
+    format!("{p}%")
+}
+
+fn list(items: &[String]) -> Option<String> {
+    (!items.is_empty()).then(|| format!("[{}]", items.join(", ")))
+}
+
+fn map<V>(m: &BTreeMap<String, V>, f: impl Fn(&V) -> String) -> Option<String> {
+    (!m.is_empty()).then(|| {
+        let parts: Vec<String> = m.iter().map(|(k, v)| format!("{k} = {}", f(v))).collect();
+        format!("{{ {} }}", parts.join("; "))
+    })
+}
+
+impl CountryStart {
+    /// The value of a country `setup` field as MARCH would write it, for
+    /// "game: …" hovers and the Studio: `stability` → `70%`,
+    /// `politics.ruling` → `democratic`. `None`: the file doesn't set it
+    /// (or no such field).
+    pub fn value_text(&self, field: &str) -> Option<String> {
+        let d = &self.diplomacy;
+        match field {
+            "capital" => self.capital.map(|c| format!("State({c})")),
+            "stability" => self.stability.map(percent),
+            "warSupport" => self.war_support.map(percent),
+            "researchSlots" => self.research_slots.map(|x| x.to_string()),
+            "convoys" => self.convoys.map(|x| x.to_string()),
+            "leader" => self.leader.clone(),
+            "recruit" => list(&self.recruited),
+            "spirits" => list(&self.spirits),
+            "research" => list(&self.research),
+            "flags" => list(&self.flags),
+            "variables" => map(&self.variables, |v| v.to_string()),
+            "politics.ruling" => self.politics.ruling.clone(),
+            "politics.lastElection" => self.politics.last_election.map(|d| d.to_string()),
+            "politics.electionFrequency" => self.politics.election_frequency.map(|x| x.to_string()),
+            "politics.electionsAllowed" => self.politics.elections_allowed.map(|b| b.to_string()),
+            "politics.popularity" => map(&self.politics.popularity, |v| percent(*v)),
+            "diplomacy.guarantee" => list(&d.guarantees),
+            "diplomacy.puppet" => {
+                let p: Vec<String> = d.puppets.iter().map(|(t, _)| t.clone()).collect();
+                list(&p)
+            }
+            "diplomacy.opinion" => {
+                let m: BTreeMap<String, i32> = d.opinions.clone();
+                map(&m, |v| v.to_string())
+            }
+            "diplomacy.faction" => d.faction.as_ref().map(|f| f.name.clone()),
+            "diplomacy.faction.members" => d.faction.as_ref().and_then(|f| list(&f.members)),
+            _ => None,
+        }
+    }
+}
+
+impl StateStart {
+    /// The value of a state `setup` field as MARCH would write it
+    /// (`owner` → `BEL`, `buildings` → `{ infrastructure = 3 }`).
+    pub fn value_text(&self, field: &str) -> Option<String> {
+        match field {
+            "owner" => self.owner.clone(),
+            "controller" => self.controller.clone().or_else(|| self.owner.clone()),
+            "cores" => list(&self.cores),
+            "claims" => list(&self.claims),
+            "category" => self.category.clone(),
+            "manpower" => self.manpower.map(|m| m.to_string()),
+            "buildings" => map(&self.buildings, |v| v.to_string()),
+            "resources" => map(&self.resources, |v| v.to_string()),
+            "victoryPoints" => {
+                let m: BTreeMap<String, f64> = self
+                    .victory_points
+                    .iter()
+                    .map(|(p, v)| (format!("Province({p})"), *v))
+                    .collect();
+                map(&m, |v| v.to_string())
+            }
+            _ => None,
+        }
+    }
+}
+
 /// A state's setup at one date.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct StateStart {

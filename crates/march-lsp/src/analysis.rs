@@ -254,6 +254,11 @@ impl Analysis {
         info
     }
 
+    /// The game install `pack` was set up with, if any.
+    pub(crate) fn install_of(&self, pack: &PackInfo) -> Option<PathBuf> {
+        self.installs.get(pack.id.as_str()).cloned().flatten()
+    }
+
     pub fn file_of(&self, path: &Path) -> Option<FileId> {
         let id = *self.by_path.get(&normalize(path))?;
         self.doc(id).live.then_some(id)
@@ -639,11 +644,17 @@ impl Analysis {
             return Some((md, lit.start, lit.end));
         }
         let word = crate::hover::word_at(&self.doc(id).text, offset)?;
+        // In `setup BEL { … }`: the game's own value of the field.
+        let game_value = self.game_value_hover(id, &word);
         if !word.attribute
             && let Some((md, start, end)) = self.typed_hover(id, offset)
         {
             let md = match self.semantics(|s| s.hover(id, offset)) {
                 Some(extra) => format!("{extra}\n\n---\n\n{md}"),
+                None => md,
+            };
+            let md = match &game_value {
+                Some(g) => format!("{g}\n\n---\n\n{md}"),
                 None => md,
             };
             return Some((md, start, end));
@@ -653,10 +664,14 @@ impl Analysis {
             Some(symbol_markdown(sym))
         };
         let described = crate::hover::describe(&word, pack.as_deref()).or_else(project);
-        let parts: Vec<String> = [self.semantics(|s| s.hover(id, offset)), described]
-            .into_iter()
-            .flatten()
-            .collect();
+        let parts: Vec<String> = [
+            game_value,
+            self.semantics(|s| s.hover(id, offset)),
+            described,
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
         (!parts.is_empty()).then(|| (parts.join("\n\n---\n\n"), word.start, word.end))
     }
 }
