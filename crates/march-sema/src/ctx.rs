@@ -39,6 +39,9 @@ pub(crate) struct Ctx {
     pub scopes: Vec<Option<String>>,
     /// Scope type of `root`.
     pub root_ty: Option<String>,
+    /// Scope type of `from` (a schema's `from` field: a targeted
+    /// decision's target); kept across the blocks of a declaration.
+    pub from_ty: Option<String>,
     /// Checking a function body without knowing its arguments.
     pub generic: bool,
     /// The function whose body this is.
@@ -71,6 +74,7 @@ impl Ctx {
             cond: false,
             scopes: Vec::new(),
             root_ty: None,
+            from_ty: None,
             generic: false,
             func: None,
             instance: Vec::new(),

@@ -48,6 +48,7 @@ fn schema(namespace: &str, keyword: &str) -> ConstructSchema {
         body: BodyCtx::None,
         children: vec![],
         layout: false,
+        from_field: None,
         lowering: Lowering::Hook("widget".into()),
         span: Span::new(FileId(0), 0, 1),
     }

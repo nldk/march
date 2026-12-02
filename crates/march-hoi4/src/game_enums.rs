@@ -41,6 +41,21 @@ fn entries_of(dir: &Path, key: &str) -> Vec<GameObject> {
     out
 }
 
+/// Keys of the top-level blocks of the `.txt` files in `dir`, in file
+/// order, without duplicates (`political_actions = { … }`).
+fn top_level_blocks(dir: &Path) -> Vec<GameObject> {
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for path in super::game::files(dir, "txt") {
+        for node in super::game::script(&path) {
+            if matches!(node.value, PdxValue::Block(_)) && seen.insert(node.key.clone()) {
+                out.push(object(&node.key));
+            }
+        }
+    }
+    out
+}
+
 /// `common/ideologies`: the `types` of every ideology (`conservatism`).
 fn sub_ideologies(install: &Path) -> Vec<GameObject> {
     let mut seen = HashSet::new();
@@ -64,9 +79,14 @@ fn sub_ideologies(install: &Path) -> Vec<GameObject> {
     out
 }
 
-/// Adds `SubIdeology`, `LeaderTrait` (country leaders and advisors) and
-/// `UnitLeaderTrait` (army and navy leaders) to `objects`.
+/// Adds `SubIdeology`, `LeaderTrait` (country leaders and advisors),
+/// `UnitLeaderTrait` (army and navy leaders) and `GameDecisionCategory`
+/// (common/decisions/categories) to `objects`.
 pub(crate) fn load(install: &Path, objects: &mut BTreeMap<String, Vec<GameObject>>) {
+    objects.insert(
+        "GameDecisionCategory".into(),
+        top_level_blocks(&install.join("common/decisions/categories")),
+    );
     objects.insert("SubIdeology".into(), sub_ideologies(install));
     objects.insert(
         "LeaderTrait".into(),

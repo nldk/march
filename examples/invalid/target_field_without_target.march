@@ -1,0 +1,10 @@
+// expect: E1319 `targetStates` only applies to a targeted decision (no `target`)
+decisionCategory Works {
+    name = "Works"
+
+    decision Fortify {
+        name = "Fortify"
+        targetStates = [State(6)]
+        complete { politicalPower += 10 }
+    }
+}

@@ -163,6 +163,7 @@ impl GamePack for Hoi4Pack {
             "testRunner" => Some(&testing::TestRunnerHook),
             "spirit" => Some(&spirit::SpiritHook),
             "decisionCategory" => Some(&decision::DecisionCategoryHook),
+            "extendCategory" => Some(&decision::ExtendCategoryHook),
             "character" => Some(&character::CharacterHook),
             "option" | "focus" | "test" | "expect" | "decision" | "characterRole" | "flag" => {
                 Some(&event::ChildHook)
