@@ -1,5 +1,9 @@
 //! The visual national spirit editor (Studio part 3, track 1).
-//! Plan: docs/superpowers/plans/2026-12-02-march-studio-part3.md.
+//! Plan: docs/superpowers/plans/2026-12-02-part3-t1-spirit.md.
+
+pub mod model;
+pub mod ops;
+pub mod tone;
 
 use march_edit::DeclPath;
 use march_studio_ui::StudioCtx;

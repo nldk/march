@@ -25,7 +25,7 @@ mod util;
 mod visuals;
 
 pub use docs::{
-    default_cache_dir, parse_docs, parse_modifiers, parse_values, scope_name, sync_generated,
+    default_cache_dir, modifier_good_when, parse_docs, parse_modifiers, parse_values, scope_name, sync_generated,
 };
 pub use install::library_paths;
 pub use manifest::{ModDirs, PackManifest, StartupFile};

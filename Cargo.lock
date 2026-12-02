@@ -2601,15 +2601,23 @@ dependencies = [
 name = "march-studio-spirit"
 version = "0.1.0"
 dependencies = [
+ "ddsfile",
  "egui",
+ "egui_kittest",
+ "image",
+ "march-build",
  "march-diagnostics",
+ "march-driver",
  "march-edit",
  "march-gamepack",
+ "march-hoi4",
  "march-ir",
+ "march-pdx",
  "march-sema",
  "march-studio-inspector",
  "march-studio-ui",
  "march-syntax",
+ "tempfile",
 ]
 
 [[package]]

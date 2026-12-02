@@ -413,12 +413,18 @@ categories = ["country"]         # optional: the game's categories
 label = "Stability"              # optional: display name for editors
 group = "Politics"               # optional: editor group
 description = ""
+good_when = "higher"             # optional: "higher" (default), "lower" or "neutral"
 ```
 
 What a modifier block (`block x: modifier`, contract 1 §8.4) may contain:
 `stability = -5%` → `stability_factor = -0.05`. The generated layer lists
 every documented modifier (§3); the overlay types the common ones and gives
 them labels and groups (editors list modifiers by `group`, then `label`).
+`good_when` is which values the game's tooltips show as good (green):
+`higher` (positive is good), `lower` (positive is bad: consumer goods,
+training time, costs) or `neutral`; editors colour previews with it
+(`ModifierDef::good_when()`). HOI4's generated layer guesses it from the
+name (`march_hoi4::modifier_good_when`); the overlay states it.
 
 ### 4.9 Editor labels and groups (MARCH Studio) — optional
 Only the Studio's visual condition/effect lists read these; the compiler

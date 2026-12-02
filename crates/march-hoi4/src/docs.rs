@@ -5,7 +5,7 @@
 
 use crate::manifest::PackManifest;
 use march_gamepack::data::{
-    CallDef, ModifierDef, PackData, PackError, ParamDef, ParamType, ParamUnit, ScopeDef, ValueDef,
+    CallDef, GoodWhen, ModifierDef, PackData, PackError, ParamDef, ParamType, ParamUnit, ScopeDef, ValueDef,
     camel_case,
 };
 use march_gamepack::platform::UserDirs;
@@ -358,8 +358,37 @@ pub fn parse_modifiers(md: &str, data: &mut PackData) {
             label: String::new(),
             group: String::new(),
             description: doc.description.clone(),
+            good_when: good_when_of(&name),
         });
     }
+}
+
+/// How the game colours a documented modifier (the documentation does not
+/// say): costs, times, attrition, consumption, upkeep, penalties, losses,
+/// tension and consumer goods are bad when higher, unless they apply to the
+/// enemy or reduce the bad thing. The overlay's `good_when` wins over this.
+pub fn modifier_good_when(name: &str) -> GoodWhen {
+    const BAD: &[&str] = &[
+        "cost",
+        "_time",
+        "attrition",
+        "consumption",
+        "upkeep",
+        "penalty",
+        "_loss",
+        "tension",
+        "consumer_goods",
+    ];
+    const UNLESS: &[&str] = &["reduction", "trickleback", "bonus"];
+    let bad = BAD.iter().any(|b| name.contains(b))
+        && !name.starts_with("enemy_")
+        && !UNLESS.iter().any(|u| name.contains(u));
+    if bad { GoodWhen::Lower } else { GoodWhen::Higher }
+}
+
+/// [`modifier_good_when`] as stored (`None` for the default).
+fn good_when_of(name: &str) -> Option<GoodWhen> {
+    Some(modifier_good_when(name)).filter(|g| *g != GoodWhen::Higher)
 }
 
 /// MARCH scope name of a documentation scope (`UNIT_LEADER` →
@@ -440,7 +469,7 @@ fn cached(install: &Path, cache: &Path) -> Result<(String, PathBuf), PackError> 
 /// Marks the shape of the generated layer; a cached file without the
 /// current line was written by an older MARCH and is regenerated.
 const FORMAT_LINE: &str =
-    "# march generated layer format: 3 (effects, triggers, values, modifiers)";
+    "# march generated layer format: 4 (effects, triggers, values, modifiers, good_when)";
 
 fn current_format(path: &Path) -> bool {
     std::fs::read_to_string(path).is_ok_and(|t| t.lines().take(5).any(|l| l == FORMAT_LINE))
