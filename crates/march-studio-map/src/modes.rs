@@ -280,7 +280,10 @@ fn resource_color(name: &str) -> [u8; 4] {
 /// in the province itself.
 fn building_level(scene: &Scene, building: &str, province: ProvinceId) -> f64 {
     let map = &*scene.map;
-    let Some(state) = map.state_of(province).and_then(|s| map.state(s)) else {
+    let Some(state) = map
+        .state_of(province)
+        .and_then(|s| scene.layered().state(s))
+    else {
         return 0.0;
     };
     let own = state
@@ -326,7 +329,7 @@ fn infrastructure_key(scene: &Scene) -> Option<&str> {
 
 fn vp_max(scene: &Scene) -> f64 {
     scene
-        .map
+        .layered()
         .states()
         .flat_map(|s| s.victory_points.iter().map(|v| v.1))
         .fold(1.0, f64::max)
@@ -338,12 +341,17 @@ pub fn colors(scene: &Scene, mode: MapMode) -> Vec<[u8; 4]> {
     let mut out = vec![[0, 0, 0, 0]; map.id_bound()];
     match mode {
         MapMode::Political => {
+            // The owners as set up (a mod's setup over the game's).
+            let layered = scene.layered();
             out = map.palette(ColorMode::Political);
-            for p in map.provinces() {
-                if !p.kind().is_water() && map.owner_of(p.id()).is_none() {
+            for p in map.provinces().iter().filter(|p| !p.kind().is_water()) {
+                let owner = layered.owner_of(p.id());
+                out[p.id() as usize] = match owner.and_then(|t| map.country(t)) {
+                    Some(c) => [c.color[0], c.color[1], c.color[2], 255],
                     // Unowned land: mostly the base shows through.
-                    out[p.id() as usize] = [150, 146, 136, 70];
-                }
+                    None if owner.is_none() => [150, 146, 136, 70],
+                    None => march_map::UNOWNED_COLOR,
+                };
             }
         }
         MapMode::States => out = map.palette(ColorMode::States),
@@ -377,13 +385,14 @@ pub fn colors(scene: &Scene, mode: MapMode) -> Vec<[u8; 4]> {
             }
         }
         MapMode::Resources => {
-            let max = map
+            let max = scene
+                .layered()
                 .states()
                 .filter_map(main_resource)
                 .map(|r| r.1)
                 .fold(1.0, f64::max);
             for p in map.provinces().iter().filter(|p| !p.kind().is_water()) {
-                let state = map.state_of(p.id()).and_then(|s| map.state(s));
+                let state = map.state_of(p.id()).and_then(|s| scene.layered().state(s));
                 out[p.id() as usize] = match state.and_then(main_resource) {
                     Some((name, amount)) => {
                         let mut c = resource_color(name);
@@ -415,7 +424,7 @@ pub fn colors(scene: &Scene, mode: MapMode) -> Vec<[u8; 4]> {
             for p in map.provinces().iter().filter(|p| !p.kind().is_water()) {
                 out[p.id() as usize] = [96, 92, 86, 170];
             }
-            for s in map.states() {
+            for s in scene.layered().states() {
                 for &(p, v) in &s.victory_points {
                     if let Some(slot) = out.get_mut(p as usize) {
                         *slot = ramp(0.35 + 0.65 * (v.ln_1p() / max.ln_1p()) as f32);
@@ -486,7 +495,8 @@ pub fn overlay(scene: &Scene, mode: MapMode) -> Overlay {
         },
         MapMode::VictoryPoints => {
             let max = vp_max(scene);
-            let mut markers: Vec<Marker> = map
+            let mut markers: Vec<Marker> = scene
+                .layered()
                 .states()
                 .flat_map(|s| s.victory_points.iter())
                 .filter_map(|&(p, v)| {
@@ -522,9 +532,18 @@ pub fn legend(scene: &Scene, mode: MapMode) -> Legend {
     let title = mode.name().to_owned();
     match mode {
         MapMode::Political => {
+            let mut owned: std::collections::HashMap<&str, usize> = Default::default();
+            for s in scene.layered().states() {
+                if let Some(o) = &s.owner {
+                    *owned.entry(o.as_str()).or_default() += 1;
+                }
+            }
             let mut biggest: Vec<(&str, [u8; 3], usize)> = map
                 .countries()
-                .map(|c| (c.tag.as_str(), c.color, map.country_states(&c.tag).len()))
+                .map(|c| {
+                    let n = owned.get(c.tag.as_str()).copied().unwrap_or(0);
+                    (c.tag.as_str(), c.color, n)
+                })
                 .filter(|(_, _, n)| *n > 0)
                 .collect();
             biggest.sort_by(|a, b| b.2.cmp(&a.2).then(a.0.cmp(b.0)));
@@ -553,7 +572,7 @@ pub fn legend(scene: &Scene, mode: MapMode) -> Legend {
             gradient: None,
             note: Some(format!(
                 "{} states, each its own colour.",
-                map.states().count()
+                scene.layered().states().count()
             )),
         },
         MapMode::Terrain => {
@@ -632,7 +651,7 @@ pub fn legend(scene: &Scene, mode: MapMode) -> Legend {
         }
         MapMode::Resources => {
             let mut totals: BTreeMap<&str, f64> = BTreeMap::new();
-            for s in map.states() {
+            for s in scene.layered().states() {
                 for (k, v) in &s.resources {
                     *totals.entry(k.as_str()).or_default() += v;
                 }
@@ -682,7 +701,11 @@ pub fn legend(scene: &Scene, mode: MapMode) -> Legend {
             }
         }
         MapMode::VictoryPoints => {
-            let n: usize = map.states().map(|s| s.victory_points.len()).sum();
+            let n: usize = scene
+                .layered()
+                .states()
+                .map(|s| s.victory_points.len())
+                .sum();
             Legend {
                 title,
                 entries: Vec::new(),
@@ -734,7 +757,9 @@ fn capitalise(s: &str) -> String {
 /// What the mode adds to the hover card for a province.
 pub fn detail(scene: &Scene, mode: MapMode, province: ProvinceId) -> Option<String> {
     let map = &*scene.map;
-    let state = map.state_of(province).and_then(|s| map.state(s));
+    let state = map
+        .state_of(province)
+        .and_then(|s| scene.layered().state(s));
     match mode {
         MapMode::Political | MapMode::States => None,
         MapMode::Terrain => map

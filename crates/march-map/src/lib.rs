@@ -15,6 +15,7 @@ mod build;
 mod cache;
 mod edit;
 mod input;
+mod layered;
 mod map;
 
 pub use bmp::{IndexedImage, RgbImage, read_bmp, read_bmp8, write_bmp, write_bmp8};
@@ -25,6 +26,7 @@ pub use input::{
     Adjacency, AdjacencyKind, Country, MapInput, ProvinceDef, ProvinceId, ProvinceKind, Railway,
     Region, State, StateId,
 };
+pub use layered::{Layered, StateOverride};
 pub use map::{ColorMode, Map, Province, ProvinceRaster, Rect, UNOWNED_COLOR, WATER_COLOR};
 
 use std::fmt;

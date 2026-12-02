@@ -182,6 +182,55 @@ click a role to select it for the Inspector.
 - **Recruited by and used in** lists every effect and condition naming the
   character, each a link to it.
 
+## Redrawing the 1936 map (Setup mode)
+
+The Map tab (Hierarchy → **Map & setup → Map**, needs the installed game)
+always shows the states as your mod starts them: the game's history
+files (read as a player with every DLC) with your mod's
+`setup State(n) { … }` declarations on top. Political colours, borders,
+country names, the hover card and the Inspector's cards follow as soon as
+you type or paint.
+
+Click **✎ Setup** in the map's toolbar to edit the map:
+
+- **Owner brush.** Pick a country in the brush card (search by name or
+  tag), or **Alt+click** one of its states. Then click a state, or drag
+  across several, to give them to it; with **also add a core** on, the
+  country gets a core too. The stroke shows at once and is written when
+  you let go: one drag is one undo step. **Esc** puts the brush away.
+  Drag with the right or middle button to pan while painting.
+- **Several states.** **Shift+click** adds a state to the selection or
+  takes it out; **Shift+drag** draws a box. The Inspector then edits what
+  they share: owner, controller, cores and claims, category, building
+  levels (each state steps from its own level). **Reset N states to game**
+  removes their setups.
+- **The state card.** In Setup mode the Inspector's state card is
+  editable: owner and controller (a country list, or 🗺 to pick on the
+  map), cores and claims as chips (× removes, **+ Add** picks on the map),
+  category, manpower, buildings with − and +, resources and victory
+  points. A field your mod changed has a gold dot: hover its name for the
+  game's value, ↺ puts it back. **Reset <state> to game** removes the
+  state's setup.
+- Changed states have a small gold ● on the map.
+
+What you do is written as ordinary MARCH code:
+
+```
+setup State(6) { // Flanders
+    owner = HOL
+    cores += [HOL]
+    buildings {
+        infrastructure = 6
+    }
+}
+```
+
+New setups go into the file that already has most of them, else
+`src/map.march`. Edits touch only the values they change; comments, other
+entries and blocks the map does not edit (`at 1939.1.1 { … }`,
+`withDlc "…" { … }`, `provinceBuildings Province(n) { … }`) stay as you
+wrote them, and you can edit any of it in the code tab.
+
 ## Editing a country's starting position
 
 Select a country (on the map, or under **Map & setup → Countries** in the

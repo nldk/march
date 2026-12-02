@@ -1,13 +1,19 @@
 //! Read-only cards for map selections (Studio part 2): a state, a
 //! province or a country from the loaded map (`march_studio_ui::shared`),
 //! with "Used in": every place in the mod that names it, clickable.
+//!
+//! The cards show the states as the mod starts them (the project's
+//! `setup State(n)` declarations over the game, `state_setup::current`);
+//! in the Map tab's Setup mode the state card is editable
+//! (`world_setup`, Studio part 4).
 
 use super::style::Palette;
 use super::widgets::{LABEL_WIDTH, banner, card, field_row, section};
 use crate::env::InspectorEnv;
+use crate::model::state_setup::{self, SetupWorld};
 use crate::model::used_in::{Use, used_in};
 use egui::{Color32, CornerRadius, Id, Margin, Response, RichText, Sense, Stroke, Ui, vec2};
-use march_map::{Map, ProvinceId, ProvinceKind, StateId};
+use march_map::{Layered, Map, ProvinceId, ProvinceKind, StateId};
 use march_studio_ui::Selection;
 use march_studio_ui::icons as icon;
 use std::sync::Arc;
@@ -35,7 +41,7 @@ pub fn thousands(n: i64) -> String {
     if n < 0 { format!("-{out}") } else { out }
 }
 
-fn number(v: f64) -> String {
+pub(crate) fn number(v: f64) -> String {
     if v.fract() == 0.0 {
         format!("{v:.0}")
     } else {
@@ -47,31 +53,49 @@ fn number(v: f64) -> String {
 pub fn show(ui: &mut Ui, env: &mut dyn InspectorEnv, selection: &Selection) -> bool {
     if !matches!(
         selection,
-        Selection::State(_) | Selection::Province(_) | Selection::Country(_)
+        Selection::State(_) | Selection::States(_) | Selection::Province(_) | Selection::Country(_)
     ) {
         return false;
     }
     let map = march_studio_ui::shared::map(ui.ctx());
+    let world = state_setup::current(ui.ctx());
+    let editing = world.as_ref().filter(|w| w.editing);
     egui::ScrollArea::vertical()
         .auto_shrink([false, false])
         .show(ui, |ui| {
             ui.add_space(4.0);
-            match selection {
-                Selection::State(id) => state_card(ui, env, map.as_ref(), *id),
-                Selection::Province(id) => province_card(ui, env, map.as_ref(), *id),
-                Selection::Country(tag) => country_card(ui, env, map.as_ref(), tag),
+            match (selection, map.as_ref(), editing) {
+                (Selection::State(id), Some(m), Some(w)) if m.state(*id).is_some() => {
+                    super::world_setup::card(ui, env, m, w, &[*id]);
+                }
+                (Selection::States(ids), Some(m), Some(w)) => {
+                    super::world_setup::card(ui, env, m, w, ids);
+                }
+                (Selection::States(ids), m, _) => {
+                    super::world_setup::states_list(ui, env, m, world.as_deref(), ids);
+                }
+                (Selection::State(id), m, _) => state_card(ui, env, m, world.as_deref(), *id),
+                (Selection::Province(id), m, _) => {
+                    province_card(ui, env, m, world.as_deref(), *id);
+                }
+                (Selection::Country(tag), m, _) => country_card(ui, env, m, world.as_deref(), tag),
                 _ => {}
             }
         });
     true
 }
 
-fn color_of(map: Option<&Arc<Map>>, tag: &str) -> Option<Color32> {
+/// The map's states as the mod starts them.
+pub(crate) fn layered<'a>(map: &'a Map, world: Option<&'a SetupWorld>) -> Layered<'a> {
+    Layered::new(map, world.map(|w| &*w.effective))
+}
+
+pub(crate) fn color_of(map: Option<&Arc<Map>>, tag: &str) -> Option<Color32> {
     map?.country(tag)
         .map(|c| Color32::from_rgb(c.color[0], c.color[1], c.color[2]))
 }
 
-fn country_name(map: Option<&Arc<Map>>, tag: &str) -> String {
+pub(crate) fn country_name(map: Option<&Arc<Map>>, tag: &str) -> String {
     map.and_then(|m| m.country(tag))
         .map(|c| c.name.clone())
         .filter(|n| !n.is_empty())
@@ -84,19 +108,22 @@ fn state_name(map: Option<&Arc<Map>>, id: StateId) -> Option<String> {
 
 // ---- header ---------------------------------------------------------------
 
-struct Header<'a> {
-    kind: &'a str,
-    id: String,
-    name: String,
-    subline: String,
-    glyph: &'a str,
+pub(crate) struct Header<'a> {
+    pub kind: &'a str,
+    pub id: String,
+    pub name: String,
+    pub subline: String,
+    pub glyph: &'a str,
     /// Colour strip down the left edge (the owner's map colour).
-    strip: Option<Color32>,
+    pub strip: Option<Color32>,
     /// Flag sprite shown instead of the glyph.
-    flag: Option<String>,
+    pub flag: Option<String>,
+    /// Editable (the Map tab's Setup mode): a "Setup" chip instead of
+    /// "Read-only".
+    pub editing: bool,
 }
 
-fn header(ui: &mut Ui, env: &mut dyn InspectorEnv, h: Header<'_>) {
+pub(crate) fn header(ui: &mut Ui, env: &mut dyn InspectorEnv, h: Header<'_>) {
     let pal = Palette::of(ui.visuals());
     let resp = card(&pal, pal.surface)
         .inner_margin(Margin {
@@ -145,7 +172,11 @@ fn header(ui: &mut Ui, env: &mut dyn InspectorEnv, h: Header<'_>) {
                     }
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                    read_only_chip(ui, &pal);
+                    if h.editing {
+                        editing_chip(ui, &pal);
+                    } else {
+                        read_only_chip(ui, &pal);
+                    }
                 });
             });
         });
@@ -184,13 +215,36 @@ fn read_only_chip(ui: &mut Ui, pal: &Palette) {
             )
         })
         .response
-        .on_hover_text("Read from the installed game. Editing the map's setup comes later.");
+        .on_hover_text(
+            "The game's start with the mod's state setups. Turn on Setup in the Map tab to \
+             edit a state.",
+        );
+}
+
+fn editing_chip(ui: &mut Ui, pal: &Palette) {
+    egui::Frame::new()
+        .fill(pal.accent.gamma_multiply(0.16))
+        .stroke(Stroke::new(1.0, pal.accent))
+        .corner_radius(CornerRadius::same(pal.radius.nw.max(3) * 2))
+        .inner_margin(Margin::symmetric(7, 2))
+        .show(ui, |ui| {
+            ui.label(
+                RichText::new(format!("{}  Setup", icon::PENCIL_SIMPLE))
+                    .size(11.5)
+                    .color(pal.accent_text),
+            )
+        })
+        .response
+        .on_hover_text(
+            "The Map tab's Setup mode is on: changes are written as `setup State(n)` \
+             declarations in the mod.",
+        );
 }
 
 // ---- clickable chips --------------------------------------------------------
 
 /// A rounded, clickable chip with an optional colour swatch.
-fn link_chip(
+pub(crate) fn link_chip(
     ui: &mut Ui,
     swatch: Option<Color32>,
     text: &str,
@@ -256,7 +310,12 @@ fn link_chip(
         .on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-fn country_chip(ui: &mut Ui, env: &mut dyn InspectorEnv, map: Option<&Arc<Map>>, tag: &str) {
+pub(crate) fn country_chip(
+    ui: &mut Ui,
+    env: &mut dyn InspectorEnv,
+    map: Option<&Arc<Map>>,
+    tag: &str,
+) {
     let name = country_name(map, tag);
     let detail = if name == tag { "" } else { tag };
     if link_chip(
@@ -272,7 +331,12 @@ fn country_chip(ui: &mut Ui, env: &mut dyn InspectorEnv, map: Option<&Arc<Map>>,
     }
 }
 
-fn state_chip(ui: &mut Ui, env: &mut dyn InspectorEnv, map: Option<&Arc<Map>>, id: StateId) {
+pub(crate) fn state_chip(
+    ui: &mut Ui,
+    env: &mut dyn InspectorEnv,
+    map: Option<&Arc<Map>>,
+    id: StateId,
+) {
     let name = state_name(map, id).unwrap_or_else(|| format!("State {id}"));
     if link_chip(
         ui,
@@ -287,7 +351,12 @@ fn state_chip(ui: &mut Ui, env: &mut dyn InspectorEnv, map: Option<&Arc<Map>>, i
     }
 }
 
-fn province_chip(ui: &mut Ui, env: &mut dyn InspectorEnv, id: ProvinceId, vp: Option<f64>) {
+pub(crate) fn province_chip(
+    ui: &mut Ui,
+    env: &mut dyn InspectorEnv,
+    id: ProvinceId,
+    vp: Option<f64>,
+) {
     let detail = vp.map(|v| format!("{} {}", icon::STAR, number(v)));
     if link_chip(
         ui,
@@ -302,19 +371,19 @@ fn province_chip(ui: &mut Ui, env: &mut dyn InspectorEnv, id: ProvinceId, vp: Op
     }
 }
 
-fn wrap(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+pub(crate) fn wrap(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
         add(ui);
     });
 }
 
-fn value(ui: &mut Ui, text: &str) {
+pub(crate) fn value(ui: &mut Ui, text: &str) {
     let pal = Palette::of(ui.visuals());
     ui.label(RichText::new(text).size(13.0).color(pal.text));
 }
 
-fn none(ui: &mut Ui, text: &str) {
+pub(crate) fn none(ui: &mut Ui, text: &str) {
     let pal = Palette::of(ui.visuals());
     ui.label(RichText::new(text).size(12.5).italics().color(pal.weak));
 }
@@ -336,7 +405,7 @@ fn amounts(ui: &mut Ui, rows: &[(String, String)]) {
     }
 }
 
-fn no_map_banner(ui: &mut Ui) {
+pub(crate) fn no_map_banner(ui: &mut Ui) {
     let pal = Palette::of(ui.visuals());
     banner(
         ui,
@@ -350,8 +419,14 @@ fn no_map_banner(ui: &mut Ui) {
 
 // ---- the cards ------------------------------------------------------------------
 
-fn state_card(ui: &mut Ui, env: &mut dyn InspectorEnv, map: Option<&Arc<Map>>, id: StateId) {
-    let state = map.and_then(|m| m.state(id)).cloned();
+fn state_card(
+    ui: &mut Ui,
+    env: &mut dyn InspectorEnv,
+    map: Option<&Arc<Map>>,
+    world: Option<&SetupWorld>,
+    id: StateId,
+) {
+    let state = map.and_then(|m| layered(m, world).state(id)).cloned();
     let Some(s) = state else {
         header(
             ui,
@@ -364,6 +439,7 @@ fn state_card(ui: &mut Ui, env: &mut dyn InspectorEnv, map: Option<&Arc<Map>>, i
                 glyph: icon::SQUARES_FOUR,
                 strip: None,
                 flag: None,
+                editing: false,
             },
         );
         if map.is_none() {
@@ -398,6 +474,7 @@ fn state_card(ui: &mut Ui, env: &mut dyn InspectorEnv, map: Option<&Arc<Map>>, i
             glyph: icon::SQUARES_FOUR,
             strip: owner.as_deref().and_then(|o| color_of(Some(map), o)),
             flag,
+            editing: false,
         },
     );
     section(
@@ -515,7 +592,13 @@ fn state_card(ui: &mut Ui, env: &mut dyn InspectorEnv, map: Option<&Arc<Map>>, i
     used_in_section(ui, env, "State", &id.to_string());
 }
 
-fn province_card(ui: &mut Ui, env: &mut dyn InspectorEnv, map: Option<&Arc<Map>>, id: ProvinceId) {
+fn province_card(
+    ui: &mut Ui,
+    env: &mut dyn InspectorEnv,
+    map: Option<&Arc<Map>>,
+    world: Option<&SetupWorld>,
+    id: ProvinceId,
+) {
     let Some((map, p)) = map.and_then(|m| Some((m, m.province(id)?.clone()))) else {
         header(
             ui,
@@ -528,6 +611,7 @@ fn province_card(ui: &mut Ui, env: &mut dyn InspectorEnv, map: Option<&Arc<Map>>
                 glyph: icon::HEXAGON,
                 strip: None,
                 flag: None,
+                editing: false,
             },
         );
         if map.is_none() {
@@ -541,7 +625,10 @@ fn province_card(ui: &mut Ui, env: &mut dyn InspectorEnv, map: Option<&Arc<Map>>
         ProvinceKind::Sea => "Sea",
         ProvinceKind::Lake => "Lake",
     };
-    let state = map.state_of(id).and_then(|s| map.state(s)).cloned();
+    let state = map
+        .state_of(id)
+        .and_then(|s| layered(map, world).state(s))
+        .cloned();
     let owner = state.as_ref().and_then(|s| s.owner.clone());
     let terrain = readable(&p.def.terrain);
     let mut subline = format!("{kind} province · {terrain}");
@@ -567,6 +654,7 @@ fn province_card(ui: &mut Ui, env: &mut dyn InspectorEnv, map: Option<&Arc<Map>>
             },
             strip: owner.as_deref().and_then(|o| color_of(Some(map), o)),
             flag: None,
+            editing: false,
         },
     );
     section(
@@ -635,9 +723,17 @@ fn province_card(ui: &mut Ui, env: &mut dyn InspectorEnv, map: Option<&Arc<Map>>
     used_in_section(ui, env, "Province", &id.to_string());
 }
 
-fn country_card(ui: &mut Ui, env: &mut dyn InspectorEnv, map: Option<&Arc<Map>>, tag: &str) {
+fn country_card(
+    ui: &mut Ui,
+    env: &mut dyn InspectorEnv,
+    map: Option<&Arc<Map>>,
+    world: Option<&SetupWorld>,
+    tag: &str,
+) {
     let name = country_name(map, tag);
-    let mut states: Vec<StateId> = map.map(|m| m.country_states(tag)).unwrap_or_default();
+    let mut states: Vec<StateId> = map
+        .map(|m| layered(m, world).country_states(tag))
+        .unwrap_or_default();
     states.sort_unstable();
     let known = map.is_some_and(|m| m.country(tag).is_some());
     let subline = if known {
@@ -661,6 +757,7 @@ fn country_card(ui: &mut Ui, env: &mut dyn InspectorEnv, map: Option<&Arc<Map>>,
             glyph: icon::FLAG,
             strip: color_of(map, tag),
             flag,
+            editing: false,
         },
     );
     let Some(map) = map.filter(|_| known) else {
@@ -739,7 +836,7 @@ fn country_card(ui: &mut Ui, env: &mut dyn InspectorEnv, map: Option<&Arc<Map>>,
             });
             let manpower: i64 = states
                 .iter()
-                .filter_map(|s| map.state(*s))
+                .filter_map(|s| layered(map, world).state(*s))
                 .map(|s| s.manpower)
                 .sum();
             field_row(ui, "Manpower", None, |ui| value(ui, &thousands(manpower)));
@@ -768,7 +865,7 @@ fn country_card(ui: &mut Ui, env: &mut dyn InspectorEnv, map: Option<&Arc<Map>>,
 
 // ---- Used in ------------------------------------------------------------------
 
-fn used_in_section(ui: &mut Ui, env: &mut dyn InspectorEnv, kind: &str, id: &str) {
+pub(crate) fn used_in_section(ui: &mut Ui, env: &mut dyn InspectorEnv, kind: &str, id: &str) {
     let uses: Option<Vec<Use>> = env.check_output().map(|out| {
         let own = |p: &std::path::Path| env.text(p).is_some();
         let source = |p: &std::path::Path| env.text(p);

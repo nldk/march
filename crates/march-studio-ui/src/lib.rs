@@ -37,6 +37,9 @@ pub enum Selection {
     Province(u32),
     /// A country picked on the map (tag).
     Country(String),
+    /// Several states picked on the map (Studio part 4, the Map tab's
+    /// Setup mode: Shift+click or a box), in the order picked.
+    States(Vec<u32>),
 }
 
 /// What a field asks the map picker for (Studio part 2).

@@ -353,6 +353,24 @@ stop with E0906.
   Chips wrap in a narrow panel and long names are cut, never overflowing.
   The widget, list reading and the removal edit live in
   `march_studio_ui::places`.
+- Map Setup mode (part 4, redrawing the 1936 map): the map always shows
+  the states as the mod starts them (the game's history read as a player
+  with every DLC, `has_dlc` branches and `transfer_state_to` included,
+  plus the mod's `setup State(n) { … }`): political colours, borders,
+  country labels, hover and Inspector cards follow live
+  (`march_map::Layered`, `Scene::set_state_override`; the GPU raster is
+  not re-uploaded). The toolbar's **✎ Setup** button turns on an owner
+  brush (pick a country by search or Alt+click, click or drag across
+  states, "also add a core", Esc stops; one drag is one undo step through
+  the new `Workspace::apply_all`), Shift+click / Shift+drag multi-select,
+  gold ● markers on changed states, and an editable state card (owner,
+  controller, cores, claims, category, manpower, buildings, resources,
+  victory points; gold dot with the game's value on hover, per-field ↺,
+  "Reset <state> to game"), also for several states at once. Writes are
+  minimal text edits that keep comments, spellings and the sections the
+  card does not edit (`march_studio_inspector::model::state_setup`).
+  Overlay seam: `march_studio_map::StateTool`; toolbar layers:
+  `MapView::set_layers`.
 - Country setup editor (`march-studio-setup`, Studio part 4): a country's
   starting position (`setup BEL { … }`) shown on top of the game's own
   history, in tabs: **Overview** (capital with a map picker, stability, war

@@ -14,6 +14,7 @@ pub mod pick;
 pub mod picker;
 pub mod scene;
 pub mod smooth;
+pub mod state_tool;
 pub mod style;
 mod view;
 
@@ -24,4 +25,5 @@ pub use load::{Loaded, MapSpec, Unavailable};
 pub use modes::{Legend, MapMode};
 pub use picker::{MapPicker, PickOutcome, PickerHost, PickerMap};
 pub use scene::{MapSelection, Scene, Tables};
-pub use view::{MapOverlay, MapView};
+pub use state_tool::{SharedTool, StateTool, ToolEvent, ToolState};
+pub use view::{MapLayer, MapOverlay, MapView};

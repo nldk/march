@@ -27,6 +27,14 @@ pub trait InspectorEnv {
     /// Names usable as a reference of `kind` (`Focus`, `Event`, `Flag`).
     fn refs_of_kind(&self, kind: &str) -> Vec<String>;
     fn apply(&mut self, op: EditOp) -> Result<(), EditError>;
+    /// Applies several edits as one gesture (one undo step per file; the
+    /// Studio's `Workspace::apply_all`). Default: one after the other.
+    fn apply_all(&mut self, ops: Vec<EditOp>) -> Result<(), EditError> {
+        for op in ops {
+            self.apply(op)?;
+        }
+        Ok(())
+    }
     fn selection(&self) -> Option<DeclPath>;
     fn select(&mut self, decl: DeclPath);
     /// A game or mod sprite (`None`: not available).
@@ -290,6 +298,15 @@ impl InspectorEnv for StudioEnv<'_, '_> {
         if r.is_ok() {
             self.cx.ws.request_check();
             // The text changed: list declarations afresh.
+            self.decls = Default::default();
+            self.refs.borrow_mut().clear();
+        }
+        r
+    }
+    fn apply_all(&mut self, ops: Vec<EditOp>) -> Result<(), EditError> {
+        let r = self.cx.ws.apply_all(ops);
+        if r.is_ok() {
+            self.cx.ws.request_check();
             self.decls = Default::default();
             self.refs.borrow_mut().clear();
         }

@@ -443,3 +443,65 @@ fn legend_lists_owners() {
     assert!(labels.contains(&"Country GER"), "{labels:?}");
     assert!(legend.note.is_some());
 }
+
+#[test]
+fn map_colours_follow_mod_owner() {
+    // A mod's setup gives state 10 (provinces 1 and 2) to France: its colour,
+    // the owner borders, France's label, the hover card and the legend
+    // follow; without the override everything is the game's again.
+    let mut scene = Scene::new(common::map());
+    let ger = [90, 90, 90, 255];
+    let fra = [40, 60, 200, 255];
+    let t = scene.tables(MapMode::Political, None);
+    assert_eq!(t.colors[1], ger);
+    let fra_index = scene.owner_index("FRA");
+    assert_ne!(t.info[1][1], fra_index);
+    let fra_label = |s: &Scene| {
+        s.labels
+            .countries
+            .iter()
+            .filter(|l| l.key == "FRA")
+            .map(|l| l.weight)
+            .sum::<u32>()
+    };
+    let before = fra_label(&scene);
+
+    let mut over = march_map::StateOverride::new();
+    let mut s = scene.map.state(10).unwrap().clone();
+    s.owner = Some("FRA".into());
+    over.insert(10, s);
+    scene.set_state_override(Some(Arc::new(over)));
+    let t = scene.tables(MapMode::Political, None);
+    assert_eq!(t.colors[1], fra, "province 1 in France's colour");
+    assert_eq!(t.colors[3], ger, "the rest of Germany stays");
+    assert_eq!(t.info[1][1], fra_index, "owner border moves");
+    assert!(
+        fra_label(&scene) > before,
+        "France's label covers more land"
+    );
+    let card = march_studio_map::card::hover_card(&scene, MapMode::Political, 2).unwrap();
+    assert_eq!(card.owner.unwrap().0, "Country FRA (FRA)");
+    assert_eq!(scene.select(2).owner.as_deref(), Some("FRA"));
+    let legend = modes::legend(&scene, MapMode::Political);
+    let fra_entry = legend
+        .entries
+        .iter()
+        .find(|e| e.label == "Country FRA")
+        .unwrap();
+    assert_eq!(fra_entry.value.as_deref(), Some("3 states"));
+
+    // A tag the map does not know still gets its own borders.
+    let mut over = march_map::StateOverride::new();
+    let mut s = scene.map.state(10).unwrap().clone();
+    s.owner = Some("NEW".into());
+    over.insert(10, s);
+    scene.set_state_override(Some(Arc::new(over)));
+    let t = scene.tables(MapMode::Political, None);
+    assert_ne!(scene.owner_index("NEW"), 0);
+    assert_eq!(t.info[1][1], scene.owner_index("NEW"));
+
+    scene.set_state_override(None);
+    let t = scene.tables(MapMode::Political, None);
+    assert_eq!(t.colors[1], ger);
+    assert_eq!(fra_label(&scene), before);
+}
