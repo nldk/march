@@ -413,6 +413,10 @@ impl Studio {
 
         // The map: loading, publishing it to the views, remembering the camera.
         p.map.tick(ctx);
+        // One map for the Map tab and the map picker.
+        if let Some(m) = p.map.map() {
+            p.map_picker.set_map(m.clone());
+        }
 
         // Job events.
         let mut finished = false;
