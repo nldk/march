@@ -4,6 +4,10 @@
 //! Spec: docs/superpowers/specs/2026-12-02-march-studio-part4-setup-design.md.
 //! Plan: docs/superpowers/plans/2026-12-02-march-studio-part4.md (Track E).
 
+pub mod model;
+pub mod ops;
+pub mod syntax;
+
 use march_edit::DeclPath;
 use march_studio_ui::StudioCtx;
 
