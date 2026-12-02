@@ -3,6 +3,7 @@
 Date: 2026-12-02
 Parent: `docs/superpowers/specs/2026-12-01-march-studio-part1-design.md` (§1 parts list:
 "4. 1936 setup editing (owners, cores, buildings, country setup)")
+Mockup: `.superpowers/brainstorm/25614-1796214333/content/part4-setup.html` (approved; layout A, tabs).
 Builds on: part 2 (Map tab, map picker, state/province/country cards, `march_map`
 data incl. `Country.capital`), part 3 (spirit, character editors; `trait`), the
 `march-pdx` reader (`read_script` → `PdxNode`) and writer (`write_script`).
@@ -170,8 +171,8 @@ plus Rust hooks in `march-hoi4`):**
 - **Country setup editor** (scene tab, `SceneKind::CountrySetup`), opened from
   the country card ("Edit starting position"), the Hierarchy's Countries list
   (part 2) and any `setup BEL` declaration. Header: flag, name, tag, and a
-  **bookmark switcher** (1936 / 1939 / the game's bookmarks). Sections (tabs or
-  a scrolling page — builder's call, mockup decides):
+  **bookmark switcher** (1936 / 1939 / the game's bookmarks). Sections as **tabs**
+  (user's choice from the mockup, layout A):
   - **Overview:** capital (map picker), stability, war support, research slots,
     convoys.
   - **Politics:** ruling party, popularity of each ideology as a stacked bar
@@ -318,6 +319,5 @@ plus Rust hooks in `march-hoi4`):**
 - Exact keywords/grammar (`setup BEL` vs `setup for BEL`, names of fields),
   as long as the semantics in §3 hold and it reads like the rest of MARCH.
 - Where new keys are inserted in the patched file.
-- Whether the country editor is tabs or one scrolling page (mockup first).
 - How approximate division stats are computed (document the formula).
 - How the bookmarks list is found (the game's `common/bookmarks`).
