@@ -5,6 +5,7 @@
 //! MARCH code live in `packs/hoi4/`.
 
 pub mod army;
+mod army_catalog;
 mod assets;
 mod bonus;
 mod character;
@@ -329,6 +330,28 @@ impl GamePack for Hoi4Pack {
             path: s.path.replace("{mod_id}", mod_id),
             blocks: s.blocks.clone(),
         })
+    }
+
+    fn army_start(
+        &self,
+        install: &Path,
+        tag: &str,
+        at: march_gamepack::start::Date,
+    ) -> Option<march_gamepack::start::ArmyStart> {
+        let path = army::read::country_file(install, tag)?;
+        let text = game::read_text(&path)?;
+        let nodes = march_pdx::reader::read_script(&text, march_diagnostics::FileId(0)).0;
+        let all = march_gamepack::start::DlcSet::all(&army::read::known_dlcs(install));
+        army::read::read_army_start(install, tag, &nodes, at, &all)
+    }
+
+    fn import_army(
+        &self,
+        install: &Path,
+        tag: &str,
+        at: march_gamepack::start::Date,
+    ) -> Option<String> {
+        army::import::import_army_from_install(install, tag, at)
     }
 
     fn visuals(&self) -> Option<&dyn march_gamepack::visuals::Visuals> {

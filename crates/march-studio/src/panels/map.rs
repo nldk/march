@@ -10,6 +10,12 @@
 //! The map mode, game look and camera are remembered per project in
 //! `.march-studio/map.json`. The loaded map is published to every view with
 //! `march_studio_ui::shared::set_map`.
+//!
+//! Studio part 4 adds editing modes over the map ([`MapEdit`]): toolbar
+//! layers, one at a time, each drawing through the map's one
+//! `march_studio_map::MapOverlay` slot. **Setup** (track F, `map_setup`)
+//! redraws the 1936 map; **Army** (track E) shows a setup's divisions as
+//! counters to drag, select and place (`march_studio_army::ArmyLayer`).
 
 use crate::layout::STATE_DIR;
 use crate::panels::map_setup::{self, SetupMode};
@@ -136,8 +142,69 @@ fn is_map_selection(sel: &Selection) -> bool {
     )
 }
 
+/// What the map edits (Studio part 4), the toolbar layer that is on:
+/// nothing (the map modes only), the 1936 setup, or a setup's army.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MapEdit {
+    #[default]
+    View,
+    Setup,
+    Army,
+}
+
+/// Index of the Army layer in the map's toolbar (after Setup).
+pub const ARMY_LAYER: usize = map_setup::SETUP_LAYER + 1;
+
+/// The toolbar's layer buttons: Setup, then Army.
+pub fn layers() -> Vec<march_studio_map::MapLayer> {
+    let mut layers = map_setup::layers();
+    debug_assert_eq!(layers.len(), ARMY_LAYER);
+    layers.push(march_studio_map::MapLayer {
+        icon: march_studio_ui::icons::SWORD,
+        name: "Army".into(),
+        tip: "A setup's divisions on the map: drag a counter to move them, click one to \
+              edit them, place new ones"
+            .into(),
+    });
+    layers
+}
+
+/// The project's setups that own an army, with a name to show
+/// (`Belgium (BEL)`).
+pub fn army_setups(cx: &StudioCtx) -> Vec<(march_edit::DeclPath, String)> {
+    use march_studio_army::model::ArmyModel;
+    let game = cx.ws.latest_check().and_then(|c| c.game.clone());
+    let names = march_studio_ui::maplit::Names::cached(game.as_ref());
+    cx.ws
+        .decls()
+        .into_iter()
+        .filter(|d| {
+            d.keyword == march_studio_army::syntax::SETUP
+                && d.path.segments.len() == 1
+                && !d.read_only
+        })
+        .filter(|d| {
+            cx.ws
+                .document(&d.path.file)
+                .and_then(|doc| ArmyModel::read(&doc.text, &d.path).ok())
+                .is_some_and(|m| m.army.is_some())
+        })
+        .map(|d| {
+            let tag = d.name.clone();
+            let name = names
+                .country(&tag)
+                .map_or_else(|| tag.clone(), |n| format!("{n} ({tag})"));
+            (d.path, name)
+        })
+        .collect()
+}
+
 pub struct MapPanel {
     view: MapView,
+    /// The Army mode's layer.
+    army: march_studio_army::ArmyLayer,
+    /// The army overlay is in the map's overlay slot.
+    army_on: bool,
     root: PathBuf,
     /// Where to load from; `Err` explains why there is no map.
     spec: Option<Result<MapSpec, march_studio_map::Unavailable>>,
@@ -162,7 +229,7 @@ impl MapPanel {
     pub fn new(root: &Path, pack: Arc<dyn GamePack>, install: Option<PathBuf>) -> MapPanel {
         let saved = load_saved(root);
         let mut view = MapView::new();
-        view.set_layers(map_setup::layers());
+        view.set_layers(layers());
         if let Some(s) = &saved {
             if let Some(m) = mode_named(&s.mode, s.building) {
                 view.set_mode(m);
@@ -171,6 +238,8 @@ impl MapPanel {
         }
         MapPanel {
             view,
+            army: march_studio_army::ArmyLayer::new(),
+            army_on: false,
             root: root.to_owned(),
             spec: Some(MapSpec::with_install(pack, install)),
             restored: saved.is_none(),
@@ -188,11 +257,62 @@ impl MapPanel {
     pub fn set_loaded(&mut self, loaded: Loaded) {
         let (mode, look) = (self.view.mode(), self.view.game_look);
         self.view = MapView::with_loaded(loaded);
-        self.view.set_layers(map_setup::layers());
+        self.view.set_layers(layers());
         self.view.set_mode(mode);
         self.view.game_look = look;
         self.spec = None;
         self.synced = Selection::None;
+        self.army_on = false;
+    }
+
+    /// The editing mode over the map: the toolbar layer that is on.
+    pub fn edit(&self) -> MapEdit {
+        match self.view.layer() {
+            Some(map_setup::SETUP_LAYER) => MapEdit::Setup,
+            Some(ARMY_LAYER) => MapEdit::Army,
+            _ => MapEdit::View,
+        }
+    }
+
+    /// Switches the editing mode (one layer at a time; each takes the
+    /// map's overlay slot when it comes on).
+    pub fn set_edit(&mut self, edit: MapEdit) {
+        self.view.set_layer(match edit {
+            MapEdit::View => None,
+            MapEdit::Setup => Some(map_setup::SETUP_LAYER),
+            MapEdit::Army => Some(ARMY_LAYER),
+        });
+    }
+
+    /// The Army mode's layer.
+    pub fn army(&self) -> &march_studio_army::ArmyLayer {
+        &self.army
+    }
+
+    pub fn army_mut(&mut self) -> &mut march_studio_army::ArmyLayer {
+        &mut self.army
+    }
+
+    /// The army overlay in or out of the overlay slot as the Army layer
+    /// comes on or goes off. Setup's own overlay is `map_setup`'s; it is
+    /// left alone when Setup took the slot over.
+    fn sync_army_overlay(&mut self) {
+        let on = self.edit() == MapEdit::Army;
+        // Setup going off (Setup → Army) empties the slot a frame later.
+        if on && self.army_on && self.view.overlay_mut().is_none() {
+            self.army_on = false;
+        }
+        if on == self.army_on {
+            return;
+        }
+        self.army_on = on;
+        self.army.overlay.set_placing(false);
+        if on {
+            self.view
+                .set_overlay(Some(Box::new(self.army.overlay.clone())));
+        } else if self.edit() != MapEdit::Setup {
+            self.view.set_overlay(None);
+        }
     }
 
     pub fn view(&self) -> &MapView {
@@ -310,6 +430,20 @@ impl MapPanel {
 
     /// The tab.
     pub fn ui(&mut self, ui: &mut Ui, cx: &mut StudioCtx) {
+        // "Show on map" of an army: Army mode for that setup.
+        if let Some(decl) = march_studio_army::shared::take_army_mode(ui.ctx()) {
+            self.army.decl = Some(decl);
+            self.set_edit(MapEdit::Army);
+        }
+        self.sync_army_overlay();
+        let setups = if self.edit() == MapEdit::Army {
+            let setups = army_setups(cx);
+            self.army.choose_setup(&setups);
+            self.army.sync(&*cx);
+            setups
+        } else {
+            Vec::new()
+        };
         if *cx.selection != self.synced && self.view.map().is_some() {
             let sel = cx.selection.clone();
             self.apply(&sel);
@@ -322,6 +456,13 @@ impl MapPanel {
         let ready = self.view.map().is_some() && self.view.view_rect().is_positive();
         if !ready {
             return;
+        }
+        // A layer switched in the toolbar this frame: its overlay now.
+        self.sync_army_overlay();
+        if self.edit() == MapEdit::Army && self.army_on {
+            self.army.handle(cx);
+            let rect = self.view.view_rect();
+            self.army.controls_ui(ui, rect, cx, &setups);
         }
         if !self.restored {
             self.restored = true;

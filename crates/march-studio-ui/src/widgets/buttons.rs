@@ -241,7 +241,7 @@ pub fn segmented<T: PartialEq + Clone>(
     );
     let mut x = rect.left() + 2.0;
     let inner_r = CornerRadius::same(theme.metrics.radius.saturating_sub(1));
-    for (i, ((opt, _), g)) in options.iter().zip(galleys).enumerate() {
+    for (i, ((opt, label), g)) in options.iter().zip(galleys).enumerate() {
         let seg = egui::Rect::from_min_size(
             pos2(x, rect.top() + 2.0),
             Vec2::new(g.size().x + pad * 2.0, h - 4.0),
@@ -253,6 +253,7 @@ pub fn segmented<T: PartialEq + Clone>(
             resp.mark_changed();
         }
         let selected = *value == *opt;
+        r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, *label));
         let s = super::anim::select_t(ui, r.id, selected);
         let hv = hover_t(ui, r.id, r.hovered());
         if s > 0.0 {

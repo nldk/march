@@ -1,6 +1,7 @@
 //! Game pack interface: data format and the traits a game pack implements.
 //! Contract 2: `docs/contracts/02-game-pack.md`.
 
+pub mod army;
 pub mod checks;
 pub mod data;
 pub mod platform;
@@ -269,6 +270,22 @@ pub trait GamePack: Send + Sync {
     /// files ([`start::StartData`]). `None` → this game has no setup support.
     fn start_data(&self, install: &Path) -> Option<Box<dyn start::StartData>> {
         let _ = install;
+        None
+    }
+
+    /// The army country `tag` starts with at `at` in the install, for a
+    /// player with every DLC (the Studio's read-only army). `None` → none,
+    /// or this game has no starting armies.
+    fn army_start(&self, install: &Path, tag: &str, at: start::Date) -> Option<start::ArmyStart> {
+        let _ = (install, tag, at);
+        None
+    }
+
+    /// "Edit the army": the MARCH `army { … }` block of country `tag`'s
+    /// army at `at` in the install, written so that it builds back to the
+    /// same army. `None` → none, or this game has no importer.
+    fn import_army(&self, install: &Path, tag: &str, at: start::Date) -> Option<String> {
+        let _ = (install, tag, at);
         None
     }
 

@@ -142,3 +142,111 @@ fn map_tab_screenshots() {
         shot(&mut h, &format!("map-province-{t}"));
     }
 }
+
+/// Studio part 4, track E: the Map tab's Army mode — Belgium's divisions
+/// as counters, one selected with its divisions in the side card.
+const ARMY: &str = r#"setup BEL {
+    army {
+        template Infanterie {
+            regiments = [[infantry, infantry, infantry], [infantry, infantry, infantry], [artillery_brigade]]
+            support = [engineer, recon]
+        }
+        division "1e Infanterie" { template = Infanterie; at = Province(6446) }
+        division "2e Infanterie" { template = Infanterie; at = Province(6446) }
+        division "3e Infanterie" { template = Infanterie; at = Province(516) }
+        division { template = Infanterie; at = Province(3516) }
+    }
+}
+"#;
+
+#[test]
+#[ignore = "writes screenshots; needs a GPU adapter and the installed game"]
+fn map_army_screenshots() {
+    for theme in [ThemeChoice::Wartime, ThemeChoice::Slate] {
+        let t = theme.label().to_lowercase();
+        let tmp = tempfile::tempdir().unwrap();
+        let root = project(tmp.path());
+        std::fs::write(root.join("src/setup.march"), ARMY).unwrap();
+        let settings = Settings {
+            theme,
+            ..Settings::default()
+        };
+        let toolchain = Toolchain {
+            packs: march_studio::packs::registrations(),
+            compiler: driver_compiler,
+            launcher: Arc::new(RecordingLauncher::default()),
+        };
+        let mut s = Studio::new(settings, RecentProjects::default(), toolchain);
+        s.open_project(&root).unwrap();
+        let mut h = harness(s);
+        h.run_steps(4);
+        step_until(&mut h, 120, |s| {
+            let p = s.project().unwrap();
+            p.map_panel().map().is_some()
+                && p.ws
+                    .latest_check()
+                    .is_some_and(|c| c.output.is_some() && p.ws.check_is_current())
+        });
+        h.state_mut()
+            .queue(Action::ShowOnMap(Selection::Country("BEL".into())));
+        h.run_steps(10);
+        {
+            let panel = h.state_mut().project_mut().unwrap().map_panel_mut();
+            panel.set_edit(march_studio::panels::map::MapEdit::Army);
+            panel.army().overlay.set_selected(Some(6446));
+        }
+        shot(&mut h, &format!("map-army-{t}"));
+    }
+}
+
+/// Studio part 4, tracks D + E: Belgium's starting position in the real
+/// Studio with the installed game, Army tab: the game's own army read by
+/// the pack's start reader (no `setup BEL` in the project yet), then after
+/// "Edit the army".
+#[test]
+#[ignore = "writes screenshots; needs a GPU adapter and the installed game"]
+fn setup_army_tab_screenshots() {
+    use egui_kittest::kittest::Queryable;
+    for theme in [ThemeChoice::Wartime, ThemeChoice::Slate] {
+        let t = theme.label().to_lowercase();
+        let tmp = tempfile::tempdir().unwrap();
+        let root = project(tmp.path());
+        let settings = Settings {
+            theme,
+            ..Settings::default()
+        };
+        let toolchain = Toolchain {
+            packs: march_studio::packs::registrations(),
+            compiler: driver_compiler,
+            launcher: Arc::new(RecordingLauncher::default()),
+        };
+        let mut s = Studio::new(settings, RecentProjects::default(), toolchain);
+        s.open_project(&root).unwrap();
+        let mut h = harness(s);
+        h.run_steps(4);
+        step_until(&mut h, 120, |s| {
+            let p = s.project().unwrap();
+            p.ws.latest_check()
+                .is_some_and(|c| c.output.is_some() && p.ws.check_is_current())
+        });
+        h.state_mut().queue(Action::EditSetup("BEL".into()));
+        h.run_steps(10);
+        h.get_all_by_label("Army")
+            .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+            .expect("the Army tab")
+            .click();
+        h.run_steps(10);
+        shot(&mut h, &format!("setup-army-game-{t}"));
+        let edit = h.query_by_label_contains("Edit the army");
+        assert!(
+            edit.is_some(),
+            "the game's army, read-only, with Edit the army"
+        );
+        edit.unwrap().click();
+        h.run_steps(10);
+        shot(&mut h, &format!("setup-army-owned-{t}"));
+        let p = h.state().project().unwrap();
+        let text: String = p.ws.documents().map(|d| d.text.clone()).collect();
+        assert!(text.contains("army {"), "the army was written");
+    }
+}

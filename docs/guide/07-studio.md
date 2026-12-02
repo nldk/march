@@ -274,6 +274,66 @@ installed, because everything is read from the game's own history files.
   objects are written by their game names (`infantry_weapons1`), your own
   by their MARCH names.
 
+## The army of a country setup
+
+A country's `setup` has an **Army** tab. Until your setup has an `army { }`
+block, the tab shows the game's army read-only (templates, divisions, air
+wings and production lines) under a banner. **Edit the army** copies the
+game's army into your setup as MARCH code, in one undo step. From then on
+your setup owns the army: it replaces the game's for every player, and the
+navy stays the game's. Without the game's starting army, the button reads
+**Start an army** and writes an empty block. If the country has no `setup`
+yet, the button writes `setup BEL { army { … } }` at the end of the file.
+
+- **Templates**: pick one on the left; **+ New template** adds one. Each
+  has a **key**: one word, which divisions use to refer to it
+  (`template = Infanterie`). It also has a **name in game**, which can be
+  any text. The
+  designer is the game's grid: a support column of 5 companies and 5
+  regiments of up to 5 battalions. Click a **+** or a filled slot to choose
+  a sub-unit; the picker is grouped like the game's (infantry, mobile,
+  armour, combat support; support companies for the support column), and
+  you can search it. **Remove** empties a slot. The game's battalion icons
+  show when the game is installed; without it the slots show short labels
+  and the picker takes a sub-unit id. A template bigger than 5 × 5 is
+  flagged and stays read-only until you fix it in the code.
+- **Stats** show the combat width, the number of battalions and
+  *approximate* soft and hard attack, defense, breakthrough,
+  organisation, speed and production cost. They come from the game's
+  sub-units and equipment (the newest equipment the country's starting
+  technologies unlock). Technologies' bonuses, doctrines and spirits are
+  left out.
+- **Divisions** list their name (or "next from name list"), template and
+  province name. Click one to edit its name, template, location (**Pick on
+  map**), experience, equipment and manpower, or to remove it. **+ Add
+  division** picks a province on the map. **🗺 Show on map** opens the
+  Map tab in Army mode with your divisions highlighted.
+- **Air wings** are per state (click the state to pick another on the map),
+  with the plane type (or design) and count. **Production lines** have the
+  equipment and the number of factories. Hover either for the rest
+  (designer, progress, …).
+
+The live check's findings about the army are listed at the top of the
+tab: a template bigger than 5 × 5 (E1340), a division naming an unknown
+template (E1341), or a sub-unit or plane only a DLC unlocks (E1342; add
+the DLC to `requires_dlc`, or put that army in `withDlc "…"`). A finding repeated in several places is shown once, with a count. Paradox
+text the game had that has no field (`paradox { … }`) is kept as written
+and shown read-only.
+
+On the **Map** tab, the **⚔ Army** button in the toolbar, next to
+**Setup**, turns on the Army layer. Only one of the two is on at a time;
+click the lit button again to turn it off. Each province with divisions
+gets a ⚔ counter showing how many it has:
+
+- Drag a counter to another land province to move its divisions there.
+- Click a counter to list its divisions in a side card and edit them.
+- **+ Place division** with a template chosen, then click a province, adds
+  one.
+- **Esc** stops placing.
+
+With several setups owning an army, choose which one at the top of the
+Army card.
+
 ## Saving
 
 Edits stay in the Studio until you save: **Ctrl+S** saves the current

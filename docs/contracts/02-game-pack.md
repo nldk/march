@@ -1162,7 +1162,10 @@ carried from that date. Rust: `army::setup_armies(input, tag)` (files,
 `PatchStep`s, warnings), `army::lower_army`, `army::read_army_start`,
 `army::import_army(start, country_nodes, at)` / `import_army_from_install`
 (MARCH text of the game's all-DLC army; lossless: build → read gives the
-same `ArmyStart`, all 1.20 countries at 1936 and 1939).
+same `ArmyStart`, all 1.20 countries at 1936 and 1939). The Studio's army
+editor reaches these through two `GamePack` hooks that default to `None`:
+`army_start(install, tag, at)` for the game's army, shown read-only, and
+`import_army(install, tag, at)` for "Edit the army".
 
 Diagnostics: **E1340** template over 5 columns, 5 rows or 5 support
 companies; **E1341** unknown template, two templates with one key or one
