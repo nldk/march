@@ -11,6 +11,7 @@ use march_driver::check_project;
 use march_edit::{DeclPath, EditOp};
 use march_gamepack::{GameData, GamePack};
 use march_hoi4::Hoi4Pack;
+use march_map::{Country, Map, MapInput, ProvinceDef, ProvinceKind, RgbImage, State};
 use march_sema::CheckOutput;
 use march_studio_decision::DecisionHost;
 use march_studio_event::{EventHost, code_box};
@@ -88,6 +89,9 @@ pub struct FakeHost {
     pub install: Option<PathBuf>,
     pub sprites: Option<SpriteCache>,
     pub picks: Vec<march_studio_ui::PickRequest>,
+    /// The loaded map the harness shares with the view
+    /// (`march_studio_ui::shared::set_map`): names on place chips.
+    pub map: Option<Arc<Map>>,
 }
 
 impl FakeHost {
@@ -101,7 +105,13 @@ impl FakeHost {
             install: None,
             sprites: None,
             picks: Vec::new(),
+            map: None,
         }
+    }
+
+    pub fn with_map(mut self) -> FakeHost {
+        self.map = Some(small_map());
+        self
     }
 
     pub fn checked(text: &str) -> FakeHost {
@@ -232,4 +242,62 @@ pub fn fake_install(category: &str) -> tempfile::TempDir {
     )
     .unwrap();
     tmp
+}
+
+/// A small stand-in map of the Low Countries: states 6 (Flanders), 7
+/// (Wallonia), 8 (Antwerp), 9 (Limburg) and 10 (Luxembourg) and their
+/// countries, with the game's names.
+pub fn small_map() -> Arc<Map> {
+    let states = [
+        (6, "Flanders", "BEL"),
+        (7, "Wallonia", "BEL"),
+        (8, "Antwerp", "BEL"),
+        (9, "Limburg", "HOL"),
+        (10, "Luxembourg", "LUX"),
+    ];
+    let color = |i: usize| [10 * (i as u8 + 1), 0, 0];
+    let provinces: Vec<ProvinceDef> = (0..states.len())
+        .map(|i| ProvinceDef {
+            id: i as u32 + 1,
+            color: color(i),
+            kind: ProvinceKind::Land,
+            coastal: None,
+            terrain: "plains".into(),
+            continent: 1,
+        })
+        .collect();
+    let country = |tag: &str, name: &str, c: [u8; 3]| Country {
+        tag: tag.into(),
+        name: name.into(),
+        color: c,
+        capital: None,
+    };
+    Arc::new(Map::build(MapInput {
+        image: RgbImage {
+            width: states.len() as u32,
+            height: 1,
+            pixels: (0..states.len()).map(color).collect(),
+        },
+        provinces,
+        states: states
+            .iter()
+            .enumerate()
+            .map(|(i, (id, name, owner))| State {
+                id: *id,
+                key: format!("STATE_{id}"),
+                name: (*name).into(),
+                provinces: vec![i as u32 + 1],
+                owner: Some((*owner).into()),
+                ..State::default()
+            })
+            .collect(),
+        countries: vec![
+            country("BEL", "Belgium", [190, 160, 40]),
+            country("HOL", "Netherlands", [230, 120, 30]),
+            country("LUX", "Luxembourg", [90, 140, 200]),
+            country("ENG", "United Kingdom", [170, 40, 50]),
+            country("FRA", "France", [50, 80, 170]),
+        ],
+        ..MapInput::default()
+    }))
 }

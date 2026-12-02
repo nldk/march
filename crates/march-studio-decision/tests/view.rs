@@ -18,6 +18,12 @@ struct State {
     host: FakeHost,
 }
 
+/// One frame: the host's map shared like the shell does, then the view.
+fn draw(ui: &mut egui::Ui, s: &mut State) {
+    march_studio_ui::shared::set_map(ui.ctx(), s.host.map.clone());
+    s.view.ui_with(ui, &mut s.host);
+}
+
 fn harness(host: FakeHost) -> Harness<'static, State> {
     let state = State {
         view: DecisionView::new(category_path("BelgianPolitics")),
@@ -27,7 +33,7 @@ fn harness(host: FakeHost) -> Harness<'static, State> {
         .with_size(egui::vec2(1400.0, 1000.0))
         .with_context_setup(|ctx| setup(ctx, ThemeKind::Wartime))
         .allow_missing_glyphs()
-        .build_ui_state(|ui, s: &mut State| s.view.ui_with(ui, &mut s.host), state);
+        .build_ui_state(draw, state);
     h.run_steps(3);
     h
 }
@@ -311,15 +317,23 @@ fn game_path(decision: Option<&str>) -> march_edit::DeclPath {
 }
 
 fn harness_at(host: FakeHost, decl: march_edit::DeclPath) -> Harness<'static, State> {
+    harness_sized(host, decl, egui::vec2(1400.0, 1000.0))
+}
+
+fn harness_sized(
+    host: FakeHost,
+    decl: march_edit::DeclPath,
+    size: egui::Vec2,
+) -> Harness<'static, State> {
     let state = State {
         view: DecisionView::new(decl),
         host,
     };
     let mut h = Harness::builder()
-        .with_size(egui::vec2(1400.0, 1000.0))
+        .with_size(size)
         .with_context_setup(|ctx| setup(ctx, ThemeKind::Wartime))
         .allow_missing_glyphs()
-        .build_ui_state(|ui, s: &mut State| s.view.ui_with(ui, &mut s.host), state);
+        .build_ui_state(draw, state);
     h.run_steps(3);
     h
 }
@@ -447,6 +461,207 @@ fn targeted_decision_fields_use_the_map_picker() {
     assert!(h.query_by_label("Target countries").is_some());
     assert!(h.query_by_label("Target states").is_none());
     assert!(h.state().host.ops.is_empty(), "{:?}", h.state().host.ops);
+}
+
+// ---- lists of places as named chips -------------------------------------------
+
+const TARGETED: &str = include_str!("../../../examples/valid/decisions_targeted.march");
+
+/// `TARGETED` with `targetStates` written as `states`.
+fn with_states(states: &str) -> String {
+    TARGETED.replace("[State(6), State(7)]", states)
+}
+
+/// The view over `PublicWorks` with "Flood Defences" selected and its
+/// target states in sight.
+fn flood_defences(host: FakeHost, size: egui::Vec2) -> Harness<'static, State> {
+    let mut h = harness_sized(host, category_path("PublicWorks"), size);
+    h.get_by_role_and_label(egui::Role::Button, "Flood Defences")
+        .click();
+    h.run_steps(3);
+    h.get_by_label("Pick target states on the map")
+        .scroll_to_me();
+    h.run_steps(3);
+    h
+}
+
+fn big() -> egui::Vec2 {
+    egui::vec2(1400.0, 1000.0)
+}
+
+/// `text` with the recorded op applied (a `ReplaceText`).
+fn apply(text: &str, op: &EditOp) -> String {
+    let EditOp::ReplaceText {
+        start,
+        end,
+        text: t,
+        ..
+    } = op
+    else {
+        panic!("{op:?}")
+    };
+    format!("{}{t}{}", &text[..*start as usize], &text[*end as usize..])
+}
+
+#[test]
+fn place_lists_show_named_chips() {
+    let mut h = flood_defences(FakeHost::checked(TARGETED).with_map(), big());
+    h.get_by_role_and_label(egui::Role::Label, "Flanders");
+    h.get_by_role_and_label(egui::Role::Label, "Wallonia");
+    h.get_by_role_and_label(egui::Role::Button, "Remove Flanders");
+    h.get_by_role_and_label(egui::Role::Button, "Add target states");
+    // No text box over the list any more.
+    assert!(
+        h.query_by_role_and_label(egui::Role::TextInput, "Target states")
+            .is_none()
+    );
+    // Hovering a chip tells which state it is and whose.
+    h.get_by_role_and_label(egui::Role::Label, "Flanders")
+        .hover();
+    h.run_steps(30);
+    assert!(
+        h.query_by_label_contains("State 6 \u{b7} Flanders, owned by Belgium")
+            .is_some()
+    );
+    assert!(h.state().host.ops.is_empty());
+}
+
+#[test]
+fn place_chips_without_names_show_the_values() {
+    let mut h = flood_defences(FakeHost::checked(TARGETED), big());
+    h.get_by_role_and_label(egui::Role::Label, "State(6)");
+    h.get_by_role_and_label(egui::Role::Label, "State(7)");
+    h.get_by_role_and_label(egui::Role::Label, "State(7)")
+        .hover();
+    h.run_steps(30);
+    assert!(h.query_by_label("State 7").is_some());
+    // An id the map does not know stays a value too.
+    let src = with_states("[State(6), State(4242)]");
+    let h = flood_defences(FakeHost::checked(&src).with_map(), big());
+    h.get_by_role_and_label(egui::Role::Label, "Flanders");
+    h.get_by_role_and_label(egui::Role::Label, "State(4242)");
+}
+
+#[test]
+fn removing_a_chip_removes_only_that_item() {
+    let src = with_states("[State(6) /* Flanders */, State(7) /* Wallonia */]");
+    let mut h = flood_defences(FakeHost::checked(&src).with_map(), big());
+    h.get_by_role_and_label(egui::Role::Button, "Remove Flanders")
+        .click();
+    h.run_steps(3);
+    let ops = h.state().host.ops.clone();
+    assert_eq!(ops.len(), 1, "{ops:?}");
+    assert_eq!(
+        apply(&src, &ops[0]),
+        with_states("[State(7) /* Wallonia */]")
+    );
+}
+
+#[test]
+fn add_opens_the_picker_with_the_items_preselected() {
+    let mut h = flood_defences(FakeHost::checked(TARGETED).with_map(), big());
+    h.get_by_role_and_label(egui::Role::Button, "Add target states")
+        .click();
+    h.run_steps(3);
+    assert!(h.state().host.ops.is_empty());
+    let req = h.state_mut().host.picks.remove(0);
+    assert_eq!(req.kind, march_studio_ui::PickKind::States);
+    assert_eq!(
+        req.current,
+        Some(march_studio_ui::Picked::States(vec![6, 7]))
+    );
+    // The pick replaces the list, written with the names.
+    let mut names = march_studio_ui::PickNames::default();
+    names.states.insert(6, "Flanders".into());
+    names.states.insert(9, "Limburg".into());
+    let ops = march_studio_ui::pick::with_names(&names, || {
+        (req.on_pick)(&march_studio_ui::Picked::States(vec![6, 9]))
+    });
+    assert_eq!(
+        apply(TARGETED, &ops[0]),
+        with_states("[State(6) /* Flanders */, State(9) /* Limburg */]")
+    );
+}
+
+#[test]
+fn country_lists_are_chips_too() {
+    let src = TARGETED.replace(
+        "        targetArray = allies\n",
+        "        targetCountries = [BEL, HOL /* Netherlands */, XYZ]\n",
+    );
+    let mut h = harness_at(
+        FakeHost::checked(&src).with_map(),
+        category_path("PublicWorks"),
+    );
+    h.get_by_role_and_label(egui::Role::Button, "Support an Ally")
+        .click();
+    h.run_steps(3);
+    h.get_by_label("Pick target countries on the map")
+        .scroll_to_me();
+    h.run_steps(3);
+    h.get_by_role_and_label(egui::Role::Label, "Belgium");
+    h.get_by_role_and_label(egui::Role::Label, "Netherlands");
+    // Unknown tag: the tag itself.
+    h.get_by_role_and_label(egui::Role::Label, "XYZ");
+    h.get_by_role_and_label(egui::Role::Button, "Remove Netherlands")
+        .click();
+    h.run_steps(3);
+    let ops = h.state().host.ops.clone();
+    assert_eq!(ops.len(), 1, "{ops:?}");
+    assert!(
+        apply(&src, &ops[0]).contains("targetCountries = [BEL, XYZ]\n"),
+        "{}",
+        apply(&src, &ops[0])
+    );
+    h.get_by_role_and_label(egui::Role::Button, "Add target countries")
+        .click();
+    h.run_steps(3);
+    let req = h.state_mut().host.picks.remove(0);
+    assert_eq!(
+        req.current,
+        Some(march_studio_ui::Picked::Countries(vec![
+            "BEL".into(),
+            "HOL".into(),
+            "XYZ".into()
+        ]))
+    );
+}
+
+#[test]
+fn a_list_that_is_not_a_literal_keeps_its_text_box() {
+    // The schema from a checked text; the document says something else.
+    let src = with_states("homeStates");
+    let host = FakeHost {
+        check: Some(common::check(TARGETED)),
+        ..FakeHost::new(&src)
+    }
+    .with_map();
+    let h = flood_defences(host, big());
+    h.get_by_role_and_label(egui::Role::TextInput, "Target states");
+    assert!(h.query_by_label("Flanders").is_none());
+    assert!(h.query_by_label("Add target states").is_none());
+}
+
+#[test]
+fn chips_wrap_in_a_narrow_panel() {
+    let src = with_states("[State(6), State(7), State(8), State(9), State(10)]");
+    let width = 660.0;
+    let h = flood_defences(FakeHost::checked(&src).with_map(), egui::vec2(width, 900.0));
+    let map = h.get_by_label("Pick target states on the map").rect();
+    let mut tops = Vec::new();
+    for name in ["Flanders", "Wallonia", "Antwerp", "Limburg", "Luxembourg"] {
+        let r = h.get_by_role_and_label(egui::Role::Label, name).rect();
+        assert!(r.right() <= map.left(), "{name} {r:?} runs into {map:?}");
+        assert!(r.right() <= width, "{name} {r:?}");
+        tops.push(r.top().round() as i32);
+    }
+    let add = h
+        .get_by_role_and_label(egui::Role::Button, "Add target states")
+        .rect();
+    assert!(add.right() <= map.left(), "{add:?}");
+    tops.sort();
+    tops.dedup();
+    assert!(tops.len() >= 2, "one row: {tops:?}");
 }
 
 #[test]

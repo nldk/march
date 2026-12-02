@@ -88,6 +88,12 @@ struct Shot<'a> {
     targeted: bool,
     /// Hover this label at the end.
     hover: Option<&'a str>,
+    /// Targeted decisions written as this source (category `PublicWorks`).
+    places: Option<&'a str>,
+    /// Share the small stand-in map (names on place chips).
+    map: bool,
+    /// Scroll this label into view before the shot.
+    scroll_to: Option<&'a str>,
 }
 
 fn shoot(kind: ThemeKind, name: &str, shot: Shot) {
@@ -99,12 +105,17 @@ fn shoot(kind: ThemeKind, name: &str, shot: Shot) {
                 segments: vec![("extendCategory".into(), "political_actions".into())],
             },
         )
+    } else if let Some(src) = shot.places {
+        (src, category_path("PublicWorks"))
     } else if shot.targeted {
         (TARGETED_SRC, category_path("PublicWorks"))
     } else {
         (SRC, category_path("Preparations"))
     };
     let mut host = FakeHost::checked(src);
+    if shot.map {
+        host = host.with_map();
+    }
     // Without the game, a stand-in lists "the game's" decisions.
     let tmp = fake_install("political_actions");
     host.install = Some(tmp.path().to_owned());
@@ -129,6 +140,7 @@ fn shoot(kind: ThemeKind, name: &str, shot: Shot) {
                 |ui, s: &mut State| {
                     let rect = ui.max_rect();
                     ui.painter().rect_filled(rect, 0.0, ui.visuals().panel_fill);
+                    march_studio_ui::shared::set_map(ui.ctx(), s.host.map.clone());
                     s.view.ui_with(ui, &mut s.host);
                 },
                 state,
@@ -141,6 +153,10 @@ fn shoot(kind: ThemeKind, name: &str, shot: Shot) {
     h.run_steps(6);
     for label in shot.clicks {
         h.get_all_by_label(label).next().unwrap().click();
+        h.run_steps(6);
+    }
+    if let Some(label) = shot.scroll_to {
+        h.get_all_by_label(label).next().unwrap().scroll_to_me();
         h.run_steps(6);
     }
     if let Some(label) = shot.hover {
@@ -215,6 +231,68 @@ fn decision_editor_screens() {
             },
         );
     }
+    // Lists of places as named chips: states (names from the map),
+    // countries (flags from the game when installed), the hover card, a
+    // narrow window, and the raw values without names.
+    let states = TARGETED_SRC.replace(
+        "[State(6), State(7)]",
+        "[State(6) /* Flanders */, State(7), State(8), State(9), State(10), State(4242)]",
+    );
+    let countries = TARGETED_SRC.replace(
+        "        targetArray = allies\n",
+        "        targetCountries = [BEL, HOL, LUX, ENG, FRA]\n",
+    );
+    for (kind, theme) in [(ThemeKind::Wartime, "wartime"), (ThemeKind::Slate, "slate")] {
+        shoot(
+            kind,
+            &format!("decision_place_chips_{theme}"),
+            Shot {
+                art: true,
+                map: true,
+                places: Some(&states),
+                clicks: &["Flood Defences"],
+                scroll_to: Some("Pick target states on the map"),
+                hover: Some("Wallonia"),
+                ..Default::default()
+            },
+        );
+        shoot(
+            kind,
+            &format!("decision_country_chips_{theme}"),
+            Shot {
+                art: true,
+                map: true,
+                places: Some(&countries),
+                clicks: &["Support an Ally"],
+                scroll_to: Some("Pick target countries on the map"),
+                hover: Some("Remove Netherlands"),
+                ..Default::default()
+            },
+        );
+    }
+    shoot(
+        ThemeKind::Wartime,
+        "decision_place_chips_wartime_narrow",
+        Shot {
+            art: true,
+            map: true,
+            places: Some(&states),
+            size: Some(egui::vec2(700.0, 640.0)),
+            clicks: &["Flood Defences"],
+            scroll_to: Some("Pick target states on the map"),
+            ..Default::default()
+        },
+    );
+    shoot(
+        ThemeKind::Slate,
+        "decision_place_chips_slate_no_names",
+        Shot {
+            places: Some(&states),
+            clicks: &["Flood Defences"],
+            scroll_to: Some("Pick target states on the map"),
+            ..Default::default()
+        },
+    );
     shoot(
         ThemeKind::Wartime,
         "decision_editor_wartime_narrow",

@@ -305,6 +305,20 @@ stop with E0906.
   in". The HOI4 pack's `character_card()` template, a `portraits` icon
   group (`icons/portraits/x.png` → `GFX_<mod>__x`, `gfx/leaders/<mod>/`),
   and trait game data with `roles` and English names.
+- Decision editor: lists of places (`targetStates`, `targetCountries`,
+  any `List<State>` / `List<Country>` / `List<Province>` field) show as
+  named chips instead of a text box: `Flanders ×  Wallonia ×  + Add`,
+  countries with their flag (else their map colour). Hover a chip for the
+  id and owner (`State 6 · Flanders, owned by Belgium`); × takes just that
+  item out of the source (its name comment and comma with it, nothing else
+  changes); **+ Add** and 🗺 open the map picker with the list
+  preselected, and the pick is written with its name comments. Names come
+  from the loaded map, else the game data; without either, or for an
+  unknown id, the chip shows the value (`State(6)`). A list that is not
+  written as a literal (a variable, an expression) keeps its text box.
+  Chips wrap in a narrow panel and long names are cut, never overflowing.
+  The widget, list reading and the removal edit live in
+  `march_studio_ui::places`.
 
 ### Showcase
 

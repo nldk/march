@@ -5,6 +5,9 @@
 
 use crate::model::CategoryModel;
 use march_edit::EditOp;
+use march_studio_event::model::EventModel;
+use march_studio_ui::PickKind;
+use march_studio_ui::places;
 
 /// Moves decision `from` to position `to` (source order), as one text
 /// replacement over the decisions from the first to the last moved: the
@@ -64,6 +67,22 @@ pub fn add_decision(
             "{keyword} {name} {{\n    {name_field} = \"New decision\"\n    {cost_field} = 25\n}}"
         ),
     }
+}
+
+/// Takes item `index` out of the literal list of places in field `field`
+/// of `m` (a chip's ×): only that item, its name comment and its comma
+/// change (`march_studio_ui::places::remove_entry`). `text` is the
+/// document `m` was read from; `kind` the field's list kind. `None` when
+/// the field is not written or not a literal list.
+pub fn remove_list_item(
+    m: &EventModel,
+    text: &str,
+    field: &str,
+    kind: PickKind,
+    index: usize,
+) -> Option<EditOp> {
+    let (s, e) = *m.field_spans.get(field)?;
+    places::remove_op(&m.path.file, text, s as usize..e as usize, kind, index)
 }
 
 pub fn remove_decision(m: &CategoryModel, index: usize) -> Option<EditOp> {
@@ -191,6 +210,88 @@ mod tests {
         assert_eq!(names(&m2), ["NewDecision"]);
         assert_eq!(m2.decisions[0].title("name"), "New decision");
         assert_eq!(m2.decisions[0].field("cost"), Some("25"));
+    }
+
+    const LISTS: &str = "// Before.\ndecisionCategory C for BEL {\n    decision A {\n        targetStates = [State(6) /* Flanders */, State(7) /* Wallonia */, State(8)] // keep\n        targetCountries = [\n            BEL, // Belgium\n            HOL, // Netherlands\n            LUX // Luxembourg\n        ]\n        cost = 5\n    }\n    decision B {\n        targetStates = [State(6) /* Flanders */]\n        targetCountries = coreCountries\n    }\n}\n// After.\n";
+
+    fn decision(text: &str, name: &str) -> EventModel {
+        let m = model(text, "C");
+        let i = m.index_of(&path_of(name)).unwrap();
+        m.decisions[i].model.clone()
+    }
+
+    /// Removes item `i` of `field` of decision `d` in [`LISTS`]; checks
+    /// that only the removed bytes changed and the result parses.
+    fn remove_item(d: &str, field: &str, kind: PickKind, i: usize) -> String {
+        let op = remove_list_item(&decision(LISTS, d), LISTS, field, kind, i).unwrap();
+        let EditOp::ReplaceText {
+            start, end, text, ..
+        } = &op
+        else {
+            panic!("{op:?}")
+        };
+        assert!(text.is_empty(), "only deletes: {text:?}");
+        let after = replace(LISTS, &op);
+        let (s, e) = (*start as usize, *end as usize);
+        assert_eq!(&after[..s], &LISTS[..s]);
+        assert_eq!(&after[s..], &LISTS[e..]);
+        let (_, diags) = march_syntax::parse(FileId(0), &after);
+        assert!(diags.is_empty(), "{diags:?}\n{after}");
+        after
+    }
+
+    fn field_after(after: &str, d: &str, field: &str) -> String {
+        decision(after, d).field_source(field).unwrap().to_owned()
+    }
+
+    #[test]
+    fn removing_a_chip_edits_only_that_item() {
+        let k = PickKind::States;
+        // First, middle, last of a one-line list with name comments; the
+        // comment after the list stays.
+        let after = remove_item("A", "targetStates", k, 0);
+        assert_eq!(
+            field_after(&after, "A", "targetStates"),
+            "[State(7) /* Wallonia */, State(8)]"
+        );
+        assert!(after.contains("State(8)] // keep\n"), "{after}");
+        let after = remove_item("A", "targetStates", k, 1);
+        assert_eq!(
+            field_after(&after, "A", "targetStates"),
+            "[State(6) /* Flanders */, State(8)]"
+        );
+        let after = remove_item("A", "targetStates", k, 2);
+        assert_eq!(
+            field_after(&after, "A", "targetStates"),
+            "[State(6) /* Flanders */, State(7) /* Wallonia */]"
+        );
+        // The only item: an empty list.
+        let after = remove_item("B", "targetStates", k, 0);
+        assert_eq!(field_after(&after, "B", "targetStates"), "[]");
+    }
+
+    #[test]
+    fn removing_a_chip_of_a_list_over_lines_takes_its_line_comment() {
+        let k = PickKind::Countries;
+        let after = remove_item("A", "targetCountries", k, 0);
+        assert!(
+            after.contains("targetCountries = [\n            HOL, // Netherlands\n            LUX // Luxembourg\n        ]\n"),
+            "{after}"
+        );
+        let after = remove_item("A", "targetCountries", k, 2);
+        assert!(
+            after.contains("targetCountries = [\n            BEL, // Belgium\n            HOL, // Netherlands\n        ]\n"),
+            "{after}"
+        );
+        assert!(!after.contains("Luxembourg"));
+    }
+
+    #[test]
+    fn removing_from_what_is_not_a_literal_list_does_nothing() {
+        let b = decision(LISTS, "B");
+        assert!(remove_list_item(&b, LISTS, "targetCountries", PickKind::Countries, 0).is_none());
+        assert!(remove_list_item(&b, LISTS, "nothing", PickKind::States, 0).is_none());
+        assert!(remove_list_item(&b, LISTS, "targetStates", PickKind::States, 1).is_none());
     }
 
     #[test]

@@ -1,12 +1,15 @@
 //! What the decision view needs from the Studio: everything the event
 //! editor's host gives ([`EventHost`]: documents, check, edits, sprites,
 //! the Inspector's condition/effect lists, the map picker) plus the modifier
-//! list. The real [`StudioCtx`] implements it; tests use fakes.
+//! list and the game data (names on place chips). The real [`StudioCtx`]
+//! implements it; tests use fakes.
 
 use march_edit::DeclPath;
+use march_gamepack::GameData;
 use march_studio_event::EventHost;
 use march_studio_inspector::StudioEnv;
 use march_studio_ui::StudioCtx;
+use std::sync::Arc;
 
 pub trait DecisionHost: EventHost {
     /// The visual list over a modifier block (`modifiers { … }`) of `decl`
@@ -20,6 +23,12 @@ pub trait DecisionHost: EventHost {
     fn selected(&self) -> Option<DeclPath> {
         None
     }
+
+    /// The installed game's data of the latest check (names of states and
+    /// countries on chips when the map is not loaded). Default: none.
+    fn game_data(&self) -> Option<Arc<GameData>> {
+        None
+    }
 }
 
 impl DecisionHost for StudioCtx<'_> {
@@ -28,6 +37,10 @@ impl DecisionHost for StudioCtx<'_> {
             march_studio_ui::Selection::Decl(d) => Some(d.clone()),
             _ => None,
         }
+    }
+
+    fn game_data(&self) -> Option<Arc<GameData>> {
+        self.ws.latest_check().and_then(|c| c.game.clone())
     }
 
     fn modifier_list(&mut self, ui: &mut egui::Ui, decl: &DeclPath, block: &str, _source: &str) {

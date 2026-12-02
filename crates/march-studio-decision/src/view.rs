@@ -10,6 +10,10 @@
 //! itself defines in the category are listed read-only with a "vanilla"
 //! badge.
 //!
+//! In the side panel, lists of places (`targetStates`, `targetCountries`)
+//! are named chips (`march_studio_ui::places`): × takes one item out of
+//! the source, "+ Add" and 🗺 open the map picker with the list selected.
+//!
 //! Every frame reads the category from the document text; every gesture
 //! becomes an `EditOp` (see `ops`), applied through the host after drawing.
 
@@ -37,8 +41,9 @@ use march_studio_event::ops as eops;
 use march_studio_inspector::model::pick::{kind_of_scope, parse_current};
 use march_studio_ui::icons as icon;
 use march_studio_ui::maplit::{ends_line, replace_value};
+use march_studio_ui::places::{self, ChipAction, PlaceLookup};
 use march_studio_ui::widgets::{self, Tone};
-use march_studio_ui::{PickKind, PickRequest, Theme};
+use march_studio_ui::{PickKind, PickRequest, PickedItem, Theme};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -124,6 +129,8 @@ pub struct DecisionView {
     enums: HashMap<String, Vec<String>>,
     /// The host's selection last frame (the view follows changes).
     last_host: Option<DeclPath>,
+    /// Flag sprites of countries on chips, by tag (looked up once).
+    flags: HashMap<String, Option<String>>,
 }
 
 /// A layout without game art for packs without visuals.
@@ -382,6 +389,7 @@ impl DecisionView {
             extend: false,
             enums: HashMap::new(),
             last_host: None,
+            flags: HashMap::new(),
         }
     }
 
@@ -2074,7 +2082,7 @@ impl DecisionView {
                 .id_salt(("decision-targets", &self.decl))
                 .show(ui, |ui| {
                     if let Some(f) = &target {
-                        self.field_row(ui, model, f, text, &key(&f.name), out);
+                        self.field_row(ui, host, model, f, text, &key(&f.name), out);
                         let kind = d
                             .field(&f.name)
                             .map(str::to_owned)
@@ -2089,7 +2097,7 @@ impl DecisionView {
                                     continue;
                                 }
                                 if let Some(f) = field_of(item) {
-                                    self.field_row(ui, model, &f, text, &key(&f.name), out);
+                                    self.field_row(ui, host, model, &f, text, &key(&f.name), out);
                                 } else if clauses.contains(item) {
                                     sub_title(ui, &clause_title(item));
                                     let src = model.clauses.get(item).cloned().unwrap_or_default();
@@ -2099,7 +2107,7 @@ impl DecisionView {
                         }
                     }
                     for f in typed {
-                        self.field_row(ui, model, f, text, &key(&f.name), out);
+                        self.field_row(ui, host, model, f, text, &key(&f.name), out);
                     }
                 });
         }
@@ -2114,7 +2122,7 @@ impl DecisionView {
                 }
                 for name in [&t.cost_field, &t.days_field] {
                     if let Some(f) = field_of(name) {
-                        self.field_row(ui, model, &f, text, &key(&f.name), out);
+                        self.field_row(ui, host, model, &f, text, &key(&f.name), out);
                     }
                 }
                 let other: Vec<&FieldSchema> = fields
@@ -2134,7 +2142,7 @@ impl DecisionView {
                     })
                     .collect();
                 for f in other {
-                    self.field_row(ui, model, f, text, &key(&f.name), out);
+                    self.field_row(ui, host, model, f, text, &key(&f.name), out);
                 }
             });
 
@@ -2152,10 +2160,10 @@ impl DecisionView {
                     }
                     if mission_days > 0 {
                         if let Some(f) = field_of(&t.mission_field) {
-                            self.field_row(ui, model, &f, text, &key(&f.name), out);
+                            self.field_row(ui, host, model, &f, text, &key(&f.name), out);
                         }
                         if let Some(f) = field_of(&t.good_field) {
-                            self.field_row(ui, model, &f, text, &key(&f.name), out);
+                            self.field_row(ui, host, model, &f, text, &key(&f.name), out);
                         }
                         for c in clauses.iter().filter(|c| t.mission_only.contains(c)) {
                             sub_title(ui, &clause_title(c));
@@ -2226,7 +2234,7 @@ impl DecisionView {
                 .icon(icon::ROBOT)
                 .id_salt(("decision-ai", &self.decl))
                 .show(ui, |ui| {
-                    self.field_row(ui, model, &f, text, &key(&f.name), out);
+                    self.field_row(ui, host, model, &f, text, &key(&f.name), out);
                     hint(ui, "How likely the AI is to take it (0: never).");
                 });
         }
@@ -2446,7 +2454,7 @@ impl DecisionView {
                             &t.picture_field,
                         ];
                         for f in s.fields.iter().filter(|f| !skip.contains(&&f.name)) {
-                            self.field_row(ui, model, f, text, &key(&f.name), out);
+                            self.field_row(ui, host, model, f, text, &key(&f.name), out);
                         }
                     }
                     None => checking(ui),
@@ -2534,9 +2542,11 @@ impl DecisionView {
     }
 
     /// One schema field as a control.
+    #[allow(clippy::too_many_arguments)]
     fn field_row(
         &mut self,
         ui: &mut Ui,
+        host: &mut dyn DecisionHost,
         model: &EventModel,
         f: &FieldSchema,
         text: &str,
@@ -2547,6 +2557,23 @@ impl DecisionView {
         let current = model.field_source(&f.name).map(str::to_owned);
         let value = current.or_else(|| default.clone()).unwrap_or_default();
         let label = humanize(&f.name);
+        // A literal list of places: named chips.
+        if let Some(kind) =
+            map_pick::kind_for_type(&f.ty).filter(|k| places::item_kind(*k).is_some())
+        {
+            let entries = match model.field_spans.get(&f.name) {
+                Some(&(s, e)) => places::list_entries(text, s as usize..e as usize, kind),
+                None => {
+                    let d = default.clone().unwrap_or_else(|| "[]".into());
+                    places::list_entries(&d, 0..d.len(), kind)
+                }
+            };
+            if let Some(entries) = entries {
+                let items: Vec<PickedItem> = entries.into_iter().map(|e| e.item).collect();
+                self.place_row(ui, host, model, f, text, kind, &items, out);
+                return;
+            }
+        }
         if f.ty == Type::Bool {
             // A switch with its label after it (reads as a sentence).
             let mut on = value.trim() == "true";
@@ -2613,6 +2640,103 @@ impl DecisionView {
             };
             out.ops.extend(op);
         });
+    }
+
+    /// A list of places as chips (`Flanders ×  Wallonia ×  + Add`) and the
+    /// 🗺 button: × takes the item out of the source; "+ Add" and 🗺 open
+    /// the map picker with the items preselected.
+    #[allow(clippy::too_many_arguments)]
+    fn place_row(
+        &mut self,
+        ui: &mut Ui,
+        host: &mut dyn DecisionHost,
+        model: &EventModel,
+        f: &FieldSchema,
+        text: &str,
+        kind: PickKind,
+        items: &[PickedItem],
+        out: &mut Out,
+    ) {
+        let label = humanize(&f.name);
+        let lower = label.to_lowercase();
+        let lookup = PlaceLookup::from_ctx(ui.ctx(), host.game_data().as_ref());
+        let flags = self.flag_textures(ui.ctx(), host, items);
+        widgets::field_row(ui, &label, |ui| {
+            // Chips over the width left, the 🗺 button in its own column
+            // at the top right (as on the single-value rows).
+            let (action, map) = ui
+                .with_layout(egui::Layout::left_to_right(Align::Min), |ui| {
+                    let w = (ui.available_width() - 34.0).max(60.0);
+                    let action = ui
+                        .allocate_ui_with_layout(
+                            vec2(w, 0.0),
+                            egui::Layout::left_to_right(Align::Min),
+                            |ui| {
+                                ui.set_min_width(w);
+                                places::place_chips(
+                                    ui,
+                                    items,
+                                    &lookup,
+                                    &|tag| flags.get(tag).cloned(),
+                                    &format!("Add {lower}"),
+                                )
+                            },
+                        )
+                        .inner;
+                    let tip = format!("Pick {lower} on the map");
+                    let map = widgets::icon_button(ui, icon::MAP_TRIFOLD, &tip).clicked();
+                    (action, map)
+                })
+                .inner;
+            match action {
+                Some(ChipAction::Remove(i)) => {
+                    out.ops
+                        .extend(ops::remove_list_item(model, text, &f.name, kind, i));
+                }
+                Some(ChipAction::Add) => {
+                    out.picks
+                        .push(map_pick::field_request(model, text, &f.name, kind));
+                }
+                None if map => {
+                    out.picks
+                        .push(map_pick::field_request(model, text, &f.name, kind));
+                }
+                None => {}
+            }
+        });
+    }
+
+    /// Flag textures of the countries among `items` (sprite names looked
+    /// up once per tag: the pack reads the game's files for them).
+    fn flag_textures(
+        &mut self,
+        ctx: &egui::Context,
+        host: &mut dyn DecisionHost,
+        items: &[PickedItem],
+    ) -> HashMap<String, TextureHandle> {
+        let mut install = None;
+        let mut out = HashMap::new();
+        for item in items {
+            let PickedItem::Country(tag) = item else {
+                continue;
+            };
+            let sprite = match self.flags.get(tag) {
+                Some(s) => s.clone(),
+                None => {
+                    let install = install.get_or_insert_with(|| host.install());
+                    let s = host
+                        .pack()
+                        .and_then(|p| p.visuals())
+                        .and_then(|v| v.country_flag(tag, install.as_deref()));
+                    self.flags.insert(tag.clone(), s.clone());
+                    s
+                }
+            };
+            if let Some(tex) = sprite.and_then(|s| host.sprite(ctx, &s)) {
+                out.insert(tag.clone(), tex);
+            }
+        }
+        out
     }
 
     /// A text input committed when it loses focus (Enter, or clicking
