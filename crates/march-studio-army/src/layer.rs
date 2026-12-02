@@ -144,7 +144,10 @@ impl ArmyLayer {
         let army = self.army(host);
         let mut edits: Vec<EditOp> = Vec::new();
         // Left: which army, placing.
-        let left = Rect::from_min_size(rect.min + vec2(12.0, 60.0), vec2(300.0, 200.0));
+        // Under the map's toolbar (two rows when the map is narrow), like
+        // the Setup mode's brush card.
+        let below_toolbar = if rect.width() >= 1100.0 { 60.0 } else { 108.0 };
+        let left = Rect::from_min_size(rect.min + vec2(12.0, below_toolbar), vec2(300.0, 200.0));
         ui.scope_builder(UiBuilder::new().max_rect(left), |ui| {
             frame().show(ui, |ui| {
                 ui.set_width(276.0);
