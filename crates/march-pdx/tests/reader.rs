@@ -1,5 +1,5 @@
 use march_diagnostics::FileId;
-use march_pdx::reader::{read_loc, read_script};
+use march_pdx::reader::{read_loc, read_script, read_script_verbatim};
 use march_pdx::*;
 
 const F: FileId = FileId(0);
@@ -247,6 +247,52 @@ fn roundtrip_with_writer() {
     let nodes = ok(text);
     let again = ok(&write_script(&nodes));
     assert_eq!(nodes, again);
+}
+
+#[test]
+fn verbatim_keeps_constants_and_quoted_keys() {
+    let text = "@x = 5\n\"a \\\"b\\\"\" = {\n\tc = @x\n}\nd = \"e\"\n";
+    let (nodes, diags) = read_script_verbatim(text, F);
+    assert!(diags.is_empty(), "{diags:?}");
+    assert_eq!(
+        nodes,
+        vec![
+            kv("@x", PdxValue::Int(5)),
+            kv("\"a \\\"b\\\"\"", PdxValue::Block(vec![kv("c", ident("@x"))])),
+            kv("d", PdxValue::Str("e".into())),
+        ]
+    );
+    assert_eq!(write_script(&nodes), text);
+    // `read_script` keeps skipping constants and unquoting keys.
+    assert_eq!(ok(text)[0].key, "a \"b\"");
+}
+
+#[test]
+fn verbatim_constant_block_is_kept() {
+    let (nodes, diags) = read_script_verbatim("@c = { 1 2 }", F);
+    assert!(diags.is_empty());
+    assert_eq!(
+        nodes,
+        vec![kv(
+            "@c",
+            PdxValue::Block(vec![
+                PdxNode::bare(PdxValue::Int(1)),
+                PdxNode::bare(PdxValue::Int(2))
+            ])
+        )]
+    );
+}
+
+#[test]
+fn history_like_file_round_trips() {
+    let text = "capital = 6\noob = \"BEL_1936\"\nset_research_slots = 3\nset_stability = 0.65\nif = {\n\tlimit = {\n\t\thas_dlc = \"A\"\n\t\tNOT = { x > 2 }\n\t\ty < 1.5\n\t}\n\tadd_ideas = { a b }\n}\nelse = {\n\tadd_ideas = c\n}\n1939.1.1 = {\n\tset_politics = {\n\t\truling_party = d\n\t\tlast_election = \"1935.5.24\"\n\t}\n}\n";
+    let (nodes, diags) = read_script_verbatim(text, F);
+    assert!(diags.is_empty());
+    let written = write_script(&nodes);
+    assert_eq!(read_script_verbatim(&written, F).0, nodes);
+    assert!(written.contains("y < 1.5"));
+    assert!(written.contains("1939.1.1 = {"));
+    assert!(written.contains("last_election = \"1935.5.24\""));
 }
 
 #[test]
