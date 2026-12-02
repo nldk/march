@@ -27,6 +27,9 @@ pub struct StudioPackInfo {
     pub spirit_keyword: &'static str,
     /// Construct keyword opened in the character editor.
     pub character_keyword: &'static str,
+    /// Construct keyword opened in the country setup editor (a country's
+    /// starting position); empty for a game without one.
+    pub setup_keyword: &'static str,
     /// Hierarchy groups shown first, in this order.
     pub groups: &'static [GroupInfo],
     /// Children the Hierarchy offers "+ New …" for under their parent.
@@ -69,6 +72,7 @@ impl StudioPackInfo {
         decision_category_keywords: &[],
         spirit_keyword: "",
         character_keyword: "",
+        setup_keyword: "",
         groups: &[],
         children: &[],
     };
@@ -158,6 +162,7 @@ static INFO: &[StudioPackInfo] = &[StudioPackInfo {
     ],
     spirit_keyword: "spirit",
     character_keyword: "character",
+    setup_keyword: "setup",
     groups: &[
         GroupInfo {
             keyword: "focusTree",

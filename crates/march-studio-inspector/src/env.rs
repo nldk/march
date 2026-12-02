@@ -56,6 +56,12 @@ pub trait InspectorEnv {
         let _ = tag;
         None
     }
+    /// Whether a country card offers "Edit starting position" (the Studio
+    /// opens the country setup editor; a game without starting positions
+    /// ignores the request). Default: no.
+    fn edits_setups(&self) -> bool {
+        false
+    }
     /// Opens the map picker (the Studio's `cx.picker`). Default: no
     /// picker, the request is dropped.
     fn pick(&mut self, req: PickRequest) {
@@ -139,6 +145,9 @@ impl InspectorEnv for Capture<'_> {
     }
     fn flag_sprite(&self, tag: &str) -> Option<String> {
         self.inner.flag_sprite(tag)
+    }
+    fn edits_setups(&self) -> bool {
+        self.inner.edits_setups()
     }
     fn pick_names(&self) -> Arc<PickNames> {
         self.inner.pick_names()
@@ -314,6 +323,9 @@ impl InspectorEnv for StudioEnv<'_, '_> {
     fn flag_sprite(&self, tag: &str) -> Option<String> {
         let install = self.cx.sprites.game_dir();
         self.cx.ws.pack().visuals()?.country_flag(tag, install)
+    }
+    fn edits_setups(&self) -> bool {
+        true
     }
     fn pick(&mut self, req: PickRequest) {
         self.cx.picker.request(req);

@@ -295,7 +295,7 @@ pub fn ui(
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 1.0;
             if map.shown {
-                map_group_ui(ui, st, selection, map, actions);
+                map_group_ui(ui, st, selection, map, info.setup_keyword, actions);
             }
             for group in &groups {
                 group_ui(
@@ -638,12 +638,14 @@ fn group_ui(
 }
 
 /// "Map & setup": the Map tab, then the game's countries and states
-/// (click selects, double-click shows it on the map).
+/// (click selects, double-click shows it on the map, a country's context
+/// menu edits its starting position when the game has them).
 fn map_group_ui(
     ui: &mut Ui,
     st: &mut HierarchyState,
     selection: &Selection,
     map: MapLists<'_>,
+    setup_keyword: &str,
     actions: &mut Vec<Action>,
 ) {
     const ID: &str = "#map";
@@ -748,6 +750,24 @@ fn map_group_ui(
                 .on_hover_text(format!(
                     "{name} ({tag}): double-click to show it on the map"
                 ));
+                if !setup_keyword.is_empty() {
+                    r.context_menu(|ui| {
+                        if ui
+                            .button(format!("{}  Edit starting position", icons::FLAG_BANNER))
+                            .clicked()
+                        {
+                            actions.push(Action::EditSetup(tag.clone()));
+                            ui.close();
+                        }
+                        if ui
+                            .button(format!("{}  Show on map", icons::MAP_PIN))
+                            .clicked()
+                        {
+                            actions.push(Action::ShowOnMap(sel.clone()));
+                            ui.close();
+                        }
+                    });
+                }
                 if r.double_clicked() {
                     actions.push(Action::ShowOnMap(sel));
                 } else if r.clicked() {

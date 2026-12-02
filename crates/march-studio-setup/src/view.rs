@@ -562,8 +562,10 @@ impl CountrySetupView {
         let tag = self.tag().to_owned();
         let flag = self.flag(ui, host, &tag);
         let country = names.country(&tag);
-        let text = host.source(&self.decl.file);
-        let model = text.as_deref().map(|t| SetupModel::read(t, &self.decl));
+        // A file not written yet reads as empty: the first edit creates
+        // it with the setup in it.
+        let text = host.source(&self.decl.file).unwrap_or_default();
+        let model = SetupModel::read(&text, &self.decl);
         let has_game = self.game(host).is_some();
         let has_file = self.cache.as_ref().is_some_and(|c| c.nodes.is_some());
 
@@ -580,19 +582,9 @@ impl CountrySetupView {
                         ui.add_space(14.0);
                         self.header(ui, flag.as_ref(), &country, &tag, has_game && has_file, &mut out);
                         ui.add_space(10.0);
-                        let (text, model) = match (&text, model) {
-                            (Some(t), Some(Ok(m))) => (t.as_str(), m),
-                            (None, _) => {
-                                uw::empty_state(
-                                    ui,
-                                    icon::FILE_X,
-                                    "File not found",
-                                    &format!("{} is not open in this project.", self.decl.file.display()),
-                                    None,
-                                );
-                                return;
-                            }
-                            (Some(_), Some(Err(ReadError::Broken(msg)))) => {
+                        let (text, model) = match model {
+                            Ok(m) => (text.as_str(), m),
+                            Err(ReadError::Broken(msg)) => {
                                 uw::empty_state(
                                     ui,
                                     icon::WARNING,
@@ -602,7 +594,6 @@ impl CountrySetupView {
                                 );
                                 return;
                             }
-                            (Some(_), None) => return,
                         };
                         if !has_game {
                             uw::empty_state(

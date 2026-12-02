@@ -18,6 +18,9 @@ pub enum Action {
     ShowOnMap(Selection),
     /// Open the declaration in its editor (focus tree, event, or code).
     OpenDecl(DeclPath),
+    /// Open country `tag`'s starting position in the setup editor (its
+    /// `setup` declaration, or a new one written on the first edit).
+    EditSetup(String),
     /// Open a file's code tab with the cursor at a byte offset.
     GoTo {
         file: PathBuf,
