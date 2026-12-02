@@ -9,7 +9,8 @@
 
 use march_diagnostics::FileId;
 use march_gamepack::visuals::{
-    EventWindowTemplate, FocusBoxHints, FontRole, Rect, SpritePiece, TextAlign, TextStyle, Visuals,
+    CharacterCardTemplate, EventWindowTemplate, FocusBoxHints, FontRole, Rect, RoleCard, RoleKind,
+    SpritePiece, TextAlign, TextStyle, Visuals,
 };
 use march_pdx::{PdxNode, PdxValue};
 use std::collections::BTreeSet;
@@ -81,6 +82,53 @@ fn event_window() -> EventWindowTemplate {
     }
 }
 
+/// A character as the politics and leader views show it: the large
+/// portrait (`gfx/leaders/*`, 156 × 210) beside the name, then the roles
+/// with their key values and traits. Fields and roles as in
+/// `packs/hoi4/lib/character.march`; mod portraits go in `icons/portraits/`
+/// (the `portraits` icon group, see `assets.rs`).
+fn character_card() -> CharacterCardTemplate {
+    let role = |keyword: &str, label: &str, kind: RoleKind, summary: &[&str]| RoleCard {
+        keyword: keyword.into(),
+        label: label.into(),
+        kind,
+        summary: summary.iter().map(|s| (*s).to_owned()).collect(),
+        traits_field: Some("traits".into()),
+    };
+    let skills = ["skill", "attack", "defense", "planning", "logistics"];
+    CharacterCardTemplate {
+        width: 520.0,
+        height: 234.0,
+        portrait: [156.0, 210.0],
+        construct: "character".into(),
+        name_field: "name".into(),
+        portrait_field: "portrait".into(),
+        portrait_icons: Some("portraits".into()),
+        roles: vec![
+            role(
+                "countryLeader",
+                "Country leader",
+                RoleKind::Leader,
+                &["ideology"],
+            ),
+            role("advisor", "Advisor", RoleKind::Advisor, &["slot", "cost"]),
+            role("corpsCommander", "Corps commander", RoleKind::Army, &skills),
+            role("fieldMarshal", "Field marshal", RoleKind::Army, &skills),
+            role(
+                "navyLeader",
+                "Navy leader",
+                RoleKind::Navy,
+                &["skill", "attack", "defense", "maneuvering", "coordination"],
+            ),
+        ],
+        // The dark olive panels and brass trim of the 1.20 politics view.
+        paper: [39, 38, 31, 255],
+        ink: [229, 220, 194, 255],
+        border: [176, 146, 84, 255],
+        chip: [64, 61, 46, 255],
+    }
+}
+
 const FOCUS: FocusBoxHints = FocusBoxHints {
     spacing: (96.0, 130.0),
     item_size: (165.0, 128.0),
@@ -89,7 +137,10 @@ const FOCUS: FocusBoxHints = FocusBoxHints {
 
 /// Fields whose values are sprites written without the `GFX_` prefix.
 fn is_sprite_field(construct: &str, field: &str) -> bool {
-    matches!((construct, field), ("event", "picture") | ("focus", "icon"))
+    matches!(
+        (construct, field),
+        ("event", "picture") | ("focus", "icon") | ("character", "portrait")
+    )
 }
 
 /// Folder below `gfx/` holding the textures offered for a sprite field.
@@ -97,6 +148,7 @@ fn catalog_folder(construct: &str, field: &str) -> Option<&'static str> {
     match (construct, field) {
         ("event", "picture") => Some("gfx/event_pictures/"),
         ("focus", "icon") => Some("gfx/interface/goals/"),
+        ("character", "portrait") => Some("gfx/leaders/"),
         _ => None,
     }
 }
@@ -143,6 +195,11 @@ impl Visuals for Hoi4Visuals {
         Some(&FOCUS)
     }
 
+    fn character_card(&self) -> Option<&CharacterCardTemplate> {
+        static T: OnceLock<CharacterCardTemplate> = OnceLock::new();
+        Some(T.get_or_init(character_card))
+    }
+
     fn sprite_name(&self, construct: &str, field: &str, value: &str) -> String {
         if is_sprite_field(construct, field) && !value.starts_with("GFX_") {
             format!("GFX_{value}")
@@ -183,6 +240,8 @@ impl Visuals for Hoi4Visuals {
             return Vec::new();
         };
         let mut out = BTreeSet::new();
+        // Portraits: the large ones (each has a `_small` twin for lists).
+        let small = (construct, field) == ("character", "portrait");
         for entry in dir.flatten() {
             let path = entry.path();
             if path.extension().is_none_or(|e| e != "gfx") {
@@ -194,6 +253,9 @@ impl Visuals for Hoi4Visuals {
             let text = String::from_utf8_lossy(&bytes);
             let (nodes, _) = march_pdx::reader::read_script(&text, FileId(0));
             collect(&nodes, folder, &mut out);
+        }
+        if small {
+            out.retain(|n| !n.ends_with("_small"));
         }
         out.into_iter().collect()
     }

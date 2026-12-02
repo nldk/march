@@ -300,6 +300,6 @@ pub(crate) fn load(install: &Path) -> Result<GameData, PackError> {
     if !provinces.is_empty() {
         objects.insert("Province".to_string(), provinces);
     }
-    crate::game_enums::load(install, &mut objects);
+    crate::game_enums::load(install, &loc, &mut objects);
     Ok(GameData { version, objects })
 }

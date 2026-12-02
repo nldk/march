@@ -668,13 +668,16 @@ fn hierarchy_lists_nested_declarations_and_roles() {
     h.get_by_label("Fortify");
     assert!(h.query_by_label("Factories").is_none());
     // "Open" on a focus opens its tree with the focus selected.
-    h.get_by_label("Fortify").click_secondary();
-    h.run_steps(2);
-    h.get_by_label(&format!(
-        "{}  Open",
-        march_studio_ui::icons::ARROW_SQUARE_OUT
-    ))
-    .click();
+    // A check finishing in between can close the menu: retry the click.
+    let open = format!("{}  Open", march_studio_ui::icons::ARROW_SQUARE_OUT);
+    for _ in 0..5 {
+        h.get_by_label("Fortify").click_secondary();
+        h.run_steps(2);
+        if h.query_by_label(&open).is_some() {
+            break;
+        }
+    }
+    h.get_by_label(&open).click();
     h.run_steps(4);
     let fortify = decl(
         "src/tree.march",
@@ -751,4 +754,37 @@ fn showcase_drag_focus_save_build() {
     assert!(out.starts_with("common/national_focus/"), "{out}");
     assert_eq!(trimmed(removed), [format!("y = {}", start.1).as_str()]);
     assert_eq!(trimmed(added), [format!("y = {}", start.1 + 2).as_str()]);
+}
+
+/// Character: open the character editor, give the character a navy leader
+/// role with its switch, save, build.
+#[test]
+fn character_role_toggle_save_build() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = examples_project(tmp.path());
+    let before = build(&root);
+    let file = "src/characters.march";
+    let leopold = decl(file, &[("character", "LeopoldIII")]);
+
+    let mut h = open(&root);
+    h.state_mut().queue(Action::OpenDecl(leopold.clone()));
+    h.run_steps(6);
+    assert!(project(&h).views().character_view(&leopold).is_some());
+    h.get_by_role_and_label(egui::accesskit::Role::Switch, "Navy leader")
+        .click_accesskit();
+    h.run_steps(4);
+    let edited = text_of(&h, file);
+    assert!(edited.contains("    navyLeader {"), "{edited}");
+    save(&mut h);
+
+    let after = build(&root);
+    let diff = output_diff(&before, &after);
+    let files: Vec<&String> = diff.keys().collect();
+    assert_eq!(files.len(), 1, "{files:#?}");
+    let (out, (_, added)) = diff.iter().next().unwrap();
+    assert!(out.starts_with("common/characters/"), "{out}");
+    assert!(
+        trimmed(added).iter().any(|l| l.starts_with("navy_leader")),
+        "{added:#?}"
+    );
 }

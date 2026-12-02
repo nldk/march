@@ -120,6 +120,7 @@ fn asset_spec_has_the_hoi4_values() {
                 "decision_categories",
                 "gfx/interface/decisions/categories/{mod_id}"
             ),
+            ("portraits", "gfx/leaders/{mod_id}"),
         ]
     );
     let sprites = |i: usize| -> Vec<(String, String)> {
@@ -158,6 +159,12 @@ fn asset_spec_has_the_hoi4_values() {
             "interface/{mod_id}_decision_categories.gfx",
             "GFX_decision_category_{name}"
         )]
+    );
+    // Character portraits: `portrait = x` → `GFX_<mod>__x` (the character
+    // hook adds `GFX_` to the resolved name).
+    assert_eq!(
+        sprites(5),
+        [pair("interface/{mod_id}_portraits.gfx", "GFX_{name}")]
     );
     assert!(spec.icons.groups[0].sprites[0].extra.is_empty());
     assert!(spec.icons.groups[1].sprites[0].extra.is_empty());

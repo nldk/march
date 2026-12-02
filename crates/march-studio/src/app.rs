@@ -901,6 +901,10 @@ impl Studio {
                     Some(SceneKind::FocusTree)
                 } else if top_keyword == p.info.event_keyword {
                     Some(SceneKind::Event)
+                } else if !p.info.character_keyword.is_empty()
+                    && top_keyword == p.info.character_keyword
+                {
+                    Some(SceneKind::Character)
                 } else {
                     None
                 };
