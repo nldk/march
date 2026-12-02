@@ -63,6 +63,7 @@ pub struct SetupMode {
     shown: Option<(usize, usize, Vec<StateId>)>,
     overlay_on: bool,
     search: String,
+    card_rect: Option<egui::Rect>,
 }
 
 impl Default for SetupMode {
@@ -82,6 +83,7 @@ impl SetupMode {
             shown: None,
             overlay_on: false,
             search: String::new(),
+            card_rect: None,
         }
     }
 
@@ -256,6 +258,7 @@ impl SetupMode {
     fn brush_card(&mut self, ui: &mut Ui, view: &mut MapView) {
         let rect = view.view_rect();
         if rect.width() < 360.0 || rect.height() < 220.0 {
+            self.card_rect = None;
             return;
         }
         let theme = Theme::current(ui.ctx());
@@ -309,7 +312,7 @@ impl SetupMode {
             .collect();
         let mut picked: Option<Option<String>> = None;
         let below_toolbar = if rect.width() >= 1100.0 { 60.0 } else { 108.0 };
-        egui::Area::new(ui.scope_id().with("march_map_setup_brush"))
+        let area = egui::Area::new(ui.scope_id().with("march_map_setup_brush"))
             .order(egui::Order::Middle)
             .movable(false)
             .fixed_pos(rect.left_top() + vec2(12.0, below_toolbar))
@@ -412,11 +415,9 @@ impl SetupMode {
                         });
                         widgets::toggle_switch(ui, &mut self.add_core, "also add a core");
                         let hint = if brush.is_some() {
-                            "Click or drag over states to give them away. \
-                             Alt+click: paint with that state's owner. Esc stops."
+                            "Click or drag over states · Esc stops"
                         } else {
-                            "Pick a country, or Alt+click one of its states. \
-                             Shift+click or Shift+drag selects several states."
+                            "Alt+click a state for its owner · Shift+click selects"
                         };
                         ui.label(RichText::new(hint).size(11.5).color(p.text_weak));
                         if changed > 0 {
@@ -440,9 +441,15 @@ impl SetupMode {
                         }
                     });
             });
+        self.card_rect = Some(area.response.rect);
         if let Some(b) = picked {
             self.brush = b;
         }
+    }
+
+    /// Where the brush card was last drawn (it covers part of the map).
+    pub fn card_rect(&self) -> Option<egui::Rect> {
+        self.card_rect.filter(|_| self.overlay_on)
     }
 }
 
