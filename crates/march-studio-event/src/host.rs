@@ -5,7 +5,7 @@ use march_edit::{DeclPath, EditOp};
 use march_gamepack::GamePack;
 use march_sema::CheckOutput;
 use march_studio_inspector::{ConditionList, EffectList};
-use march_studio_ui::{Selection, StudioCtx};
+use march_studio_ui::{PickRequest, Selection, StudioCtx};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -29,6 +29,10 @@ pub trait EventHost {
     fn effect_list(&mut self, ui: &mut egui::Ui, decl: &DeclPath, block: &str, source: &str);
     /// The visual condition list over clause `clause` of `decl`.
     fn condition_list(&mut self, ui: &mut egui::Ui, decl: &DeclPath, clause: &str, source: &str);
+    /// Opens the map picker (the Studio applies the pick's edits).
+    fn request_pick(&mut self, req: PickRequest) {
+        let _ = req;
+    }
 }
 
 impl EventHost for StudioCtx<'_> {
@@ -79,5 +83,9 @@ impl EventHost for StudioCtx<'_> {
 
     fn condition_list(&mut self, ui: &mut egui::Ui, decl: &DeclPath, clause: &str, _source: &str) {
         ConditionList::ui(ui, self, decl, clause);
+    }
+
+    fn request_pick(&mut self, req: PickRequest) {
+        self.picker.request(req);
     }
 }
