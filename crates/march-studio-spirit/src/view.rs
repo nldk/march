@@ -515,10 +515,15 @@ impl SpiritView {
                             .size(t.body_size * scale)
                             .color(color(t.text_color)),
                     );
+                    let c = match march_studio_inspector::model::values::number_of(&value) {
+                        Some(n) if n > 0.0 => t.good,
+                        Some(n) if n < 0.0 => t.bad,
+                        _ => t.neutral,
+                    };
                     ui.label(
                         RichText::new(value)
                             .size(t.body_size * scale)
-                            .color(color(t.good)),
+                            .color(color(c)),
                     );
                 });
             }
@@ -741,6 +746,7 @@ impl SpiritView {
         placeholder: &str,
     ) -> Option<Committed> {
         let id = self.id().with(("spirit-text", &target));
+        let one_line = matches!(target, Target::Modifier(_));
         let bg = ui.painter().add(Shape::Noop);
         if let Some(edit) = self.editing.as_mut().filter(|e| e.target == target) {
             let edit_id = id.with("edit");
@@ -830,10 +836,10 @@ impl SpiritView {
         };
         let mut label =
             egui::Label::new(RichText::new(&shown).font(font).color(color)).sense(Sense::click());
-        label = if multiline {
-            label.wrap()
-        } else {
+        label = if one_line {
             label.extend()
+        } else {
+            label.wrap()
         };
         let resp = ui.add(label).on_hover_cursor(egui::CursorIcon::Text);
         let a11y = if value.is_empty() {
