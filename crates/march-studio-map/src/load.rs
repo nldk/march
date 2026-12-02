@@ -91,6 +91,14 @@ impl MapSpec {
         })
     }
 
+    /// Where the map's country flags come from.
+    pub fn flags(&self) -> crate::flags::FlagSource {
+        crate::flags::FlagSource {
+            pack: self.pack.clone(),
+            install: self.install.clone(),
+        }
+    }
+
     /// Loads the map (cached) and the game's look images.
     pub fn load(&self) -> Result<Loaded, Unavailable> {
         let start = Instant::now();
