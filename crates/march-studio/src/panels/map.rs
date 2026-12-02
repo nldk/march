@@ -99,12 +99,31 @@ fn provinces_of(map: &Map, sel: &Selection) -> Vec<ProvinceId> {
             .map(|s| s.provinces.clone())
             .unwrap_or_default(),
         Selection::Province(p) => vec![*p],
-        Selection::Country(tag) => map
-            .country_states(tag)
-            .into_iter()
-            .filter_map(|s| map.state(s))
-            .flat_map(|s| s.provinces.clone())
-            .collect(),
+        Selection::Country(tag) => {
+            let all: Vec<ProvinceId> = map
+                .country_states(tag)
+                .into_iter()
+                .filter_map(|s| map.state(s))
+                .flat_map(|s| s.provinces.clone())
+                .collect();
+            // The home continent (the capital's), not the colonies.
+            let home = map
+                .country(tag)
+                .and_then(|c| c.capital)
+                .and_then(|s| map.state(s))
+                .and_then(|s| s.provinces.first())
+                .and_then(|p| map.province(*p))
+                .map(|p| p.def.continent);
+            let near: Vec<ProvinceId> = all
+                .iter()
+                .copied()
+                .filter(|p| {
+                    map.province(*p)
+                        .is_some_and(|q| Some(q.def.continent) == home)
+                })
+                .collect();
+            if near.is_empty() { all } else { near }
+        }
         _ => Vec::new(),
     }
 }

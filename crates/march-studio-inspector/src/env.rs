@@ -217,7 +217,8 @@ impl InspectorEnv for StudioEnv<'_, '_> {
         self.cx.ws.latest_check().and_then(|c| c.output.clone())
     }
     fn flag_sprite(&self, tag: &str) -> Option<String> {
-        self.cx.ws.pack().visuals()?.country_flag(tag)
+        let install = self.cx.sprites.game_dir();
+        self.cx.ws.pack().visuals()?.country_flag(tag, install)
     }
     fn diagnostics(&self, file: &Path) -> Vec<Diagnostic> {
         let Some(snap) = self.cx.ws.latest_check() else {

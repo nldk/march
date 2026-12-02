@@ -197,40 +197,61 @@ fn link_chip(
     detail: &str,
     tip: &str,
 ) -> Response {
+    // Measured before it is placed, so wrapped rows never overflow.
     let pal = Palette::of(ui.visuals());
-    let id = ui.next_auto_id();
-    let hovered = ui.ctx().read_response(id).is_some_and(|r| r.hovered());
-    let resp = egui::Frame::new()
-        .fill(if hovered { pal.hover() } else { pal.field })
-        .stroke(Stroke::new(
-            1.0,
-            if hovered { pal.accent } else { pal.border },
-        ))
-        .corner_radius(CornerRadius::same(pal.radius.nw.max(3) * 2))
-        .inner_margin(Margin::symmetric(7, 2))
-        .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.x = 5.0;
-            ui.horizontal(|ui| {
-                if let Some(c) = swatch {
-                    let (r, _) = ui.allocate_exact_size(vec2(10.0, 10.0), Sense::hover());
-                    ui.painter().rect_filled(r, CornerRadius::same(2), c);
-                    ui.painter().rect_stroke(
-                        r,
-                        CornerRadius::same(2),
-                        Stroke::new(1.0, pal.border),
-                        egui::StrokeKind::Inside,
-                    );
-                }
-                ui.label(RichText::new(text).size(12.5).color(pal.text));
-                if !detail.is_empty() {
-                    ui.label(RichText::new(detail).size(11.5).color(pal.weak));
-                }
-            });
-        })
-        .response;
-    let resp = ui.interact(resp.rect, id, Sense::click());
+    let main =
+        ui.painter()
+            .layout_no_wrap(text.to_owned(), egui::FontId::proportional(12.5), pal.text);
+    let weak = (!detail.is_empty()).then(|| {
+        ui.painter().layout_no_wrap(
+            detail.to_owned(),
+            egui::FontId::proportional(11.5),
+            pal.weak,
+        )
+    });
+    let (pad_x, gap, sw) = (7.0, 5.0, 10.0);
+    let mut width = pad_x * 2.0 + main.size().x;
+    if swatch.is_some() {
+        width += sw + gap;
+    }
+    if let Some(w) = &weak {
+        width += gap + w.size().x;
+    }
+    let height = main.size().y.max(14.0) + 6.0;
+    let (rect, resp) = ui.allocate_exact_size(vec2(width, height), Sense::click());
     let enabled = ui.is_enabled();
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, tip));
+    if ui.is_rect_visible(rect) {
+        let hovered = resp.hovered();
+        let p = ui.painter();
+        let radius = CornerRadius::same(pal.radius.nw.max(3) * 2);
+        p.rect_filled(rect, radius, if hovered { pal.hover() } else { pal.field });
+        p.rect_stroke(
+            rect,
+            radius,
+            Stroke::new(1.0, if hovered { pal.accent } else { pal.border }),
+            egui::StrokeKind::Inside,
+        );
+        let mut x = rect.left() + pad_x;
+        let cy = rect.center().y;
+        if let Some(c) = swatch {
+            let r = egui::Rect::from_center_size(egui::pos2(x + sw / 2.0, cy), vec2(sw, sw));
+            p.rect_filled(r, CornerRadius::same(2), c);
+            p.rect_stroke(
+                r,
+                CornerRadius::same(2),
+                Stroke::new(1.0, pal.border),
+                egui::StrokeKind::Inside,
+            );
+            x += sw + gap;
+        }
+        let main_w = main.size().x;
+        p.galley(egui::pos2(x, cy - main.size().y / 2.0), main, pal.text);
+        x += main_w + gap;
+        if let Some(w) = weak {
+            p.galley(egui::pos2(x, cy - w.size().y / 2.0), w, pal.weak);
+        }
+    }
     resp.on_hover_text(tip)
         .on_hover_cursor(egui::CursorIcon::PointingHand)
 }

@@ -52,15 +52,15 @@ Constraints, Review Focus 1).
 
 ## Tasks
 
-- [ ] 1. `march-studio-ui::shared` (map + go-to) with unit tests.
-- [ ] 2. `used_in` model + test on a checked sample (sema + game data).
-- [ ] 3. Inspector env additions + world cards (state/province/country), kittest
+- [x] 1. `march-studio-ui::shared` (map + go-to) with unit tests.
+- [x] 2. `used_in` model + test on a checked sample (sema + game data).
+- [x] 3. Inspector env additions + world cards (state/province/country), kittest
       test card renders from a map, Used-in click requests go-to.
-- [ ] 4. Shell: `Tab::Map`, `MapPanel`, loading, selection sync, persistence,
+- [x] 4. Shell: `Tab::Map`, `MapPanel`, loading, selection sync, persistence,
       menu/toolbar entry, go-to handling, `init` in main.
-- [ ] 5. Hierarchy "Map & setup" group.
-- [ ] 6. Tests: `map_tab_without_install_explains`, selection round trip
+- [x] 5. Hierarchy "Map & setup" group.
+- [x] 6. Tests: `map_tab_without_install_explains`, selection round trip
       map ↔ Inspector, list selection flies, persistence round trip.
-- [ ] 7. `Visuals::country_flag`, map capital.
-- [ ] 8. Screenshots (both themes) to `target/studio-screens/map-tab/`; iterate.
+- [x] 7. `Visuals::country_flag`, map capital.
+- [x] 8. Screenshots (both themes) to `target/studio-screens/map-tab/`; iterate.
 - [ ] 9. Merge main, full test/clippy/fmt.

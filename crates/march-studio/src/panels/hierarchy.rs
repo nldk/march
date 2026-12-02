@@ -642,7 +642,7 @@ fn map_group_ui(
             18.0,
             false,
             icon,
-            &format!("{label}"),
+            label,
             Some(&count.to_string()),
             false,
         );

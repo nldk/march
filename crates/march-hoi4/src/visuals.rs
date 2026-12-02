@@ -151,9 +151,28 @@ impl Visuals for Hoi4Visuals {
         }
     }
 
-    /// `gfx/flags/<TAG>.tga`, the large flag (82×52).
-    fn country_flag(&self, tag: &str) -> Option<String> {
-        Some(format!("gfx/flags/{tag}.tga"))
+    /// The large flag (82×52) in `gfx/flags/`: of the ideology the country
+    /// starts with (`set_politics = { ruling_party = … }` in its history
+    /// file), else the plain `<TAG>.tga`, else any ideology's that exists.
+    fn country_flag(&self, tag: &str, install: Option<&Path>) -> Option<String> {
+        let plain = format!("gfx/flags/{tag}.tga");
+        let Some(install) = install else {
+            return Some(plain);
+        };
+        let mut candidates = Vec::new();
+        if let Some(party) = ruling_party(install, tag) {
+            candidates.push(format!("gfx/flags/{tag}_{party}.tga"));
+        }
+        candidates.push(plain.clone());
+        for ideology in ["neutrality", "democratic", "fascism", "communism"] {
+            candidates.push(format!("gfx/flags/{tag}_{ideology}.tga"));
+        }
+        Some(
+            candidates
+                .into_iter()
+                .find(|c| install.join(c).is_file())
+                .unwrap_or(plain),
+        )
     }
 
     fn sprite_catalog(&self, construct: &str, field: &str, install: Option<&Path>) -> Vec<String> {
@@ -178,4 +197,34 @@ impl Visuals for Hoi4Visuals {
         }
         out.into_iter().collect()
     }
+}
+
+/// `ruling_party` of `set_politics` in `history/countries/<TAG> - *.txt`.
+fn ruling_party(install: &Path, tag: &str) -> Option<String> {
+    let dir = std::fs::read_dir(install.join("history/countries")).ok()?;
+    let prefix = format!("{tag} ");
+    let path = dir.flatten().map(|e| e.path()).find(|p| {
+        p.file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.starts_with(&prefix) || n.starts_with(&format!("{tag}-")))
+    })?;
+    let text = String::from_utf8_lossy(&std::fs::read(path).ok()?).into_owned();
+    let (nodes, _) = march_pdx::reader::read_script(&text, FileId(0));
+    let block = |nodes: &[PdxNode], key: &str| -> Option<Vec<PdxNode>> {
+        nodes
+            .iter()
+            .find(|n| n.key == key)
+            .and_then(|n| match &n.value {
+                PdxValue::Block(b) => Some(b.clone()),
+                _ => None,
+            })
+    };
+    let politics = block(&nodes, "set_politics")?;
+    politics
+        .iter()
+        .find(|n| n.key == "ruling_party")
+        .and_then(|n| match &n.value {
+            PdxValue::Ident(s) | PdxValue::Str(s) => Some(s.clone()),
+            _ => None,
+        })
 }

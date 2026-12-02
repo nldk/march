@@ -118,8 +118,7 @@ fn map_tab_screenshots() {
                     .latest_check()
                     .is_some_and(|c| c.output.is_some() && p.ws.check_is_current())
         });
-        h.state_mut()
-            .queue(Action::ShowOnMap(Selection::State(6)));
+        h.state_mut().queue(Action::ShowOnMap(Selection::State(6)));
         h.run_steps(10);
         shot(&mut h, &format!("map-state-{t}"));
         h.state_mut()
@@ -127,7 +126,14 @@ fn map_tab_screenshots() {
         h.run_steps(10);
         shot(&mut h, &format!("map-country-{t}"));
         let province = {
-            let map = h.state().project().unwrap().map_panel().map().unwrap().clone();
+            let map = h
+                .state()
+                .project()
+                .unwrap()
+                .map_panel()
+                .map()
+                .unwrap()
+                .clone();
             map.state(6).unwrap().provinces[0]
         };
         h.state_mut()
