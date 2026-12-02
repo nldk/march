@@ -188,7 +188,8 @@ fn side_panel_edits_write_fields() {
     h.get_by_role_and_label(egui::Role::Switch, "A mission (runs on a timer)")
         .click();
     h.run_steps(2);
-    h.get_by_label("Fire only once").click();
+    h.get_by_role_and_label(egui::Role::Switch, "Fire only once")
+        .click();
     h.run_steps(2);
     let field = |f: &str, v: Option<&str>| EditOp::SetField {
         decl: decision_path("BelgianPolitics", "ReformCabinet"),
@@ -214,7 +215,8 @@ fn side_panel_shows_mission_settings_of_a_mission() {
     // Mission-only parts are shown with the mission.
     assert!(h.query_by_label_contains("Activation when").is_some());
     assert!(h.query_by_label_contains("On timeout").is_some());
-    h.get_by_label("Is good").click();
+    h.get_by_role_and_label(egui::Role::Switch, "Is good")
+        .click();
     h.run_steps(2);
     assert_eq!(
         h.state().host.ops,
@@ -254,7 +256,8 @@ fn picking_an_icon_sets_it() {
 #[test]
 fn category_settings_write_fields_and_the_target() {
     let mut h = harness(FakeHost::checked(EXAMPLE));
-    h.get_by_label("Visible when empty").click();
+    h.get_by_role_and_label(egui::Role::Switch, "Visible when empty")
+        .click();
     h.run_steps(2);
     h.get_by_label("Pick the country on the map").click();
     h.run_steps(2);

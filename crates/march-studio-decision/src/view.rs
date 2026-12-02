@@ -1364,6 +1364,11 @@ impl DecisionView {
                 Color32::from_white_alpha((14.0 * hover) as u8),
             );
         }
+        // Conditional: the game greys it out until its conditions hold.
+        if look.greyed {
+            ui.painter()
+                .rect_filled(art, CornerRadius::same(3), Color32::from_black_alpha(70));
+        }
         // Icon.
         let icon_rect = at(&t.icon);
         let dim = if look.greyed { 150 } else { 255 };
@@ -1390,11 +1395,41 @@ impl DecisionView {
             egui::text::LayoutJob::simple(look.title.clone(), name_font, ink, name_rect.width());
         job.wrap.max_rows = 2;
         let gal = ui.painter().layout_job(job);
+        let name_end = name_rect.left() + gal.size().x;
         ui.painter_at(name_rect).galley(
             pos2(name_rect.left(), name_rect.center().y - gal.size().y / 2.0),
             gal,
             ink,
         );
+        // Under or after the name: "vanilla" (the game's) or "conditional".
+        let tag = if look.game {
+            Some((icon::LOCK_SIMPLE, "vanilla", theme.palette.info))
+        } else if look.conditions.is_some() {
+            Some((icon::FUNNEL, "conditional", theme.palette.warning))
+        } else {
+            None
+        };
+        if let Some((glyph, word, tone)) = tag {
+            let f = FontId::proportional(10.5 * g.scale.max(0.85));
+            let gw = ui
+                .painter()
+                .layout_no_wrap(format!("{glyph} {word}"), f, tone);
+            let pill = Rect::from_min_size(
+                pos2(
+                    (name_end + 8.0 * g.scale).min(name_rect.right() - gw.size().x - 8.0),
+                    name_rect.center().y - gw.size().y / 2.0 - 1.0,
+                ),
+                gw.size() + vec2(8.0, 2.0),
+            );
+            ui.painter().rect(
+                pill,
+                CornerRadius::same(3),
+                Color32::from_black_alpha(150),
+                Stroke::new(1.0, alpha(tone, 120)),
+                StrokeKind::Inside,
+            );
+            ui.painter().galley(pill.min + vec2(4.0, 1.0), gw, tone);
+        }
         // Cost and timer, right-aligned: [⧗ 30 days]  [PP] 50.
         let cost_rect = at(&t.cost);
         let cost_font = font(&t.cost_style, g.scale, heading);
@@ -1527,59 +1562,6 @@ impl DecisionView {
                 }
             }
         }
-        // Conditional: greyed, with a small funnel.
-        if look.greyed {
-            ui.painter()
-                .rect_filled(art, CornerRadius::same(3), Color32::from_black_alpha(70));
-        }
-        if look.conditions.is_some() && !look.game {
-            let f = Rect::from_center_size(
-                pos2(name_rect.left() - 6.0 * g.scale, art.top() + 9.0 * g.scale),
-                Vec2::splat(13.0 * g.scale),
-            );
-            ui.painter()
-                .circle_filled(f.center(), 7.0 * g.scale, Color32::from_black_alpha(150));
-            ui.painter().text(
-                f.center(),
-                Align2::CENTER_CENTER,
-                icon::FUNNEL,
-                FontId::proportional(9.5 * g.scale),
-                theme.palette.warning,
-            );
-        }
-        // Vanilla badge.
-        if look.game {
-            let painter = ui.painter();
-            let g2 = painter.layout_no_wrap(
-                "VANILLA".to_owned(),
-                FontId::proportional(9.5 * g.scale.max(0.9)),
-                theme.palette.info,
-            );
-            let b = Rect::from_min_size(
-                pos2(name_rect.left(), art.bottom() - g2.size().y - 6.0 * g.scale),
-                g2.size() + vec2(8.0, 2.0),
-            );
-            let _ = b;
-            let pill = Rect::from_min_size(
-                pos2(cost_rect.left() + 4.0 * g.scale, art.top() + 3.0 * g.scale),
-                g2.size() + vec2(10.0, 4.0),
-            );
-            painter.rect(
-                pill,
-                CornerRadius::same(3),
-                Color32::from_black_alpha(160),
-                Stroke::new(1.0, alpha(theme.palette.info, 160)),
-                StrokeKind::Inside,
-            );
-            painter.galley(pill.min + vec2(5.0, 2.0), g2, theme.palette.info);
-            painter.text(
-                pos2(pill.right() + 5.0, pill.center().y),
-                Align2::LEFT_CENTER,
-                icon::LOCK_SIMPLE,
-                FontId::proportional(11.0 * g.scale.max(0.9)),
-                alpha(theme.palette.info, 200),
-            );
-        }
         if selected {
             ui.painter().rect_stroke(
                 art.expand(1.5),
@@ -1620,8 +1602,20 @@ impl DecisionView {
             ),
             (icon::TRASH, format!("Remove “{title}”"), true),
         ];
-        let size = 20.0;
+        let size = 22.0;
         let right = sel.right();
+        // A backing plate over the select button.
+        let plate = Rect::from_min_max(
+            pos2(right - 3.0 * size - 8.0, rect.center().y - size / 2.0 - 3.0),
+            pos2(right + 2.0, rect.center().y + size / 2.0 + 3.0),
+        );
+        ui.painter().rect(
+            plate,
+            CornerRadius::same(4),
+            Color32::from_black_alpha(190),
+            Stroke::new(1.0, Color32::from_white_alpha(28)),
+            StrokeKind::Inside,
+        );
         for (k, (glyph, label, enabled)) in buttons.into_iter().enumerate() {
             let b = Rect::from_center_size(
                 pos2(
@@ -1642,18 +1636,22 @@ impl DecisionView {
                 )
                 .on_hover_text(&label);
             resp.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, &label));
-            let fill = if resp.hovered() && enabled {
-                Color32::from_black_alpha(200)
-            } else {
-                Color32::from_black_alpha(140)
+            if resp.hovered() && enabled {
+                ui.painter()
+                    .rect_filled(b, CornerRadius::same(3), Color32::from_white_alpha(30));
+            }
+            let accent = Theme::current(ui.ctx()).palette.accent;
+            let c = match (enabled, resp.hovered()) {
+                (false, _) => Color32::from_white_alpha(55),
+                (true, true) => accent,
+                (true, false) => Color32::from_white_alpha(230),
             };
-            ui.painter().rect_filled(b, CornerRadius::same(3), fill);
             ui.painter().text(
                 b.center(),
                 Align2::CENTER_CENTER,
                 glyph,
-                FontId::proportional(12.0),
-                Color32::from_white_alpha(if enabled { 235 } else { 60 }),
+                FontId::proportional(13.5),
+                c,
             );
             if resp.clicked() {
                 let op = match k {
@@ -2333,13 +2331,7 @@ impl DecisionView {
                                 0,
                             );
                             let w = ui.available_width();
-                            let r = ui.add_sized(
-                                vec2(w, 24.0),
-                                egui::Button::selectable(
-                                    selected,
-                                    format!("{}  {title}", icon::GAVEL),
-                                ),
-                            );
+                            let r = list_row(ui, selected, &format!("{}", i + 1), &title, w);
                             if r.clicked() {
                                 self.select(Selected::Decision(d.path().clone()), out);
                             }
@@ -2369,21 +2361,19 @@ impl DecisionView {
         let current = model.field_source(&f.name).map(str::to_owned);
         let value = current.or_else(|| default.clone()).unwrap_or_default();
         let label = humanize(&f.name);
+        if f.ty == Type::Bool {
+            // A switch with its label after it (reads as a sentence).
+            let mut on = value.trim() == "true";
+            ui.add_space(2.0);
+            if widgets::toggle_switch(ui, &mut on, &label).changed() {
+                let v = if on { "true" } else { "false" };
+                out.ops
+                    .push(eops::set_value(model, &f.name, v, default.as_deref()));
+            }
+            return;
+        }
         widgets::field_row(ui, &label, |ui| {
             let op = match &f.ty {
-                Type::Bool => {
-                    let mut on = value.trim() == "true";
-                    let r = widgets::toggle_switch(ui, &mut on, "");
-                    r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, &label));
-                    r.changed().then(|| {
-                        eops::set_value(
-                            model,
-                            &f.name,
-                            if on { "true" } else { "false" },
-                            default.as_deref(),
-                        )
-                    })
-                }
                 Type::Int(UnitKind::Days) => parse_days(&value).and_then(|days| {
                     self.int_input(ui, key, days, "days", &label).map(|v| {
                         eops::set_value(model, &f.name, &format!("{v} days"), default.as_deref())
@@ -2535,11 +2525,13 @@ impl DecisionView {
         let cat_key = (p.construct.clone(), p.field.clone());
         if !self.catalogs.contains_key(&cat_key) {
             let install = host.install();
-            let list = host
+            let mut list = host
                 .pack()
                 .and_then(|pk| pk.visuals())
                 .map(|v| v.sprite_catalog(&p.construct, &p.field, install.as_deref()))
                 .unwrap_or_default();
+            // The generic ones (the most used) first.
+            list.sort_by_key(|n| (!n.starts_with("generic"), n.to_lowercase()));
             self.catalogs.insert(cat_key.clone(), list);
         }
         let catalog = self.catalogs.get(&cat_key).cloned().unwrap_or_default();
@@ -2836,6 +2828,42 @@ fn for_request(m: &EventModel, text: &str, kind: PickKind) -> PickRequest {
             }
         }
     }
+}
+
+/// A selectable list row: a muted number, then the text, left aligned.
+fn list_row(ui: &mut Ui, selected: bool, number: &str, text: &str, width: f32) -> Response {
+    let theme = Theme::current(ui.ctx());
+    let p = &theme.palette;
+    let (rect, resp) = ui.allocate_exact_size(vec2(width, 26.0), Sense::click());
+    resp.widget_info(|| WidgetInfo::selected(Role::ListItem, true, selected, text));
+    let hover = ui.ctx().animate_bool_responsive(resp.id, resp.hovered());
+    let fill = if selected {
+        p.accent_soft
+    } else {
+        alpha(p.bg_raised, (255.0 * hover) as u8)
+    };
+    ui.painter().rect_filled(rect, theme.radius_small(), fill);
+    if selected {
+        let bar = Rect::from_min_size(rect.min, vec2(3.0, rect.height()));
+        ui.painter()
+            .rect_filled(bar, theme.radius_small(), p.accent);
+    }
+    let painter = ui.painter_at(rect);
+    painter.text(
+        rect.left_center() + vec2(10.0, 0.0),
+        Align2::LEFT_CENTER,
+        number,
+        FontId::monospace(11.5),
+        p.text_faint,
+    );
+    painter.text(
+        rect.left_center() + vec2(30.0, 0.0),
+        Align2::LEFT_CENTER,
+        text,
+        theme.body_font(13.5),
+        if selected { p.text } else { p.text_weak },
+    );
+    resp
 }
 
 /// A badge that screen readers (and tests) can read.

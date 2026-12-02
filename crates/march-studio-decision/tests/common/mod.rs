@@ -205,9 +205,9 @@ pub fn fake_install(category: &str) -> tempfile::TempDir {
     fs::write(
         root.join("interface/decisions.gfx"),
         "spriteTypes = {\n\
-         spriteType = { name = \"GFX_decision_generic_decision\" texturefile = \"gfx/a.dds\" }\n\
-         spriteType = { name = \"GFX_decision_generic_army_support\" texturefile = \"gfx/b.dds\" }\n\
-         spriteType = { name = \"GFX_decision_category_generic\" texturefile = \"gfx/c.dds\" }\n}\n",
+         spriteType = { name = \"GFX_decision_generic_decision\" texturefile = \"gfx/interface/decisions/a.dds\" }\n\
+         spriteType = { name = \"GFX_decision_generic_army_support\" texturefile = \"gfx/interface/decisions/b.dds\" }\n\
+         spriteType = { name = \"GFX_decision_category_generic\" texturefile = \"gfx/interface/decisions/c.dds\" }\n}\n",
     )
     .unwrap();
     fs::write(

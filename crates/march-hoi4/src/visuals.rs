@@ -137,7 +137,7 @@ fn decision_panel() -> DecisionPanelTemplate {
         desc_text_beside_picture: Rect::new(125.0, 9.0, 370.0, 20.0),
         desc_style: body(14.0, TextAlign::Left),
         entry_sprite: Some("GFX_decision_item_bg".into()),
-        entry_art: Rect::new(0.0, 0.0, 502.0, 40.0),
+        entry_art: Rect::new(0.0, 0.0, 512.0, 40.0),
         icon: Rect::new(15.0, 4.0, 30.0, 30.0),
         name: Rect::new(63.0, 2.0, 330.0, 32.0),
         name_style: body(15.0, TextAlign::Left),
@@ -289,36 +289,24 @@ fn prefixed_sprites(install: &Path, prefix: &str) -> Vec<String> {
         .into_iter()
         .filter(|p| p.len() > prefix.len() && p.starts_with(prefix))
         .collect();
+    // Decision art lives in gfx/interface/decisions/ (the panel's own art,
+    // e.g. `GFX_decision_AI_item_bg`, does not).
     let mut names = BTreeSet::new();
     for path in files(&install.join("interface"), "gfx") {
-        names_in(&script(&path), &mut names);
+        collect(&script(&path), "gfx/interface/decisions/", &mut names);
     }
+    let bare = |p: &str| p.strip_prefix("GFX_").unwrap_or(p).to_owned();
+    let (prefix, longer) = (
+        bare(prefix),
+        longer.into_iter().map(bare).collect::<Vec<_>>(),
+    );
     names
         .iter()
-        .filter(|n| !longer.iter().any(|l| n.starts_with(l)))
-        .filter_map(|n| n.strip_prefix(prefix))
+        .filter(|n| !longer.iter().any(|l| n.starts_with(l.as_str())))
+        .filter_map(|n| n.strip_prefix(prefix.as_str()))
         .filter(|rest| !rest.is_empty())
         .map(str::to_owned)
         .collect()
-}
-
-/// `name`s of the sprite blocks (any sprite kind) in `nodes`.
-fn names_in(nodes: &[PdxNode], out: &mut BTreeSet<String>) {
-    for node in nodes {
-        let PdxValue::Block(children) = &node.value else {
-            continue;
-        };
-        let name = children
-            .iter()
-            .find(|c| c.key.eq_ignore_ascii_case("name"))
-            .and_then(|c| str_value(&c.value));
-        match name {
-            Some(name) if node.key.to_ascii_lowercase().ends_with("spritetype") => {
-                out.insert(name.to_owned());
-            }
-            _ => names_in(children, out),
-        }
-    }
 }
 
 /// A number written in a decision (`cost = 50`); anything else (a

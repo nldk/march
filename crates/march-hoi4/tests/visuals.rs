@@ -223,7 +223,12 @@ fn hoi4_decision_panel_follows_the_game_layout() {
     let category = construct_items("decision.march", &t.category_construct);
     let decision = construct_items("decision.march", &t.decision_construct);
     assert!(category.contains(&t.decision_construct), "{category:?}");
-    for f in [&t.name_field, &t.desc_field, &t.icon_field, &t.picture_field] {
+    for f in [
+        &t.name_field,
+        &t.desc_field,
+        &t.icon_field,
+        &t.picture_field,
+    ] {
         assert!(category.contains(f), "`{f}` not in {category:?}");
     }
     for f in [
@@ -282,11 +287,12 @@ fn decision_install() -> tempfile::TempDir {
     fs::write(
         root.join("interface/decisions.gfx"),
         "spriteTypes = {\n\
-         spriteType = { name = \"GFX_decision_category_generic\" texturefile = \"a.dds\" }\n\
-         spriteType = { name = \"GFX_decision_cat_picture_harbour\" texturefile = \"b.dds\" }\n\
-         spriteType = { name = \"GFX_decision_generic_decision\" texturefile = \"c.dds\" }\n\
-         spriteType = { name = \"GFX_decision_generic_army_support\" texturefile = \"d.dds\" }\n\
-         spriteType = { name = \"GFX_goal_x\" texturefile = \"e.dds\" }\n}\n",
+         spriteType = { name = \"GFX_decision_category_generic\" texturefile = \"gfx/interface/decisions/a.dds\" }\n\
+         spriteType = { name = \"GFX_decision_cat_picture_harbour\" texturefile = \"gfx/interface/decisions/b.dds\" }\n\
+         spriteType = { name = \"GFX_decision_generic_decision\" texturefile = \"gfx/interface/decisions/c.dds\" }\n\
+         spriteType = { name = \"GFX_decision_generic_army_support\" texturefile = \"gfx/interface/decisions/d.dds\" }\n\
+         spriteType = { name = \"GFX_decision_AI_item_bg\" texturefile = \"gfx/interface/decisionview/f.dds\" }\n\
+         spriteType = { name = \"GFX_goal_x\" texturefile = \"gfx/interface/decisions/e.dds\" }\n}\n",
     )
     .unwrap();
     fs::write(
@@ -377,10 +383,7 @@ fn real_install_lists_political_actions() {
     let v = pack.visuals().unwrap();
     let list = v.game_decisions("political_actions", Some(&install));
     assert!(list.len() > 10, "{}", list.len());
-    assert!(
-        list.iter().all(|d| d.icon.starts_with("GFX_")),
-        "{list:?}"
-    );
+    assert!(list.iter().all(|d| d.icon.starts_with("GFX_")), "{list:?}");
     let icons = v.sprite_catalog("decision", "icon", Some(&install));
     assert!(icons.contains(&"generic_political_discourse".to_owned()));
     assert!(!icons.iter().any(|i| i.starts_with("category_")));
