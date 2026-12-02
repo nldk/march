@@ -12,12 +12,13 @@ use egui::text::{CCursor, CCursorRange, LayoutJob};
 use egui::{FontId, RichText, Ui};
 use march_diagnostics::Severity;
 use march_edit::EditOp;
-use march_studio_ui::Picker;
 use march_studio_ui::highlight::CodeDiagnostic;
+use march_studio_ui::map_highlight::{FilterPreview, Preview, filter_preview};
 use march_studio_ui::maplit::{
     MapLiteral, Names, TagOracle, find_literals, insert_request, repick_request,
 };
 use march_studio_ui::widgets::{MAP_GUTTER, MapAction, map_marks};
+use march_studio_ui::{MapHighlight, Picker};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -116,6 +117,9 @@ pub struct CodeTabs {
     literals: HashMap<PathBuf, LiteralMemo>,
     /// Put the cursor here on the next frame the tab is drawn.
     pub goto: Option<(PathBuf, u32)>,
+    /// The `where` filter under the cursor (filter preview) and the file
+    /// it is in; its highlight is the one this tab put on the map.
+    preview: Option<(PathBuf, FilterPreview)>,
 }
 
 impl CodeTabs {
@@ -130,8 +134,14 @@ impl CodeTabs {
         file: &Path,
         ws: &Workspace,
         picker: &mut Picker,
+        map_highlight: &mut MapHighlight,
         actions: &mut Vec<Action>,
     ) {
+        if let Some((f, p)) = &self.preview
+            && f == file
+        {
+            filter_bar(ui, p, map_highlight);
+        }
         let Some(doc) = ws.document(file) else {
             kit::empty_state(
                 ui,
@@ -176,6 +186,7 @@ impl CodeTabs {
         };
         let id = egui::Id::unique(("code-tab", file));
         let goto = self.goto.take_if(|(f, _)| f == file);
+        let mut cursor = None;
         egui::ScrollArea::both()
             .auto_shrink([false, false])
             .show(ui, |ui| {
@@ -225,6 +236,14 @@ impl CodeTabs {
                             None => {}
                         }
                     }
+                    if let Some(range) = out.cursor_range {
+                        let chars = range.primary.index.0;
+                        let byte = buffer
+                            .char_indices()
+                            .nth(chars)
+                            .map_or(buffer.len(), |(i, _)| i);
+                        cursor = Some(byte as u32);
+                    }
                     if let Some((_, offset)) = goto {
                         let chars = doc.text[..(offset as usize).min(doc.text.len())]
                             .chars()
@@ -243,7 +262,89 @@ impl CodeTabs {
                     }
                 });
             });
+        if let Some(offset) = cursor {
+            self.follow_cursor(ui, ws, file, offset, map_highlight);
+        }
     }
+
+    /// Updates the filter preview for the cursor at byte `offset`: the
+    /// map highlights what the `where` under it keeps (as the last check
+    /// evaluated it); leaving the loop clears what this tab highlighted.
+    fn follow_cursor(
+        &mut self,
+        ui: &Ui,
+        ws: &Workspace,
+        file: &Path,
+        offset: u32,
+        highlight: &mut MapHighlight,
+    ) {
+        match filter_preview(ws, file, offset) {
+            Preview::Stale => {}
+            Preview::Filter(p) => {
+                if self.preview.as_ref() != Some(&(file.to_owned(), p.clone())) {
+                    highlight.set(Some(p.highlight.clone()));
+                    self.preview = Some((file.to_owned(), p));
+                    ui.ctx().request_repaint();
+                }
+            }
+            Preview::Nothing => {
+                if let Some((_, old)) = self.preview.take() {
+                    // Only clear what this tab put there.
+                    if highlight.get() == Some(&old.highlight) {
+                        highlight.clear();
+                    }
+                    ui.ctx().request_repaint();
+                }
+            }
+        }
+    }
+}
+
+/// The bar above a code tab while the cursor is in a `for … where` over
+/// game objects: the filter, how many objects it keeps, "Show on map".
+fn filter_bar(ui: &mut Ui, p: &FilterPreview, highlight: &mut MapHighlight) {
+    let theme = march_studio_ui::Theme::current(ui.ctx());
+    egui::Frame::new()
+        .fill(theme.palette.bg_surface)
+        .stroke(egui::Stroke::new(1.0, theme.palette.border))
+        .corner_radius(theme.radius_small())
+        .inner_margin(egui::Margin::symmetric(8, 4))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(march_studio_ui::icons::FUNNEL).color(kit::accent(ui).1));
+                ui.label(
+                    RichText::new(&p.highlight.label)
+                        .strong()
+                        .color(theme.palette.text),
+                );
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(format!("where ({})", p.filter))
+                            .font(theme.code_font())
+                            .color(kit::weak(ui)),
+                    )
+                    .truncate(),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .button(format!(
+                            "{}  Show on map",
+                            march_studio_ui::icons::MAP_TRIFOLD
+                        ))
+                        .on_hover_text("Open the Map tab and frame what this filter keeps")
+                        .clicked()
+                    {
+                        highlight.set(Some(p.highlight.clone()));
+                        highlight.show_on_map();
+                    }
+                    if let Some(n) = &p.highlight.note {
+                        ui.label(RichText::new(icons::INFO).color(kit::weak(ui)))
+                            .on_hover_text(n);
+                    }
+                });
+            });
+        });
+    ui.add_space(4.0);
 }
 
 /// The Start tab: what is in the project and how to begin.
