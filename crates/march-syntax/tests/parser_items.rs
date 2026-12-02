@@ -392,6 +392,29 @@ fn construct_schema() {
     );
 }
 
+/// `from target`: the field typing `from`.
+#[test]
+fn schema_from_entry() {
+    let f = parse_ok("construct d { field target: T = None\n from target }");
+    let ItemKind::Construct(c) = &f.items[0].kind else {
+        panic!()
+    };
+    assert!(matches!(&c.entries[1].kind, SchemaEntryKind::From(i) if i.text == "target"));
+}
+
+/// `name object T`: the name is a game object of enum `T`.
+#[test]
+fn schema_name_object() {
+    let f = parse_ok("construct x { name object GameDecisionCategory\n child d many }");
+    let ItemKind::Construct(c) = &f.items[0].kind else {
+        panic!()
+    };
+    assert!(matches!(
+        &c.entries[0].kind,
+        SchemaEntryKind::Name(SchemaName::Object(t)) if t.text == "GameDecisionCategory"
+    ));
+}
+
 fn strip(k: &SchemaEntryKind) -> &'static str {
     match k {
         SchemaEntryKind::Name(_) => "name",

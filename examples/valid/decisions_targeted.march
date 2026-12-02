@@ -1,0 +1,24 @@
+// Targeted decisions: `from` is the target state or country.
+decisionCategory PublicWorks for BEL {
+    name = "Public Works"
+
+    decision FloodDefences {
+        name = "Flood Defences"
+        target = State
+        targetStates = [State(6), State(7)]
+        mapMode = mapAndDecisions
+        targetIf (from.controller == root)
+        available (from.isCoastal)
+        cost = 25
+        complete { from.infrastructure += 1 }
+    }
+
+    decision SupportAlly {
+        name = "Support an Ally"
+        target = Country
+        targetArray = allies
+        targetRootIf (stability > 30%)
+        available (from.stability < 50%)
+        complete { from.stability += 5% }
+    }
+}

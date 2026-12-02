@@ -218,12 +218,15 @@ pub enum ConstructFor {
     Type(TypeExpr),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SchemaName {
     IdNumeric,
     IdPrefixed,
     Text,
     None,
+    /// `name object T`: the name is a value of the enum `T` (a game
+    /// object, `political_actions`), used as the generated ID.
+    Object(Ident),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -294,6 +297,9 @@ pub enum SchemaEntryKind {
     },
     Layout,
     Lower(LowerWith),
+    /// `from target`: the value of field `target` (an enum value named like
+    /// a scope type) is the scope type of `from` in the declaration.
+    From(Ident),
 }
 
 // ---------------------------------------------------------------------------

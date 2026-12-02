@@ -307,7 +307,7 @@ pub fn add_child(env: &mut dyn InspectorEnv, parent: &DeclPath, keyword: &str) -
         .filter(|c| c.keyword == keyword)
         .map(|c| c.segment.clone())
         .collect();
-    let name_kind = schema.map(|s| s.name);
+    let name_kind = schema.map(|s| s.name.clone());
     use march_ir::construct::NameKind;
     let (header, segment) = match name_kind {
         Some(NameKind::Text) => {

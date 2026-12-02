@@ -279,7 +279,7 @@ impl<'a> Checker<'a> {
                 let sv = ScopeVal {
                     base: ScopeBase::From,
                     links: vec![],
-                    ty: None,
+                    ty: cx.from_ty.clone(),
                 };
                 return (scope_texpr(sv, span), 1);
             }
@@ -453,7 +453,7 @@ impl<'a> Checker<'a> {
     /// A value of an enum backed by game data (`[[enum]] objects`): an
     /// object of that kind, named as in the game. No objects of the kind
     /// (degraded mode): accepted with W0301. Unknown with data: E0201.
-    fn game_enum_value(&mut self, ty: &str, name: &str, span: Span) -> Option<TExpr> {
+    pub(crate) fn game_enum_value(&mut self, ty: &str, name: &str, span: Span) -> Option<TExpr> {
         let kind = self
             .data
             .enums

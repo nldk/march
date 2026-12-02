@@ -422,7 +422,7 @@ declare constructs in v1).
 
 ```
 construct_decl  = "construct" ident [ "for" ( "scope" | type ) ] "{" { schema_entry } "}" ;
-schema_entry    = "name" ( "id" ( "numeric" | "prefixed" ) | "text" | "none" )
+schema_entry    = "name" ( "id" ( "numeric" | "prefixed" ) | "text" | "none" | "object" type )
                 | "defines" ident                       (reference kind, e.g. Focus)
                 | "field" ident ":" type [ "=" expr ]   (no default → required)
                 | "clause" ident ":" ( "trigger" | "refs" [ "any" ] type )
@@ -430,12 +430,19 @@ schema_entry    = "name" ( "id" ( "numeric" | "prefixed" ) | "text" | "none" )
                 | "body" ":" ( "effect" | "trigger" | "decls" | "none" )
                 | "child" ident [ "many" | "one" ]
                 | "layout"                              (enables @layout)
+                | "from" ident                          (the field typing `from`)
                 | "lower" "with" ( "comptime" "fn" path | "hook" string ) ;
 ```
 
 - `name id numeric` — gets a numeric ID `<mod_id>.<n>` (events).
 - `name id prefixed` — gets a prefixed name `<mod_id>__<Name>` (focuses).
 - `name text` — the name is display text (option `"Good"`).
+- `name object T` — the name is a value of the enum `T`, usually backed by
+  game data (contract 2 §4.6 `objects`): HOI4 `extendCategory
+  political_actions { … }` names one of the game's decision categories.
+  It is checked like an enum value (unknown with game data: E0201; any
+  name with W0301 without it) and its game name is the generated ID, so
+  the declaration adds to the game's object instead of defining one.
 - `for scope` — the declaration's `for` clause chooses the scope type
   (`event … for Country`); `for Country` — the target must be a Country.
 - `refs Focus` — the clause takes a boolean combination of references:
@@ -445,6 +452,13 @@ schema_entry    = "name" ( "id" ( "numeric" | "prefixed" ) | "text" | "none" )
   `focusTree`), references must name children of the same parent
   declaration (**E0610** otherwise).
 - Inside blocks, `this` is the construct's scope (or the `in` type).
+- `from target` — the field `target` (an enum whose values are named like
+  scope types, HOI4 `DecisionTarget`: `None`, `Country`, `State`) gives the
+  scope type of `from` in the declaration's clauses and blocks and in its
+  children: with `target = State`, `from.controller == root` is checked as
+  a State property. The value is read from the source before the body is
+  checked (the entries' order does not matter), else the field's default;
+  a value that is not a scope type (`None`) leaves `from` untyped.
 - `block x: modifier` — a **modifier block**: `name = value` entries
   (plus `@if` groups and `paradox { … }`, passed through). `name` is a
   `[[modifier]]` of the game pack (contract 2 §4.8) by its MARCH name; an
@@ -616,8 +630,8 @@ Primary: literal, string, path, `this`, `( expr )`, `[ list ]`, `raw_block`.
   folded only when both sides are game objects without links (always the
   case for game data in compile-time code); otherwise it lowers to the
   pack's equality triggers (contract 2 §4.4), E0305 when there is none.
-  `from` and `prev` at the top of a block have no known scope type and
-  take the other side's.
+  `from` and `prev` at the top of a block have no known scope type (unless
+  a schema `from` field types `from`, §8.4) and take the other side's.
 - A top-level `raw_block` item must carry `@file("relative/path.txt")`, the
   output file (relative to the mod root) its text is appended to; without it
   E0107. `@file` is valid only on top-level raw blocks.
