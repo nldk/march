@@ -20,8 +20,25 @@ pub struct StudioPackInfo {
     pub focus_tree_keyword: &'static str,
     /// Construct keyword opened in the event editor.
     pub event_keyword: &'static str,
+    /// Construct keyword opened in the decision category editor.
+    pub decision_category_keyword: &'static str,
     /// Hierarchy groups shown first, in this order.
     pub groups: &'static [GroupInfo],
+    /// Children the Hierarchy offers "+ New …" for under their parent.
+    pub children: &'static [ChildInfo],
+}
+
+/// A kind of nested declaration added from the Hierarchy ("+ New
+/// decision" under a decision category).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChildInfo {
+    /// Keyword of the parent declaration.
+    pub parent: &'static str,
+    pub keyword: &'static str,
+    /// Singular, for "New <noun>".
+    pub noun: &'static str,
+    /// Text of the new declaration; `{name}` is replaced.
+    pub template: &'static str,
 }
 
 /// A Hierarchy group for one construct keyword.
@@ -44,7 +61,9 @@ impl StudioPackInfo {
         game_name: "the game",
         focus_tree_keyword: "",
         event_keyword: "",
+        decision_category_keyword: "",
         groups: &[],
+        children: &[],
     };
 }
 
@@ -90,6 +109,11 @@ const NEW_DECISION_CATEGORY: &str = "decisionCategory {name} {
     }
 }";
 
+const NEW_DECISION: &str = "decision {name} {
+    name = \"{name}\"
+    cost = 25
+}";
+
 const NEW_CHARACTER: &str = "character {name} {
     name = \"{name}\"
     advisor {
@@ -102,6 +126,13 @@ static INFO: &[StudioPackInfo] = &[StudioPackInfo {
     game_name: "Hearts of Iron IV",
     focus_tree_keyword: "focusTree",
     event_keyword: "event",
+    decision_category_keyword: "decisionCategory",
+    children: &[ChildInfo {
+        parent: "decisionCategory",
+        keyword: "decision",
+        noun: "decision",
+        template: NEW_DECISION,
+    }],
     groups: &[
         GroupInfo {
             keyword: "focusTree",

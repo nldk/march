@@ -5,7 +5,7 @@
 use crate::actions::Action;
 use crate::icons;
 use crate::kit;
-use crate::packs::StudioPackInfo;
+use crate::packs::{ChildInfo, StudioPackInfo};
 use crate::seams::Workspace;
 use egui::{RichText, Ui};
 use march_edit::{DeclInfo, DeclPath, EditOp};
@@ -298,7 +298,16 @@ pub fn ui(
                 map_group_ui(ui, st, selection, map, actions);
             }
             for group in &groups {
-                group_ui(ui, st, ws, selection, group, &children, actions);
+                group_ui(
+                    ui,
+                    st,
+                    ws,
+                    selection,
+                    group,
+                    &children,
+                    info.children,
+                    actions,
+                );
             }
             files_ui(ui, st, ws, selection, actions);
         });
@@ -340,6 +349,7 @@ fn group_ui(
     selection: &Selection,
     group: &HierarchyGroup,
     children: &Children,
+    child_kinds: &[ChildInfo],
     actions: &mut Vec<Action>,
 ) {
     let resp = header(
@@ -399,10 +409,25 @@ fn group_ui(
             &d.name
         };
         let kids = children.get(&d.path).map_or(&[][..], Vec::as_slice);
+        // "+ New decision" under a decision category.
+        let new_child = child_kinds
+            .iter()
+            .find(|c| c.parent == d.keyword && !d.read_only)
+            .map(|c| Action::NewChild {
+                parent: d.path.clone(),
+                keyword: c.keyword.to_owned(),
+                noun: c.noun.to_owned(),
+                template: c.template.to_owned(),
+            });
+        let child_noun = child_kinds
+            .iter()
+            .find(|c| c.parent == d.keyword)
+            .map_or("", |c| c.noun);
+        let expandable = !kids.is_empty() || new_child.is_some();
         let filter = st.filter.trim().to_owned();
         let selected_inside = matches!(selection, Selection::Decl(s)
             if s.file == d.path.file && s.segments.len() > 1 && s.segments[0] == d.path.segments[0]);
-        let open = !kids.is_empty()
+        let open = expandable
             && (st.expanded.contains(&d.path)
                 || selected_inside
                 || (!filter.is_empty() && !matches(d, &filter)));
@@ -422,7 +447,7 @@ fn group_ui(
             egui::pos2(r.rect.left() + 14.0, r.rect.center().y),
             egui::vec2(18.0, r.rect.height()),
         );
-        if !kids.is_empty() {
+        if expandable {
             let colour = if caret_rect.contains(ui.ctx().pointer_hover_pos().unwrap_or_default()) {
                 ui.visuals().strong_text_color()
             } else {
@@ -454,7 +479,7 @@ fn group_ui(
                 ""
             }
         ));
-        if r.clicked() && on_caret && !kids.is_empty() {
+        if r.clicked() && on_caret && expandable {
             if open {
                 st.expanded.remove(&d.path);
                 if selected_inside {
@@ -528,6 +553,22 @@ fn group_ui(
                     }
                 });
             }
+            if let Some(new) = &new_child
+                && filter.is_empty()
+            {
+                ui.horizontal(|ui| {
+                    ui.add_space(44.0);
+                    if ui
+                        .link(
+                            RichText::new(format!("{} New {child_noun}", icons::PLUS))
+                                .color(kit::weak(ui)),
+                        )
+                        .clicked()
+                    {
+                        actions.push(new.clone());
+                    }
+                });
+            }
         }
         r.context_menu(|ui| {
             if ui
@@ -552,6 +593,13 @@ fn group_ui(
                         icons::PLUS,
                         group.new.as_ref().unwrap().0
                     ))
+                    .clicked()
+            {
+                actions.push(new.clone());
+            }
+            if let Some(new) = &new_child
+                && ui
+                    .button(format!("{}  New {child_noun}…", icons::PLUS))
                     .clicked()
             {
                 actions.push(new.clone());

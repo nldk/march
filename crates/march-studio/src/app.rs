@@ -785,12 +785,18 @@ impl Studio {
                 } else {
                     let op = EditOp::AddDecl {
                         file: prompt.file.clone(),
-                        parent: None,
+                        parent: prompt.parent.clone(),
                         text: prompt.template.replace("{name}", &name),
                     };
+                    let mut segments = prompt
+                        .parent
+                        .as_ref()
+                        .map(|p| p.segments.clone())
+                        .unwrap_or_default();
+                    segments.push((prompt.keyword.clone(), name));
                     let decl = DeclPath {
                         file: prompt.file.clone(),
-                        segments: vec![(prompt.keyword.clone(), name)],
+                        segments,
                     };
                     match p.ws.apply(op) {
                         Ok(()) => {
@@ -901,6 +907,8 @@ impl Studio {
                     Some(SceneKind::FocusTree)
                 } else if top_keyword == p.info.event_keyword {
                     Some(SceneKind::Event)
+                } else if top_keyword == p.info.decision_category_keyword {
+                    Some(SceneKind::DecisionCategory)
                 } else {
                     None
                 };
@@ -956,6 +964,23 @@ impl Studio {
                     noun,
                     template,
                     file,
+                    parent: None,
+                    name: String::new(),
+                    error: None,
+                });
+            }
+            Action::NewChild {
+                parent,
+                keyword,
+                noun,
+                template,
+            } => {
+                p.new_decl = Some(NewDeclPrompt {
+                    keyword,
+                    noun,
+                    template,
+                    file: parent.file.clone(),
+                    parent: Some(parent),
                     name: String::new(),
                     error: None,
                 });

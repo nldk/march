@@ -59,6 +59,7 @@ pub struct Views {
     inspector: Inspector,
     trees: HashMap<DeclPath, march_studio_focus::FocusTreeView>,
     events: HashMap<DeclPath, march_studio_event::EventView>,
+    decisions: HashMap<DeclPath, march_studio_decision::DecisionView>,
     /// Views that panicked, with the message (see `guarded`).
     failed: HashMap<DeclPath, String>,
     inspector_failed: Option<String>,
@@ -113,7 +114,7 @@ impl Views {
         self.inspector_failed = result.err();
     }
 
-    /// The visual editor for `decl` (focus tree or event).
+    /// The visual editor for `decl` (focus tree, event or decision category).
     pub fn scene_ui(
         &mut self,
         ui: &mut egui::Ui,
@@ -125,7 +126,7 @@ impl Views {
             failed_ui(ui, cx.ws, Some(decl), error);
             return;
         }
-        let (trees, events) = (&mut self.trees, &mut self.events);
+        let (trees, events, decisions) = (&mut self.trees, &mut self.events, &mut self.decisions);
         let result = guarded(ui, |ui| {
             let mut sc = cx.studio_ctx();
             match kind {
@@ -137,12 +138,24 @@ impl Views {
                     .entry(decl.clone())
                     .or_insert_with(|| march_studio_event::EventView::new(decl.clone()))
                     .ui(ui, &mut sc),
+                SceneKind::DecisionCategory => decisions
+                    .entry(decl.clone())
+                    .or_insert_with(|| march_studio_decision::DecisionView::new(decl.clone()))
+                    .ui(ui, &mut sc),
                 SceneKind::Code => {}
             }
         });
         if let Err(e) = result {
             self.failed.insert(decl.clone(), e);
         }
+    }
+
+    /// The decision category editor of an open tab.
+    pub fn decision_view(
+        &self,
+        category: &DeclPath,
+    ) -> Option<&march_studio_decision::DecisionView> {
+        self.decisions.get(category)
     }
 
     /// The focus tree editor of an open tab (tests drive its canvas).
@@ -160,6 +173,7 @@ impl Views {
     pub fn forget(&mut self, decl: &DeclPath) {
         self.trees.remove(decl);
         self.events.remove(decl);
+        self.decisions.remove(decl);
         self.failed.remove(decl);
     }
 }

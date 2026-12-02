@@ -2471,6 +2471,7 @@ dependencies = [
  "march-pdx",
  "march-preview",
  "march-project",
+ "march-studio-decision",
  "march-studio-event",
  "march-studio-focus",
  "march-studio-inspector",
