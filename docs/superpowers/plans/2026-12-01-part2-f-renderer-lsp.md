@@ -64,3 +64,8 @@
 
 ### Task 6: Finish
 - [x] README/CHANGELOG notes; `git merge main`; `cargo test --workspace`; `cargo clippy --all-targets -- -D warnings`; `cargo fmt --check`.
+
+### Task 7 (follow-up after merge): homeland labels
+- [x] `march_map::Country::capital: Option<StateId>` (cache format 3); HOI4 reads the start's `capital` from `history/countries` (`country_capitals_from_history`).
+- [x] Homeland = the landmass with the capital, else the most core states, else the largest; a second full label needs core states and ≥ 50 % of the homeland; colonies at least the homeland's size get a smaller (0.5×), lighter (0.55) label after all full ones (`country_label_sits_on_the_capital_landmass`, `without_a_capital_the_core_landmass_is_home`, `a_second_full_label_needs_cores_and_size`).
+- [x] Text no taller than the land is thick; a crowded label is retried at 0.8× down to 8 pt before it is left out (`thin_country_gets_a_smaller_label`, `crowded_label_shrinks_before_it_is_dropped`).

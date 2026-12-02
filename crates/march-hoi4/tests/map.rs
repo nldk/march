@@ -268,6 +268,21 @@ fn flag_prefers_the_ruling_party() {
 }
 
 #[test]
+fn country_capitals_from_history() {
+    let install = fake_install("map-capitals");
+    let dir = install.join("history/countries");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("AAA - Alphaland.txt"),
+        "capital = 2\nset_politics = { ruling_party = fascism }\n1939.1.1 = { capital = 1 }\n",
+    )
+    .unwrap();
+    let (map, _) = load(&install, &common::temp_dir("map-capitals-cache"));
+    assert_eq!(map.country("AAA").unwrap().capital, Some(2), "the start's");
+    assert_eq!(map.country("BBB").unwrap().capital, None, "no history file");
+}
+
+#[test]
 fn countries_and_regions() {
     let install = fake_install("map-countries");
     let (map, _) = load(&install, &common::temp_dir("map-countries-cache"));

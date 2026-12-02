@@ -74,6 +74,7 @@ impl MapSource for Hoi4Map {
             install.join("history/states"),
             install.join("common/country_tags"),
             install.join("common/countries"),
+            install.join("history/countries"),
             install.join("localisation/english"),
         ]
     }
@@ -308,20 +309,31 @@ pub(crate) fn read_continents(path: &Path) -> Vec<String> {
     }
 }
 
+/// The country history files (`history/countries/<TAG> - <Name>.txt`) by
+/// tag.
+fn country_history_files(install: &Path) -> HashMap<String, PathBuf> {
+    let mut out = HashMap::new();
+    for path in files(&install.join("history/countries"), "txt") {
+        let Some(name) = path.file_stem().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        let tag = name
+            .split(['-', ' '])
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_owned();
+        if !tag.is_empty() {
+            out.entry(tag).or_insert(path);
+        }
+    }
+    out
+}
+
 /// The party in power at the start (`set_politics = { ruling_party = … }`
-/// in `history/countries/<TAG> - <Name>.txt`), which picks the flag the
-/// game shows.
+/// in the country's history file), which picks the flag the game shows.
 fn ruling_party(install: &Path, tag: &str) -> Option<String> {
-    let prefix = format!("{tag} ");
-    let file = std::fs::read_dir(install.join("history/countries"))
-        .ok()?
-        .flatten()
-        .map(|e| e.path())
-        .find(|p| {
-            p.file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|n| n.starts_with(&prefix) || n == format!("{tag}.txt"))
-        })?;
+    let file = country_history_files(install).remove(tag)?;
     let nodes = script_of(&file, &mut Vec::new());
     politics(&nodes)
 }
@@ -575,6 +587,7 @@ fn read_countries(install: &Path) -> Vec<Country> {
                 _ => None,
             })
             .collect();
+    let history = country_history_files(install);
     countries(install, &HashMap::new())
         .into_iter()
         .map(|c| {
@@ -587,10 +600,18 @@ fn read_countries(install: &Path) -> Vec<Country> {
                 .copied()
                 .or_else(own)
                 .unwrap_or([128, 128, 128]);
+            let capital = history.get(&c.id).and_then(|f| {
+                script_of(f, &mut Vec::new())
+                    .iter()
+                    .find(|n| n.key == "capital")
+                    .and_then(|n| int(&n.value))
+                    .and_then(|s| u32::try_from(s).ok())
+            });
             Country {
                 tag: c.id,
                 name: String::new(),
                 color,
+                capital,
             }
         })
         .collect()
