@@ -301,5 +301,6 @@ pub(crate) fn load(install: &Path) -> Result<GameData, PackError> {
         objects.insert("Province".to_string(), provinces);
     }
     crate::game_enums::load(install, &loc, &mut objects);
+    crate::army::data::load(install, &mut objects);
     Ok(GameData { version, objects })
 }

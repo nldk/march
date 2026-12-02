@@ -21,6 +21,8 @@ pub enum NameKind {
     IdNumeric,
     IdPrefixed,
     Text,
+    /// `name text optional`: like `Text`, but the name may be left out.
+    TextOptional,
     None,
     /// `name object T`: the name is a value of enum `T` (an object of the
     /// installed game); its game name is the generated ID.

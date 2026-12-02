@@ -92,6 +92,9 @@ pub struct CodegenInput {
     pub default_language: String,
     /// Other languages (track F's CSV import).
     pub translations: Vec<Translation>,
+    /// Facts about the build passed on to lowering hooks
+    /// (`LoweringInput::build`).
+    pub build: march_ir::BuildContext,
 }
 
 impl Default for CodegenInput {
@@ -105,6 +108,7 @@ impl Default for CodegenInput {
             loc: Vec::new(),
             default_language: "english".into(),
             translations: Vec::new(),
+            build: march_ir::BuildContext::default(),
         }
     }
 }

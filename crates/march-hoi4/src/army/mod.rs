@@ -1,0 +1,9 @@
+//! Starting armies (Studio part 4, track C): the `army` language
+//! (packs/hoi4/lib/army.march) lowered to the game's order-of-battle
+//! files, the game data it is checked against, and reading / importing the
+//! game's own armies. Spec: docs/superpowers/specs/2026-12-02-march-studio-part4-setup-design.md §3, §7.
+
+pub mod data;
+pub mod lower;
+
+pub use lower::{ArmyCx, ArmyLowered, OOB_KEYS, lower_army, oob_name};

@@ -4,6 +4,7 @@
 //! provides; this crate is the Rust part of the HOI4 pack whose data and
 //! MARCH code live in `packs/hoi4/`.
 
+pub mod army;
 mod assets;
 mod bonus;
 mod character;
@@ -168,8 +169,9 @@ impl GamePack for Hoi4Pack {
             "extendCategory" => Some(&decision::ExtendCategoryHook),
             "character" => Some(&character::CharacterHook),
             "trait" => Some(&traits::TraitHook),
+            "army" => Some(&army::lower::ArmyHook),
             "option" | "focus" | "test" | "expect" | "decision" | "characterRole" | "flag"
-            | "bonus" => Some(&event::ChildHook),
+            | "bonus" | "armyPart" => Some(&event::ChildHook),
             _ => None,
         }
     }

@@ -721,7 +721,10 @@ fn attributes(
         count > 0,
         |ui| {
             let args = |n: &str| view.attr(n).map(|a| a.args.clone().unwrap_or_default());
-            if schema.name != NameKind::None && schema.name != NameKind::Text {
+            if !matches!(
+                schema.name,
+                NameKind::None | NameKind::Text | NameKind::TextOptional
+            ) {
                 field_row(
                     ui,
                     "Pinned ID",

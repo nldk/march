@@ -146,6 +146,7 @@ impl<'a> Checker<'a> {
                         SchemaName::IdNumeric => NameKind::IdNumeric,
                         SchemaName::IdPrefixed => NameKind::IdPrefixed,
                         SchemaName::Text => NameKind::Text,
+                        SchemaName::TextOptional => NameKind::TextOptional,
                         SchemaName::None => NameKind::None,
                         SchemaName::Object(t) => {
                             if !self.is_enum_type(&t.text) {

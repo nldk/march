@@ -190,6 +190,22 @@ impl<'a> Checker<'a> {
                 });
                 id
             }
+            NameKind::TextOptional => {
+                let id = format!(
+                    "{}.{kw}{n}",
+                    parent_id
+                        .clone()
+                        .unwrap_or_else(|| self.mod_id().to_owned())
+                );
+                if let Some((text, nspan)) = &name {
+                    loc.push(IrLoc {
+                        key: id.clone(),
+                        text: text.clone(),
+                        span: *nspan,
+                    });
+                }
+                id
+            }
             NameKind::None => {
                 if let Some((_, nspan)) = &name {
                     self.error(codes::NOT_ALLOWED, format!("`{kw}` takes no name"), *nspan);
@@ -568,7 +584,7 @@ impl<'a> Checker<'a> {
                 let unnamed_child = acc.info.child(&name.text).is_some()
                     && self
                         .resolve_construct(&name.text)
-                        .is_some_and(|i| i.schema.name == NameKind::None);
+                        .is_some_and(|i| matches!(i.schema.name, NameKind::None | NameKind::TextOptional));
                 if unnamed_child {
                     let g = GenericDecl {
                         public: false,

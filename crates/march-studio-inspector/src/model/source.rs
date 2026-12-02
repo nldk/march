@@ -186,7 +186,12 @@ impl Doc {
     pub fn parse_with(text: &str, schemas: &Schemas) -> Result<Arc<Doc>, SourceError> {
         let mut child_keywords: Vec<String> = schemas
             .values()
-            .filter(|s| s.name == march_ir::construct::NameKind::None)
+            .filter(|s| {
+                matches!(
+                    s.name,
+                    march_ir::construct::NameKind::None | march_ir::construct::NameKind::TextOptional
+                )
+            })
             .map(|s| s.keyword.clone())
             .collect();
         child_keywords.sort();

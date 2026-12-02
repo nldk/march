@@ -404,7 +404,12 @@ impl Parser<'_> {
                         return Err(());
                     }
                 } else if self.is_word("text") {
-                    SchemaName::Text
+                    self.bump();
+                    if self.is_word("optional") && !self.nl_before() {
+                        self.bump();
+                        return Ok(SchemaEntryKind::Name(SchemaName::TextOptional));
+                    }
+                    return Ok(SchemaEntryKind::Name(SchemaName::Text));
                 } else if self.is_word("none") {
                     SchemaName::None
                 } else if self.is_word("object") {

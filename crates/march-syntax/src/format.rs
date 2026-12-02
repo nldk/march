@@ -561,6 +561,7 @@ impl<'a> Formatter<'a> {
                 SchemaName::IdNumeric => "name id numeric".into(),
                 SchemaName::IdPrefixed => "name id prefixed".into(),
                 SchemaName::Text => "name text".into(),
+                SchemaName::TextOptional => "name text optional".into(),
                 SchemaName::None => "name none".into(),
                 SchemaName::Object(t) => format!("name object {}", t.text),
             },

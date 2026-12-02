@@ -223,6 +223,9 @@ pub enum SchemaName {
     IdNumeric,
     IdPrefixed,
     Text,
+    /// `name text optional`: display text that may be left out
+    /// (`division "1e" { }` or `division { }`).
+    TextOptional,
     None,
     /// `name object T`: the name is a value of the enum `T` (a game
     /// object, `political_actions`), used as the generated ID.
