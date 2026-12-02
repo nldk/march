@@ -4,6 +4,7 @@
 
 pub mod camera;
 pub mod card;
+pub mod flags;
 pub mod gpu;
 pub mod labels;
 pub mod load;
@@ -12,10 +13,12 @@ pub mod modes;
 pub mod pick;
 pub mod picker;
 pub mod scene;
+pub mod smooth;
 pub mod style;
 mod view;
 
 pub use camera::MapCamera;
+pub use flags::FlagSource;
 pub use gpu::{init, init_with, is_initialised, renderer_ready};
 pub use load::{Loaded, MapSpec, Unavailable};
 pub use modes::{Legend, MapMode};

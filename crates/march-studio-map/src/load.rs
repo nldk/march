@@ -65,13 +65,24 @@ impl MapSpec {
     /// pack's detection, the cache in `$MARCH_CACHE_DIR/packs/<pack>` or
     /// the user cache folder.
     pub fn from_pack(pack: Arc<dyn GamePack>) -> Result<MapSpec, Unavailable> {
-        if pack.map_source().is_none() {
-            return Err(Unavailable::no_map_support());
-        }
         let install = std::env::var_os("MARCH_GAME_DIR")
             .filter(|d| !d.is_empty())
             .map(PathBuf::from)
-            .or_else(|| pack.detect_install())
+            .or_else(|| pack.detect_install());
+        MapSpec::with_install(pack, install)
+    }
+
+    /// The map of `pack`'s game installed at `install` (the folder the
+    /// host already found, e.g. from its settings); the cache as in
+    /// [`MapSpec::from_pack`].
+    pub fn with_install(
+        pack: Arc<dyn GamePack>,
+        install: Option<PathBuf>,
+    ) -> Result<MapSpec, Unavailable> {
+        if pack.map_source().is_none() {
+            return Err(Unavailable::no_map_support());
+        }
+        let install = install
             .filter(|d| d.is_dir())
             .ok_or_else(Unavailable::no_install)?;
         let cache = std::env::var_os("MARCH_CACHE_DIR")
@@ -89,6 +100,14 @@ impl MapSpec {
             install,
             cache,
         })
+    }
+
+    /// Where the map's country flags come from.
+    pub fn flags(&self) -> crate::flags::FlagSource {
+        crate::flags::FlagSource {
+            pack: self.pack.clone(),
+            install: self.install.clone(),
+        }
     }
 
     /// Loads the map (cached) and the game's look images.

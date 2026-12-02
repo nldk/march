@@ -29,10 +29,37 @@ count and depth format when they are not eframe's defaults (1, none).
   (strategic regions, continents) < country < coast, widths and fades by
   zoom. Selection is a tinted fill and an accent outline; the hovered state
   is lightened.
+- Zoomed in (from `smooth::SMOOTH_ZOOM` = 4 screen pixels per map pixel)
+  shapes are smoothed instead: each nearby province's indicator is
+  filtered with a Mitchell–Netravali cubic over the 4×4 pixels around the
+  point, the largest wins, and the gradient gives the distance to each
+  border, so borders are curves with exact anti-aliasing rather than pixel
+  stairs (one-pixel islands keep their pixel). `smooth.rs` is the CPU
+  mirror; hover picking (`pick::pick_drawn`) uses it so what is picked is
+  what is drawn. Rivers get a cubic B-spline of the river mask there too.
+- A dropped `MapView` frees its uniform buffer and lookup textures in
+  every renderer set up with `init` (and the map's raster and look
+  textures once no view shows them).
 - The game look (`MapSource::look`): land colour map with relief from the
   height map, water colour map darkened with depth, a smooth river mask;
   mode colours blend over it (`MapMode::look_blend`). Decoded on the
   loading thread; toggled in the toolbar.
+- Country names: the full label sits on the country's homeland, the
+  connected landmass holding its capital (`Country::capital`, from the
+  game's country history; else the piece with the most core states, else
+  the largest). Another piece gets a full label only when it holds core
+  states and is at least half the homeland (a split country); a colony at
+  least the homeland's size gets a smaller, lighter label after every full
+  one, where there is room. Labels are turned along the piece's main axis
+  (pixel covariance, at most ±0.6 rad) and gently bent with it, drawn
+  glyph by glyph, no taller than the land is thick; a crowded label is
+  tried smaller (down to 8 pt) before it is left out. Labels never
+  overlap (turned boxes, separating axes). State names stay level.
+- Flags in the hover card and the political legend are the pack's
+  `Visuals::country_flag` (HOI4: the start's ruling party, then the plain
+  flag), decoded once per tag; set by `load`, or
+  `MapView::set_flag_source(spec.flags())` for a view of a map loaded
+  elsewhere. Without one the country's colour swatch shows.
 - Labels, mode markers (supply hubs, railways, victory points), toolbar,
   legend and hover card are egui shapes on top. Hover and click use the CPU
   raster (`pick`), never GPU readback; land smaller than 10 points on
