@@ -2471,6 +2471,7 @@ dependencies = [
  "march-pdx",
  "march-preview",
  "march-project",
+ "march-studio-character",
  "march-studio-event",
  "march-studio-focus",
  "march-studio-inspector",
@@ -2491,14 +2492,22 @@ name = "march-studio-character"
 version = "0.1.0"
 dependencies = [
  "egui",
+ "egui_kittest",
+ "image",
+ "march-build",
  "march-diagnostics",
+ "march-driver",
  "march-edit",
  "march-gamepack",
+ "march-hoi4",
  "march-ir",
+ "march-project",
  "march-sema",
+ "march-studio-event",
  "march-studio-inspector",
  "march-studio-ui",
  "march-syntax",
+ "tempfile",
 ]
 
 [[package]]

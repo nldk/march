@@ -160,6 +160,28 @@ effects; decision categories list their decisions; characters list their
 roles (country leader, advisor, corps commander, …), each expandable in
 the Inspector and in the Hierarchy.
 
+### The character editor
+
+Double-click a character (or one of its roles) to open it as a card like
+the game shows it: the portrait, the name, each role with its key values
+(ideology; slot and cost; skills) and traits. Click the name to rename,
+click a role to select it for the Inspector.
+
+- **Portrait**: click it to choose one of the game's portraits (search by
+  name), or drop a PNG anywhere on the editor (or give its path in the
+  picker): it is copied to `icons/portraits/` and referenced by its file
+  name (`portrait = leopold`); the build turns it into a sprite. A missing
+  portrait shows a placeholder.
+- **Roles** are switches: turning one on adds it with the values it needs,
+  off removes it. Each role's settings (ideology, slot, cost, skills, AI
+  weight) and **traits** sit under its switch; **+ Add trait** only offers
+  traits that role can have (a navy trait is never offered to a general),
+  your own trait declarations first.
+- **At game start**: recruited by its country when a new game starts, and
+  party leader at start (needs a country and a country leader role).
+- **Recruited by and used in** lists every effect and condition naming the
+  character, each a link to it.
+
 ## Saving
 
 Edits stay in the Studio until you save: **Ctrl+S** saves the current

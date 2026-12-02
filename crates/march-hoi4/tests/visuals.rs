@@ -193,6 +193,78 @@ fn real_install_lists_event_pictures() {
     assert!(pics.contains(&"report_event_generic_read_write".to_owned()));
 }
 
+/// The character card follows the game's large portraits (156 × 210,
+/// `gfx/leaders/*`) and names the character construct's fields and roles.
+#[test]
+fn hoi4_character_card_template() {
+    let pack = Hoi4Pack::bundled().unwrap();
+    let v = pack.visuals().unwrap();
+    let t = v.character_card().expect("character card");
+    assert_eq!(t.construct, "character");
+    assert_eq!(t.portrait, [156.0, 210.0]);
+    assert_eq!(
+        (t.name_field.as_str(), t.portrait_field.as_str()),
+        ("name", "portrait")
+    );
+    assert_eq!(t.portrait_icons.as_deref(), Some("portraits"));
+    let roles: Vec<&str> = t.roles.iter().map(|r| r.keyword.as_str()).collect();
+    assert_eq!(
+        roles,
+        [
+            "countryLeader",
+            "advisor",
+            "corpsCommander",
+            "fieldMarshal",
+            "navyLeader"
+        ]
+    );
+    assert!(
+        t.roles
+            .iter()
+            .all(|r| r.traits_field.as_deref() == Some("traits"))
+    );
+    assert_eq!(
+        v.sprite_name("character", "portrait", "portrait_BEL_x"),
+        "GFX_portrait_BEL_x"
+    );
+    // Every role and field the card names exists in the pack's character
+    // construct (packs/hoi4/lib/character.march).
+    let lib = fs::read_to_string(pack.lib_dir().join("character.march")).unwrap();
+    for r in &t.roles {
+        assert!(
+            lib.contains(&format!("construct {} {{", r.keyword)),
+            "{}",
+            r.keyword
+        );
+        for f in &r.summary {
+            assert!(lib.contains(&format!("field {f}:")), "{f}");
+        }
+    }
+}
+
+#[test]
+fn hoi4_portrait_catalog_lists_large_leader_portraits() {
+    let tmp = tempfile::tempdir().unwrap();
+    let interface = tmp.path().join("interface");
+    fs::create_dir_all(&interface).unwrap();
+    fs::write(
+        interface.join("_leader_portraits.gfx"),
+        "spriteTypes = {\n\
+         spriteType = { name = GFX_portrait_BEL_a texturefile = \"gfx/leaders/BEL/a.dds\" }\n\
+         spriteType = { name = GFX_portrait_BEL_a_small texturefile = \"gfx/leaders/BEL/a_small.dds\" }\n\
+         spriteType = { name = \"GFX_idea_x\" texturefile = \"gfx/interface/ideas/x.dds\" }\n\
+         spriteType = { name = GFX_portrait_unknown texturefile = \"gfx/leaders/leader_unknown.dds\" }\n}\n",
+    )
+    .unwrap();
+    let pack = Hoi4Pack::bundled().unwrap();
+    assert_eq!(
+        pack.visuals()
+            .unwrap()
+            .sprite_catalog("character", "portrait", Some(tmp.path())),
+        ["portrait_BEL_a", "portrait_unknown"]
+    );
+}
+
 /// Fields, clauses and blocks of the bundled construct `keyword` in `file`.
 fn construct_items(file: &str, keyword: &str) -> Vec<String> {
     let path = Hoi4Pack::bundled_root().join(file);
