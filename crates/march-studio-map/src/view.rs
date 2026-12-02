@@ -604,13 +604,7 @@ impl MapView {
             && !resp.dragged()
             && let Some(card) = hover_card(self.scene.as_ref().expect("ready"), self.mode, p)
         {
-            let map = &self.scene.as_ref().expect("ready").map;
-            let owner = map
-                .state_of(p)
-                .and_then(|s| map.state(s))
-                .and_then(|s| s.owner.clone());
-            let flag = owner.and_then(|tag| self.flags.get(ui.ctx(), &tag));
-            self.hover_card_ui(ui, rect, pos, &card, flag.as_ref(), &theme, &style);
+            self.hover_card_ui(ui, rect, pos, &card, &theme, &style);
         }
     }
 
@@ -1261,15 +1255,22 @@ impl MapView {
     }
 
     fn hover_card_ui(
-        &self,
+        &mut self,
         ui: &mut Ui,
         rect: Rect,
         pointer: Pos2,
         card: &HoverCard,
-        flag: Option<&egui::TextureHandle>,
         theme: &Theme,
         style: &MapStyle,
     ) {
+        // The hovered province's owner's flag.
+        let owner = self.scene.as_ref().and_then(|scene| {
+            let map = &scene.map;
+            let state = map.state(map.state_of(self.hovered?)?)?;
+            state.owner.clone()
+        });
+        let flag = owner.and_then(|tag| self.flags.get(ui.ctx(), &tag));
+        let flag = flag.as_ref();
         let p = &theme.palette;
         let width = 260.0;
         let mut pos = pointer + vec2(18.0, 18.0);
