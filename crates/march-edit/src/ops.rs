@@ -445,10 +445,8 @@ impl<'a> Ctx<'a> {
     /// End of `d`'s header up to (without) its clause `n`.
     fn header_end_before(d: &GenericDecl, n: usize) -> u32 {
         let mut end = d.keyword.span.end;
-        match &d.name {
-            Some(march_syntax::ast::DeclName::Ident(i)) => end = end.max(i.span.end),
-            Some(march_syntax::ast::DeclName::Str(s)) => end = end.max(s.span.end),
-            None => {}
+        if let Some(n) = &d.name {
+            end = end.max(n.span().end);
         }
         if let Some(fc) = &d.for_clause {
             end = end.max(fc.span.end);

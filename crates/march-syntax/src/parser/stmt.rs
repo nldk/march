@@ -56,6 +56,7 @@ impl Parser<'_> {
                 self.nth(1).kind,
                 TokenKind::Ident(_)
                     | TokenKind::Str(_)
+                    | TokenKind::Date(..)
                     | TokenKind::Kw(Keyword::For)
                     | TokenKind::LBrace
             )

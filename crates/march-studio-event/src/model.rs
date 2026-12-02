@@ -115,14 +115,15 @@ fn decl_name(d: &GenericDecl, src: &str) -> Option<String> {
     match d.name.as_ref()? {
         DeclName::Ident(i) => Some(i.text.clone()),
         DeclName::Str(s) => Some(str_text(s, src)),
+        DeclName::Object(e) => src
+            .get(e.span.start as usize..e.span.end as usize)
+            .map(str::to_owned),
     }
 }
 
 fn name_span(d: &GenericDecl) -> Option<(u32, u32)> {
-    match d.name.as_ref()? {
-        DeclName::Ident(i) => Some((i.span.start, i.span.end)),
-        DeclName::Str(s) => Some((s.span.start, s.span.end)),
-    }
+    let n = d.name.as_ref()?;
+    Some((n.span().start, n.span().end))
 }
 
 /// Source between the braces of `d`'s body.

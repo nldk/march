@@ -53,6 +53,7 @@ impl LoweringHook for SpiritHook {
                 nodes: vec![block("ideas", vec![block(category, vec![block(id, body)])])],
             }],
             loc: name_and_desc(input, decl),
+            ..Default::default()
         })
     }
 }

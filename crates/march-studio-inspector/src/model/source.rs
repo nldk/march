@@ -346,6 +346,7 @@ impl<'a> Walker<'_, 'a, '_> {
         let name = match &d.name {
             Some(DeclName::Ident(i)) => i.text.clone(),
             Some(DeclName::Str(s)) => str_name(self.text, s),
+            Some(DeclName::Object(e)) => slice(self.text, e.span).to_owned(),
             None => String::new(),
         };
         let node = Node::Decl {
@@ -593,6 +594,7 @@ fn describe(text: &str, node: Node, schemas: &Schemas) -> DeclView {
                     v.name = str_name(text, s);
                     v.name_is_str = true;
                 }
+                Some(DeclName::Object(e)) => v.name = slice(text, e.span).to_owned(),
                 None => {}
             }
             if let Some(f) = &decl.for_clause {

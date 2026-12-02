@@ -1,0 +1,58 @@
+# Starting positions (packs/hoi4/lib/setup.march): the game objects a
+# country or state setup names. Values are read from the installed game
+# (`GameData::objects`, crates/march-hoi4/src/game_enums.rs), named as in
+# the game files; without the game any name is accepted with W0301.
+
+# Ideologies (top-level keys of `ideologies` in common/ideologies:
+# `democratic`, `fascism`, …): ruling parties and popularities.
+[[enum]]
+name = "PartyIdeology"
+objects = "PartyIdeology"
+
+# Ideas of common/ideas (every category), and the mod's `spirit`s.
+[[enum]]
+name = "StartSpirit"
+objects = "Idea"
+declared = { kind = "Idea" }
+
+# Technologies of common/technologies.
+[[enum]]
+name = "Technology"
+objects = "Technology"
+
+# Characters of common/characters, and the mod's `character`s.
+[[enum]]
+name = "StartCharacter"
+objects = "Character"
+declared = { kind = "Character" }
+
+# State categories of common/state_category (`city`, `metropolis`, …).
+[[enum]]
+name = "StateCategory"
+objects = "StateCategory"
+
+# Buildings of common/buildings (`infrastructure`, `arms_factory`, …).
+[[enum]]
+name = "Building"
+objects = "Building"
+
+# Resources of common/resources (`steel`, `oil`, …).
+[[enum]]
+name = "Resource"
+objects = "Resource"
+
+# Faction templates of common/factions/templates.
+[[enum]]
+name = "FactionTemplate"
+objects = "FactionTemplate"
+
+# Subject levels of common/autonomous_states (`autonomy_puppet`, …).
+[[enum]]
+name = "AutonomyLevel"
+objects = "AutonomyLevel"
+
+# DLC names as `has_dlc` takes them (dlc_metadata/dlc_info:
+# `"By Blood Alone"`), for `withDlc` / `withoutDlc`.
+[[enum]]
+name = "Dlc"
+objects = "Dlc"

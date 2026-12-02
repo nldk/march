@@ -37,6 +37,8 @@ pub enum Type {
     Fixed(UnitKind),
     String,
     Ident,
+    /// A game date, `1936.1.1` (written as it is).
+    Date,
     /// Game pack scope type, e.g. `Country`.
     Scope(String),
     /// Game pack enum, e.g. `Ideology`.
@@ -70,6 +72,7 @@ impl fmt::Display for Type {
             Type::Fixed(_) => f.write_str("Fixed"),
             Type::String => f.write_str("String"),
             Type::Ident => f.write_str("Ident"),
+            Type::Date => f.write_str("Date"),
             Type::Scope(n) | Type::Enum(n) | Type::Ref(n) | Type::Class(n) => f.write_str(n),
             Type::List(t) => write!(f, "List<{t}>"),
             Type::Unit => f.write_str("()"),

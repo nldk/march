@@ -321,6 +321,7 @@ fn sections(
             march_ir::construct::BlockCtx::Effect => icon::LIGHTNING,
             march_ir::construct::BlockCtx::Trigger => icon::CHECK,
             march_ir::construct::BlockCtx::Modifier => icon::GAUGE,
+            march_ir::construct::BlockCtx::Map => icon::LIST_BULLETS,
         };
         section(
             ui,

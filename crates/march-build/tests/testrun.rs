@@ -41,6 +41,7 @@ impl LoweringHook for Runner {
                 )],
             }],
             loc: Vec::new(),
+            ..Default::default()
         })
     }
 }

@@ -31,6 +31,10 @@ pub struct ConstructInfo {
     pub children: Vec<String>,
     pub body: Option<String>,
     pub defines: Option<String>,
+    /// `name object T`: `T` (`Country`, `State` for the two `setup`s).
+    pub name_object: Option<String>,
+    /// `section kw: T`: (kw, T).
+    pub sections: Vec<(String, String)>,
 }
 
 impl PackInfo {
@@ -61,6 +65,48 @@ impl PackInfo {
 
     pub fn construct(&self, keyword: &str) -> Option<&ConstructInfo> {
         self.constructs.iter().find(|c| c.keyword == keyword)
+    }
+
+    /// The construct of `keyword` whose `name object` type is
+    /// `name_type` (an overloaded keyword such as `setup`), else the first.
+    pub fn construct_named(&self, keyword: &str, name_type: &str) -> Option<&ConstructInfo> {
+        self.constructs
+            .iter()
+            .find(|c| c.keyword == keyword && c.name_object.as_deref() == Some(name_type))
+            .or_else(|| self.construct(keyword))
+    }
+
+    /// The construct a declaration uses: for an overloaded keyword, the
+    /// one whose `name object` type its name looks like (`setup State(6)`,
+    /// `setup Brabant` → `State`; `setup BEL` → `Country`).
+    pub fn construct_of(&self, d: &ast::GenericDecl) -> Option<&ConstructInfo> {
+        let kw = d.keyword.text.as_str();
+        let overloaded = self.constructs.iter().filter(|c| c.keyword == kw).count() > 1;
+        if !overloaded {
+            return self.construct(kw);
+        }
+        let ty = match &d.name {
+            Some(ast::DeclName::Object(e)) => match &e.kind {
+                ast::ExprKind::Call { callee, .. } => match &callee.kind {
+                    ast::ExprKind::Path(p) if p.len() == 1 => p[0].text.clone(),
+                    _ => String::new(),
+                },
+                ast::ExprKind::Date { .. } => "Date".into(),
+                _ => String::new(),
+            },
+            // A country tag: up to three letters or digits, upper case.
+            Some(ast::DeclName::Ident(i))
+                if i.text.len() <= 3
+                    && i.text
+                        .chars()
+                        .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit()) =>
+            {
+                "Country".into()
+            }
+            Some(ast::DeclName::Ident(_)) => "State".into(),
+            _ => String::new(),
+        };
+        self.construct_named(kw, &ty)
     }
 }
 
@@ -110,6 +156,8 @@ fn construct_info(c: &ast::ConstructDecl, doc: String) -> ConstructInfo {
         children: Vec::new(),
         body: None,
         defines: None,
+        name_object: None,
+        sections: Vec::new(),
     };
     for e in &c.entries {
         match &e.kind {
@@ -130,6 +178,9 @@ fn construct_info(c: &ast::ConstructDecl, doc: String) -> ConstructInfo {
                     Context::Effect => "effect".to_owned(),
                     Context::Trigger => "trigger".to_owned(),
                     Context::Modifier => "modifier".to_owned(),
+                    Context::Map(key, value) => {
+                        format!("map {} -> {}", type_text(key), type_text(value))
+                    }
                 };
                 if let Some(s) = scope {
                     k.push_str(&format!(" in {}", type_text(s)));
@@ -138,17 +189,24 @@ fn construct_info(c: &ast::ConstructDecl, doc: String) -> ConstructInfo {
             }
             SchemaEntryKind::Child { keyword, .. } => info.children.push(keyword.text.clone()),
             SchemaEntryKind::Body(b) => {
-                info.body = Some(
-                    match b {
-                        BodyContext::Effect => "effect",
-                        BodyContext::Trigger => "trigger",
-                        BodyContext::Decls => "decls",
-                        BodyContext::None => "none",
+                info.body = Some(match b {
+                    BodyContext::Effect => "effect".to_owned(),
+                    BodyContext::Trigger => "trigger".to_owned(),
+                    BodyContext::Decls => "decls".to_owned(),
+                    BodyContext::None => "none".to_owned(),
+                    BodyContext::Patch => "patch".to_owned(),
+                    BodyContext::Map(key, value) => {
+                        format!("map {} -> {}", type_text(key), type_text(value))
                     }
-                    .to_owned(),
-                );
+                });
             }
             SchemaEntryKind::Defines(d) => info.defines = Some(d.text.clone()),
+            SchemaEntryKind::Name(ast::SchemaName::Object(t)) => {
+                info.name_object = Some(t.text.clone());
+            }
+            SchemaEntryKind::Section { keyword, ty } => {
+                info.sections.push((keyword.text.clone(), type_text(ty)));
+            }
             SchemaEntryKind::Name(_)
             | SchemaEntryKind::Layout
             | SchemaEntryKind::Lower(_)
@@ -162,6 +220,9 @@ impl ConstructInfo {
     /// Markdown summary for hover and completion docs.
     pub fn markdown(&self) -> String {
         let mut head = format!("construct {}", self.keyword);
+        if let Some(t) = &self.name_object {
+            head.push_str(&format!(" <{t}>"));
+        }
         if !self.for_text.is_empty() {
             head.push(' ');
             head.push_str(&self.for_text);
@@ -186,6 +247,9 @@ impl ConstructInfo {
         }
         for c in &self.children {
             entries.push(format!("- child `{c}`"));
+        }
+        for (s, t) in &self.sections {
+            entries.push(format!("- section `{s} <{t}> {{ }}` (the same entries)"));
         }
         if let Some(b) = &self.body {
             entries.push(format!("- body: {b}"));
