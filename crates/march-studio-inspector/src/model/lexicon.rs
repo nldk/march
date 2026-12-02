@@ -14,6 +14,8 @@ pub struct Lexicon {
     values: HashSet<String>,
     iterators: HashSet<String>,
     modifiers: HashSet<String>,
+    /// Links to other scopes (`owner`, `controller`, `capital`).
+    links: HashSet<String>,
 }
 
 impl Lexicon {
@@ -39,6 +41,7 @@ impl Lexicon {
                 .iter()
                 .map(|m| m.march_name.clone())
                 .collect(),
+            links: data.links.iter().map(|l| l.march_name.clone()).collect(),
         }
     }
     pub fn is_property(&self, n: &str) -> bool {
@@ -50,6 +53,11 @@ impl Lexicon {
     /// A property or game value: readable in a comparison.
     pub fn is_readable(&self, n: &str) -> bool {
         self.properties.contains(n) || self.values.contains(n)
+    }
+    /// A scope word: `root`, `from`, `prev`, `this`, or a link
+    /// (`controller`, `owner`).
+    pub fn is_scope_word(&self, n: &str) -> bool {
+        matches!(n, "root" | "from" | "prev" | "this") || self.links.contains(n)
     }
     pub fn is_effect(&self, n: &str) -> bool {
         self.effects.contains(n)

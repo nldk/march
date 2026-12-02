@@ -1489,6 +1489,56 @@ fn cond_ui(
                 act = row_actions(ui, first, last, true);
             });
         }
+        Cond::SameScope { left, op, right } => {
+            // "From › Controller  is  Root" (or a country / state, with the
+            // map button).
+            ui.horizontal_wrapped(|ui| {
+                row_icon(ui, icon::CROSSHAIR);
+                let path_chips = |ui: &mut Ui, parts: &[&str]| {
+                    for (k, part) in parts.iter().enumerate() {
+                        if k > 0 {
+                            ui.label(RichText::new(icon::CARET_RIGHT).color(pal.weak).size(11.0));
+                        }
+                        chip(ui, &link_label(le.data, part), false);
+                    }
+                };
+                let parts: Vec<&str> = left.iter().map(String::as_str).collect();
+                path_chips(ui, &parts);
+                egui::ComboBox::from_id_salt(id.with("op"))
+                    .selected_text(RichText::new(op.words()).color(pal.accent_text))
+                    .width(70.0)
+                    .show_ui(ui, |ui| {
+                        for o in [CmpOp::Eq, CmpOp::Ne] {
+                            if ui.selectable_value(op, o, o.words()).changed() {
+                                changed = true;
+                            }
+                        }
+                    });
+                let bare = pick::bare(right);
+                let object = if crate::model::conds::is_tag(&bare) {
+                    Some("Country")
+                } else if bare.starts_with("State(") {
+                    Some("State")
+                } else if bare.starts_with("Province(") {
+                    Some("Province")
+                } else {
+                    None
+                };
+                match object {
+                    Some(kind) => {
+                        let kind = ValueKind::Scope(kind.to_owned());
+                        if value_input(ui, le, id.with("v"), right, &kind) {
+                            changed = true;
+                        }
+                    }
+                    None => {
+                        let parts: Vec<&str> = bare.split('.').collect();
+                        path_chips(ui, &parts);
+                    }
+                }
+                act = row_actions(ui, first, last, true);
+            });
+        }
         Cond::Call { target, name, args } => {
             let s = scope_after(le, scope, target);
             let defs = lexicon::calls(&le.data.triggers, s.as_deref(), name);

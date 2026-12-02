@@ -66,6 +66,15 @@ fn render(c: &Cond, data: &PackData, top: bool) -> String {
                 )
             }
         }
+        Cond::SameScope { left, op, right } => {
+            let side = |s: &str| {
+                s.split('.')
+                    .map(|p| p.trim().to_owned())
+                    .collect::<Vec<_>>()
+                    .join("'s ")
+            };
+            format!("{} {} {}", side(&left.join(".")), op.words(), side(right))
+        }
         Cond::Not(inner) => format!("not {}", render(inner, data, false)),
         Cond::Group { op, items, .. } => {
             let sep = match op {

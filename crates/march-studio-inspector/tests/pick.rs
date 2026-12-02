@@ -144,6 +144,31 @@ fn condition_clause_asks_for_a_country() {
     );
 }
 
+/// A scope comparison (targeted decisions): its country on the right asks
+/// the picker and is written back with its name.
+#[test]
+fn scope_comparison_asks_for_a_country() {
+    let text = "event Crisis for Country BEL {\n    title = \"Crisis\"\n    when (owner == BEL && stability > 5%)\n}\n";
+    let mut env = FakeEnv::new(FILE, text);
+    click(&mut env, "Pick a country on the map", |ui, env| {
+        ConditionList::ui_env(ui, env, &event(), "when")
+    });
+    let req = env.picks.remove(0);
+    assert_eq!(req.kind, PickKind::Country);
+    assert_eq!(req.current, Some(Picked::Country("BEL".into())));
+    let ops = with_names(&benelux_names(), || {
+        (req.on_pick)(&Picked::Country("HOL".into()))
+    });
+    assert_eq!(
+        ops,
+        vec![EditOp::SetClause {
+            decl: event(),
+            clause: "when".into(),
+            expr: Some("owner == HOL /* Holland */ && stability > 5%".into()),
+        }]
+    );
+}
+
 #[test]
 fn for_target_asks_for_a_country() {
     let mut env = FakeEnv::new(FILE, EVENT);
