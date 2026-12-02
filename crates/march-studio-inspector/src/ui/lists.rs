@@ -24,6 +24,7 @@ use march_ir::construct::{BlockCtx, BodyCtx, ClauseKind, ForKind};
 use march_ir::types::Type;
 use march_studio_ui::PickKind;
 use march_studio_ui::icons as icon;
+use march_studio_ui::map_highlight::{FilterPreview, Highlight};
 use march_studio_ui::pick::{PickNames, with_names};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -41,6 +42,17 @@ pub struct ListEnv<'a> {
     /// holds [`pick::SENTINEL`]; the caller asks the picker instead of
     /// applying the change ([`actions::request_pick`]).
     ask: RefCell<Option<PickAsk>>,
+    /// `where` filter previews of the loops in this list, by their header
+    /// without spaces (`for(sinstateswhere(s.owner==BEL))`).
+    pub filters: Vec<(String, FilterPreview)>,
+    /// A loop row was hovered (`false`) or "Show on map" pressed (`true`).
+    highlight: RefCell<Option<(Highlight, bool)>>,
+}
+
+/// `for (s in states where (…)) {` without spaces, up to the `{`.
+fn loop_header(text: &str) -> String {
+    let head = text.split('{').next().unwrap_or_default();
+    head.chars().filter(|c| !c.is_whitespace()).collect()
 }
 
 impl<'a> ListEnv<'a> {
@@ -51,6 +63,39 @@ impl<'a> ListEnv<'a> {
 
     fn ask(&self, ask: PickAsk) {
         *self.ask.borrow_mut() = Some(ask);
+    }
+
+    /// The previews of the loops in `decl` (`text`: its file).
+    pub fn set_filters(&mut self, text: &str, previews: Vec<FilterPreview>) {
+        self.filters = previews
+            .into_iter()
+            .map(|p| {
+                let head = text.get(p.span.start as usize..).unwrap_or_default();
+                (loop_header(head), p)
+            })
+            .collect();
+    }
+
+    /// The preview of a loop row with statement text `row`.
+    fn filter_of(&self, row: &str) -> Option<&FilterPreview> {
+        if !row.trim_start().starts_with("for") {
+            return None;
+        }
+        let h = loop_header(row);
+        self.filters.iter().find(|(k, _)| *k == h).map(|(_, p)| p)
+    }
+
+    /// The highlight asked for this frame (`true`: show on the map).
+    pub fn take_highlight(&self) -> Option<(Highlight, bool)> {
+        self.highlight.borrow_mut().take()
+    }
+
+    fn set_highlight(&self, h: Highlight, show: bool) {
+        let mut cur = self.highlight.borrow_mut();
+        // "Show on map" wins over a hover in the same frame.
+        if !cur.as_ref().is_some_and(|(_, s)| *s) {
+            *cur = Some((h, show));
+        }
     }
 
     pub fn new(ui: &Ui, env: &'a dyn InspectorEnv, read_only: bool) -> ListEnv<'a> {
@@ -92,6 +137,8 @@ impl<'a> ListEnv<'a> {
             read_only,
             names: env.pick_names(),
             ask: RefCell::new(None),
+            filters: Vec::new(),
+            highlight: RefCell::new(None),
         }
     }
 
@@ -173,7 +220,7 @@ pub fn block_list(
     block: &str,
     mode: Option<Mode>,
 ) {
-    let (_, view) = match actions::load(env, decl) {
+    let (doc, view) = match actions::load(env, decl) {
         Ok(v) => v,
         Err(e) => {
             widgets::banner(
@@ -184,6 +231,15 @@ pub fn block_list(
             );
             return;
         }
+    };
+    // What the `where` filters of compile-time loops here select.
+    let previews = match (doc.orig_node(decl), env.text(&decl.file)) {
+        (Some(node), Some(file_text)) => {
+            let span = node.span();
+            let p = env.filter_previews(&decl.file, span.start..span.end);
+            (!p.is_empty()).then_some((file_text, p))
+        }
+        _ => None,
     };
     let mode = mode.unwrap_or_else(|| mode_of(env, decl, block));
     let text = if crate::is_body(block) {
@@ -196,11 +252,17 @@ pub fn block_list(
     // Per place in the UI: the same list can show twice (an event's view
     // and the Inspector side by side).
     let id = ui.make_persistent_id(("march-list", decl, block));
-    let (new, ask) = {
-        let le = ListEnv::new(ui, env, read_only);
+    let (new, ask, highlight) = {
+        let mut le = ListEnv::new(ui, env, read_only);
+        if let Some((file_text, p)) = previews {
+            le.set_filters(&file_text, p);
+        }
         let new = statements_ui(ui, &le, id, &text, mode, scope.as_deref());
-        (new, le.take_ask())
+        (new, le.take_ask(), le.take_highlight())
     };
+    if let Some((h, show)) = highlight {
+        env.highlight(h, show);
+    }
     match (new, ask) {
         (Some(new), Some(ask)) => {
             actions::request_pick(env, decl, ask, |e| {
@@ -992,9 +1054,17 @@ fn row_ui(
                 .find(|i| &i.march_name == iter && scope.is_none_or(|s| i.from_scope == s))
                 .or_else(|| le.data.iterators.iter().find(|i| &i.march_name == iter));
             let inner_scope = it.map(|i| i.to_scope.clone());
+            let header = match filter {
+                Some(f) => format!("for ({var} in {iter} where ({}))", print_cond_list(f)),
+                None => format!("for ({var} in {iter})"),
+            };
+            let preview = le.filter_of(&header);
             ui.horizontal(|ui| {
                 row_icon(ui, icon::REPEAT);
                 keyword(ui, "For each");
+                if let Some(p) = preview {
+                    filter_badge(ui, le, p);
+                }
                 let label = |i: &march_gamepack::data::IteratorDef| {
                     i.label.clone().unwrap_or_else(|| humanize(&i.march_name))
                 };
@@ -1210,6 +1280,9 @@ fn code_row(
                 .size(14.0),
         );
         ui.label(RichText::new("MARCH").color(pal.weak).size(11.0).strong());
+        if let Some(p) = le.filter_of(t) {
+            filter_badge(ui, le, p);
+        }
         act = row_actions(ui, first, last, mode == Mode::Trigger);
     });
     let buf_id = id.with("code");
@@ -1234,6 +1307,45 @@ fn code_row(
     }
     let _ = le;
     (changed, act)
+}
+
+/// What a loop's `where` filter selects: a badge (`12 states match`) that
+/// highlights them on the map while hovered, and "Show on map".
+fn filter_badge(ui: &mut Ui, le: &ListEnv, p: &FilterPreview) {
+    let pal = Palette::of(ui.visuals());
+    let h = &p.highlight;
+    let badge = egui::Frame::new()
+        .fill(pal.accent_soft())
+        .corner_radius(egui::CornerRadius::same(pal.radius.nw.max(3) * 2))
+        .inner_margin(egui::Margin::symmetric(6, 1))
+        .show(ui, |ui| {
+            ui.label(
+                RichText::new(format!("{}  {}", icon::FUNNEL, h.label))
+                    .color(pal.accent_text)
+                    .size(11.5),
+            )
+        })
+        .response;
+    let mut tip = format!("for ({} in … where ({}))", p.var, p.filter);
+    if let Some(n) = &h.note {
+        tip.push_str(&format!("\n{n}"));
+    }
+    if badge.on_hover_text(tip).hovered() {
+        le.set_highlight(h.clone(), false);
+    }
+    let r = ui.add(
+        egui::Button::new(
+            RichText::new(format!("{}  Show on map", icon::MAP_TRIFOLD))
+                .size(11.5)
+                .color(pal.accent_text),
+        )
+        .frame(false),
+    );
+    if r.on_hover_text("Highlight what this filter selects on the Map tab")
+        .clicked()
+    {
+        le.set_highlight(h.clone(), true);
+    }
 }
 
 /// Conditions joined with `&&`, with an add menu. `true` if changed.

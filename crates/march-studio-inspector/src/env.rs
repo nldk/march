@@ -7,9 +7,11 @@ use march_diagnostics::{Diagnostic, FileId};
 use march_edit::{DeclPath, EditError, EditOp};
 use march_gamepack::GamePack;
 use march_gamepack::data::PackData;
+use march_studio_ui::map_highlight::{FilterPreview, Highlight, Preview};
 use march_studio_ui::pick::PickNames;
 use march_studio_ui::{PickRequest, Selection, StudioCtx};
 use std::collections::HashMap;
+use std::ops::Range;
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -41,6 +43,18 @@ pub trait InspectorEnv {
     /// values). Default: none.
     fn pick_names(&self) -> Arc<PickNames> {
         Arc::default()
+    }
+    /// What the `where` filters of the `for` loops in bytes `range` of
+    /// `file` select, as the last check evaluated them (Studio: from
+    /// `map_highlight::filter_preview`). Default: none.
+    fn filter_previews(&self, file: &Path, range: Range<u32>) -> Vec<FilterPreview> {
+        let _ = (file, range);
+        Vec::new()
+    }
+    /// Highlights objects on the map (`show`: also open the Map tab and
+    /// fit to them). Default: nothing.
+    fn highlight(&mut self, highlight: Highlight, show: bool) {
+        let _ = (highlight, show);
     }
 }
 
@@ -259,6 +273,30 @@ impl InspectorEnv for StudioEnv<'_, '_> {
     }
     fn pick(&mut self, req: PickRequest) {
         self.cx.picker.request(req);
+    }
+    fn filter_previews(&self, file: &Path, range: Range<u32>) -> Vec<FilterPreview> {
+        let Some(text) = self.cx.ws.document(file).map(|d| &d.text) else {
+            return Vec::new();
+        };
+        let end = (range.end as usize).min(text.len());
+        let start = (range.start as usize).min(end);
+        let mut out: Vec<FilterPreview> = Vec::new();
+        for (i, _) in text[start..end].match_indices("for (") {
+            let offset = (start + i + 1) as u32;
+            if let Preview::Filter(p) =
+                march_studio_ui::map_highlight::filter_preview(self.cx.ws, file, offset)
+                && !out.iter().any(|o| o.span == p.span)
+            {
+                out.push(p);
+            }
+        }
+        out
+    }
+    fn highlight(&mut self, highlight: Highlight, show: bool) {
+        self.cx.highlight.set(Some(highlight));
+        if show {
+            self.cx.highlight.show_on_map();
+        }
     }
     fn pick_names(&self) -> Arc<PickNames> {
         let Some(game) = self.cx.ws.latest_check().and_then(|c| c.game.clone()) else {

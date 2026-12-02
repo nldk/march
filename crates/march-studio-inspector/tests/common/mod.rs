@@ -8,6 +8,7 @@ use march_gamepack::data::PackData;
 use march_studio_inspector::InspectorEnv;
 use march_studio_inspector::model::source::Schemas;
 use march_studio_ui::PickRequest;
+use march_studio_ui::map_highlight::{FilterPreview, Highlight};
 use march_studio_ui::pick::PickNames;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -64,6 +65,10 @@ pub struct FakeEnv {
     /// Map picker requests made.
     pub picks: Vec<PickRequest>,
     pub names: Arc<PickNames>,
+    /// Filter previews offered (all files, any range).
+    pub previews: Vec<FilterPreview>,
+    /// Highlights asked for (`true`: show on the map).
+    pub highlights: Vec<(Highlight, bool)>,
 }
 
 /// Names of a few Benelux states, provinces and countries.
@@ -89,6 +94,8 @@ impl FakeEnv {
             diagnostics: Vec::new(),
             picks: Vec::new(),
             names: Arc::new(benelux_names()),
+            previews: Vec::new(),
+            highlights: Vec::new(),
         }
     }
 }
@@ -145,6 +152,12 @@ impl InspectorEnv for FakeEnv {
     }
     fn pick_names(&self) -> Arc<PickNames> {
         self.names.clone()
+    }
+    fn filter_previews(&self, _file: &Path, _range: std::ops::Range<u32>) -> Vec<FilterPreview> {
+        self.previews.clone()
+    }
+    fn highlight(&mut self, highlight: Highlight, show: bool) {
+        self.highlights.push((highlight, show));
     }
 }
 

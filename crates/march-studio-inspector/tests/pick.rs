@@ -329,6 +329,126 @@ fn picking_again_replaces_the_name() {
     }
 }
 
+const LOOP: &str = "event Coast for Country BEL {
+    title = \"Coast\"
+    immediate {
+        for (s in states where (s.owner == BEL && s.coastal)) {
+            s.infrastructure += 1
+        }
+    }
+}
+";
+
+fn loop_preview() -> march_studio_ui::map_highlight::FilterPreview {
+    let start = LOOP.find("for (").unwrap() as u32;
+    march_studio_ui::map_highlight::FilterPreview {
+        highlight: march_studio_ui::map_highlight::Highlight::new(Picked::States(vec![6, 34])),
+        span: start..start + 100,
+        var: "s".into(),
+        filter: "s.owner == BEL && s.coastal".into(),
+    }
+}
+
+/// A compile-time `for … where` loop row shows what its filter selects;
+/// hovering the badge highlights it, "Show on map" also shows the map.
+#[test]
+fn loop_rows_preview_their_filter() {
+    let mut env = FakeEnv::new(FILE, LOOP);
+    env.previews.push(loop_preview());
+    let decl = path(FILE, &[("event", "Coast")]);
+    {
+        let mut harness = Harness::builder()
+            .with_accessibility_check(false)
+            .with_size(egui::vec2(560.0, 400.0))
+            .build_ui(|ui| {
+                framed(ui, |ui| {
+                    EffectList::ui_env(ui, &mut env, &decl, "immediate")
+                })
+            });
+        harness.run();
+        assert!(harness.query_by_label_contains("2 states match").is_some());
+        harness.get_by_label_contains("2 states match").hover();
+        harness.run();
+        harness.get_by_label_contains("Show on map").click();
+        harness.run();
+    }
+    assert!(env.ops.is_empty(), "{:?}", env.ops);
+    let shows: Vec<bool> = env.highlights.iter().map(|(_, s)| *s).collect();
+    assert!(shows.contains(&false), "{shows:?}");
+    assert!(shows.contains(&true), "{shows:?}");
+    assert!(
+        env.highlights
+            .iter()
+            .all(|(h, _)| h.objects == Picked::States(vec![6, 34]))
+    );
+    // No preview for this loop: no badge.
+    let mut env = FakeEnv::new(FILE, LOOP);
+    let mut harness = Harness::builder()
+        .with_accessibility_check(false)
+        .with_size(egui::vec2(560.0, 400.0))
+        .build_ui(|ui| {
+            framed(ui, |ui| {
+                EffectList::ui_env(ui, &mut env, &decl, "immediate")
+            })
+        });
+    harness.run();
+    assert!(harness.query_by_label_contains("Show on map").is_none());
+}
+
+/// Through the Studio: the loop's preview comes from the latest check
+/// (`map_highlight::filter_preview`) and lands on `cx.highlight`.
+#[test]
+fn studio_loop_preview_reaches_the_map_highlight() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("mod.toml"), MOD_TOML).unwrap();
+    std::fs::create_dir_all(dir.path().join("src")).unwrap();
+    std::fs::write(dir.path().join("src").join(FILE), LOOP).unwrap();
+    let pack: std::sync::Arc<dyn march_gamepack::GamePack> =
+        std::sync::Arc::new(march_hoi4::Hoi4Pack::bundled().unwrap());
+    let mut ws = march_edit::Workspace::open(dir.path(), pack).unwrap();
+    ws.set_game_source(march_driver::GameSource::Install(None));
+    ws.request_check();
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(120);
+    while !(ws.check_is_current() && ws.latest_check().is_some()) {
+        assert!(std::time::Instant::now() < end, "check did not finish");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let decl = DeclPath {
+        file: PathBuf::from("src").join(FILE),
+        segments: vec![("event".into(), "Coast".into())],
+    };
+    let mut selection = march_studio_ui::Selection::None;
+    let theme = march_studio_ui::Theme::get(ThemeKind::Wartime);
+    let mut sprites = march_studio_ui::SpriteCache::new(None, dir.path().to_owned());
+    let mut toasts = march_studio_ui::Toasts::default();
+    let mut picker = march_studio_ui::Picker::default();
+    let mut highlight = march_studio_ui::MapHighlight::default();
+    {
+        let mut harness = Harness::builder()
+            .with_accessibility_check(false)
+            .with_size(egui::vec2(560.0, 400.0))
+            .build_ui(|ui| {
+                let mut cx = march_studio_ui::StudioCtx {
+                    ws: &mut ws,
+                    selection: &mut selection,
+                    theme: &theme,
+                    sprites: &mut sprites,
+                    toasts: &mut toasts,
+                    picker: &mut picker,
+                    highlight: &mut highlight,
+                };
+                framed(ui, |ui| EffectList::ui(ui, &mut cx, &decl, "immediate"));
+            });
+        harness.run();
+        // No install: nothing matches, but the loop is previewed.
+        harness.get_by_label_contains("Show on map").click();
+        harness.run();
+    }
+    let h = highlight.get().expect("a highlight");
+    assert_eq!(h.objects, Picked::States(vec![]));
+    assert!(highlight.take_show());
+}
+
 fn screens_dir() -> PathBuf {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/studio-screens");
     std::fs::create_dir_all(&dir).unwrap();
@@ -381,6 +501,26 @@ fn pick_button_screenshots() {
         harness.run();
         let img = harness.render().expect("render");
         img.save(screens_dir().join(format!("inspector-pick-rows-{theme}.png")))
+            .unwrap();
+        drop(harness);
+        // A compile-time loop with its filter preview.
+        let mut env = FakeEnv::new(FILE, LOOP);
+        env.previews.push(loop_preview());
+        let decl = path(FILE, &[("event", "Coast")]);
+        let mut harness = Harness::builder()
+            .with_accessibility_check(false)
+            .with_size(egui::vec2(520.0, 160.0))
+            .with_pixels_per_point(1.5)
+            .wgpu()
+            .build_ui(|ui| {
+                march_studio_ui::Theme::get(kind).apply(ui.ctx());
+                framed(ui, |ui| {
+                    EffectList::ui_env(ui, &mut env, &decl, "immediate")
+                });
+            });
+        harness.run();
+        let img = harness.render().expect("render");
+        img.save(screens_dir().join(format!("inspector-filter-{theme}.png")))
             .unwrap();
     }
 }
