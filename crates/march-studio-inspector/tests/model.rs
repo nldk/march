@@ -312,6 +312,55 @@ fn filter_matches_label_and_name() {
     assert!(cat.filter("zzzz-nothing").is_empty());
 }
 
+/// Name comments written by the map picker keep rows rows: a `/* … */`
+/// right after an argument or compared value belongs to the value.
+#[test]
+fn picked_name_comments_stay_rows() {
+    let lex = lex();
+    let t = "addVictoryPoints(province: Province(6555) /* Brussels, Brabant */, value: 5)\naddToFaction(BEL /* Belgium */)\ncapital.civilianFactories += 2 // Flanders\nif (controlsProvince(Province(6555) /* Brussels */)) { addToFaction(HOL /* Holland */) }";
+    let items = parse_block(t, Mode::Effect, &lex);
+    assert_eq!(print_block(&items), t);
+    assert!(
+        items.iter().all(|i| !matches!(i.row, Row::Code(_))),
+        "{items:#?}"
+    );
+    match &items[0].row {
+        Row::Call { args, .. } => {
+            assert_eq!(args[0].value, "Province(6555) /* Brussels, Brabant */")
+        }
+        r => panic!("{r:?}"),
+    }
+    assert_eq!(items[2].trailing.as_deref(), Some("// Flanders"));
+
+    let t = "isOwnedBy(BEL /* Belgium */)\ncontrolsProvince(Province(6555) /* Brussels */)";
+    let items = parse_block(t, Mode::Trigger, &lex);
+    assert_eq!(print_block(&items), t);
+    assert!(
+        items
+            .iter()
+            .all(|i| matches!(i.row, Row::Cond(Cond::Call { .. }))),
+        "{items:#?}"
+    );
+
+    let c = "controlsProvince(Province(6555) /* Brussels */) && isOwnedBy(BEL /* Belgium */)";
+    let conds = parse_cond_list(c, &lex);
+    assert_eq!(conds.len(), 2, "{conds:#?}");
+    assert!(conds.iter().all(|c| matches!(c, Cond::Call { .. })));
+    assert_eq!(print_cond_list(&conds), c);
+    // A comment before an argument is not the value's: like `march fmt`,
+    // it moves before the statement.
+    let items = parse_block("addToFaction(/* who */ BEL)", Mode::Effect, &lex);
+    assert_eq!(print_block(&items), "/* who */\naddToFaction(BEL)");
+    // In a one-line body and in a `where` filter.
+    let t = "if (stability > 5%) { addToFaction(BEL /* Belgium */) }\nif (stability > 5%) { politicalPower += 1 /* why */ }\nfor (s in ownedStates where (s.isOwnedBy(BEL /* Belgium */))) { s.civilianFactories += 1 }";
+    let items = parse_block(t, Mode::Effect, &lex);
+    assert_eq!(print_block(&items), t);
+    assert!(
+        items.iter().all(|i| !matches!(i.row, Row::Code(_))),
+        "{items:#?}"
+    );
+}
+
 /// The Inspector reads the same file for every list, every frame: parsing
 /// is remembered by text, and a changed text is parsed afresh.
 #[test]

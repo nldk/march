@@ -16,6 +16,7 @@ pub mod host;
 pub mod model;
 pub mod refexpr;
 pub mod style;
+pub mod target;
 
 pub use canvas::{Action, Canvas, IconSource, NoIcons};
 pub use host::FocusHost;
@@ -104,6 +105,8 @@ impl FocusTreeView {
             }
             self.told = Some(outside);
         }
+        // The tree's country, under the title.
+        self.canvas.target = host.tree_target(&self.tree).map(|t| t.0);
         let actions = self.canvas.show(ui, model, host.icons(), &style);
         // Moving a focus: its automatic position, once, for the hint line.
         if let Some(id) = self.canvas.dragged_focus().map(str::to_owned)
@@ -165,11 +168,17 @@ impl FocusTreeView {
             self.select(host, ids);
             return;
         }
+        if action == Action::PickTarget {
+            if let Some((_, t)) = host.tree_target(&self.tree) {
+                host.request_pick(t.request());
+            }
+            return;
+        }
         let pack = host.pack();
         let Some(model) = &mut self.model else { return };
         let idx = |m: &TreeModel, id: &str| m.find(id).ok_or_else(|| format!("`{id}` is gone"));
         let result: Result<Vec<EditOp>, String> = (|| match action {
-            Action::Select(_) => Ok(Vec::new()),
+            Action::Select(_) | Action::PickTarget => Ok(Vec::new()),
             Action::Move(moves) => {
                 let moves = moves
                     .iter()

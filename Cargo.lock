@@ -2472,6 +2472,7 @@ dependencies = [
  "march-studio-event",
  "march-studio-focus",
  "march-studio-inspector",
+ "march-studio-map",
  "march-studio-ui",
  "march-syntax",
  "semver",
@@ -2480,6 +2481,36 @@ dependencies = [
  "similar",
  "tempfile",
  "toml 0.8.23",
+]
+
+[[package]]
+name = "march-studio-character"
+version = "0.1.0"
+dependencies = [
+ "egui",
+ "march-diagnostics",
+ "march-edit",
+ "march-gamepack",
+ "march-ir",
+ "march-sema",
+ "march-studio-inspector",
+ "march-studio-ui",
+ "march-syntax",
+]
+
+[[package]]
+name = "march-studio-decision"
+version = "0.1.0"
+dependencies = [
+ "egui",
+ "march-diagnostics",
+ "march-edit",
+ "march-gamepack",
+ "march-ir",
+ "march-sema",
+ "march-studio-inspector",
+ "march-studio-ui",
+ "march-syntax",
 ]
 
 [[package]]
@@ -2567,6 +2598,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "march-studio-spirit"
+version = "0.1.0"
+dependencies = [
+ "egui",
+ "march-diagnostics",
+ "march-edit",
+ "march-gamepack",
+ "march-ir",
+ "march-sema",
+ "march-studio-inspector",
+ "march-studio-ui",
+ "march-syntax",
+]
+
+[[package]]
 name = "march-studio-ui"
 version = "0.1.0"
 dependencies = [
@@ -2582,6 +2628,7 @@ dependencies = [
  "march-gamepack",
  "march-hoi4",
  "march-pdx",
+ "march-sema",
  "march-syntax",
  "tempfile",
 ]

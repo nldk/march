@@ -14,6 +14,7 @@
 pub mod fired_by;
 pub mod host;
 mod icons;
+pub mod map_pick;
 pub mod model;
 pub mod ops;
 mod style;

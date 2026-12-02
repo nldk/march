@@ -51,6 +51,10 @@ fn main() -> eframe::Result {
         "MARCH Studio",
         options,
         Box::new(move |cc| {
+            // The map's GPU pipeline (Map tab and map picker); idempotent.
+            if let Some(rs) = cc.wgpu_render_state.as_ref() {
+                march_studio_map::init(rs);
+            }
             let storage = cc.storage;
             let settings: Settings = storage
                 .and_then(|s| eframe::get_value(s, SETTINGS_KEY))

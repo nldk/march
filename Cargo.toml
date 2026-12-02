@@ -59,6 +59,9 @@ march-studio-inspector = { path = "crates/march-studio-inspector" }
 march-studio-focus = { path = "crates/march-studio-focus" }
 march-studio-event = { path = "crates/march-studio-event" }
 march-studio-map = { path = "crates/march-studio-map" }
+march-studio-spirit = { path = "crates/march-studio-spirit" }
+march-studio-decision = { path = "crates/march-studio-decision" }
+march-studio-character = { path = "crates/march-studio-character" }
 
 [workspace.lints.clippy]
 # Diagnostics are returned on the error path everywhere; boxing them adds noise.

@@ -69,6 +69,8 @@ pub struct FakeHost {
     pub pack: Option<Hoi4Pack>,
     pub install: Option<PathBuf>,
     pub sprites: Option<Sprites>,
+    /// Map picker requests.
+    pub picks: Vec<march_studio_ui::PickRequest>,
 }
 
 impl FakeHost {
@@ -81,6 +83,7 @@ impl FakeHost {
             pack: Some(Hoi4Pack::bundled().unwrap()),
             install: None,
             sprites: None,
+            picks: Vec::new(),
         }
     }
 
@@ -119,6 +122,9 @@ impl EventHost for FakeHost {
     }
     fn condition_list(&mut self, ui: &mut egui::Ui, _: &DeclPath, _: &str, source: &str) {
         code_box(ui, source);
+    }
+    fn request_pick(&mut self, req: march_studio_ui::PickRequest) {
+        self.picks.push(req);
     }
 }
 

@@ -63,6 +63,17 @@ pub struct MapView {
     building: usize,
     /// Markers and lines of the current mode.
     overlay: Option<(MapMode, Arc<Overlay>)>,
+    /// Picker mode: clicks are reported by [`MapView::take_clicked`]
+    /// instead of selecting, and double clicks do not zoom.
+    pick_mode: bool,
+    clicked: Option<ProvinceId>,
+    /// Provinces drawn as selected instead of the selection (picker).
+    marked: Option<Vec<ProvinceId>>,
+    /// Per province id: drawn dimmed (picker filters).
+    dimmed: Option<Arc<Vec<bool>>>,
+    /// Bumped when `marked` or `dimmed` change.
+    marks_version: u64,
+    tables_marks: u64,
     /// Objects highlighted by a filter preview, with their provinces.
     highlight: Option<(Highlight, Vec<ProvinceId>)>,
     /// Bumped when `highlight` changes; `tables_highlight` is the value
@@ -116,6 +127,12 @@ impl MapView {
             show_legend: true,
             building: 0,
             overlay: None,
+            pick_mode: false,
+            clicked: None,
+            marked: None,
+            dimmed: None,
+            marks_version: 0,
+            tables_marks: 0,
             highlight: None,
             highlight_version: 0,
             tables_highlight: 0,
@@ -255,6 +272,65 @@ impl MapView {
 
     pub fn clear_selection(&mut self) {
         self.selection = None;
+    }
+
+    /// Picker mode: a click is reported by [`MapView::take_clicked`]
+    /// instead of selecting.
+    pub fn set_pick_mode(&mut self, on: bool) {
+        self.pick_mode = on;
+    }
+
+    /// The province clicked since the last call (picker mode).
+    pub fn take_clicked(&mut self) -> Option<ProvinceId> {
+        self.clicked.take()
+    }
+
+    /// Draws these provinces as selected instead of the selection (`None`:
+    /// back to the selection).
+    pub fn set_marked(&mut self, provinces: Option<Vec<ProvinceId>>) {
+        if self.marked != provinces {
+            self.marked = provinces;
+            self.marks_version += 1;
+        }
+    }
+
+    /// Dims the provinces whose id is `true` (`None`: nothing dimmed).
+    pub fn set_dimmed(&mut self, dimmed: Option<Arc<Vec<bool>>>) {
+        let same = match (&self.dimmed, &dimmed) {
+            (None, None) => true,
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b) || a == b,
+            _ => false,
+        };
+        if !same {
+            self.dimmed = dimmed;
+            self.marks_version += 1;
+        }
+    }
+
+    /// Eases (or jumps) the camera to show these provinces.
+    pub fn fly_to(&mut self, provinces: &[ProvinceId], instant: bool) {
+        let Some(map) = self.map() else {
+            return;
+        };
+        let mut r: Option<Rect> = None;
+        for &p in provinces {
+            let Some(p) = map.province(p).filter(|p| p.pixels > 0) else {
+                continue;
+            };
+            let b = Rect::from_min_max(
+                pos2(p.bbox.x0 as f32, p.bbox.y0 as f32),
+                pos2(p.bbox.x1 as f32, p.bbox.y1 as f32),
+            );
+            r = Some(r.map_or(b, |r| r.union(b)));
+        }
+        if let Some(b) = r
+            && self.view.is_positive()
+        {
+            // Some surroundings too: at least ~160 map pixels across.
+            let b = b.expand(b.size().max_elem() * 0.6 + 8.0);
+            let b = Rect::from_center_size(b.center(), b.size().max(vec2(160.0, 100.0)));
+            self.camera.fit(self.view, b, instant);
+        }
     }
 
     /// The province under the cursor.
@@ -429,19 +505,24 @@ impl MapView {
         let scene = self.scene.as_ref()?;
         let start = std::time::Instant::now();
         let highlight = self.highlight.as_ref().map_or(&[][..], |(_, p)| p);
-        if self.tables.is_none() || self.tables_mode != Some(self.mode) {
-            let mut t = scene.tables(self.mode, self.selection.as_ref());
+        let marks_changed = self.tables_marks != self.marks_version;
+        if self.tables.is_none() || self.tables_mode != Some(self.mode) || marks_changed {
+            let selection = self.selection.as_ref().filter(|_| self.marked.is_none());
+            let mut t = scene.tables(self.mode, selection);
             if !highlight.is_empty() {
                 scene.mark_highlight(&mut t, highlight);
             }
+            self.apply_marks(&mut t);
             self.tables = Some(Arc::new(t));
             self.tables_mode = Some(self.mode);
             self.tables_selection = self.selection.clone();
             self.tables_highlight = self.highlight_version;
+            self.tables_marks = self.marks_version;
             self.tables_version += 1;
             return Some(start.elapsed());
         }
-        let selection_changed = self.tables_selection != self.selection;
+        // In picker mode the marks stand in for the selection.
+        let selection_changed = self.tables_selection != self.selection && self.marked.is_none();
         let highlight_changed = self.tables_highlight != self.highlight_version;
         if selection_changed || highlight_changed {
             let mut t = Tables::clone(self.tables.as_ref().expect("tables"));
@@ -461,6 +542,22 @@ impl MapView {
             return Some(start.elapsed());
         }
         None
+    }
+
+    /// Marked provinces as selected, dimmed ones greyed.
+    fn apply_marks(&self, t: &mut Tables) {
+        if let Some(marked) = &self.marked {
+            for &p in marked {
+                if let Some(info) = t.info.get_mut(p as usize) {
+                    info[3] |= crate::scene::FLAG_SELECTED;
+                }
+            }
+        }
+        if let Some(dimmed) = &self.dimmed {
+            for (c, _) in t.colors.iter_mut().zip(dimmed.iter()).filter(|(_, d)| **d) {
+                *c = dim(*c);
+            }
+        }
     }
 
     /// Draws the view into the rest of `ui`.
@@ -551,9 +648,13 @@ impl MapView {
             .and_then(|p| self.camera.to_map(rect, p))
             .and_then(|w| pick_drawn(&scene.map, [w.x, w.y], self.camera.zoom, ppp));
         if resp.clicked() {
-            self.selection = self.hovered.map(|p| scene.select(p));
+            if self.pick_mode {
+                self.clicked = self.hovered;
+            } else {
+                self.selection = self.hovered.map(|p| scene.select(p));
+            }
         }
-        if resp.double_clicked() {
+        if resp.double_clicked() && !self.pick_mode {
             self.fit_selection();
         }
         self.refresh_tables();
@@ -1181,7 +1282,12 @@ impl MapView {
             .collect();
         let any_flag = flags.iter().any(Option::is_some);
         egui::Area::new(ui.scope_id().with(("march_map_legend", self.id)))
-            .order(egui::Order::Middle)
+            // Above the dialog when the view is inside one (map picker).
+            .order(if ui.layer_id().order == egui::Order::Background {
+                egui::Order::Middle
+            } else {
+                egui::Order::Tooltip
+            })
             .movable(false)
             .fixed_pos(rect.left_bottom() + vec2(12.0, -12.0))
             .pivot(Align2::LEFT_BOTTOM)
@@ -1384,4 +1490,11 @@ fn flag_swatch(ui: &mut Ui, size: Vec2, flag: Option<&egui::TextureHandle>, colo
         Stroke::new(1.0, Color32::from_black_alpha(140)),
         StrokeKind::Inside,
     );
+}
+
+/// A dimmed fill: grey, darker, covering most of what is under it.
+fn dim(c: [u8; 4]) -> [u8; 4] {
+    let l = (c[0] as f32 * 0.299 + c[1] as f32 * 0.587 + c[2] as f32 * 0.114) * 0.5 + 40.0;
+    let v = l.clamp(0.0, 255.0) as u8;
+    [v, v, v.saturating_add(6), c[3].max(215)]
 }

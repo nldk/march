@@ -2,11 +2,12 @@
 //! apply them through the [`InspectorEnv`]. Refused (with a message, no
 //! operation) for generated declarations and files with syntax errors.
 
-use crate::env::InspectorEnv;
-use crate::model::edit;
+use crate::env::{Capture, InspectorEnv};
 use crate::model::rows::{Item, print_block};
 use crate::model::source::{DeclView, Doc, Node, SourceError};
+use crate::model::{edit, pick};
 use march_edit::{DeclPath, EditOp};
+use march_studio_ui::{PickKind, PickRequest, Picked};
 
 /// The document holding `decl` and its view.
 pub fn load(
@@ -85,6 +86,51 @@ fn unnamed_edit(
         }
     }
     Some(apply(env, decl, op))
+}
+
+/// What a 🗺️ button asks the map picker for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PickAsk {
+    pub kind: PickKind,
+    /// The value as it is, preselected.
+    pub current: Option<Picked>,
+}
+
+/// Asks the map picker for a value of `decl`. `write` makes the edit with
+/// [`pick::SENTINEL`] as the value — through the usual actions, on an env
+/// that records instead of applying; the request's `on_pick` returns that
+/// edit with the picked value (and its name comment) in place. `true` if a
+/// request was made.
+pub fn request_pick(
+    env: &mut dyn InspectorEnv,
+    decl: &DeclPath,
+    ask: PickAsk,
+    write: impl FnOnce(&mut dyn InspectorEnv) -> bool,
+) -> bool {
+    if let Some(why) = refusal(env, decl) {
+        env.error(why);
+        return false;
+    }
+    let (ops, errors) = {
+        let mut cap = Capture::new(&*env);
+        write(&mut cap);
+        (cap.ops, cap.errors)
+    };
+    if let Some(e) = errors.into_iter().next() {
+        env.error(e);
+        return false;
+    }
+    if !ops.iter().any(pick::has_sentinel) {
+        return false;
+    }
+    let text = env.text(&decl.file);
+    env.pick(PickRequest {
+        kind: ask.kind,
+        current: ask.current,
+        constraint: None,
+        on_pick: pick::on_pick(ops, text),
+    });
+    true
 }
 
 pub fn set_field(
@@ -213,6 +259,41 @@ pub fn set_for_target(env: &mut dyn InspectorEnv, decl: &DeclPath, target: &str)
             false
         }
     }
+}
+
+/// Sets the `for` target to [`pick::SENTINEL`] (see [`request_pick`]),
+/// replacing a name comment right after the old target too.
+/// `path_is_target`: `for BEL` — the single path is the target.
+pub fn set_for_target_to_pick(
+    env: &mut dyn InspectorEnv,
+    decl: &DeclPath,
+    path_is_target: bool,
+) -> bool {
+    let Some(text) = env.text(&decl.file) else {
+        return false;
+    };
+    let Ok(doc) = Doc::parse(&text) else {
+        return false;
+    };
+    let Some(Node::Decl { decl: d, .. }) = doc.orig_node(decl) else {
+        return false;
+    };
+    let Some(f) = &d.for_clause else {
+        return false;
+    };
+    let (start, end, lead) = match (&f.target, f.path.last()) {
+        (_, Some(last)) if path_is_target => (last.span.start, last.span.end, ""),
+        (Some(t), _) => (t.span.start, t.span.end, ""),
+        _ => (f.span.end, f.span.end, " "),
+    };
+    let end = crate::model::conds::value_end(&text, end as usize, text.len()) as u32;
+    let op = EditOp::ReplaceText {
+        file: decl.file.clone(),
+        start,
+        end,
+        text: format!("{lead}{}", pick::SENTINEL),
+    };
+    apply(env, decl, op)
 }
 
 /// Adds a child declaration with the construct's required fields filled.

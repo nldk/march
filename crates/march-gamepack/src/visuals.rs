@@ -66,6 +66,36 @@ pub struct SpritePiece {
     pub rect: Rect,
 }
 
+/// A national spirit tooltip, in game UI pixels (Studio part 3, track 1
+/// extends this additively).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct TooltipTemplate {
+    pub width: f32,
+    /// Optional background/frame sprite.
+    pub frame: Option<String>,
+}
+
+/// A decision category panel, in game UI pixels (Studio part 3, track 2
+/// extends this additively).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct DecisionPanelTemplate {
+    pub width: f32,
+    /// Height of one decision entry.
+    pub entry_height: f32,
+    /// Optional background/frame sprite.
+    pub frame: Option<String>,
+}
+
+/// A character card, in game UI pixels (Studio part 3, track 3 extends this
+/// additively).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct CharacterCardTemplate {
+    pub width: f32,
+    pub height: f32,
+    /// Portrait size.
+    pub portrait: [f32; 2],
+}
+
 /// How an event looks in game, and which schema items it shows where.
 ///
 /// The window is drawn top to bottom: the title area, the description area
@@ -134,6 +164,21 @@ pub trait Visuals: Send + Sync {
     }
 
     fn focus_box(&self) -> Option<&FocusBoxHints> {
+        None
+    }
+
+    /// How the game draws a national spirit's tooltip (Studio part 3).
+    fn spirit_tooltip(&self) -> Option<&TooltipTemplate> {
+        None
+    }
+
+    /// How the game draws a decision category panel (Studio part 3).
+    fn decision_panel(&self) -> Option<&DecisionPanelTemplate> {
+        None
+    }
+
+    /// How the game draws a character card (Studio part 3).
+    fn character_card(&self) -> Option<&CharacterCardTemplate> {
         None
     }
 

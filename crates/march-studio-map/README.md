@@ -85,3 +85,27 @@ both (ignored):
 cargo test -p march-studio-map --test screens -- --ignored --nocapture   # target/studio-screens/map_*.png, frame time
 cargo test --release -p march-studio-map --test perf -- --ignored --nocapture  # mode switch < 50 ms
 ```
+
+## Map picker
+
+`PickerHost` (one per project in the shell) takes a view's
+`StudioCtx.picker` request each frame, loads the map once (or shows a
+list without the game), shows `MapPicker` and applies the `EditOp`s the
+request's `on_pick` returns (a failed edit is a toast).
+
+- `MapPicker::open(PickRequest)`, `.with_fallback(Catalog)` (what to list
+  without a map: `Catalog::from_sources`), `.with_matching(..)` (the
+  checker's answer for the constraint), `.with_eval(..)`,
+  `ui(ctx, PickerMap::{Ready, Loading, Missing}) -> Option<PickOutcome>`
+  (`Chosen(Vec<EditOp>)` or `Cancelled`).
+- Single or list by `PickKind`; a click toggles in a list (order kept, no
+  duplicates); `current` is preselected and framed; search by name, id,
+  `State(6)` or tag; "Show only" dims other countries; the constraint
+  (`owner == BEL`) dims and refuses what does not match, with the reason.
+- `on_pick` runs inside `march_studio_ui::pick::with_names`, so
+  `Picked::to_march` writes `State(6) // Flanders`.
+- `MapView` picker mode: `set_pick_mode`, `take_clicked`, `set_marked`,
+  `set_dimmed`, `fly_to`.
+
+Screenshots: `cargo test -p march-studio-map --test picker_screens --
+--ignored` (target/studio-screens/picker_*.png).

@@ -25,6 +25,7 @@ struct WsHost {
     selection: Selection,
     icons: NoIcons,
     errors: Vec<String>,
+    picks: Vec<march_studio_ui::PickRequest>,
 }
 
 impl FocusHost for WsHost {
@@ -62,6 +63,15 @@ impl FocusHost for WsHost {
     fn error(&mut self, message: String) {
         self.errors.push(message);
     }
+    fn tree_target(
+        &self,
+        tree: &march_edit::DeclPath,
+    ) -> Option<(String, march_studio_focus::target::TreeTarget)> {
+        march_studio_focus::target::of_workspace(&self.ws, tree)
+    }
+    fn request_pick(&mut self, req: march_studio_ui::PickRequest) {
+        self.picks.push(req);
+    }
 }
 
 type State = (FocusTreeView, WsHost);
@@ -88,9 +98,12 @@ fn open(file: &str, tree: &str) -> (tempfile::TempDir, Harness<'static, State>) 
         selection: Selection::None,
         icons: NoIcons,
         errors: Vec::new(),
+        picks: Vec::new(),
     };
     let mut h = Harness::builder()
         .with_size(vec2(1100.0, 700.0))
+        // The map icon of the country chip (the Studio installs its font).
+        .allow_missing_glyphs()
         .build_ui_state(
             |ui, (view, host): &mut State| view.show(ui, host),
             (FocusTreeView::new(tree_path(tree)), host),
@@ -252,4 +265,27 @@ fn every_edit_kind_round_trips_through_the_compiler() {
     assert!(!text.contains("Neutrality"), "{text}");
     assert_eq!(pos(&checked), pos(&m), "{text}");
     assert_eq!(edges(&checked), edges(&m), "{text}");
+}
+
+#[test]
+fn country_chip_asks_the_map_for_the_tree_country() {
+    use egui_kittest::kittest::Queryable;
+    let (_tmp, mut h) = open("focus_tree_basic.march", "Belgium");
+    h.get_by_label_contains("for BEL").click();
+    h.step();
+    h.step();
+    let req = h.state_mut().1.picks.pop().expect("a picker request");
+    assert_eq!(req.kind, march_studio_ui::PickKind::Country);
+    assert_eq!(
+        req.current,
+        Some(march_studio_ui::Picked::Country("BEL".into()))
+    );
+    let ops = (req.on_pick)(&march_studio_ui::Picked::Country("HOL".into()));
+    let host = &mut h.state_mut().1;
+    for op in ops {
+        host.ws.apply(op).unwrap();
+    }
+    let text = &host.ws.document(Path::new(FILE)).unwrap().text;
+    let want = example("focus_tree_basic.march").replacen("for BEL", "for HOL", 1);
+    assert_eq!(text, &want);
 }
