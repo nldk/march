@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use march_pdx::PdxNode;
+use march_pdx::patch::CondEval;
 
 /// A game date, `1936.1.1`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -210,6 +211,25 @@ pub trait StartData: Send + Sync {
     fn read_country(&self, nodes: &[PdxNode], at: Date, dlc: &DlcSet) -> CountryStart;
     /// A state's setup at `at` for a player with `dlc`.
     fn read_state(&self, nodes: &[PdxNode], at: Date, dlc: &DlcSet) -> StateStart;
+    /// The game's conditions for [`march_pdx::patch::apply`] / `view`: which
+    /// `if` limits are DLC branches and, with `dlc`, whether that player
+    /// takes one. Default: no condition is a DLC branch.
+    fn conditions<'a>(&'a self, dlc: Option<&'a DlcSet>) -> Box<dyn CondEval + 'a> {
+        let _ = dlc;
+        Box::new(NoDlc)
+    }
+}
+
+/// No DLC branches (the default [`StartData::conditions`]).
+pub struct NoDlc;
+
+impl CondEval for NoDlc {
+    fn is_dlc_branch(&self, _limit: &[PdxNode]) -> bool {
+        false
+    }
+    fn takes(&self, _limit: &[PdxNode]) -> bool {
+        true
+    }
 }
 
 #[cfg(test)]
