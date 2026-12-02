@@ -1030,7 +1030,6 @@ fn setup_declaration_opens_the_setup_editor() {
 /// save, build: the game's country history file is patched, nothing
 /// else changes.
 #[test]
-#[ignore = "needs part 4 track B (the pack's start reader and the lowering of `setup`) on main"]
 fn setup_stability_save_build() {
     let tmp = tempfile::tempdir().unwrap();
     let root = examples_project(tmp.path());
