@@ -5,40 +5,46 @@
 **Goal:** Every Inspector field, `for` target and condition/effect row parameter typed State, Province or
 Country (or a list of them) gets a 🗺️ button that asks the shell's map picker (`cx.picker.request`)
 for a value, preselecting the current one, and writes the pick back with a name comment. Values that
-are literals show the picked thing's name in a small chip.
+are literals show the picked thing's name in a small chip. (Added by the coordinator: compile-time
+`for … where` loop rows preview their filter on the map.)
 
 **Architecture:**
-- `march-studio-ui::pick` (shared, committed first for agent D): `PickNames` trait + `NameTable`
-  (from `GameData`), `pick_value`, `pick_source` (inline `/* name */`), `pick_source_eol`
-  (`// name`), `parse_picked(text, kind)`, `PickKind::{is_list, item, of_scope}`.
-- `march-edit`: `CheckSnapshot.game: Option<Arc<GameData>>` so views get names from the latest check.
+- Name comments: the shared formatter `march_studio_ui::pick` (agent A: `Picked::to_march(ends_line)`,
+  `with_names`, `PickNames`). No second formatter here.
+- `march-edit`: `CheckSnapshot.game` (also added by agent E; main's version kept) gives views the
+  game data of the latest check; the Inspector builds `PickNames` from it (cached per snapshot).
+- `march-syntax` formatter: a one-line `/* … */` right after a value stays inline (before, `march fmt`
+  and every Studio edit moved it before the statement, so `f(State(6) /* Flanders */)` did not survive).
 - `march-studio-inspector`:
-  - `InspectorEnv::{names, pick}` (default: no names, request dropped); `StudioEnv` forwards to
-    `cx.picker` and builds a cached `NameTable` from the latest check's game data.
-  - `model::pick`: `pick_kind(&ValueKind)`, sentinel capture: the edit is computed *now* with a
-    sentinel identifier as the value (through the normal actions, on a capturing env), and
-    `on_pick` substitutes the picked source text for the sentinel (`//` form when the value ends a
-    line, else `/* */`). So fields, clauses, blocks/rows, unnamed children and `for` targets all
-    reuse their existing edit paths.
-  - `value_input`: 🗺️ button for pickable kinds (sets the value to the sentinel and records the ask on
-    `ListEnv`); name chip next to literal values; lists of scopes as name chips.
-  - Rows stay rows with name comments: a `/* … */` right after an argument / compared value /
-    property value belongs to the value text.
-
-**Tests:** kind mapping per field/param type (State, Province, Country, lists; none for others);
-preselection parsing; on_pick output for single values (`//` and `/* */`) and lists; rows with
-name comments stay rows; harness click on 🗺️ queues a `PickRequest` on a `Picker`; screenshots of
-rows with buttons and chips in both themes.
+  - `InspectorEnv::{pick, pick_names, filter_previews, highlight}` (defaults: nothing); `StudioEnv`
+    forwards to `cx.picker`, the latest check's game data, `map_highlight::filter_preview` and
+    `cx.highlight`.
+  - `model::pick`: `pick_kind(&ValueKind)`, `parse_current`, `names_from_game`, `value_name`, and the
+    sentinel capture: the edit is built when the button is pressed, through the usual actions on a
+    recording env (`env::Capture`), with `SENTINEL` as the value; `on_pick` substitutes
+    `picked.to_march(ends_line)` (`//` when only blanks follow on the line, else `/* */`).
+  - `value_input` → `geo_input`: value box (without its name comment), name chip, 🗺️ button; lists of
+    scopes as name chips. `field_ui` and `for_row` use the same.
+  - Rows: a one-line `/* … */` right after an argument / compared value belongs to the value, so rows
+    with picked names stay rows.
+  - Loop rows (`for (s in states where …)`): badge "N states match" (hover → `cx.highlight`) and
+    "Show on map" (`show_on_map`).
 
 ## Tasks
-- [ ] 1. `march-studio-ui::pick` helper + tests; commit (self-contained).
-- [ ] 2. `CheckSnapshot.game`; commit.
-- [ ] 3. Inspector: `pick_kind`, sentinel capture + on_pick, env hooks; unit tests.
-- [ ] 4. Rows: value comments round-trip; tests.
-- [ ] 5. UI: 🗺️ buttons in `value_input`, `field_ui`, `for_row`; name chips; harness tests.
-- [ ] 6. Screenshots (both themes), iterate.
-- [ ] 7. Merge main, full test/clippy/fmt.
+- [x] 1. Shared formatter — replaced by agent A's `march_studio_ui::pick`.
+- [x] 2. `CheckSnapshot.game`.
+- [x] 3. Formatter keeps value comments inline; rows keep them.
+- [x] 4. Inspector: `pick_kind`, sentinel capture + on_pick, env hooks; unit tests.
+- [x] 5. UI: 🗺️ buttons in rows, fields, `for` target; name chips; harness tests (FakeEnv and the real
+  Workspace + `StudioCtx`/`Picker`).
+- [x] 6. Filter preview on loop rows.
+- [x] 7. Screenshots (both themes): `target/studio-screens/inspector-pick-*.png`,
+  `inspector-pick-rows-*.png`, `inspector-filter-*.png`.
+- [x] 8. Merge main, full test/clippy/fmt.
 
 ## Limits
 - `constraint` stays `None`: no pack data says what a parameter requires of a pick yet.
 - Values that are not literals (`capital`, `this`, variables) get no preselection or chip.
+- The HOI4 pack has no geographic construct fields or properties today; field / property paths are
+  covered by unit tests (`SetField`, line-end `//`), not by a pack example.
+- A `// name` trailing comment of a statement is not updated when the value is retyped by hand.
