@@ -25,6 +25,8 @@ fn schema(keyword: &str, hook: &str) -> ConstructSchema {
         from_field: None,
         lowering: Lowering::Hook(hook.into()),
         span: sp(0),
+        body_map: None,
+        sections: Vec::new(),
     }
 }
 

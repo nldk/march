@@ -92,6 +92,7 @@ impl LoweringHook for TraitHook {
                 nodes: vec![block("leader_traits", vec![block(id, body)])],
             }],
             loc: name_and_desc(input, t),
+            ..Default::default()
         })
     }
 }

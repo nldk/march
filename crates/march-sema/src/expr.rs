@@ -115,6 +115,7 @@ impl<'a> Checker<'a> {
                 TExpr::constant(Value::Fixed(*t), Type::Fixed(UnitKind::Percent), span)
             }
             ExprKind::Bool(b) => TExpr::constant(Value::Bool(*b), Type::Bool, span),
+            ExprKind::Date { year, month, day } => self.date(*year, *month, *day, span),
             ExprKind::Str(s) => self.string_lit(cx, s).with_span(span),
             ExprKind::Duration { amount, unit } => self.duration(cx, amount, *unit, span),
             ExprKind::Path(segs) => self.path_expr(cx, segs, expect, span),
@@ -518,7 +519,7 @@ impl<'a> Checker<'a> {
             return None;
         }
         let actual = attrs.get(&declared.field).cloned().unwrap_or_default();
-        if !declared.values.contains(&actual) {
+        if !declared.field.is_empty() && !declared.values.contains(&actual) {
             let takes = match declared.values.as_slice() {
                 [one] => format!("`{one}`"),
                 [rest @ .., last] => format!(
@@ -1792,6 +1793,26 @@ impl<'a> Checker<'a> {
     }
 
     /// A compile-time value as an argument (fields, defaults); E0401 for runtime.
+    /// A date literal (`1936.1.1`): its text, of type `Date`; a month or
+    /// day out of range is E0613.
+    fn date(&mut self, year: u32, month: u32, day: u32, span: Span) -> TExpr {
+        if !(1..=9999).contains(&year) || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+            self.error(
+                codes::BAD_DATE,
+                format!(
+                    "`{year}.{month}.{day}` is not a date: write year.month.day, e.g. `1936.1.1`"
+                ),
+                span,
+            );
+            return TExpr::error(span);
+        }
+        TExpr::constant(
+            Value::Ident(format!("{year}.{month}.{day}")),
+            Type::Date,
+            span,
+        )
+    }
+
     pub fn const_arg(&mut self, cx: &mut Ctx, v: &TExpr, what: &str) -> Option<IrArg> {
         match &v.kind {
             TKind::Const(_) | TKind::Opaque | TKind::Error => self.arg_of(cx, v, false, v.span),

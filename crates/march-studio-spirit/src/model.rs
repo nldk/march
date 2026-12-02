@@ -96,6 +96,9 @@ fn decl_name(d: &GenericDecl, src: &str) -> Option<String> {
     match d.name.as_ref()? {
         DeclName::Ident(i) => Some(i.text.clone()),
         DeclName::Str(s) => Some(str_text(s, src)),
+        DeclName::Object(e) => src
+            .get(e.span.start as usize..e.span.end as usize)
+            .map(str::to_owned),
     }
 }
 
@@ -261,8 +264,7 @@ impl SpiritModel {
                 )
             }),
             name_end: match d.name.as_ref() {
-                Some(DeclName::Ident(i)) => i.span.end,
-                Some(DeclName::Str(s)) => s.span.end,
+                Some(n) => n.span().end,
                 None => d.keyword.span.end,
             },
             fields,

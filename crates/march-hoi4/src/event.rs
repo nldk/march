@@ -136,6 +136,7 @@ impl LoweringHook for EventHook {
                 ],
             }],
             loc,
+            ..Default::default()
         })
     }
 }

@@ -1,0 +1,175 @@
+// Starting positions (Studio part 4): how a country and a state look when
+// the game starts, written as changes on top of the game's own history
+// files. Lowered by the pack's Rust hook "setup" (crates/march-hoi4/src/
+// setup.rs): the build reads the game's file of that country or state
+// (`history/countries/BEL - Belgium.txt`, `history/states/6-Belgium.txt`;
+// with a build variant's `[mods]`, the file as it stands after them),
+// applies the changes and writes the whole file under the same name.
+// Everything a setup does not mention is kept as the game has it,
+// including its DLC branches and date blocks.
+//
+//     setup BEL {
+//         capital = State(6)
+//         stability = 65%
+//         politics {
+//             ruling = democratic
+//             popularity { democratic = 60%; fascism = 15%; communism = 5%; neutrality = 20% }
+//         }
+//         spirits += [WarEconomy]
+//         spirits -= [BEL_language_barriers_ns]
+//         at 1939.1.1 { stability = 55% }
+//     }
+//
+//     setup State(6) {
+//         owner = NED
+//         cores += [NED]
+//         buildings { infrastructure = 4 }
+//     }
+//
+// What a change means, whatever DLC the player owns (spec §2):
+// - `field = value` replaces the game's value at the top of the file and
+//   in every DLC branch that sets it; a later date block of the game that
+//   sets it again loses that re-set, so the value holds at every bookmark;
+// - `field -= [..]` removes the items wherever the file has them (every
+//   DLC branch); `field += [..]` adds them for every player;
+// - `withDlc "By Blood Alone" { … }` / `withoutDlc "…" { … }`: the same
+//   entries, only for players with / without that DLC (a `has_dlc` `if`);
+// - `at 1939.1.1 { … }`: the same entries from that date on (a date block
+//   after the game's blocks of that date).
+// Game objects are named as in the game files (`democratic`,
+// `infantry_weapons1`, `BEL_hubert_pierlot`); the mod's own spirits,
+// characters and flags by their MARCH names.
+
+// A country's starting position: `setup BEL { … }`.
+construct setup {
+    name object Country
+    body: patch
+    section at: Date
+    section withDlc: Dlc
+    section withoutDlc: Dlc
+
+    // `capital = 6`
+    field capital: State
+    // `set_stability`, `set_war_support` (0–100%).
+    field stability: Percent
+    field warSupport: Percent
+    // `set_research_slots`
+    field researchSlots: Int
+    // `set_convoys`
+    field convoys: Int
+    // Recruited and made country leader of their party (needs a
+    // `countryLeader` role; `promote_character`).
+    field leader: StartCharacter
+    // `recruit_character`
+    field recruit: List<StartCharacter>
+    // `add_ideas`: national spirits at the start (the mod's `spirit`s or
+    // the game's ideas).
+    field spirits: List<StartSpirit>
+    // `set_technology = { x = 1 }`
+    field research: List<Technology>
+    // `set_country_flag` (the mod's `flag`s, or `extern flag`s).
+    field flags: List<Flag>
+    // `set_variable = { x = 10 }`
+    block variables: map Ident -> Fixed
+
+    child politics one
+    child diplomacy one
+    // The starting army (packs/hoi4/lib/army.march, part 4 track C).
+    child army one
+
+    lower with hook "setup"
+}
+
+// A state's setup: `setup State(6) { … }`. Everything but `category`,
+// `manpower` and `resources` is in the state's `history`.
+construct setup {
+    name object State
+    body: patch
+    section at: Date
+    section withDlc: Dlc
+    section withoutDlc: Dlc
+
+    // `owner`; the controller follows it unless `controller` is given.
+    field owner: Country
+    field controller: Country
+    // `add_core_of`, `add_claim_by`
+    field cores: List<Country>
+    field claims: List<Country>
+    // `state_category`
+    field category: StateCategory
+    field manpower: Int
+    // `buildings = { infrastructure = 4 }` (state buildings).
+    block buildings: map Building -> Int
+    // `victory_points = { 6446 10 }`
+    block victoryPoints: map Province -> Fixed
+    // `resources = { steel = 6 }`
+    block resources: map Resource -> Int
+
+    child provinceBuildings many
+
+    lower with hook "setup"
+}
+
+// `politics { … }` in a country setup: `set_politics` and
+// `set_popularities`.
+construct politics {
+    name none
+    body: patch
+    // `ruling_party`
+    field ruling: PartyIdeology
+    // `last_election`
+    field lastElection: Date
+    // `election_frequency`, in months.
+    field electionFrequency: Int
+    field electionsAllowed: Bool
+    // `set_popularities` (the game wants them to sum to 100%).
+    block popularity: map PartyIdeology -> Percent
+    lower with hook "setupPart"
+}
+
+// `diplomacy { … }` in a country setup. Links where this country is the
+// junior side (`joinFaction`, `overlord`) are written into its own file
+// as effects of the other country (`FRA = { add_to_faction = BEL }`).
+construct diplomacy {
+    name none
+    body: patch
+    // `give_guarantee`
+    field guarantee: List<Country>
+    // `set_autonomy = { target = X autonomous_state = autonomy_puppet }`
+    field puppet: List<Country>
+    // This country starts as a subject of `overlord` (with `autonomy`,
+    // default `autonomy_puppet`).
+    field overlord: Country
+    field autonomy: AutonomyLevel
+    // Joins the faction led by this country.
+    field joinFaction: Country
+    // Starting opinion of other countries (`add_opinion_modifier` with a
+    // static opinion modifier the mod defines).
+    block opinion: map Country -> Int
+    child faction one
+    lower with hook "setupPart"
+}
+
+// `faction { … }` in `diplomacy`: the faction this country leads, made
+// with the installed game's faction templates
+// (`create_faction_from_template`).
+construct faction {
+    name none
+    body: patch
+    // The game's template (common/factions/templates); default
+    // `faction_template_generic`.
+    field template: FactionTemplate
+    // Its name, instead of the template's.
+    field name: String
+    // `add_to_faction`
+    field members: List<Country>
+    lower with hook "setupPart"
+}
+
+// `provinceBuildings Province(6446) { naval_base = 3 }` in a state
+// setup: buildings of one province.
+construct provinceBuildings {
+    name object Province
+    body: map Building -> Int
+    lower with hook "setupPart"
+}
