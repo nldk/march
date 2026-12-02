@@ -484,6 +484,38 @@ ignored test `crates/march-hoi4/tests/ui_usage.rs`); labels for entries in
 the other overlay files are in `labels.toml`. An entry is defined in one
 overlay file only (test `ui_entries_are_defined_once`).
 
+### 4.10 `[[object]]` — key: (`enum`, `game_name`)
+```toml
+[[object]]
+enum = "OnAction"
+game_name = "on_declare_war"
+name = "warDeclared"          # optional, default camelCase(game_name)
+this = "Country"              # optional: no `this` → no scope
+root = "Country"              # optional, default: same as `this`
+from = "Country"              # optional: untyped when absent
+from_from = "State"           # optional: the game's FROM.FROM
+aliases = { attacker = "this", defender = "from" }   # → this|root|from|from.from
+description = "`attacker` declared war on `defender`."
+```
+
+A value of enum `enum` that carries scopes: every object is also a value
+`(name, game_name)` of its enum (the enum is created when no `[[enum]]`
+declares it). A construct with `name object <enum>` and the schema entry
+`scopes by object` (contract 1 §8.4) types the body of a declaration
+named by the object with them: `this` (and `root`, unless `root` is
+given) of that scope type, or no scope at all without `this`; `from`;
+and each alias as a name in the body (`defender.addStability(5%)` →
+`FROM = { add_stability = 0.05 }`). An alias of `this` is written
+`ROOT` when `this` and `root` are the same scope (valid at any depth); a
+`from.from` alias is written `FROM.FROM`. A type that is not a
+`[[scope]]` of the pack leaves that scope untyped.
+`PackData::object_scopes(enum, game_name) -> Option<ObjectScopes>` reads
+them; the LSP shows `description` with the value's completion. The data
+is the pack's, so it works without the game installed.
+
+HOI4: the game's on_actions (`packs/hoi4/data/overlay/on_actions.toml`,
+§7 `on`).
+
 ## 5. MARCH code (`lib/`)
 
 `construct` declarations as in contract 1 §8.4, plus helper `comptime fn`s
@@ -968,6 +1000,29 @@ body entry, which the checker reinterprets as the `name none` child
   runs once when a new game starts; history files are not touched).
   **E1318**: either without a `for` tag, or `promoteAtStart` without a
   `countryLeader` role. Loc `<id>`.
+- `on` (for Country, `name object OnAction`, `scopes by object`, `body:
+  effect`, `block randomEvents: map Int -> Event`;
+  `packs/hoi4/lib/on_action.march`) → `common/on_actions/<mod_id>_on_actions.txt`
+  (merge depth 3): `on_actions = { <on_action> = { effect = { … }
+  random_events = { <weight> = <event id> … } } }`. The game merges every
+  `common/on_actions` file, so the mod writes only its own. All blocks of
+  the project for one on_action become one `effect` (and one
+  `random_events`) in declaration order, after the start-of-game effects
+  written first (`extend var` defaults, `character … recruitAtStart`).
+  `OnAction` and the scopes of each are `[[object]]`s (§4.10) in
+  `packs/hoi4/data/overlay/on_actions.toml`: 68 on_actions of 1.20
+  `common/on_actions/_documentation.md` and vanilla
+  `common/on_actions/*.txt`, with ROOT/FROM/FROM.FROM from the
+  documentation's notes and vanilla's comments and usage (`warDeclared`:
+  `attacker`/`defender`; `stateControlChanged`: `newController`,
+  `oldController`, `state` = FROM.FROM; `navalInvasion`: THIS the invaded
+  state, ROOT the `invader`; unit leader on_actions run in the leader's
+  Character scope; `startup` in no scope). Not listed: La Résistance
+  operative and MIO on_actions (scopes MARCH has no type for),
+  `on_ruling_party_change_immediate` (deprecated), per-unit ones. `for
+  TAG` on `daily`/`weekly`/`monthly` writes `on_daily_TAG` etc.; **E1371**
+  on any other. **E1370**: a `randomEvents` weight that is not a positive
+  whole number. An unknown name is E0201 (enum value).
 - `trait` (`name id prefixed`, `defines Trait`; fields `kind: TraitKind`,
   `name`, `desc`, `traitType`, skills `attack` … `coordination`; block
   `modifiers`; children `equipmentBonus`, `targetedModifier`): kind

@@ -330,3 +330,74 @@ game_name = "stability_factor"
     assert_eq!(get("stability_factor").good_when(), GoodWhen::Higher);
     assert!(PackData::from_toml("[[modifier]]\ngame_name = \"x\"\ngood_when = \"up\"\n").is_err());
 }
+
+/// `[[object]]` (§4.10): values of an enum that carry the scopes a
+/// `scopes by object` declaration's body is typed with. Each is also a
+/// value of its enum (made when missing); the overlay replaces an object
+/// with the same (enum, game name).
+#[test]
+fn objects_with_scopes() {
+    let base = PackData::from_toml(
+        r#"
+[[object]]
+enum = "Hook"
+game_name = "on_thing"
+name = "thing"
+this = "Country"
+from = "State"
+aliases = { owner = "this", place = "from" }
+description = "A thing happened."
+
+[[object]]
+enum = "Hook"
+game_name = "on_start"
+name = "start"
+"#,
+    )
+    .unwrap();
+    let hook = base.enums.iter().find(|e| e.name == "Hook").unwrap();
+    assert_eq!(
+        hook.values,
+        vec![
+            ("thing".to_string(), "on_thing".to_string()),
+            ("start".to_string(), "on_start".to_string())
+        ]
+    );
+    let s = base.object_scopes("Hook", "on_thing").unwrap();
+    assert_eq!(s.this.as_deref(), Some("Country"));
+    assert_eq!(s.root, None);
+    assert_eq!(s.from.as_deref(), Some("State"));
+    assert_eq!(s.aliases.get("place").map(String::as_str), Some("from"));
+    // No `this`: the body runs in no scope.
+    assert_eq!(base.object_scopes("Hook", "on_start").unwrap().this, None);
+    assert!(base.object_scopes("Hook", "on_other").is_none());
+
+    let over = PackData::from_toml(
+        "[[object]]\nenum = \"Hook\"\ngame_name = \"on_thing\"\nname = \"thing\"\nthis = \"State\"\n",
+    )
+    .unwrap();
+    let merged = base.overlay(over);
+    let s = merged.object_scopes("Hook", "on_thing").unwrap();
+    assert_eq!(s.this.as_deref(), Some("State"));
+    assert_eq!(s.from, None);
+    let hook = merged.enums.iter().find(|e| e.name == "Hook").unwrap();
+    assert_eq!(hook.values.len(), 2);
+    assert!(PackData::from_toml("[[object]]\nenum = \"H\"\ngame_name = \"a\"\nwho = 1\n").is_err());
+}
+
+/// The HOI4 overlay's on_actions are such objects.
+#[test]
+fn overlay_on_actions_have_scopes() {
+    let data = PackData::load_dir(overlay_dir()).unwrap();
+    let war = data.object_scopes("OnAction", "on_declare_war").unwrap();
+    assert_eq!(war.this.as_deref(), Some("Country"));
+    assert_eq!(war.from.as_deref(), Some("Country"));
+    assert_eq!(
+        war.aliases.get("defender").map(String::as_str),
+        Some("from")
+    );
+    assert_eq!(
+        data.object_scopes("OnAction", "on_startup").unwrap().this,
+        None
+    );
+}

@@ -319,6 +319,10 @@ pub enum SchemaEntryKind {
     /// `from target`: the value of field `target` (an enum value named like
     /// a scope type) is the scope type of `from` in the declaration.
     From(Ident),
+    /// `scopes by object`: the body of a `name object T` declaration is
+    /// typed with the scopes the game pack's data gives the named object
+    /// (`this`, `root`, `from` and named aliases).
+    ScopesByObject,
 }
 
 // ---------------------------------------------------------------------------

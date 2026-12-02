@@ -184,22 +184,44 @@ pub fn compile(src: &str) -> Compiled {
 }
 
 pub fn compile_with(src: &str, game: march_gamepack::GameData, icons: Vec<String>) -> Compiled {
+    compile_files_with(&[("main", src)], game, icons)
+}
+
+/// [`compile`] of several modules `(module, source)` (files
+/// `src/<module>.march`, in this order).
+pub fn compile_files(files: &[(&str, &str)]) -> Compiled {
+    compile_files_with(files, march_gamepack::GameData::default(), Vec::new())
+}
+
+pub fn compile_files_with(
+    files: &[(&str, &str)],
+    game: march_gamepack::GameData,
+    icons: Vec<String>,
+) -> Compiled {
     use march_diagnostics::{FileId, Severity};
     let pack = march_hoi4::Hoi4Pack::bundled().unwrap();
     let (pack_lib, lib_diags) = march_sema::load_pack_lib(&pack, FileId(80));
     assert!(lib_diags.is_empty(), "{lib_diags:#?}");
-    let (ast, syntax) = march_syntax::parse(FileId(0), src);
-    assert!(syntax.is_empty(), "{syntax:#?}");
+    let files = files
+        .iter()
+        .enumerate()
+        .map(|(i, (module, src))| {
+            let file = FileId(i as u32);
+            let (ast, syntax) = march_syntax::parse(file, src);
+            assert!(syntax.is_empty(), "{syntax:#?}");
+            march_sema::SourceInput {
+                path: format!("src/{module}.march"),
+                module: (*module).into(),
+                file,
+                source: (*src).into(),
+                ast,
+                origin: march_project::naming::NameOrigin::Own,
+            }
+        })
+        .collect();
     let input = march_sema::CheckInput {
         mod_id: "m".into(),
-        files: vec![march_sema::SourceInput {
-            path: "src/main.march".into(),
-            module: "main".into(),
-            file: FileId(0),
-            source: src.into(),
-            ast,
-            origin: march_project::naming::NameOrigin::Own,
-        }],
+        files,
         pack_lib,
         libraries: Vec::new(),
         variant: march_sema::Variant::default(),

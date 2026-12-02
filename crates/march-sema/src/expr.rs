@@ -1430,6 +1430,7 @@ impl<'a> Checker<'a> {
             }
             ScopeBase::Root => parts.push("ROOT".into()),
             ScopeBase::From => parts.push("FROM".into()),
+            ScopeBase::FromFrom => parts.push(crate::value::FROM_FROM.into()),
             ScopeBase::Literal(id) => parts.push(id.clone()),
             ScopeBase::Opaque => return None,
         }

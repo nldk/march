@@ -1,0 +1,4 @@
+// expect: E0301 `state` (FROM.FROM of on_state_control_changed) is a State; stability is a country's
+on stateControlChanged {
+    state.addStability(-5%)
+}

@@ -249,11 +249,18 @@ pub fn complete(env: &Env<'_>, offset: u32) -> Vec<CompletionItem> {
                 for e in &data.enums {
                     items.add(&e.name, CompletionItemKind::ENUM, "enum".into(), None);
                     for (v, game) in &e.values {
+                        // Values with scopes (`[[object]]`) say what they are.
+                        let doc = data
+                            .objects
+                            .iter()
+                            .find(|o| o.enum_name == e.name && &o.game_name == game)
+                            .map(|o| o.description.clone())
+                            .filter(|d| !d.is_empty());
                         items.add(
                             v,
                             CompletionItemKind::ENUM_MEMBER,
                             format!("{} ({game})", e.name),
-                            None,
+                            doc,
                         );
                     }
                 }

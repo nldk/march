@@ -22,6 +22,9 @@ pub(crate) struct SchemaInfo<'a> {
     pub defaults: HashMap<String, &'a Expr>,
     /// The pack module that declared it (defaults are evaluated there).
     pub module: ModId,
+    /// `scopes by object`: the body's scopes come from the pack data of
+    /// the object naming the declaration (`crate::decl`, contract 2 §4.10).
+    pub scopes_by_object: bool,
 }
 
 impl SchemaInfo<'_> {
@@ -175,8 +178,10 @@ impl<'a> Checker<'a> {
             span: c.keyword.span,
         };
         let mut defaults = HashMap::new();
+        let mut scopes_by_object = None;
         for e in &c.entries {
             match &e.kind {
+                SchemaEntryKind::ScopesByObject => scopes_by_object = Some(e.span),
                 SchemaEntryKind::Name(n) => {
                     schema.name = match n {
                         SchemaName::IdNumeric => NameKind::IdNumeric,
@@ -330,10 +335,20 @@ impl<'a> Checker<'a> {
                 }
             }
         }
+        if let Some(span) = scopes_by_object
+            && !schema.name_object().is_some_and(|t| self.is_enum_type(t))
+        {
+            self.error(
+                codes::TYPE_MISMATCH,
+                "`scopes by object` needs the declaration to be named by an enum value: `name object <Enum>`",
+                span,
+            );
+        }
         SchemaInfo {
             schema,
             defaults,
             module,
+            scopes_by_object: scopes_by_object.is_some(),
         }
     }
 

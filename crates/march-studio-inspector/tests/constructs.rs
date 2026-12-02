@@ -247,3 +247,43 @@ fn add_and_remove_roles() {
     assert_eq!(v.field("skill"), Some("2"));
     march_studio_inspector::model::source::Doc::parse(&env.text("src/c.march")).unwrap();
 }
+
+/// `on <on_action>` (typed on_actions): the body's effects and the
+/// `randomEvents` block show and edit through the generic editing (editing
+/// the body keeps the block); the `for` country shows.
+#[test]
+fn on_action_body_and_random_events() {
+    use march_studio_inspector::BODY;
+    let mut env = WsEnv::new("o.march", &example("on_actions_basic.march"));
+    let war = path("src/o.march", &[("on", "warDeclared")]);
+    let (_, v) = actions::load(&env, &war).unwrap();
+    assert!(v.body.starts_with("if (defender == BEL) {"), "{}", v.body);
+    assert_eq!(v.block("randomEvents"), Some("100 = WarDeclared"));
+
+    let body =
+        "if (defender == BEL) {\n    defender.addStability(10%)\n    attacker.addStability(-5%)\n}";
+    assert!(actions::set_statements(&mut env, &war, BODY, body));
+    assert!(actions::set_statements(
+        &mut env,
+        &war,
+        "randomEvents",
+        "60 = WarDeclared"
+    ));
+    assert!(env.errors.is_empty(), "{:?}", env.errors);
+    let (_, v) = actions::load(&env, &war).unwrap();
+    assert_eq!(v.body, body);
+    assert_eq!(v.block("randomEvents"), Some("60 = WarDeclared"));
+
+    let text = env.text("src/o.march");
+    march_studio_inspector::model::source::Doc::parse(&text).unwrap();
+    assert!(
+        text.contains("    randomEvents { 60 = WarDeclared }\n"),
+        "{text}"
+    );
+
+    // `on monthly for BEL` (`on_monthly_BEL`): the country is the `for` path.
+    let monthly = path("src/o.march", &[("on", "monthly")]);
+    let (_, v) = actions::load(&env, &monthly).unwrap();
+    assert_eq!(v.for_path, ["BEL"]);
+    assert_eq!(v.body, "politicalPower += 5");
+}

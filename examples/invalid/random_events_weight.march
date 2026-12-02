@@ -1,0 +1,9 @@
+// expect: E1370 a `randomEvents` weight must be a positive whole number
+event Invaded for Country {
+    title = "Invaded"
+    option "ok" { stability -= 5% }
+}
+
+on capitulation {
+    randomEvents { 0 = Invaded }
+}

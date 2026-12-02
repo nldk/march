@@ -144,6 +144,21 @@ stop with E0906.
 - A block written inside a child declared `role { … }` (an advisor's
   `onAdd { … }`, a targeted modifier's `modifiers { … }`) is the child's
   block (it was an unknown construct, E0601).
+- Typed on_actions: `on warDeclared { defender.addStability(5%) }` →
+  `on_actions = { on_declare_war = { effect = { FROM = { add_stability =
+  0.05 } } } }` in common/on_actions/<mod>_on_actions.txt. 68 on_actions
+  of the 1.20 game (`startup`, `daily`/`weekly`/`monthly` and `for TAG`
+  forms, war, peace, capitulation, annexation, puppets, civil wars,
+  factions, autonomy, exiles, state control, coups, unit leaders, aces),
+  each typed with the scopes the game runs it in and named aliases
+  (`attacker`/`defender`, `winner`/`loser`, `state` = FROM.FROM);
+  `randomEvents { 50 = MyEvent }` (`random_events`, E1370 for a weight
+  that is not a positive whole number; E1371 for `for TAG` on an
+  on_action without per-country form). All blocks merge per on_action
+  with the startup effects of characters and `extend` variables. The
+  scopes come from pack data: `[[object]]` entries (enum values with
+  `this`/`root`/`from`/`from_from`/`aliases`) and the generic schema entry
+  `scopes by object`; the editor completes the names with who is who.
 - Mod-defined leader traits: `trait X { kind = countryLeader|land|
   corpsCommander|fieldMarshal|navy|anyUnitLeader … }` with modifiers,
   skills and bonuses, written to common/country_leader or
