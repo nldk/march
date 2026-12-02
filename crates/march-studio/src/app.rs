@@ -77,6 +77,8 @@ pub struct ProjectState {
     pub picker: march_studio_ui::Picker,
     /// What the Map tab highlights (filter preview, Studio part 2).
     pub highlight: march_studio_ui::MapHighlight,
+    /// The open map picker and the map it shows (Studio part 2).
+    pub map_picker: march_studio_map::PickerHost,
     views: Views,
     hierarchy: HierarchyState,
     pub console: Console,
@@ -262,6 +264,7 @@ impl Studio {
             sprites: SpriteCache::new(game_install.clone(), root.clone()),
             picker: march_studio_ui::Picker::default(),
             highlight: march_studio_ui::MapHighlight::default(),
+            map_picker: march_studio_map::PickerHost::new(),
             views: Views::default(),
             hierarchy: HierarchyState::default(),
             console,
@@ -357,6 +360,11 @@ impl Studio {
             Some(p) => project_ui(ui, p, &self.settings, &mut self.toasts, &mut actions),
         }
 
+        // A view asked for the map picker: show it, write what is chosen.
+        if let Some(p) = self.project.as_deref_mut() {
+            p.map_picker
+                .frame(&ctx, &mut p.picker, &mut p.ws, &mut self.toasts);
+        }
         self.dialogs(&ctx, &mut actions);
         for action in actions {
             self.apply(&ctx, action);
@@ -369,7 +377,10 @@ impl Studio {
             || self.new_project.is_some()
             || self.close.prompting()
             || self.project.as_ref().is_some_and(|p| {
-                p.new_decl.is_some() || p.pending_force.is_some() || !p.conflicts.is_empty()
+                p.new_decl.is_some()
+                    || p.pending_force.is_some()
+                    || !p.conflicts.is_empty()
+                    || p.map_picker.is_open()
             })
     }
 
