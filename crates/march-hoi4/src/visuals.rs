@@ -4,12 +4,17 @@
 //! midsection from y = 121; the bottom window from y = 221 with the picture
 //! at 5,5 and the options grid at 215,−1 with 300 × 47 slots). Focus hints
 //! follow `interface/nationalfocusview.gui` (`focus_spacing` 96 × 130,
-//! `national_focus_item` 165 × 128; goal icons are 100 × 88). Game art is
+//! `national_focus_item` 165 × 128; goal icons are 100 × 88). The spirit
+//! tooltip uses the tooltip text colours of `interface/core.gfx`
+//! (`textcolors`: G 0,159,3; R 255,50,50; Y 255,189,0; H 255,189,0;
+//! L 195,176,145) and idea icons of 60 × 68 (`gfx/interface/ideas/*.dds`,
+//! sprites `GFX_idea_<picture>` in `interface/ideas.gfx`). Game art is
 //! named, never shipped: tools load it from the user's install.
 
 use march_diagnostics::FileId;
 use march_gamepack::visuals::{
-    EventWindowTemplate, FocusBoxHints, FontRole, Rect, SpritePiece, TextAlign, TextStyle, Visuals,
+    EventWindowTemplate, FocusBoxHints, FontRole, Rect, SpritePiece, TextAlign, TextStyle,
+    TooltipTemplate, Visuals,
 };
 use march_pdx::{PdxNode, PdxValue};
 use std::collections::BTreeSet;
@@ -81,22 +86,63 @@ fn event_window() -> EventWindowTemplate {
     }
 }
 
+/// The idea tooltip (what the game shows over a national spirit), drawn
+/// on the game's dark tooltip tile.
+fn spirit_tooltip() -> TooltipTemplate {
+    TooltipTemplate {
+        width: 380.0,
+        frame: None,
+        construct: "spirit".into(),
+        name_field: "name".into(),
+        desc_field: "desc".into(),
+        icon_field: "picture".into(),
+        modifiers_block: "modifiers".into(),
+        extra_blocks: vec![
+            "researchBonus".into(),
+            "equipmentBonus".into(),
+            "targetedModifier".into(),
+        ],
+        icon_prefix: "GFX_idea_".into(),
+        icon_dir: Some("ideas".into()),
+        icon_size: [60.0, 68.0],
+        padding: 12.0,
+        title_size: 17.0,
+        body_size: 14.0,
+        kind_label: "National spirit".into(),
+        fill: [24, 25, 23, 246],
+        border: [92, 88, 72, 255],
+        // `H` (header) for the name, `W` for lines, `L` for the description.
+        title_color: [255, 189, 0, 255],
+        text_color: [255, 255, 255, 255],
+        desc_color: [195, 176, 145, 255],
+        good: [0, 159, 3, 255],
+        bad: [255, 50, 50, 255],
+        neutral: [255, 189, 0, 255],
+    }
+}
+
 const FOCUS: FocusBoxHints = FocusBoxHints {
     spacing: (96.0, 130.0),
     item_size: (165.0, 128.0),
     icon_size: (100.0, 88.0),
 };
 
-/// Fields whose values are sprites written without the `GFX_` prefix.
-fn is_sprite_field(construct: &str, field: &str) -> bool {
-    matches!((construct, field), ("event", "picture") | ("focus", "icon"))
+/// The prefix the game puts before the values of a sprite field (a value
+/// starting with `GFX_` is used as it is).
+fn sprite_prefix(construct: &str, field: &str) -> Option<&'static str> {
+    match (construct, field) {
+        ("event", "picture") | ("focus", "icon") => Some("GFX_"),
+        ("spirit", "picture") => Some("GFX_idea_"),
+        _ => None,
+    }
 }
 
-/// Folder below `gfx/` holding the textures offered for a sprite field.
+/// Folder holding the textures offered for a sprite field.
 fn catalog_folder(construct: &str, field: &str) -> Option<&'static str> {
     match (construct, field) {
         ("event", "picture") => Some("gfx/event_pictures/"),
         ("focus", "icon") => Some("gfx/interface/goals/"),
+        ("spirit", "picture") => Some("gfx/interface/ideas/"),
         _ => None,
     }
 }
@@ -108,8 +154,9 @@ fn str_value(v: &PdxValue) -> Option<&str> {
     }
 }
 
-/// `name`s of `spriteType` blocks whose texture lies below `folder`.
-fn collect(nodes: &[PdxNode], folder: &str, out: &mut BTreeSet<String>) {
+/// `name`s of `spriteType` blocks whose texture lies below `folder` and
+/// whose name starts with `prefix`, without the prefix.
+fn collect(nodes: &[PdxNode], folder: &str, prefix: &str, out: &mut BTreeSet<String>) {
     for node in nodes {
         let PdxValue::Block(children) = &node.value else {
             continue;
@@ -123,12 +170,14 @@ fn collect(nodes: &[PdxNode], folder: &str, out: &mut BTreeSet<String>) {
             };
             if let (Some(name), Some(texture)) = (get("name"), get("texturefile")) {
                 let texture = texture.replace('\\', "/").to_ascii_lowercase();
-                if texture.starts_with(folder) {
-                    out.insert(name.strip_prefix("GFX_").unwrap_or(name).to_owned());
+                if texture.starts_with(folder)
+                    && let Some(value) = name.strip_prefix(prefix)
+                {
+                    out.insert(value.to_owned());
                 }
             }
         } else {
-            collect(children, folder, out);
+            collect(children, folder, prefix, out);
         }
     }
 }
@@ -143,16 +192,24 @@ impl Visuals for Hoi4Visuals {
         Some(&FOCUS)
     }
 
+    fn spirit_tooltip(&self) -> Option<&TooltipTemplate> {
+        static T: OnceLock<TooltipTemplate> = OnceLock::new();
+        Some(T.get_or_init(spirit_tooltip))
+    }
+
     fn sprite_name(&self, construct: &str, field: &str, value: &str) -> String {
-        if is_sprite_field(construct, field) && !value.starts_with("GFX_") {
-            format!("GFX_{value}")
-        } else {
-            value.to_owned()
+        match sprite_prefix(construct, field) {
+            Some(prefix) if !value.starts_with("GFX_") => format!("{prefix}{value}"),
+            _ => value.to_owned(),
         }
     }
 
     fn sprite_catalog(&self, construct: &str, field: &str, install: Option<&Path>) -> Vec<String> {
-        let (Some(folder), Some(install)) = (catalog_folder(construct, field), install) else {
+        let (Some(folder), Some(prefix), Some(install)) = (
+            catalog_folder(construct, field),
+            sprite_prefix(construct, field),
+            install,
+        ) else {
             return Vec::new();
         };
         let Ok(dir) = std::fs::read_dir(install.join("interface")) else {
@@ -169,7 +226,7 @@ impl Visuals for Hoi4Visuals {
             };
             let text = String::from_utf8_lossy(&bytes);
             let (nodes, _) = march_pdx::reader::read_script(&text, FileId(0));
-            collect(&nodes, folder, &mut out);
+            collect(&nodes, folder, prefix, &mut out);
         }
         out.into_iter().collect()
     }

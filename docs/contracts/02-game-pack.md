@@ -718,6 +718,17 @@ pub trait LoweringHook: Send + Sync {
   prepended; the picture catalog is every `spriteType` in
   `interface/*.gfx` whose texture is below `gfx/event_pictures/` (focus
   icons: `gfx/interface/goals/`), without `GFX_`.
+  `spirit_tooltip() -> Option<&TooltipTemplate>`: how a national spirit's
+  tooltip looks — the schema items it shows (`construct`, `name_field`,
+  `desc_field`, `icon_field`, `modifiers_block`, `extra_blocks` shown when
+  the construct has them), the icon sprites (`icon_prefix`, the mod's own
+  `icons/<icon_dir>/`, `icon_size`), text sizes, a `kind_label`, and colours
+  (`fill`, `border`, `title_color`, `text_color`, `desc_color`, and the
+  value colours `good` / `bad` / `neutral` chosen by each modifier's
+  `good_when`, §4.8). HOI4: the 1.20 tooltip text colours of
+  `interface/core.gfx` (G 0,159,3; R 255,50,50; Y 255,189,0; name in H),
+  idea icons 60 × 68, `spirit.picture` → `GFX_idea_<picture>`, catalog
+  below `gfx/interface/ideas/` without `GFX_idea_`.
 
 ## 7. The HOI4 pack
 
