@@ -7,19 +7,21 @@ mod code;
 mod dropdown;
 mod inputs;
 mod layout;
+mod map_marks;
 
 pub use crate::highlight::{CodeDiagnostic, DiagLevel};
 pub use buttons::{
     ButtonKind, button, danger_button, ghost_button, icon_button, primary_button, secondary_button,
     segmented, toggle_icon_button,
 };
-pub use code::{CodeBox, diag_line};
+pub use code::{CodeBox, MapPickTarget, diag_line};
 pub use dropdown::{DropdownItem, SearchDropdown, filter_items};
 pub use inputs::{number_input, number_input_with, search_input, text_input, toggle_switch};
 pub use layout::{
     ListRow, Section, Tone, badge, caption, card, empty_state, field_row, field_row_help, heading,
     kbd, section_header, title, tone_color,
 };
+pub use map_marks::{MAP_GUTTER, MapAction, map_marks};
 
 use crate::Theme;
 use egui::{CornerRadius, Rect, Response, Stroke, StrokeKind, Ui};

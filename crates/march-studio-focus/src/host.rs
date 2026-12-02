@@ -2,10 +2,12 @@
 //! for [`StudioCtx`], faked in tests.
 
 use crate::canvas::IconSource;
+use crate::target::TreeTarget;
 use egui::{Context, TextureHandle};
-use march_edit::{DeclInfo, EditError, EditOp};
+use march_edit::{DeclInfo, DeclPath, EditError, EditOp};
 use march_gamepack::GamePack;
 use march_sema::CheckOutput;
+use march_studio_ui::PickRequest;
 use march_studio_ui::{Selection, SpriteCache, StudioCtx, ThemeKind};
 use std::path::Path;
 use std::sync::Arc;
@@ -24,6 +26,16 @@ pub trait FocusHost {
     fn theme(&self) -> ThemeKind;
     fn icons(&mut self) -> &mut dyn IconSource;
     fn error(&mut self, message: String);
+    /// The country `tree` is for, with its chip text (`BEL · Belgium`);
+    /// `None`: no chip.
+    fn tree_target(&self, tree: &DeclPath) -> Option<(String, TreeTarget)> {
+        let _ = tree;
+        None
+    }
+    /// Opens the map picker (the Studio applies the pick's edits).
+    fn request_pick(&mut self, req: PickRequest) {
+        let _ = req;
+    }
 }
 
 impl IconSource for SpriteCache {
@@ -66,6 +78,12 @@ impl FocusHost for StudioCtx<'_> {
     }
     fn error(&mut self, message: String) {
         self.toasts.error(message);
+    }
+    fn tree_target(&self, tree: &DeclPath) -> Option<(String, TreeTarget)> {
+        crate::target::of_workspace(self.ws, tree)
+    }
+    fn request_pick(&mut self, req: PickRequest) {
+        self.picker.request(req);
     }
 }
 

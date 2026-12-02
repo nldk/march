@@ -139,10 +139,14 @@ impl egui_dock::TabViewer for Viewer<'_> {
                     self.map.ui(ui, &mut cx.studio_ctx());
                 }
                 Tab::Scene(s) => match (s.kind, s.decl()) {
-                    (SceneKind::Code, _) | (_, None) => {
-                        self.code
-                            .ui(ui, &s.file, self.ws, self.highlight, self.actions)
-                    }
+                    (SceneKind::Code, _) | (_, None) => self.code.ui(
+                        ui,
+                        &s.file,
+                        self.ws,
+                        self.picker,
+                        self.highlight,
+                        self.actions,
+                    ),
                     (kind, Some(decl)) => self.views.scene_ui(ui, &mut view_cx!(self), kind, &decl),
                 },
             });

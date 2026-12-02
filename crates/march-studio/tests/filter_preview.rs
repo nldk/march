@@ -19,6 +19,7 @@ struct State {
     code: CodeTabs,
     ws: Workspace,
     highlight: MapHighlight,
+    picker: march_studio_ui::Picker,
     actions: Vec<Action>,
 }
 
@@ -45,6 +46,7 @@ fn cursor_in_where_filter_highlights_and_shows_on_map() {
         code,
         ws,
         highlight: MapHighlight::default(),
+        picker: march_studio_ui::Picker::default(),
         actions: Vec::new(),
     };
     let mut h = Harness::builder()
@@ -58,7 +60,14 @@ fn cursor_in_where_filter_highlights_and_shows_on_map() {
         .build_ui_state(
             |ui, s: &mut State| {
                 let file = Path::new("src/main.march");
-                s.code.ui(ui, file, &s.ws, &mut s.highlight, &mut s.actions);
+                s.code.ui(
+                    ui,
+                    file,
+                    &s.ws,
+                    &mut s.picker,
+                    &mut s.highlight,
+                    &mut s.actions,
+                );
             },
             state,
         );
