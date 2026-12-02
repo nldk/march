@@ -178,6 +178,9 @@ impl InspectorEnv for SetupEnv {
     fn pick(&mut self, req: PickRequest) {
         self.picks.push(req);
     }
+    fn province_name(&self, id: u32) -> Option<String> {
+        (id == 1).then(|| "Ghent".to_owned())
+    }
 }
 
 fn harness<'a>(env: &'a mut SetupEnv, insp: &'a mut Inspector, theme: ThemeKind) -> Harness<'a> {
@@ -340,6 +343,30 @@ fn multi_select_edits_shared_fields() {
         h.run();
     }
     assert_eq!(env.text(MAP_FILE).unwrap().trim(), "");
+}
+
+#[test]
+fn victory_points_by_name_and_added_from_the_map() {
+    let mut env = SetupEnv::new(Selection::State(6), &[]);
+    let mut insp = Inspector::new();
+    {
+        let mut h = harness(&mut env, &mut insp, ThemeKind::Wartime);
+        // The victory point's name, not `Province 1`.
+        h.get_by_label("Ghent");
+        assert!(h.query_by_label("Province 1").is_none());
+        h.get_by_label("Add victory point").click();
+        h.run();
+    }
+    let req = env.picks.pop().expect("a map pick");
+    assert_eq!(req.kind, march_studio_ui::PickKind::Province);
+    assert_eq!(req.constraint.as_deref(), Some("state == 6"));
+    let ops = (req.on_pick)(&Picked::Province(2));
+    env.ws.apply_all(ops).unwrap();
+    let text = env.text(MAP_FILE).unwrap();
+    assert!(text.contains("Province(2) = 1"), "{text}");
+    // The new one is listed with its value to set (no name: its id).
+    let h = harness(&mut env, &mut insp, ThemeKind::Wartime);
+    h.get_by_label_contains("Province 2 (changed");
 }
 
 #[test]

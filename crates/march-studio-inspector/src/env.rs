@@ -80,6 +80,12 @@ pub trait InspectorEnv {
     fn pick_names(&self) -> Arc<PickNames> {
         Arc::default()
     }
+    /// A province's own name, when it has one (a victory point's name in
+    /// the game's localisation: `Ghent`). Default: none.
+    fn province_name(&self, id: u32) -> Option<String> {
+        let _ = id;
+        None
+    }
     /// What the `where` filters of the `for` loops in bytes `range` of
     /// `file` select, as the last check evaluated them (Studio: from
     /// `map_highlight::filter_preview`). Default: none.
@@ -159,6 +165,9 @@ impl InspectorEnv for Capture<'_> {
     }
     fn pick_names(&self) -> Arc<PickNames> {
         self.inner.pick_names()
+    }
+    fn province_name(&self, id: u32) -> Option<String> {
+        self.inner.province_name(id)
     }
 }
 
@@ -370,6 +379,12 @@ impl InspectorEnv for StudioEnv<'_, '_> {
         if show {
             self.cx.highlight.show_on_map();
         }
+    }
+    fn province_name(&self, id: u32) -> Option<String> {
+        let game = self.cx.ws.latest_check().and_then(|c| c.game.clone());
+        march_studio_ui::maplit::Names::cached(game.as_ref())
+            .province(id)
+            .map(str::to_owned)
     }
     fn pick_names(&self) -> Arc<PickNames> {
         let Some(game) = self.cx.ws.latest_check().and_then(|c| c.game.clone()) else {

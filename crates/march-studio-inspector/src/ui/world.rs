@@ -358,10 +358,12 @@ pub(crate) fn province_chip(
     vp: Option<f64>,
 ) {
     let detail = vp.map(|v| format!("{} {}", icon::STAR, number(v)));
+    // A victory point's name (`Ghent`) when the game has one.
+    let label = env.province_name(id).unwrap_or_else(|| id.to_string());
     if link_chip(
         ui,
         None,
-        &id.to_string(),
+        &label,
         detail.as_deref().unwrap_or(""),
         &format!("Select province {id}"),
     )
@@ -635,9 +637,11 @@ fn province_card(
     if p.coastal && !p.kind().is_water() {
         subline.push_str(" · coastal");
     }
-    let name = match &state {
-        Some(s) => format!("{} · {id}", s.name),
-        None => format!("{kind} province {id}"),
+    let name = match (env.province_name(id), &state) {
+        (Some(vp), Some(s)) => format!("{vp} · {}", s.name),
+        (Some(vp), None) => vp,
+        (None, Some(s)) => format!("{} · {id}", s.name),
+        (None, None) => format!("{kind} province {id}"),
     };
     header(
         ui,
