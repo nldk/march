@@ -17,6 +17,7 @@ use std::collections::BTreeMap;
 
 fn schema(keyword: &str, lowering: Lowering) -> ConstructSchema {
     ConstructSchema {
+        form: Default::default(),
         namespace: "testgame".into(),
         keyword: keyword.into(),
         for_kind: ForKind::None,
@@ -68,6 +69,7 @@ fn decl(construct: &str, id: &str, effects: Vec<IrEffect>, span: Span) -> IrDecl
         blocks.insert("on_use".to_string(), IrBlock::Effect(effects));
     }
     IrDecl {
+        form: Default::default(),
         construct: construct.into(),
         generated_id: id.into(),
         for_target: None,
@@ -128,6 +130,35 @@ fn entry(out_file: &str, out_line: u32, start: u32, end: u32) -> SourceMapEntry 
         src_start: start,
         src_end: end,
     }
+}
+
+#[test]
+fn an_extend_decl_is_lowered_by_its_form_extend_schema() {
+    use march_ir::ir::DeclForm;
+    let mut reg = registry();
+    let mut ext = schema("widget", Lowering::Hook("missing_extend".into()));
+    ext.form = DeclForm::Extend;
+    ext.name = NameKind::Object("Technology".into());
+    ext.body = BodyCtx::Patch;
+    reg.register(ext).unwrap();
+    let mut changed = decl("widget", "infantry_weapons1", vec![], sp(0, 1));
+    changed.form = DeclForm::Extend;
+    let out = generate(
+        &input(vec![
+            widget("m__W"),
+            Item::Decl {
+                decl: changed,
+                loc: vec![],
+            },
+        ]),
+        &reg,
+        &TestPack::new(),
+    );
+    // The plain one goes through hook `widget`, the extend one through the
+    // extend schema's hook (which the test pack lacks).
+    let msgs: Vec<&str> = out.diagnostics.iter().map(|d| d.message.as_str()).collect();
+    assert_eq!(msgs.len(), 1, "{msgs:?}");
+    assert!(msgs[0].contains("missing_extend"), "{msgs:?}");
 }
 
 #[test]

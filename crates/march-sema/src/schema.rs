@@ -8,6 +8,7 @@ use march_ir::construct::{
     BlockCtx, BlockSchema, BodyCtx, ChildSchema, ClauseKind, ClauseSchema, ConstructRegistry,
     ConstructSchema, FieldSchema, ForKind, Lowering, MapTypes, NameKind, SectionSchema,
 };
+use march_ir::ir::DeclForm;
 use march_ir::types::Type;
 use march_syntax::ast::{
     BodyContext, ChildCount, ClauseSchemaKind, ConstructDecl, ConstructFor, Context, Expr,
@@ -45,8 +46,11 @@ impl SchemaInfo<'_> {
 #[derive(Default)]
 pub(crate) struct SchemaSet<'a> {
     pub registry: ConstructRegistry,
-    /// By keyword (an overloaded keyword: its first schema).
+    /// By keyword (an overloaded keyword: its first schema). Plain
+    /// schemas only.
     pub info: HashMap<String, Rc<SchemaInfo<'a>>>,
+    /// `form extend` schemas by keyword (`extend keyword <object>`).
+    pub extend: HashMap<String, Rc<SchemaInfo<'a>>>,
     /// Every schema of an overloaded keyword (`name object T` with
     /// different `T`s): (keyword, `T`) → schema.
     pub named: HashMap<(String, String), Rc<SchemaInfo<'a>>>,
@@ -109,6 +113,10 @@ impl<'a> Checker<'a> {
             let info = self.convert_schema(&ns, m, c);
             let keyword = info.schema.keyword.clone();
             match self.schemas.registry.register(info.schema.clone()) {
+                Ok(()) if info.schema.form == DeclForm::Extend => {
+                    self.check_form_extend(&info.schema);
+                    self.schemas.extend.insert(keyword, Rc::new(info));
+                }
                 Ok(()) => {
                     let info = Rc::new(info);
                     if let Some(t) = info.schema.name_object() {
@@ -159,6 +167,7 @@ impl<'a> Checker<'a> {
         let mut schema = ConstructSchema {
             namespace: ns.to_owned(),
             keyword: c.keyword.text.clone(),
+            form: DeclForm::Plain,
             for_kind,
             name: NameKind::None,
             defines: None,
@@ -315,6 +324,7 @@ impl<'a> Checker<'a> {
                 }),
                 SchemaEntryKind::Layout => schema.layout = true,
                 SchemaEntryKind::From(f) => schema.from_field = Some(f.text.clone()),
+                SchemaEntryKind::FormExtend => schema.form = DeclForm::Extend,
                 SchemaEntryKind::Lower(l) => {
                     schema.lowering = match l {
                         LowerWith::Hook(s) => {
@@ -337,11 +347,63 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// E0615: a `form extend` schema needs `name object T` (the game
+    /// object it changes) and `body: patch` (its entries are changes).
+    fn check_form_extend(&mut self, schema: &ConstructSchema) {
+        let kw = &schema.keyword;
+        if schema.name_object().is_none() {
+            self.error(
+                codes::BAD_FORM_EXTEND,
+                format!(
+                    "`form extend` needs `name object T`, the kind of game object `extend {kw}` changes; `{kw}` has none"
+                ),
+                schema.span,
+            );
+        }
+        if schema.body != BodyCtx::Patch {
+            self.error(
+                codes::BAD_FORM_EXTEND,
+                format!(
+                    "`form extend` needs `body: patch`: the entries of `extend {kw}` are changes to the game's object"
+                ),
+                schema.span,
+            );
+        }
+    }
+
     /// The schema for a construct keyword (namespace path: the pack id).
+    /// Plain schemas only; [`Self::resolve_extend_construct`] for `extend`.
     pub fn resolve_construct(&self, keyword: &str) -> Option<Rc<SchemaInfo<'a>>> {
         let ns = self.pack.id();
         self.schemas.registry.resolve(&[ns], keyword)?;
         self.schemas.info.get(keyword).cloned()
+    }
+
+    /// The `form extend` schema of a keyword.
+    pub fn resolve_extend_construct(&self, keyword: &str) -> Option<Rc<SchemaInfo<'a>>> {
+        let ns = self.pack.id();
+        self.schemas.registry.resolve_extend(&[ns], keyword)?;
+        self.schemas.extend.get(keyword).cloned()
+    }
+
+    /// The schema a declaration uses: its keyword's `form extend` schema
+    /// for `extend keyword …`, else the plain one.
+    pub fn resolve_decl_construct(
+        &self,
+        g: &march_syntax::ast::GenericDecl,
+    ) -> Option<Rc<SchemaInfo<'a>>> {
+        if g.extend {
+            self.resolve_extend_construct(&g.keyword.text)
+        } else {
+            self.resolve_construct(&g.keyword.text)
+        }
+    }
+
+    /// Keywords that have a `form extend` schema, sorted.
+    pub fn extendable_constructs(&self) -> Vec<String> {
+        let mut out: Vec<String> = self.schemas.extend.keys().cloned().collect();
+        out.sort();
+        out
     }
 
     /// The schema of an overloaded keyword whose `name object` type is

@@ -2,7 +2,7 @@
 //! a [`StudioCtx`] (adapted by [`StudioEnv`]); tests and screenshots pass
 //! a fake.
 
-use crate::model::source::Schemas;
+use crate::model::source::{Schemas, schema_key};
 use march_diagnostics::{Diagnostic, FileId};
 use march_edit::{DeclPath, EditError, EditOp};
 use march_gamepack::GamePack;
@@ -194,7 +194,7 @@ pub fn pack_schemas(pack: &dyn GamePack) -> Arc<Schemas> {
     let schemas: Arc<Schemas> = Arc::new(
         out.constructs
             .into_iter()
-            .map(|s| (s.keyword.clone(), s))
+            .map(|s| (schema_key(&s), s))
             .collect(),
     );
     if let Ok(mut c) = cache.lock() {
@@ -239,7 +239,7 @@ impl<'a, 'b> StudioEnv<'a, 'b> {
                             let s: Arc<Schemas> = Arc::new(
                                 out.constructs
                                     .iter()
-                                    .map(|s| (s.keyword.clone(), s.clone()))
+                                    .map(|s| (schema_key(s), s.clone()))
                                     .collect(),
                             );
                             *c = Some((key, s.clone()));

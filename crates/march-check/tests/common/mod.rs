@@ -16,6 +16,7 @@ pub fn sp(start: u32, end: u32) -> Span {
 
 pub fn decl(construct: &str, id: &str, span: Span) -> IrDecl {
     IrDecl {
+        form: Default::default(),
         construct: construct.into(),
         generated_id: id.into(),
         for_target: None,

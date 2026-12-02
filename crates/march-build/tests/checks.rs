@@ -24,6 +24,7 @@ fn sp(start: u32, end: u32) -> Span {
 
 fn event(id: &str, start: u32, effects: Vec<IrEffect>) -> IrDecl {
     IrDecl {
+        form: Default::default(),
         construct: "event".into(),
         generated_id: id.into(),
         for_target: None,

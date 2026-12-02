@@ -102,6 +102,14 @@ impl Parser<'_> {
                 }
             }
             TokenKind::Kw(Keyword::Class) => ItemKind::Class(self.class()?),
+            // `extend Type {` extends a type; `extend keyword <object> …`
+            // changes a game object through a construct (contract 1 §9.2).
+            TokenKind::Kw(Keyword::Extend) if self.at_extend_construct() => {
+                self.bump();
+                let mut g = self.generic_decl()?;
+                g.extend = true;
+                ItemKind::Declaration(g)
+            }
             TokenKind::Kw(Keyword::Extend) => ItemKind::Extend(self.extend()?),
             TokenKind::Kw(Keyword::Construct) => ItemKind::Construct(self.construct()?),
             TokenKind::Kw(Keyword::Extern) => ItemKind::Extern(self.extern_decl()?),
@@ -285,6 +293,16 @@ impl Parser<'_> {
             });
         }
         Ok(ClassEntry::Body(self.body_entry_rest(start, attrs)?))
+    }
+
+    /// At `extend ident x` where `x` is not `{` (nor the `<` / `.` of a
+    /// type): the construct form of `extend`.
+    fn at_extend_construct(&self) -> bool {
+        matches!(self.nth(1).kind, TokenKind::Ident(_))
+            && !matches!(
+                self.nth(2).kind,
+                TokenKind::LBrace | TokenKind::Lt | TokenKind::Dot
+            )
     }
 
     fn extend(&mut self) -> PResult<ExtendDecl> {
@@ -519,6 +537,11 @@ impl Parser<'_> {
                 self.bump();
                 SchemaEntryKind::From(self.ident()?)
             }
+            "form" => {
+                self.bump();
+                self.expect(TokenKind::Kw(Keyword::Extend))?;
+                SchemaEntryKind::FormExtend
+            }
             "lower" => {
                 self.bump();
                 self.expect_word("with")?;
@@ -531,7 +554,7 @@ impl Parser<'_> {
                 }
             }
             _ => {
-                self.expected("a schema entry (`name`, `defines`, `field`, `clause`, `block`, `body`, `child`, `section`, `layout`, `from` or `lower`)");
+                self.expected("a schema entry (`name`, `form`, `defines`, `field`, `clause`, `block`, `body`, `child`, `section`, `layout`, `from` or `lower`)");
                 return Err(());
             }
         };

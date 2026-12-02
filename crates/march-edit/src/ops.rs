@@ -261,6 +261,16 @@ impl<'a> Ctx<'a> {
         self.schemas.get(keyword)
     }
 
+    /// The schema a declaration uses: `extend keyword …` takes the
+    /// keyword's `form extend` schema ([`crate::schema::load`]).
+    fn decl_schema(&self, d: &GenericDecl) -> Option<&Schema> {
+        if d.extend {
+            self.schemas.get(&format!("extend {}", d.keyword.text))
+        } else {
+            self.schema(&d.keyword.text)
+        }
+    }
+
     /// The edit must not add parse errors.
     fn validate(&self, new: &str) -> Result<(), EditError> {
         let p = Parse::new(FileId(0), new);
@@ -504,7 +514,7 @@ impl<'a> Ctx<'a> {
             (None, None, None) => Ok(t.to_owned()),
             (None, None, Some(x)) => {
                 let refs = self
-                    .schema(&d.keyword.text)
+                    .decl_schema(d)
                     .and_then(|s| s.clauses.get(clause))
                     .copied()
                     .unwrap_or(false);
@@ -533,7 +543,7 @@ impl<'a> Ctx<'a> {
             return Err(EditError::Invalid(format!("`{block}` is not a block name")));
         }
         if block == "body"
-            && let Some(s) = self.schema(&d.keyword.text)
+            && let Some(s) = self.decl_schema(d)
             && s.statement_body()
             && !s.blocks.iter().any(|b| b == "body")
         {
@@ -766,8 +776,10 @@ impl<'a> Ctx<'a> {
                 .attrs
                 .iter()
                 .any(|a| a.name.text == "id" || a.name.text == "renamedFrom");
-            let id_bearing =
-                f.generic().is_some() && self.schema(&f.keyword).is_some_and(Schema::id_bearing);
+            let id_bearing = f
+                .generic()
+                .and_then(|d| self.decl_schema(d))
+                .is_some_and(Schema::id_bearing);
             if id_bearing && !keeps_id {
                 let (pos, ins) = self.attribute_insert(f, &format!("@renamedFrom({})", f.name));
                 edits.push((pos, pos, ins));
@@ -804,7 +816,7 @@ impl<'a> Ctx<'a> {
             for c in &d.clauses {
                 idents(&c.value, &f.name, &mut out);
             }
-            let clauses = self.schema(&d.keyword.text).map(|s| &s.clauses);
+            let clauses = self.decl_schema(d).map(|s| &s.clauses);
             for e in d.body.iter().flatten() {
                 if let BodyEntryKind::ClauseOrCall { name, args } = &e.kind
                     && clauses.is_some_and(|c| c.contains_key(&name.text))

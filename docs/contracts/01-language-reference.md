@@ -111,8 +111,8 @@ Two statements on one line without `;` are error E0103
 ```
 file        = { item } ;
 item        = { attribute } [ "pub" ] item_body ;
-item_body   = import | const_decl | function | class | extend | construct
-            | extern | comptime_block | static_assert | generic_decl
+item_body   = import | const_decl | function | class | extend | extend_construct
+            | construct | extern | comptime_block | static_assert | generic_decl
             | raw_block | cond_group ;
 ```
 
@@ -427,6 +427,7 @@ declare constructs in v1).
 ```
 construct_decl  = "construct" ident [ "for" ( "scope" | type ) ] "{" { schema_entry } "}" ;
 schema_entry    = "name" ( "id" ( "numeric" | "prefixed" ) | "text" | "none" | "object" type )
+                | "form" "extend"                       (the schema of `extend keyword …`, §9.2)
                 | "defines" ident                       (reference kind, e.g. Focus)
                 | "field" ident ":" type [ "=" expr ]   (no default → required)
                 | "clause" ident ":" ( "trigger" | "refs" [ "any" ] type )
@@ -463,6 +464,15 @@ schema_entry    = "name" ( "id" ( "numeric" | "prefixed" ) | "text" | "none" | "
   `IrBlock::Entries` under the field's name, contract 3). A second
   top-level `body: patch` declaration naming the same object (in the
   project or a library) is **error E0612**, labelled at the first.
+- `form extend` — this schema is the keyword's **extend form**: the one
+  `extend keyword <game object> { … }` uses (§9.2). It needs `name object
+  T` and `body: patch` (**error E0615** otherwise). A keyword may have one
+  plain schema (or several `name object` overloads) and one `form extend`
+  schema; a second `form extend` of the keyword is E0801. Every other
+  lookup of the keyword (`keyword Name { … }`, LSP, Studio lists) sees the
+  plain schema only. The IR declaration carries the form
+  (`IrDecl::form`, `DeclForm::Plain` / `DeclForm::Extend`), so one hook
+  lowers both.
 - `block x: map K -> V` / `body: map K -> V` — key/value entries
   `key = value`, `key += value`, `key -= value`; keys are `K` values (an
   `Ident` key takes any name), values `V`. Lowered to `IrBlock::Entries`.
@@ -599,6 +609,33 @@ extend      = "extend" type "{" { [ "pub" ] ( "var" ident ":" type [ "=" expr ] 
   Lookup order of a bare call: locals, items and imports, builtins, scope
   constructors, methods of the current scope type, pack effects/triggers.
   A method of another scope type only is E0301.
+
+#### `extend` of a construct
+```
+extend_construct = "extend" ident decl_name [ for_clause ] { clause } [ "{" { body_entry } "}" ] ;
+```
+A change to an object of the installed game through a pack construct:
+`extend technology infantry_weapons1 { cost = 0.8 }`. The same words as a
+generic declaration (§8.1) after `extend`. Disambiguation: `extend Ident {`
+(and `extend Ident<…>` / `extend a.b`) is the type extension above;
+`extend Ident` followed by anything else is `extend_construct`, whose
+`ident` is a construct keyword.
+
+- The keyword must have a `form extend` schema (§8.4): otherwise **error
+  E0614** "`x` cannot be extended; constructs that can: …", naming the
+  pack's extendable keywords.
+- The name is the game object (`name object T` of the extend schema: an
+  enum value of the game, W0301 without game data); its game name is the
+  generated ID. The body is a `body: patch` body: `f = v` replaces,
+  `f += [..]` / `f -= [..]` add or remove items; everything not mentioned
+  is kept as the game has it.
+- One `extend` per object: a second `extend keyword X` of the same object
+  (in the project or a library) is **E0612**, labelled at the first.
+- Game objects are named by their bare game names (no `game.` prefix).
+- The pack's hook lowers it like the plain form, with `IrDecl::form =
+  DeclForm::Extend`; it produces changes to the game file holding the
+  object (`FilePatch` with a `PatchTarget::Holder` or `File` target,
+  contract 2 §8.1), never a copy of the whole file.
 
 ### 9.3 Compile-time code
 ```

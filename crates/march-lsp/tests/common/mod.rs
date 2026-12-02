@@ -279,6 +279,41 @@ pub static HOI4: &[PackRegistration] = &[PackRegistration {
     reload_hint: no_hint,
 }];
 
+/// A construct with a plain form and a `form extend` (language gaps 2,
+/// Track A), added to the pack's `lib/` by [`HOI4_EXTEND`].
+pub const EXTEND_LIB: &str = "construct gadget {\n    name id prefixed\n    lower with hook \"gadget\"\n}\n\nconstruct gadget {\n    form extend\n    name object Technology\n    body: patch\n    field cost: Fixed\n    lower with hook \"gadget\"\n}\n";
+
+/// The pack's `lib/` files plus [`EXTEND_LIB`], copied once to a folder
+/// kept for the test run.
+fn load_extend_pack() -> Result<Box<dyn GamePack>, String> {
+    static LIB: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    let inner = Hoi4Pack::bundled().map_err(|e| e.to_string())?;
+    let lib = LIB.get_or_init(|| {
+        let dir = std::env::temp_dir().join(format!("march-lsp-extend-lib-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for e in std::fs::read_dir(inner.lib_dir()).unwrap().flatten() {
+            if e.path().extension().is_some_and(|x| x == "march") {
+                std::fs::copy(e.path(), dir.join(e.file_name())).unwrap();
+            }
+        }
+        std::fs::write(dir.join("zz_extend.march"), EXTEND_LIB).unwrap();
+        dir
+    });
+    Ok(Box::new(TestPack {
+        inner,
+        lib: lib.clone(),
+    }))
+}
+
+/// The bundled pack with [`EXTEND_LIB`] in its `lib/`.
+pub static HOI4_EXTEND: &[PackRegistration] = &[PackRegistration {
+    id: "hoi4",
+    load: load_extend_pack,
+    game_version: "*",
+    main_template: "",
+    reload_hint: no_hint,
+}];
+
 pub static BROKEN: &[PackRegistration] = &[PackRegistration {
     id: "broken",
     load: load_broken_pack,

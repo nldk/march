@@ -66,6 +66,7 @@ impl Parser<'_> {
         };
         Ok(GenericDecl {
             public: false,
+            extend: false,
             keyword,
             name,
             for_clause,

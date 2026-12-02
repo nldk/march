@@ -128,6 +128,7 @@ fn target_markdown(
                 end: 0,
                 text: n.clone(),
                 attribute: false,
+                after_extend: false,
             };
             crate::hover::describe(&word, pack)
         }

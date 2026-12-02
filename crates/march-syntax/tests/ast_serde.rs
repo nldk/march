@@ -31,6 +31,7 @@ fn sample() -> SourceFile {
     };
     let option = GenericDecl {
         public: false,
+        extend: false,
         keyword: ident("option", 37),
         name: Some(DeclName::Str(StrLit {
             parts: vec![StrPart::Text("O".into())],
@@ -47,6 +48,7 @@ fn sample() -> SourceFile {
     };
     let event = GenericDecl {
         public: false,
+        extend: false,
         keyword: ident("event", 0),
         name: Some(DeclName::Ident(ident("E", 6))),
         for_clause: Some(ForClause {

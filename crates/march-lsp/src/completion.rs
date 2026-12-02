@@ -156,6 +156,46 @@ impl Env<'_> {
     }
 }
 
+/// The cursor's word follows `extend` (`extend tech|`).
+fn after_extend(doc: &Document, offset: u32) -> bool {
+    let bytes = doc.text.as_bytes();
+    let mut start = (offset as usize).min(bytes.len());
+    while start > 0 && is_ident_byte(bytes[start - 1]) {
+        start -= 1;
+    }
+    let (tokens, _) = lex(FileId(0), &doc.text);
+    tokens
+        .iter()
+        .rfind(|t| !t.kind.is_trivia() && t.span.end as usize <= start)
+        .is_some_and(|t| matches!(&t.kind, TokenKind::Kw(k) if k.as_str() == "extend"))
+}
+
+/// After `extend`: the constructs that can be extended (`extend technology
+/// <game object> { … }`) and the scope types (`extend Country { var … }`).
+fn extend_items(items: &mut Items, pack: Option<&PackInfo>) {
+    let Some(pack) = pack else { return };
+    for c in pack.extendable() {
+        items.add(
+            &c.keyword,
+            CompletionItemKind::KEYWORD,
+            format!(
+                "extend {} <{}>",
+                c.keyword,
+                c.name_object.as_deref().unwrap_or("object")
+            ),
+            Some(c.markdown()),
+        );
+    }
+    for s in &pack.data().scopes {
+        items.add(
+            &s.name,
+            CompletionItemKind::CLASS,
+            "scope type".into(),
+            None,
+        );
+    }
+}
+
 /// The pack's modifiers by MARCH name, for modifier blocks.
 fn modifier_items(items: &mut Items, pack: &PackInfo) {
     for m in &pack.data().modifiers {
@@ -189,6 +229,10 @@ pub fn complete(env: &Env<'_>, offset: u32) -> Vec<CompletionItem> {
         && let Some(objects) = object_ids(env, offset)
     {
         return objects;
+    }
+    if ctx == Ctx::General && after_extend(doc, offset) {
+        extend_items(&mut items, env.pack);
+        return items.out;
     }
     match ctx {
         Ctx::None => {}

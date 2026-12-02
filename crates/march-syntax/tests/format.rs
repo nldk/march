@@ -59,6 +59,18 @@ fn canonical_layout() {
 }
 
 #[test]
+fn extend_of_a_construct_keeps_extend() {
+    check(
+        "extend   technology infantry_weapons1{cost=0.8\nafter += [t2]}\n\nextend Country {\nvar x: Int\n}\n",
+        "extend technology infantry_weapons1 {\n    cost = 0.8\n    after += [t2]\n}\n\nextend Country {\n    var x: Int\n}\n",
+    );
+    check(
+        "construct technology {\nform   extend\nname object Technology\nbody: patch\n}\n",
+        "construct technology {\n    form extend\n    name object Technology\n    body: patch\n}\n",
+    );
+}
+
+#[test]
 fn one_line_block_with_two_statements_expands() {
     check(
         "effect f() { a += 1; b += 1 }",

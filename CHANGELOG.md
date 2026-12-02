@@ -59,6 +59,22 @@ stop with E0906.
   from the installed game (`[[enum]] objects`, W0301 without the game).
   Game packs can merge the wrapper blocks of database files
   (`GamePack::merge_depth`).
+- `extend <construct> <game object> { … }` changes one of the game's
+  objects through a pack construct (`extend technology infantry_weapons1
+  { cost = 0.8 }`): the game file holding it is patched, everything not
+  mentioned is kept. `extend Country { … }` (a type, then `{`) is still the
+  type extension. Constructs opt in with a second schema `form extend`
+  (`name object T`, `body: patch`); one hook lowers both forms
+  (`IrDecl::form`). Errors E0614 (the construct cannot be extended; the
+  message lists those that can), E0615 (a `form extend` schema without
+  `name object` or `body: patch`), E0612 (a second `extend` of one
+  object). The editor completes extendable constructs after `extend` and
+  shows the extend schema on hover. For pack hooks: `PatchTarget::Holder
+  { dir, path }` (the game file in `dir` whose top level holds `path`,
+  searched after the variant's `[mods]` in load order) and
+  `PatchTarget::File(path)`; every patch of one game file is applied to
+  one parse of it, in declaration order, and the file written once
+  (E0910 "the game has no `x` to change in <dir>").
 
 ### Language: fixes from the showcase
 

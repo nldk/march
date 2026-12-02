@@ -1252,6 +1252,76 @@ has it, else the install's, else `None`; a mod whose `descriptor.mod` has
 `replace_path` equal to `rel`'s folder hides the layers before it (that
 folder only).
 
+`march_build::mods::game_folder_layers(install, variant_mods, dir)`: the
+script files (`.txt`) of game folder `dir` as the game loads them after a
+variant's `[mods]`: (relative path, file), by file name; a mod's file
+replaces the game's (or an earlier mod's) file of the same name, and a mod
+whose `replace_path` equals `dir` hides the files before it. Subfolders are
+not included.
+
+**Which file a `FilePatch` changes** (`march_ir::ir::PatchTarget`):
+
+| Target | File |
+|---|---|
+| `Country(tag)` / `State(id)` | `StartData::country_file` / `state_file` (§8.2), after the variant's mods |
+| `Holder { dir, path }` | the first file of `game_folder_layers(dir)` (load order) whose top level holds the block at `path` — `dir = "common/technologies"`, `path = ["technologies", "infantry_weapons1"]`: the file defining that technology |
+| `File(rel)` | exactly `rel` (`common/ideologies/00_ideologies.txt`), after the variant's mods |
+
+A `Holder` is how a hook lowers `extend <construct> <game object>`
+(contract 1 §9.2) and a change to a game object made by a new one (a new
+technology's `path` on the game tech it follows): the hook knows the
+object's folder and key, not its file. Steps of a `Holder` patch name their
+`within` from the top of the file, usually the holder path itself
+(`["technologies", "infantry_weapons1"]`); where a key repeats at one level
+(two top-level `technologies = { … }` blocks), `within` walks into the one
+that holds the rest of the path.
+
+**Grouping.** `march_build::game_patch::patched_files(patches, pack, env)`
+resolves every patch, then applies all patches that resolve to the same
+file, in declaration order, to **one** parse of it and writes it once
+(files in the order of their first patch). Two `extend`s of objects in one
+game file and a new object's change to that file therefore end up in one
+output file with all their changes.
+
+Diagnostics of the build: **E0909** no game install (any target), or no
+`StartData` for a `Country`/`State` target; **E0910** the target does not
+exist — for a `Holder` "the game has no `infantry_weapons99` to change in
+common/technologies" ("the game and this variant's mods have …" with
+`[mods]`), for a `File` "the game has no `<rel>` to change"; **W0904** a
+`-=` that removes nothing; **W0905** (states) a likely-mistaken owner
+change. A `Holder` / `File` target needs no `StartData`; without it DLC
+branches are not told apart (`NoDlc`).
+
+#### `form extend` (construct schemas)
+
+A pack makes a construct extendable by declaring a second schema for the
+same keyword with `form extend` (contract 1 §8.4):
+
+```
+construct technology {            // new technologies
+    name id prefixed
+    …
+    lower with hook "technology"
+}
+
+construct technology {            // extend technology infantry_weapons1 { … }
+    form extend
+    name object Technology
+    body: patch
+    field cost: Fixed
+    …
+    lower with hook "technology"
+}
+```
+
+`form extend` needs `name object T` and `body: patch` (**E0615**). The
+registry (`ConstructRegistry`) keeps the two apart: `resolve` /
+`resolve_named` return plain schemas only, `resolve_extend` the extend one,
+`resolve_form(ns, keyword, DeclForm)` either; `iter()` yields a keyword's
+plain schemas first. The hook receives `IrDecl::form` (`DeclForm::Plain` /
+`DeclForm::Extend`) and returns `LoweringOutput::patches` for an extend
+(usually `PatchTarget::Holder`).
+
 ### 8.2 Starting positions: `StartData` and setups
 
 `GamePack::start_data(install) -> Option<Box<dyn StartData>>`

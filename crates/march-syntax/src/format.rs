@@ -618,6 +618,7 @@ impl<'a> Formatter<'a> {
             }
             SchemaEntryKind::Layout => "layout".into(),
             SchemaEntryKind::From(f) => format!("from {}", f.text),
+            SchemaEntryKind::FormExtend => "form extend".into(),
             SchemaEntryKind::Lower(LowerWith::Comptime(p)) => {
                 format!("lower with comptime fn {}", path(p))
             }
@@ -635,6 +636,9 @@ impl<'a> Formatter<'a> {
         } else {
             d.keyword.text.clone()
         };
+        if d.extend {
+            h = format!("extend {h}");
+        }
         match &d.name {
             Some(DeclName::Ident(i)) => h.push_str(&format!(" {}", i.text)),
             Some(DeclName::Str(s)) => h.push_str(&format!(" {}", self.text(s.span))),

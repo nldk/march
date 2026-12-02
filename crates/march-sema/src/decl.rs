@@ -13,8 +13,8 @@ use march_ir::construct::{
     BlockCtx, BodyCtx, ClauseKind, FieldSchema, ForKind, MapTypes, NameKind,
 };
 use march_ir::ir::{
-    EntryOp, IrArg, IrBlock, IrClause, IrDecl, IrEffect, IrEntry, IrLoc, IrScopeRef, IrTrigger,
-    LayoutHint, RefExpr, Typed,
+    DeclForm, EntryOp, IrArg, IrBlock, IrClause, IrDecl, IrEffect, IrEntry, IrLoc, IrScopeRef,
+    IrTrigger, LayoutHint, RefExpr, Typed,
 };
 use march_ir::types::{Constness, Type};
 use march_pdx::PdxValue;
@@ -78,7 +78,43 @@ impl<'a> Checker<'a> {
             self.section_decl(cx, attrs, g, p);
             return;
         }
-        let Some(mut info) = self.resolve_construct(kw) else {
+        if g.extend {
+            match self.resolve_extend_construct(kw) {
+                Some(info) => {
+                    self.form_decl(cx, attrs, g, info, parent);
+                    return;
+                }
+                None => {
+                    let can = self.extendable_constructs();
+                    let can = if can.is_empty() {
+                        "none in this game pack".to_owned()
+                    } else {
+                        can.iter()
+                            .map(|k| format!("`{k}`"))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    };
+                    let what = if self.resolve_construct(kw).is_some() {
+                        format!("`{kw}` cannot be extended")
+                    } else {
+                        format!("`{kw}` cannot be extended: the game pack declares no such keyword")
+                    };
+                    self.push(
+                        Diagnostic::error(
+                            codes::NOT_EXTENDABLE,
+                            format!("{what}; constructs that can: {can}"),
+                            g.keyword.span,
+                        )
+                        .with_help(
+                            "`extend <construct> <game object> { … }` changes an object of the game; \
+                             `extend Type { … }` (no object name) adds variables and functions to a type",
+                        ),
+                    );
+                    return;
+                }
+            }
+        }
+        let Some(info) = self.resolve_construct(kw) else {
             self.error(
                 codes::UNKNOWN_CONSTRUCT,
                 format!("unknown construct `{kw}`: the game pack declares no such keyword"),
@@ -86,6 +122,21 @@ impl<'a> Checker<'a> {
             );
             return;
         };
+        self.form_decl(cx, attrs, g, info, parent);
+    }
+
+    /// [`Self::nested_decl`] once the schema is known (its form decides
+    /// [`IrDecl::form`]).
+    fn form_decl(
+        &mut self,
+        cx: &mut Ctx,
+        attrs: &[Attribute],
+        g: &GenericDecl,
+        mut info: Rc<SchemaInfo<'a>>,
+        mut parent: Option<&mut BodyAcc<'a>>,
+    ) {
+        let kw = g.keyword.text.as_str();
+        let form = info.schema.form;
         // `name object T` of a scope type or `Date`: the name is a value,
         // evaluated once; an overloaded keyword (`setup BEL` / `setup
         // State(6)`) takes the schema of the name's type.
@@ -98,7 +149,7 @@ impl<'a> Checker<'a> {
             let Some((id, ty)) = self.object_value(cx, &info, g) else {
                 return;
             };
-            if self.is_overloaded(kw) {
+            if form == DeclForm::Plain && self.is_overloaded(kw) {
                 match self.resolve_named_construct(kw, &ty) {
                     Some(i) => info = i,
                     None => {
@@ -287,6 +338,7 @@ impl<'a> Checker<'a> {
             info: info.clone(),
             decl: IrDecl {
                 construct: kw.to_owned(),
+                form,
                 generated_id: id,
                 for_target,
                 for_scope,
@@ -306,7 +358,10 @@ impl<'a> Checker<'a> {
             body_triggers: Vec::new(),
             parent_id,
         };
-        if object.is_some() && parent.is_none() && info.schema.body == BodyCtx::Patch {
+        if parent.is_none()
+            && info.schema.body == BodyCtx::Patch
+            && (object.is_some() || form == DeclForm::Extend)
+        {
             self.note_patch_target(&info, &acc.decl.generated_id, g);
         }
         self.note_decl_body(g.span, &info.schema.body, scope_ty.clone());
@@ -430,14 +485,18 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// One `body: patch` declaration per game object: a second one (in
-    /// the project or a library) is E0612, naming both places.
+    /// One `body: patch` declaration (a `setup`, an `extend keyword X`) per
+    /// game object: a second one (in the project or a library) is E0612,
+    /// naming both places.
     fn note_patch_target(&mut self, info: &SchemaInfo<'a>, id: &str, g: &GenericDecl) {
         let ty = info.schema.name_object().unwrap_or_default().to_owned();
         let key = (info.schema.keyword.clone(), ty.clone(), id.to_owned());
         let span = g.name.as_ref().map_or(g.keyword.span, |n| n.span());
         if let Some(first) = self.patch_targets.get(&key).copied() {
-            let kw = &info.schema.keyword;
+            let kw = match info.schema.form {
+                DeclForm::Plain => info.schema.keyword.clone(),
+                DeclForm::Extend => format!("extend {}", info.schema.keyword),
+            };
             self.push(
                 Diagnostic::error(
                     codes::DUPLICATE_PATCH,
@@ -530,6 +589,7 @@ impl<'a> Checker<'a> {
             info: parent.info.clone(),
             decl: IrDecl {
                 construct: kw.clone(),
+                form: DeclForm::Plain,
                 generated_id: id,
                 for_target: None,
                 for_scope: None,
@@ -1016,6 +1076,7 @@ impl<'a> Checker<'a> {
                 if unnamed_child {
                     let g = GenericDecl {
                         public: false,
+                        extend: false,
                         keyword: name.clone(),
                         name: None,
                         for_clause: None,
@@ -1575,6 +1636,7 @@ pub(crate) fn entry_to_stmt(e: &BodyEntry) -> Stmt {
         }),
         BodyEntryKind::Block { name, stmts } => StmtKind::Decl(GenericDecl {
             public: false,
+            extend: false,
             keyword: name.clone(),
             name: None,
             for_clause: None,

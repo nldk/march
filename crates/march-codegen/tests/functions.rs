@@ -46,6 +46,7 @@ pub fn decl(id: &str, effects: Vec<IrEffect>) -> IrDecl {
     let mut blocks = BTreeMap::new();
     blocks.insert("on_use".to_string(), IrBlock::Effect(effects));
     IrDecl {
+        form: Default::default(),
         construct: "widget".into(),
         generated_id: id.into(),
         for_target: None,

@@ -1,0 +1,4 @@
+// expect: E0614 spirits are the mod's own; the game pack has no `form extend` for them
+extend spirit BEL_neutrality_idea {
+    name = "Neutrality"
+}
