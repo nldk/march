@@ -123,7 +123,45 @@ pub fn check_mods(project: &Project, search: &ModSearch) -> (Vec<ModStatus>, Vec
 /// stands after the included mods: the last of `variant_mods` (in order)
 /// that has it, else the game's own (Studio part 4: a variant built with
 /// another mod patches that mod's file). `None`: nobody has it.
+///
+/// A mod whose `descriptor.mod` has `replace_path` equal to `rel`'s folder
+/// hides the files of that folder from the game and the mods before it
+/// (only that folder, not its subfolders).
 pub fn game_file_layers(install: &Path, variant_mods: &[PathBuf], rel: &Path) -> Option<PathBuf> {
-    let _ = (install, variant_mods, rel);
-    todo!("part 4 track A")
+    let folder = slashed(rel.parent().unwrap_or(Path::new("")));
+    for dir in variant_mods.iter().rev() {
+        let path = dir.join(rel);
+        if path.is_file() {
+            return Some(path);
+        }
+        if replace_paths(dir).iter().any(|p| *p == folder) {
+            return None;
+        }
+    }
+    let path = install.join(rel);
+    path.is_file().then_some(path)
+}
+
+/// A relative path with `/` separators and no trailing `/`.
+fn slashed(path: &Path) -> String {
+    let text = path.to_string_lossy().replace('\\', "/");
+    text.trim_matches('/').to_owned()
+}
+
+/// `replace_path = "…"` entries of a mod folder's `descriptor.mod`.
+fn replace_paths(dir: &Path) -> Vec<String> {
+    let Ok(text) = fs::read_to_string(dir.join("descriptor.mod")) else {
+        return Vec::new();
+    };
+    let (nodes, _) = march_pdx::reader::read_script(&text, FileId(0));
+    nodes
+        .into_iter()
+        .filter(|n| n.key == "replace_path")
+        .filter_map(|n| match n.value {
+            march_pdx::PdxValue::Str(s) | march_pdx::PdxValue::Ident(s) => {
+                Some(slashed(Path::new(&s)))
+            }
+            _ => None,
+        })
+        .collect()
 }
