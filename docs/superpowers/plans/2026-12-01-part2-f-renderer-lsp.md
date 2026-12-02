@@ -4,7 +4,7 @@
 
 **Goal:** Smooth map borders at high zoom, one well-placed label per country, flags in the hover card and legend, no GPU leaks per view, and `Province(…)`/`State(…)` completion and hover in the language server.
 
-**Architecture:** Borders are smoothed in `map.wgsl`: above a zoom threshold the fragment shader evaluates a Mitchell–Netravali-filtered indicator field per province over the 4×4 texels around the point; the winner is the fill, and the analytic gradient gives the distance to each neighbouring province, so borders follow smooth curves with exact anti-aliasing. A Rust mirror (`smooth::province_at`) keeps hover picking consistent with what is drawn. Flags come through a new default `MapSource::flag` (candidate image paths per tag; HOI4: ruling party flag, then the base flag) and a small per-view texture cache. LSP: generic over pack scopes that are written in call form (`!bare_literal`) and have objects in `GameData`.
+**Architecture:** Borders are smoothed in `map.wgsl`: above a zoom threshold the fragment shader evaluates a Mitchell–Netravali-filtered indicator field per province over the 4×4 texels around the point; the winner is the fill, and the analytic gradient gives the distance to each neighbouring province, so borders follow smooth curves with exact anti-aliasing. A Rust mirror (`smooth::province_at`) keeps hover picking consistent with what is drawn. Flags come through the pack's `Visuals::country_flag` (track B's; first built as `MapSource::flag`, folded into B's single path at the merge) and a small per-view texture cache. LSP: generic over pack scopes that are written in call form (`!bare_literal`) and have objects in `GameData`.
 
 **Tech Stack:** Rust, egui 0.37, egui-wgpu/wgpu (WGSL), egui_kittest for GPU screenshots, lsp-types.
 
@@ -53,7 +53,7 @@
 
 ### Task 4: Flags
 
-**Files:** `crates/march-map/src/cache.rs` (`MapSource::flag(&self, install, tag) -> Vec<PathBuf>`, default empty), `crates/march-hoi4/src/map.rs` (ruling party from `history/countries/<TAG> - *.txt`; `gfx/flags/medium/<TAG>_<ideology>.tga`, `gfx/flags/<TAG>_<ideology>.tga`, then without ideology), `crates/march-studio-map/src/flags.rs` (`Flags` cache: tag → `Option<TextureHandle>`, decoding with `march_studio_ui::sprites::decode_image`), `src/load.rs` (`MapSpec::flags()`), `src/view.rs` (hover card and Political legend draw the flag, else the swatch).
+**Files:** (after the merge with track B) the flag picture comes from `Visuals::country_flag`; `crates/march-studio-map/src/flags.rs` (`Flags` cache: tag → `Option<TextureHandle>`, decoding with `march_studio_ui::sprites::decode_image`), `src/load.rs` (`MapSpec::flags()`), `src/view.rs` (hover card and Political legend draw the flag, else the swatch).
 - [x] Tests: `hoi4_flag_prefers_ruling_party` (fixture install), `flag_falls_back_to_none`; screenshot of hover card both themes; commit.
 
 ### Task 5: LSP province support
@@ -66,6 +66,6 @@
 - [x] README/CHANGELOG notes; `git merge main`; `cargo test --workspace`; `cargo clippy --all-targets -- -D warnings`; `cargo fmt --check`.
 
 ### Task 7 (follow-up after merge): homeland labels
-- [x] `march_map::Country::capital: Option<StateId>` (cache format 3); HOI4 reads the start's `capital` from `history/countries` (`country_capitals_from_history`).
+- [x] Uses track B's `march_map::Country::capital` (HOI4 reads the start's `capital` from `history/countries`; test `country_capitals_from_history`).
 - [x] Homeland = the landmass with the capital, else the most core states, else the largest; a second full label needs core states and ≥ 50 % of the homeland; colonies at least the homeland's size get a smaller (0.5×), lighter (0.55) label after all full ones (`country_label_sits_on_the_capital_landmass`, `without_a_capital_the_core_landmass_is_home`, `a_second_full_label_needs_cores_and_size`).
 - [x] Text no taller than the land is thick; a crowded label is retried at 0.8× down to 8 pt before it is left out (`thin_country_gets_a_smaller_label`, `crowded_label_shrinks_before_it_is_dropped`).

@@ -104,6 +104,38 @@ fn hoi4_sprite_names_add_gfx_prefix() {
 }
 
 #[test]
+fn hoi4_country_flags_are_the_large_tga() {
+    let pack = Hoi4Pack::bundled().unwrap();
+    let v = pack.visuals().unwrap();
+    assert_eq!(
+        v.country_flag("BEL", None).as_deref(),
+        Some("gfx/flags/BEL.tga")
+    );
+    // With an install: the flag of the starting ideology.
+    let dir = tempfile::tempdir().unwrap();
+    let flags = dir.path().join("gfx/flags");
+    std::fs::create_dir_all(&flags).unwrap();
+    std::fs::create_dir_all(dir.path().join("history/countries")).unwrap();
+    for f in ["BEL_democratic.tga", "BEL_neutrality.tga"] {
+        std::fs::write(flags.join(f), b"x").unwrap();
+    }
+    std::fs::write(
+        dir.path().join("history/countries/BEL - Belgium.txt"),
+        "capital = 6\nset_politics = {\n\truling_party = democratic\n}\n",
+    )
+    .unwrap();
+    assert_eq!(
+        v.country_flag("BEL", Some(dir.path())).as_deref(),
+        Some("gfx/flags/BEL_democratic.tga")
+    );
+    assert_eq!(
+        v.country_flag("HOL", Some(dir.path())).as_deref(),
+        Some("gfx/flags/HOL.tga"),
+        "nothing found: the plain name"
+    );
+}
+
+#[test]
 fn hoi4_picture_catalog_reads_gfx_files() {
     let tmp = tempfile::tempdir().unwrap();
     let interface = tmp.path().join("interface");

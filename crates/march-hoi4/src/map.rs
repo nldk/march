@@ -8,7 +8,7 @@ use crate::game::{child, countries, english_loc, files, read_text, scalar};
 use march_diagnostics::FileId;
 use march_map::{
     Adjacency, AdjacencyKind, Country, MapError, MapInput, MapLook, MapSource, MapWarning,
-    ProvinceDef, ProvinceKind, Railway, Region, State, read_bmp,
+    ProvinceDef, ProvinceKind, Railway, Region, State, StateId, read_bmp,
 };
 use march_pdx::reader::read_script;
 use march_pdx::{PdxNode, PdxValue};
@@ -91,27 +91,6 @@ impl MapSource for Hoi4Map {
             // The sea surface in heightmap.bmp (grey level 95 of 255).
             sea_level: Some(95.0 / 255.0),
         }
-    }
-
-    fn flag(&self, install: &Path, tag: &str) -> Vec<PathBuf> {
-        let flags = install.join("gfx/flags");
-        let ideology = ruling_party(install, tag);
-        let mut names: Vec<String> = ideology.iter().map(|i| format!("{tag}_{i}")).collect();
-        names.push(tag.to_string());
-        let mut out = Vec::new();
-        // The medium size (41×26) suits cards and legends; the large one
-        // (82×52) when it is missing.
-        for dir in [flags.join("medium"), flags.clone()] {
-            for name in &names {
-                for ext in ["tga", "png", "dds"] {
-                    let p = dir.join(format!("{name}.{ext}"));
-                    if p.is_file() {
-                        out.push(p);
-                    }
-                }
-            }
-        }
-        out
     }
 
     fn read(&self, install: &Path) -> Result<MapInput, MapError> {
@@ -307,53 +286,6 @@ pub(crate) fn read_continents(path: &Path) -> Vec<String> {
         Some(PdxValue::Block(items)) => items.iter().filter_map(|n| scalar(&n.value)).collect(),
         _ => Vec::new(),
     }
-}
-
-/// The country history files (`history/countries/<TAG> - <Name>.txt`) by
-/// tag.
-fn country_history_files(install: &Path) -> HashMap<String, PathBuf> {
-    let mut out = HashMap::new();
-    for path in files(&install.join("history/countries"), "txt") {
-        let Some(name) = path.file_stem().and_then(|n| n.to_str()) else {
-            continue;
-        };
-        let tag = name
-            .split(['-', ' '])
-            .next()
-            .unwrap_or("")
-            .trim()
-            .to_owned();
-        if !tag.is_empty() {
-            out.entry(tag).or_insert(path);
-        }
-    }
-    out
-}
-
-/// The party in power at the start (`set_politics = { ruling_party = … }`
-/// in the country's history file), which picks the flag the game shows.
-fn ruling_party(install: &Path, tag: &str) -> Option<String> {
-    let file = country_history_files(install).remove(tag)?;
-    let nodes = script_of(&file, &mut Vec::new());
-    politics(&nodes)
-}
-
-/// `ruling_party` of the first `set_politics` at the top level, else inside
-/// undated blocks (some countries set it per DLC in `IF`/`ELSE`; the first
-/// branch is taken). Dated history entries are later changes.
-fn politics(nodes: &[PdxNode]) -> Option<String> {
-    let found = nodes.iter().find_map(|n| match &n.value {
-        PdxValue::Block(body) if n.key == "set_politics" => {
-            child(body, "ruling_party").and_then(scalar)
-        }
-        _ => None,
-    });
-    found.or_else(|| {
-        nodes.iter().find_map(|n| match &n.value {
-            PdxValue::Block(body) if date(&n.key).is_none() => politics(body),
-            _ => None,
-        })
-    })
 }
 
 /// Script nodes of a file, with one warning per file that has errors.
@@ -587,7 +519,7 @@ fn read_countries(install: &Path) -> Vec<Country> {
                 _ => None,
             })
             .collect();
-    let history = country_history_files(install);
+    let capitals = capitals(install);
     countries(install, &HashMap::new())
         .into_iter()
         .map(|c| {
@@ -600,19 +532,42 @@ fn read_countries(install: &Path) -> Vec<Country> {
                 .copied()
                 .or_else(own)
                 .unwrap_or([128, 128, 128]);
-            let capital = history.get(&c.id).and_then(|f| {
-                script_of(f, &mut Vec::new())
-                    .iter()
-                    .find(|n| n.key == "capital")
-                    .and_then(|n| int(&n.value))
-                    .and_then(|s| u32::try_from(s).ok())
-            });
             Country {
+                capital: capitals.get(&c.id).copied(),
                 tag: c.id,
                 name: String::new(),
                 color,
-                capital,
             }
         })
         .collect()
+}
+
+/// `capital = <state>` of each `history/countries/<TAG> - <name>.txt`.
+fn capitals(install: &Path) -> HashMap<String, StateId> {
+    let mut out = HashMap::new();
+    let Ok(dir) = std::fs::read_dir(install.join("history/countries")) else {
+        return out;
+    };
+    let mut files: Vec<PathBuf> = dir.flatten().map(|e| e.path()).collect();
+    files.sort();
+    for path in files {
+        let Some(tag) = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .and_then(|n| n.split(['-', '.']).next())
+            .map(str::trim)
+            .filter(|t| t.len() == 3)
+        else {
+            continue;
+        };
+        let capital = script_of(&path, &mut Vec::new())
+            .iter()
+            .find(|n| n.key == "capital")
+            .and_then(|n| number(&n.value))
+            .filter(|v| *v > 0.0);
+        if let Some(c) = capital {
+            out.entry(tag.to_owned()).or_insert(c as StateId);
+        }
+    }
+    out
 }

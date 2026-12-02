@@ -55,9 +55,9 @@ count and depth format when they are not eframe's defaults (1, none).
   glyph by glyph, no taller than the land is thick; a crowded label is
   tried smaller (down to 8 pt) before it is left out. Labels never
   overlap (turned boxes, separating axes). State names stay level.
-- Flags in the hover card and the political legend come from
-  `MapSource::flag` (HOI4: the start's ruling party, then the plain flag;
-  medium size), decoded once per tag; set by `load`, or
+- Flags in the hover card and the political legend are the pack's
+  `Visuals::country_flag` (HOI4: the start's ruling party, then the plain
+  flag), decoded once per tag; set by `load`, or
   `MapView::set_flag_source(spec.flags())` for a view of a map loaded
   elsewhere. Without one the country's colour swatch shows.
 - Labels, mode markers (supply hubs, railways, victory points), toolbar,

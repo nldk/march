@@ -113,6 +113,10 @@ fn fake_install(name: &str) -> PathBuf {
             ),
             ("common/countries/Beta.txt", "color = { 40 50 60 }\n"),
             (
+                "history/countries/AAA - Alphaland.txt",
+                "capital = 2 # Beta\nset_politics = { ruling_party = neutrality }\n",
+            ),
+            (
                 "common/countries/colors.txt",
                 "BBB = {\n\tcolor = HSV { 0 1 1 }\n\tcolor_ui = rgb { 1 2 3 }\n}\n",
             ),
@@ -217,57 +221,6 @@ fn look_paths_exist() {
 }
 
 #[test]
-fn flag_prefers_the_ruling_party() {
-    let install = fake_install("map-flags");
-    for (rel, text) in [
-        (
-            "history/countries/AAA - Alphaland.txt",
-            "capital = 1\nset_politics = { ruling_party = fascism last_election = \"1932.1.1\" }\n",
-        ),
-        (
-            "history/countries/BBB - Betaland.txt",
-            "capital = 2\n1939.1.1 = { set_politics = { ruling_party = communism } }\n",
-        ),
-        (
-            "history/countries/DDD - Deltaland.txt",
-            "IF = { limit = { has_dlc = \"X\" } set_politics = { ruling_party = democratic } }\n",
-        ),
-        ("gfx/flags/medium/DDD_democratic.tga", "x"),
-        ("gfx/flags/AAA.tga", "x"),
-        ("gfx/flags/AAA_fascism.tga", "x"),
-        ("gfx/flags/medium/AAA_fascism.tga", "x"),
-        ("gfx/flags/medium/AAA.tga", "x"),
-        ("gfx/flags/BBB.tga", "x"),
-        ("gfx/flags/BBB_communism.tga", "x"),
-    ] {
-        let p = install.join(rel);
-        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-        std::fs::write(p, text).unwrap();
-    }
-    let pack = Hoi4Pack::bundled().unwrap();
-    let source = pack.map_source().unwrap();
-    let flags = install.join("gfx/flags");
-    assert_eq!(
-        source.flag(&install, "AAA"),
-        vec![
-            flags.join("medium/AAA_fascism.tga"),
-            flags.join("medium/AAA.tga"),
-            flags.join("AAA_fascism.tga"),
-            flags.join("AAA.tga"),
-        ]
-    );
-    // No ruling party at the start (only a later one): the plain flag,
-    // never another ideology's.
-    assert_eq!(source.flag(&install, "BBB"), vec![flags.join("BBB.tga")]);
-    // Set inside a DLC branch.
-    assert_eq!(
-        source.flag(&install, "DDD"),
-        vec![flags.join("medium/DDD_democratic.tga")]
-    );
-    assert!(source.flag(&install, "CCC").is_empty());
-}
-
-#[test]
 fn country_capitals_from_history() {
     let install = fake_install("map-capitals");
     let dir = install.join("history/countries");
@@ -288,10 +241,12 @@ fn countries_and_regions() {
     let (map, _) = load(&install, &common::temp_dir("map-countries-cache"));
     let a = map.country("AAA").unwrap();
     assert_eq!((a.name.as_str(), a.color), ("Alphaland", [10, 20, 30]));
+    assert_eq!(a.capital, Some(2), "from history/countries");
     let b = map.country("BBB").unwrap();
     assert_eq!(b.name, "Betaland", "the _DEF name when the tag has none");
     assert_eq!(b.color, [255, 0, 0], "colors.txt wins; HSV converted");
     assert!(map.country("D01").is_none(), "dynamic tags are skipped");
+    assert_eq!(b.capital, None, "no history file");
     let region = map.region_of(5).unwrap();
     assert_eq!((region.id, region.name.as_str()), (1, "North Sea"));
     assert_eq!(region.provinces, vec![1, 2, 5]);

@@ -94,7 +94,7 @@ pub struct Country {
     pub name: String,
     /// Map colour.
     pub color: [u8; 3],
-    /// The state holding its capital at the start, if known.
+    /// The state its capital is in at the start, if known.
     pub capital: Option<StateId>,
 }
 
