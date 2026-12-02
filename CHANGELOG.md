@@ -125,6 +125,13 @@ stop with E0906.
   (`missionDays`, `activation`, `timeout`; E1317 when they are used on a
   plain decision); `activateDecision`, `activateMission`, `removeMission`,
   `hasDecision`, `hasActiveMission`.
+- Targeted decisions: `target = Country|State` types `from` as the target
+  in every clause and block (construct schema entry `from <field>`);
+  `targetStates`/`targetCountries` (`targets`), `stateTarget`
+  (`state_target`), `targetArray`, `targetsDynamic`, `targetNonExisting`,
+  `mapMode` (`on_map_mode`), `targetIf` (`target_trigger`),
+  `targetRootIf` (`target_root_trigger`); E1319 for targeting fields that
+  do not fit the target.
 - Characters (`character`) with `countryLeader`, `advisor`,
   `corpsCommander`, `fieldMarshal` and `navyLeader` roles; ideologies and
   traits checked against the installed game; `recruitAtStart` /

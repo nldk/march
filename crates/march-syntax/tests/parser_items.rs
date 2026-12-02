@@ -392,6 +392,16 @@ fn construct_schema() {
     );
 }
 
+/// `from target`: the field typing `from`.
+#[test]
+fn schema_from_entry() {
+    let f = parse_ok("construct d { field target: T = None\n from target }");
+    let ItemKind::Construct(c) = &f.items[0].kind else {
+        panic!()
+    };
+    assert!(matches!(&c.entries[1].kind, SchemaEntryKind::From(i) if i.text == "target"));
+}
+
 fn strip(k: &SchemaEntryKind) -> &'static str {
     match k {
         SchemaEntryKind::Name(_) => "name",

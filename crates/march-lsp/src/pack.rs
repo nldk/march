@@ -149,7 +149,10 @@ fn construct_info(c: &ast::ConstructDecl, doc: String) -> ConstructInfo {
                 );
             }
             SchemaEntryKind::Defines(d) => info.defines = Some(d.text.clone()),
-            SchemaEntryKind::Name(_) | SchemaEntryKind::Layout | SchemaEntryKind::Lower(_) => {}
+            SchemaEntryKind::Name(_)
+            | SchemaEntryKind::Layout
+            | SchemaEntryKind::Lower(_)
+            | SchemaEntryKind::From(_) => {}
         }
     }
     info

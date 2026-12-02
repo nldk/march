@@ -7,7 +7,7 @@
 use crate::util::*;
 use march_diagnostics::Diagnostic;
 use march_gamepack::LoweringHook;
-use march_ir::ir::IrDecl;
+use march_ir::ir::{IrArg, IrDecl};
 use march_ir::{LoweringInput, LoweringOutput, OutputFile};
 use march_pdx::{PdxNode, PdxValue};
 
@@ -15,6 +15,127 @@ pub(crate) struct DecisionCategoryHook;
 
 fn int(n: i64) -> PdxValue {
     PdxValue::Int(n)
+}
+
+/// The items of a `List` field (`[State(6), State(7)]` → `6 7`).
+fn list(d: &IrDecl, field: &str) -> Vec<PdxNode> {
+    match d.fields.get(field).map(|f| &f.node) {
+        Some(IrArg::Const(PdxValue::Block(items))) => items.clone(),
+        _ => Vec::new(),
+    }
+}
+
+/// `target_array` values that hold states (the others hold countries).
+const STATE_ARRAYS: [&str; 4] = [
+    "core_states",
+    "owned_states",
+    "controlled_states",
+    "owned_controlled_states",
+];
+
+fn target_error(d: &IrDecl, what: String, help: &str) -> Diagnostic {
+    Diagnostic::error("E1319", what, d.span).with_help(help.to_owned())
+}
+
+/// The targeting entries of a targeted decision (common/decisions/
+/// _documentation.md), in the order vanilla writes them: `state_target`,
+/// `targets`, `target_array`, `targets_dynamic`, `target_non_existing`,
+/// `on_map_mode`, `target_root_trigger`, `target_trigger`. E1319 when
+/// they do not fit `target`.
+fn targeting(d: &IrDecl) -> Result<Vec<PdxNode>, Diagnostic> {
+    let target = field_ident(d, "target", "none");
+    let states = list(d, "targetStates");
+    let countries = list(d, "targetCountries");
+    let mode = field_ident(d, "stateTarget", "yes");
+    let array = field_ident(d, "targetArray", "none");
+    let dynamic = field_bool(d, "targetsDynamic", false);
+    let non_existing = field_bool(d, "targetNonExisting", false);
+    let map_mode = field_ident(d, "mapMode", "decision_view_only");
+    let root_if = trigger_clause(d, "targetRootIf");
+    let target_if = trigger_clause(d, "targetIf");
+
+    if target == "none" {
+        let used = [
+            (!states.is_empty()).then_some("targetStates"),
+            (!countries.is_empty()).then_some("targetCountries"),
+            (mode != "yes").then_some("stateTarget"),
+            (array != "none").then_some("targetArray"),
+            dynamic.then_some("targetsDynamic"),
+            non_existing.then_some("targetNonExisting"),
+            (map_mode != "decision_view_only").then_some("mapMode"),
+            root_if.is_some().then_some("targetRootIf"),
+            target_if.is_some().then_some("targetIf"),
+        ];
+        return match used.into_iter().flatten().next() {
+            Some(what) => Err(target_error(
+                d,
+                format!("`{what}` only applies to a targeted decision"),
+                "add `target = Country` or `target = State`",
+            )),
+            None => Ok(Vec::new()),
+        };
+    }
+    let on_states = target == "state";
+    let (kind, other) = if on_states {
+        ("State", "Country")
+    } else {
+        ("Country", "State")
+    };
+    let wrong = |what: &str| {
+        Err(target_error(
+            d,
+            format!("`{what}` does not fit a decision whose `target` is a {kind}"),
+            &format!("use the {kind} form, or `target = {other}`"),
+        ))
+    };
+    if on_states && !countries.is_empty() {
+        return wrong("targetCountries");
+    }
+    if !on_states && !states.is_empty() {
+        return wrong("targetStates");
+    }
+    if !on_states && mode != "yes" {
+        return wrong("stateTarget");
+    }
+    if on_states && non_existing {
+        return wrong("targetNonExisting");
+    }
+    if array != "none" && STATE_ARRAYS.contains(&array.as_str()) != on_states {
+        return wrong("targetArray");
+    }
+
+    let mut out = Vec::new();
+    if on_states {
+        out.push(kv("state_target", ident(mode)));
+    }
+    let listed = if on_states { states } else { countries };
+    let narrowed = !listed.is_empty() || array != "none";
+    if !listed.is_empty() {
+        out.push(block("targets", listed));
+    }
+    if array != "none" {
+        out.push(kv("target_array", ident(array)));
+    }
+    if dynamic {
+        out.push(kv("targets_dynamic", yes()));
+    }
+    if non_existing {
+        out.push(kv("target_non_existing", yes()));
+    }
+    if map_mode != "decision_view_only" {
+        out.push(kv("on_map_mode", ident(map_mode)));
+    }
+    if let Some(t) = root_if {
+        out.push(block("target_root_trigger", t));
+    }
+    // A country decision is targeted by its `target_trigger` alone (182
+    // vanilla decisions have nothing else): write one even when empty.
+    match target_if {
+        Some(t) => out.push(block("target_trigger", t)),
+        None if !on_states && !narrowed => out.push(block("target_trigger", Vec::new())),
+        None => {}
+    }
+    Ok(out)
 }
 
 fn decision(d: &IrDecl) -> Result<PdxNode, Diagnostic> {
@@ -43,6 +164,7 @@ fn decision(d: &IrDecl) -> Result<PdxNode, Diagnostic> {
     if priority != 0 {
         body.push(kv("priority", int(priority)));
     }
+    body.extend(targeting(d)?);
     let cost = field_int(d, "cost", 0);
     // Vanilla missions write no cost; other decisions always do.
     if mission_days <= 0 || cost != 0 {

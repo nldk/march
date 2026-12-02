@@ -28,6 +28,7 @@ fn schema(keyword: &str, lowering: Lowering) -> ConstructSchema {
         body: BodyCtx::None,
         children: vec![],
         layout: false,
+        from_field: None,
         lowering,
         span: sp(0, 0),
     }

@@ -609,6 +609,7 @@ impl<'a> Formatter<'a> {
                 s
             }
             SchemaEntryKind::Layout => "layout".into(),
+            SchemaEntryKind::From(f) => format!("from {}", f.text),
             SchemaEntryKind::Lower(LowerWith::Comptime(p)) => {
                 format!("lower with comptime fn {}", path(p))
             }

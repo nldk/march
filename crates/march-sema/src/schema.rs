@@ -134,6 +134,7 @@ impl<'a> Checker<'a> {
             body: BodyCtx::Decls,
             children: Vec::new(),
             layout: false,
+            from_field: None,
             lowering: Lowering::Hook(c.keyword.text.clone()),
             span: c.keyword.span,
         };
@@ -239,6 +240,7 @@ impl<'a> Checker<'a> {
                     many: !matches!(count, Some(ChildCount::One)),
                 }),
                 SchemaEntryKind::Layout => schema.layout = true,
+                SchemaEntryKind::From(f) => schema.from_field = Some(f.text.clone()),
                 SchemaEntryKind::Lower(l) => {
                     schema.lowering = match l {
                         LowerWith::Hook(s) => {

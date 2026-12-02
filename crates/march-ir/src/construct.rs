@@ -101,6 +101,10 @@ pub struct ConstructSchema {
     pub children: Vec<ChildSchema>,
     /// Enables `@layout`.
     pub layout: bool,
+    /// `from target`: the field whose value (an enum value named like a
+    /// scope type, `State`) types `from` in the declaration and its children.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_field: Option<String>,
     pub lowering: Lowering,
     pub span: Span,
 }

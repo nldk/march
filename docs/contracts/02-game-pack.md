@@ -766,7 +766,8 @@ fired as one; `state_event` takes `triggerFor: EventRecipient` →
 national spirits use most, with units (`industrial_capacity_factory` and
 other non-`_factor` percentages included), labels and groups (Politics,
 Industry, Research, Manpower, Army); an ignored test checks their names
-against the generated rule. Enums (`characters.toml`): `AdvisorSlot`
+against the generated rule. Enums (`decisions.toml`): `DecisionTarget`, `StateTarget`,
+`TargetArray`, `DecisionMapMode`. Enums (`characters.toml`): `AdvisorSlot`
 (`politicalAdvisor` … `highCommand` → the `character_slot`s of
 `common/idea_tags/00_idea.txt`), `Gender`, and `SubIdeology`,
 `LeaderTrait`, `UnitLeaderTrait` backed by game data (§5). Every name is checked against the 1.20 documentation by an ignored
@@ -866,6 +867,22 @@ body entry, which the checker reinterprets as the `name none` child
   except `cost` (always, except on missions where it is 0) and
   `ai_will_do`. Loc `<id>`, `<id>_desc` for both. **E1317**: `activation`
   or `timeout` on a decision without `missionDays`.
+  **Targeted decisions** (`common/decisions/_documentation.md`): `target =
+  Country|State` (enum `DecisionTarget`, schema `from target`: `from` is
+  the target in every clause and block) writes, after `icon`/`priority`,
+  `state_target = yes|any_owned_state|any_controlled_state|<continent>`
+  (State targets; field `stateTarget`), `targets = { … }` (`targetStates:
+  List<State>` / `targetCountries: List<Country>`), `target_array =
+  <array>` (`targetArray`, enum `TargetArray`: the acting country's arrays,
+  written bare as vanilla does: `subjects`, `core_states`, …),
+  `targets_dynamic = yes`, `target_non_existing = yes`, `on_map_mode`
+  (`mapMode`, not written for `decisionView`), `target_root_trigger`
+  (`targetRootIf`) and `target_trigger` (`targetIf`; an empty one on a
+  Country target with no list or array, since vanilla targets a decision
+  at every country by `target_trigger` alone). **E1319**: a targeting
+  field on a decision without `target`, or one of the other kind (state
+  list or `stateTarget` on a Country target, country list or
+  `targetNonExisting` on a State target, an array of the other kind).
 - `character` → `common/characters/<mod_id>_<TAG>.txt`
   (`<mod_id>_characters.txt` without a `for` tag; merge depth 1):
   `characters = { <id> = { name = <id> portraits = { civilian|army|navy =

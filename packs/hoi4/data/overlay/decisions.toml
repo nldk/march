@@ -1,0 +1,61 @@
+# Decision data: enums for the `decision` construct (packs/hoi4/lib/
+# decision.march). Checked against the 1.20 game files: common/decisions/
+# _documentation.md and the targeted decisions of common/decisions/*.txt.
+
+# `target = State`: a targeted decision. The MARCH names are the scope
+# types `from` gets in the decision (schema entry `from target`); `None` is
+# a decision without a target (nothing written).
+[[enum]]
+name = "DecisionTarget"
+values = [["None", "none"], ["Country", "country"], ["State", "state"]]
+
+# `state_target = …` of a state-targeted decision: which states are checked
+# (_documentation.md; vanilla uses `yes`, `any_owned_state`,
+# `any_controlled_state` and the continents of map/continent.txt).
+[[enum]]
+name = "StateTarget"
+values = [
+    ["Any", "yes"],
+    ["OwnedStates", "any_owned_state"],
+    ["ControlledStates", "any_controlled_state"],
+    ["Europe", "europe"],
+    ["NorthAmerica", "north_america"],
+    ["SouthAmerica", "south_america"],
+    ["Australia", "australia"],
+    ["Africa", "africa"],
+    ["Asia", "asia"],
+    ["MiddleEast", "middle_east"],
+]
+
+# `target_array = …`: the acting country's arrays of countries or states
+# (documentation/dynamic_variables_documentation.md "array of …"; vanilla
+# writes them bare, e.g. `target_array = subjects`, `controlled_states`).
+# The hook knows which hold states (`coreStates`, `ownedStates`,
+# `controlledStates`, `ownedControlledStates`).
+[[enum]]
+name = "TargetArray"
+values = [
+    ["None", "none"],
+    ["allies", "allies"],
+    ["factionMembers", "faction_members"],
+    ["subjects", "subjects"],
+    ["enemies", "enemies"],
+    ["enemiesOfAllies", "enemies_of_allies"],
+    ["neighbors", "neighbors"],
+    ["occupiedCountries", "occupied_countries"],
+    ["potentialAndCurrentEnemies", "potential_and_current_enemies"],
+    ["coreStates", "core_states"],
+    ["ownedStates", "owned_states"],
+    ["controlledStates", "controlled_states"],
+    ["ownedControlledStates", "owned_controlled_states"],
+]
+
+# `on_map_mode = …`: where a targeted decision is shown (vanilla values;
+# without it the decision is in the decisions view only).
+[[enum]]
+name = "DecisionMapMode"
+values = [
+    ["decisionView", "decision_view_only"],
+    ["mapAndDecisions", "map_and_decisions_view"],
+    ["mapOnly", "map_only"],
+]
