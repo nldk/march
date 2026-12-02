@@ -182,6 +182,49 @@ click a role to select it for the Inspector.
 - **Recruited by and used in** lists every effect and condition naming the
   character, each a link to it.
 
+## Editing a country's starting position
+
+Select a country (on the map, or under **Map & setup → Countries** in the
+Hierarchy) and click **Edit starting position** on its Inspector card, or
+right-click the country in the Hierarchy. A `setup BEL { … }` declaration
+opens the same editor when you double-click it. The editor shows the
+country as the game starts it, with your changes on top. It needs the game
+installed, because everything is read from the game's own history files.
+
+- The **header** shows the flag, the name and two switches. **Bookmark**
+  (1936.1.1, 1939.8.14) picks the start date. **Preview as** picks all
+  DLC, no DLC or a chosen set; every value is recomputed for a player who
+  owns those DLC.
+- The **tabs** group the fields:
+  - **Overview**: capital (the map button picks it), stability, war
+    support, research slots, convoys.
+  - **Politics**: ruling party; popularity as a bar whose splits you drag
+    (the shares always sum to 100%); elections; the leader, from your
+    characters of that country, with portrait; the characters recruited
+    at start.
+  - **Spirits**: chips; hover one for its tooltip. **+ Add spirit** offers
+    your spirits and the game's.
+  - **Research**: the game's technologies by research folder, with a
+    search. Each is marked *game*, *added by you* or *removed by you*.
+  - **Diplomacy**: guarantees, puppets and faction members as flag chips
+    (**+ Add** or the map picker), plus starting opinions.
+  - **Flags & variables**.
+  - **Army**.
+- **Every field shows the game's value.** A field you changed has a gold
+  dot, shows `game: 45%` and a **↺ Reset to game** button. Reset removes
+  exactly that change from your code. Hover the field's name to see the
+  line that sets it; click to show it in the code.
+- **Later bookmarks.** When the game changes a value again at a later
+  bookmark, for example stability on 1939.8.14, a note says so: your 1936
+  value is kept from then on. **Change it in 1939 too…** writes an
+  `at 1939.8.14 { … }` entry with the game's value and switches to that
+  bookmark, so you can adjust it there. With a later bookmark shown, edits
+  go into that date's `at` block.
+- **Writing.** Edits change `setup BEL` in place. The first edit writes the
+  declaration, next to your other setups or else in the main file. Game
+  objects are written by their game names (`infantry_weapons1`), your own
+  by their MARCH names.
+
 ## Saving
 
 Edits stay in the Studio until you save: **Ctrl+S** saves the current

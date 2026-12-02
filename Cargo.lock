@@ -2665,6 +2665,8 @@ dependencies = [
  "march-ir",
  "march-pdx",
  "march-sema",
+ "march-studio-army",
+ "march-studio-character",
  "march-studio-inspector",
  "march-studio-ui",
  "march-syntax",

@@ -939,3 +939,139 @@ fn character_role_toggle_save_build() {
         "{added:#?}"
     );
 }
+
+// ---------------------------------------------------------------------
+// Country setup (part 4 track D)
+// ---------------------------------------------------------------------
+
+/// The leftmost node labelled `label` (the Hierarchy row, not the
+/// Inspector's copy).
+fn hierarchy_row<'h>(h: &'h Harness<'_, Studio>, label: &'h str) -> egui_kittest::Node<'h> {
+    h.get_all_by_label(label)
+        .min_by(|a, b| a.rect().left().total_cmp(&b.rect().left()))
+        .unwrap()
+}
+
+/// The open country setup editor's declaration (`setup TAG`), if a tab of
+/// it is open.
+fn setup_tab(h: &mut Harness<'_, Studio>, tag: &str) -> Option<DeclPath> {
+    use march_studio::layout::{SceneKind, Tab};
+    let dock = h.state_mut().project_mut().unwrap().dock_mut();
+    dock.iter_all_tabs().find_map(|(_, t)| match t {
+        Tab::Scene(s)
+            if s.kind == SceneKind::CountrySetup
+                && s.segments == [("setup".to_owned(), tag.to_owned())] =>
+        {
+            s.decl()
+        }
+        _ => None,
+    })
+}
+
+const EDIT_SETUP: &str = "\u{E622}  Edit starting position";
+
+/// "Edit starting position" from the Inspector's country card and from a
+/// Hierarchy country's menu opens the country setup editor. Needs the
+/// game install for the map (skipped without one).
+#[test]
+fn country_card_opens_starting_position() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = examples_project(tmp.path());
+    let mut h = open(&root);
+    h.state_mut()
+        .queue(Action::Select(Selection::Country("BEL".into())));
+    h.run_steps(4);
+    if h.query_by_label(EDIT_SETUP).is_none() {
+        eprintln!("no game map: country card not shown, scenario skipped");
+        return;
+    }
+    assert!(setup_tab(&mut h, "BEL").is_none());
+    h.get_by_label(EDIT_SETUP).click();
+    h.run_steps(4);
+    let decl = setup_tab(&mut h, "BEL").expect("the setup editor opened");
+    // No setup yet: it is written on the first edit; opening writes
+    // nothing.
+    assert!(!h.state().is_dirty());
+    assert!(project(&h).views().setup_view(&decl).is_some());
+
+    // The Hierarchy's country menu does the same for another country.
+    hierarchy_row(&h, "Countries").click();
+    h.run_steps(3);
+    hierarchy_row(&h, "Albania").click_secondary();
+    h.run_steps(3);
+    hierarchy_row(&h, EDIT_SETUP).click();
+    h.run_steps(4);
+    assert!(setup_tab(&mut h, "ALB").is_some());
+}
+
+/// A `setup BEL` declaration opens in the setup editor (OpenDecl), and
+/// "Edit starting position" finds it.
+#[test]
+fn setup_declaration_opens_the_setup_editor() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = examples_project(tmp.path());
+    std::fs::write(
+        root.join("src/setup.march"),
+        "setup BEL {\n    stability = 60%\n}\n",
+    )
+    .unwrap();
+    let mut h = open(&root);
+    let bel = decl("src/setup.march", &[("setup", "BEL")]);
+    h.state_mut().queue(Action::OpenDecl(bel.clone()));
+    h.run_steps(4);
+    assert_eq!(setup_tab(&mut h, "BEL"), Some(bel.clone()));
+    assert!(project(&h).views().setup_view(&bel).is_some());
+    h.state_mut().queue(Action::EditSetup("BEL".into()));
+    h.run_steps(3);
+    assert_eq!(setup_tab(&mut h, "BEL"), Some(bel));
+}
+
+/// Belgium's starting position from the country card: change stability,
+/// save, build: the game's country history file is patched, nothing
+/// else changes.
+#[test]
+#[ignore = "needs part 4 track B (the pack's start reader and the lowering of `setup`) on main"]
+fn setup_stability_save_build() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = examples_project(tmp.path());
+    let before = build(&root);
+    let mut h = open(&root);
+    h.state_mut()
+        .queue(Action::Select(Selection::Country("BEL".into())));
+    h.run_steps(4);
+    h.get_by_label(EDIT_SETUP).click();
+    h.run_steps(6);
+    h.get_by_role_and_label(egui::accesskit::Role::SpinButton, "Stability")
+        .click();
+    h.run_steps(2);
+    h.event(Event::Key {
+        key: Key::A,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::COMMAND,
+    });
+    h.event(Event::Text("70".into()));
+    h.run_steps(1);
+    h.key_press(Key::Enter);
+    h.run_steps(4);
+    let decl = setup_tab(&mut h, "BEL").expect("setup editor");
+    let edited = text_of(&h, decl.file.to_str().unwrap());
+    assert!(
+        edited.contains("setup BEL {\n    stability = 70%\n}\n"),
+        "{edited}"
+    );
+    save(&mut h);
+    let after = build(&root);
+    let diff = output_diff(&before, &after);
+    let files: Vec<&String> = diff.keys().collect();
+    assert_eq!(files.len(), 1, "{files:#?}");
+    let (out, (_, added)) = diff.iter().next().unwrap();
+    assert!(out.starts_with("history/countries/BEL"), "{out}");
+    assert!(
+        trimmed(added)
+            .iter()
+            .any(|l| l.starts_with("set_stability = 0.7")),
+        "{added:#?}"
+    );
+}
