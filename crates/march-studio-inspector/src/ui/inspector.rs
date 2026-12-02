@@ -9,6 +9,7 @@ use crate::BODY;
 use crate::actions;
 use crate::env::InspectorEnv;
 use crate::model::lexicon::humanize;
+use crate::model::pick;
 use crate::model::source::{DeclView, Doc, SourceError};
 use crate::model::values::{ValueKind, kind_of_type};
 use egui::{Id, RichText, Ui};
@@ -404,6 +405,10 @@ fn for_row(
         })
         .unwrap_or_default();
     let mut new = None;
+    let pick_kind = pick::kind_of_scope(&scope);
+    let names = env.pick_names();
+    let read_only = actions::refusal(env, decl).is_some();
+    let mut ask = false;
     field_row(
         ui,
         "For",
@@ -414,14 +419,34 @@ fn for_row(
             if let Some(t) = commit_text(ui, id, &target, 70.0, true, "target") {
                 new = Some(t);
             }
-            ui.add_enabled(
-                false,
-                egui::Button::new(RichText::new(icon::MAP_TRIFOLD).size(13.0)),
-            )
-            .on_disabled_hover_text("Pick on the map — comes with the map view (Studio part 2)");
+            match pick_kind {
+                Some(k) => {
+                    if let Some(name) = pick::value_name(&target, k, &names) {
+                        lists::name_chip(ui, &name, &target);
+                    }
+                    ask = lists::map_button(ui, k, !read_only);
+                }
+                None => {
+                    ui.add_enabled(
+                        false,
+                        egui::Button::new(RichText::new(icon::MAP_TRIFOLD).size(13.0)),
+                    )
+                    .on_disabled_hover_text(format!("{scope} is not picked on the map"));
+                }
+            }
             let _ = pal;
         },
     );
+    if ask && let Some(kind) = pick_kind {
+        let current = pick::parse_current(&target, kind);
+        // `for BEL` (target only): the single path is the target.
+        let path_is_target =
+            view.for_target.is_none() && matches!(schema.for_kind, ForKind::Target(_));
+        actions::request_pick(env, decl, actions::PickAsk { kind, current }, |e| {
+            actions::set_for_target_to_pick(e, decl, path_is_target)
+        });
+        return;
+    }
     if let Some(t) = new.filter(|t| !t.trim().is_empty()) {
         // `for BEL` (target only): the single path is the target.
         if view.for_target.is_none() && matches!(schema.for_kind, ForKind::Target(_)) {
@@ -475,7 +500,7 @@ fn field_ui(
     let sprite_field = kind == ValueKind::Ident && is_sprite_field(&f.name);
     let sprite = sprite_field.then(|| env.sprite(ui.ctx(), &shown)).flatten();
     let mut change: Option<Option<String>> = None;
-    {
+    let ask = {
         let read_only = actions::refusal(env, decl).is_some();
         let le = ListEnv::new(ui, env, read_only);
         let help = match &f.default {
@@ -554,9 +579,18 @@ fn field_ui(
                 );
             }
         });
-    }
-    if let Some(c) = change {
-        actions::set_field(env, decl, &f.name, c);
+        le.take_ask()
+    };
+    match (change, ask) {
+        (Some(Some(v)), Some(ask)) => {
+            actions::request_pick(env, decl, ask, |e| {
+                actions::set_field(e, decl, &f.name, Some(v))
+            });
+        }
+        (Some(c), _) => {
+            actions::set_field(env, decl, &f.name, c);
+        }
+        _ => {}
     }
 }
 
