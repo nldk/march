@@ -134,7 +134,7 @@ pub fn game_file_layers(install: &Path, variant_mods: &[PathBuf], rel: &Path) ->
         if path.is_file() {
             return Some(path);
         }
-        if replace_paths(dir).iter().any(|p| *p == folder) {
+        if replace_paths(dir).contains(&folder) {
             return None;
         }
     }
