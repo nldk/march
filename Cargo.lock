@@ -2475,6 +2475,7 @@ dependencies = [
  "march-studio-focus",
  "march-studio-inspector",
  "march-studio-map",
+ "march-studio-spirit",
  "march-studio-ui",
  "march-syntax",
  "semver",

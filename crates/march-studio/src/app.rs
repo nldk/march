@@ -901,6 +901,8 @@ impl Studio {
                     Some(SceneKind::FocusTree)
                 } else if top_keyword == p.info.event_keyword {
                     Some(SceneKind::Event)
+                } else if top_keyword == p.info.spirit_keyword {
+                    Some(SceneKind::Spirit)
                 } else {
                     None
                 };
