@@ -439,6 +439,7 @@ schema_entry    = "name" ( "id" ( "numeric" | "prefixed" ) | "text" | "none" | "
                 | "child" ident [ "many" | "one" ]
                 | "layout"                              (enables @layout)
                 | "from" ident                          (the field typing `from`)
+                | "scopes" "by" "object"                (scopes from the name's data)
                 | "lower" "with" ( "comptime" "fn" path | "hook" string ) ;
 ```
 
@@ -496,6 +497,16 @@ schema_entry    = "name" ( "id" ( "numeric" | "prefixed" ) | "text" | "none" | "
   a State property. The value is read from the source before the body is
   checked (the entries' order does not matter), else the field's default;
   a value that is not a scope type (`None`) leaves `from` untyped.
+- `scopes by object` — with `name object T` of an enum `T`: the body of
+  a declaration is typed with the scopes the game pack's data gives the
+  object naming it (contract 2 §4.10 `[[object]]`), replacing the `for`
+  scope: `this`/`root` (or no scope at all), `from`, and named aliases
+  (`attacker`, `defender`, `state`) bound as names in the declaration
+  (shadowed by a local of the same name; unknown outside it). Without
+  data for the object the declaration is typed as usual. `scopes by
+  object` on a construct that is not named by an enum value is E0302.
+  HOI4: `on warDeclared { defender.addStability(5%) }` → `FROM = {
+  add_stability = 0.05 }`.
 - `block x: modifier` — a **modifier block**: `name = value` entries
   (plus `@if` groups and `paradox { … }`, passed through). `name` is a
   `[[modifier]]` of the game pack (contract 2 §4.8) by its MARCH name; an

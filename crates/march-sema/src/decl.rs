@@ -325,15 +325,24 @@ impl<'a> Checker<'a> {
             }
         };
         let parent_scope = parent.as_ref().and_then(|p| p.scope_ty.clone());
-        let (for_scope, for_target, scope_ty) = self.for_clause(cx, &info, g, parent_scope);
-        let root_ty = match parent.as_ref() {
+        let (for_scope, for_target, mut scope_ty) = self.for_clause(cx, &info, g, parent_scope);
+        let mut root_ty = match parent.as_ref() {
             Some(p) => p.root_ty.clone(),
             None => scope_ty.clone(),
         };
-        let from_ty = match &info.schema.from_field {
+        let mut from_ty = match &info.schema.from_field {
             Some(f) => self.scope_of_from_field(&info, g, f),
             None => parent.as_ref().and_then(|p| p.from_ty.clone()),
         };
+        let object_scopes = self.object_scopes(&info, &id);
+        if let Some(os) = &object_scopes {
+            // `Some("")`: a scope of a type the pack does not know.
+            scope_ty = os.this.clone().filter(|t| !t.is_empty());
+            if parent.is_none() {
+                root_ty = os.root.clone().or_else(|| scope_ty.clone());
+            }
+            from_ty = os.from.clone();
+        }
         let mut acc = BodyAcc {
             info: info.clone(),
             decl: IrDecl {
@@ -368,6 +377,9 @@ impl<'a> Checker<'a> {
         let saved = cx.enter_scope(scope_ty, root_ty, Mode::Comptime);
         let saved_from = std::mem::replace(&mut cx.from_ty, from_ty);
         cx.push_frame();
+        if let Some(os) = &object_scopes {
+            self.enter_object_scopes(cx, os, g);
+        }
         self.parents.push(acc.decl.generated_id.clone());
         for c in &g.clauses {
             self.clause(cx, &mut acc, &c.name.text, &c.value, c.span);

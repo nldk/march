@@ -284,6 +284,53 @@ pub struct DeclaredValues {
     pub values: Vec<String>,
 }
 
+/// One value of an enum that carries scopes (contract 2 §4.10): a
+/// declaration named by it whose construct says `scopes by object` has
+/// its body typed with these scopes. Key: (`enum`, `game_name`). Each
+/// object is also a value `(name, game_name)` of its enum (the enum is
+/// made when no `[[enum]]` declares it).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ObjectDef {
+    #[serde(rename = "enum")]
+    pub enum_name: String,
+    pub game_name: String,
+    /// MARCH name; defaults to `camel_case(game_name)`.
+    #[serde(default)]
+    pub name: String,
+    /// Scope type of `this` (and of `root`, unless `root` is given). None:
+    /// the body runs in no scope.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub this: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub root: Option<String>,
+    /// Scope type of `from`; None: `from` is untyped.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    /// Scope type of the game's `FROM.FROM`, reachable through an alias.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_from: Option<String>,
+    /// Names for scopes in the body: alias → `this`, `root`, `from` or
+    /// `from.from`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub aliases: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub description: String,
+}
+
+/// The scopes of an [`ObjectDef`] ([`PackData::object_scopes`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ObjectScopes {
+    /// None: no scope.
+    pub this: Option<String>,
+    /// None: the same as `this`.
+    pub root: Option<String>,
+    pub from: Option<String>,
+    pub from_from: Option<String>,
+    /// alias → `this`, `root`, `from` or `from.from`.
+    pub aliases: BTreeMap<String, String>,
+}
+
 /// One modifier the game knows (`stability_factor = -0.05` in a modifier
 /// block). Key: `game_name`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -415,6 +462,9 @@ pub struct PackData {
     /// Editor labels for entries defined in other files (§4.9).
     #[serde(default, rename = "label", skip_serializing_if = "Vec::is_empty")]
     pub labels: Vec<LabelDef>,
+    /// Enum values with scopes (§4.10).
+    #[serde(default, rename = "object", skip_serializing_if = "Vec::is_empty")]
+    pub objects: Vec<ObjectDef>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -477,7 +527,13 @@ impl PackData {
                 m.march_name = camel_case(&m.game_name);
             }
         }
+        for o in &mut data.objects {
+            if o.name.is_empty() {
+                o.name = camel_case(&o.game_name);
+            }
+        }
         data.apply_labels();
+        data.apply_objects();
         Ok(data)
     }
 
@@ -525,9 +581,54 @@ impl PackData {
             values: merge(self.values, over.values, |v| v.game_name.clone()),
             modifiers: merge(self.modifiers, over.modifiers, |m| m.game_name.clone()),
             labels: merge(self.labels, over.labels, LabelDef::key),
+            objects: merge(self.objects, over.objects, |o| {
+                (o.enum_name.clone(), o.game_name.clone())
+            }),
         };
         out.apply_labels();
+        out.apply_objects();
         out
+    }
+
+    /// Makes every `[[object]]` a value of its enum (§4.10), creating the
+    /// enum when missing. Run after every merge.
+    pub fn apply_objects(&mut self) {
+        for o in &self.objects {
+            let i = match self.enums.iter().position(|e| e.name == o.enum_name) {
+                Some(i) => i,
+                None => {
+                    self.enums.push(EnumDef {
+                        name: o.enum_name.clone(),
+                        values: Vec::new(),
+                        objects: None,
+                        objects_with: None,
+                        declared: None,
+                        ints: false,
+                    });
+                    self.enums.len() - 1
+                }
+            };
+            let values = &mut self.enums[i].values;
+            if !values.iter().any(|(_, game)| *game == o.game_name) {
+                values.push((o.name.clone(), o.game_name.clone()));
+            }
+        }
+    }
+
+    /// The scopes of the `[[object]]` of enum `enum_name` whose game name
+    /// is `game_name` (§4.10).
+    pub fn object_scopes(&self, enum_name: &str, game_name: &str) -> Option<ObjectScopes> {
+        let o = self
+            .objects
+            .iter()
+            .find(|o| o.enum_name == enum_name && o.game_name == game_name)?;
+        Some(ObjectScopes {
+            this: o.this.clone(),
+            root: o.root.clone(),
+            from: o.from.clone(),
+            from_from: o.from_from.clone(),
+            aliases: o.aliases.clone(),
+        })
     }
 
     /// Copies `[[label]]` entries into the entries they name, where those

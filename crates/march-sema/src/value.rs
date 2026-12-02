@@ -52,6 +52,9 @@ pub(crate) enum ScopeBase {
     Current(i32),
     Root,
     From,
+    /// The game's `FROM.FROM` (a `scopes by object` alias, contract 2
+    /// §4.10).
+    FromFrom,
     /// A game object (`BEL`, state `6`).
     Literal(String),
     /// Unknown scope of a known type (parameters during a generic check).
@@ -96,6 +99,7 @@ impl ScopeVal {
             }
             ScopeBase::Root => out.push(IrScopeRef::Root),
             ScopeBase::From => out.push(IrScopeRef::From),
+            ScopeBase::FromFrom => out.push(from_from()),
             ScopeBase::Literal(id) => out.push(IrScopeRef::Literal(id.clone())),
             ScopeBase::Opaque => {}
         }
@@ -126,10 +130,19 @@ impl ScopeVal {
             ScopeBase::Current(d) if *d == depth - 1 => Some("PREV".into()),
             ScopeBase::Root => Some("ROOT".into()),
             ScopeBase::From => Some("FROM".into()),
+            ScopeBase::FromFrom => Some(FROM_FROM.into()),
             ScopeBase::Literal(id) => Some(id.clone()),
             _ => None,
         }
     }
+}
+
+/// The game's `FROM.FROM` keyword chain.
+pub(crate) const FROM_FROM: &str = "FROM.FROM";
+
+/// `FROM.FROM` as a scope target (written `FROM.FROM = { … }`).
+pub(crate) fn from_from() -> IrScopeRef {
+    IrScopeRef::Path(vec![FROM_FROM.into()])
 }
 
 /// A declaration as seen by a comptime lowering function.

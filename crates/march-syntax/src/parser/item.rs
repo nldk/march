@@ -542,6 +542,12 @@ impl Parser<'_> {
                 self.expect(TokenKind::Kw(Keyword::Extend))?;
                 SchemaEntryKind::FormExtend
             }
+            "scopes" => {
+                self.bump();
+                self.expect_word("by")?;
+                self.expect_word("object")?;
+                SchemaEntryKind::ScopesByObject
+            }
             "lower" => {
                 self.bump();
                 self.expect_word("with")?;
@@ -554,7 +560,7 @@ impl Parser<'_> {
                 }
             }
             _ => {
-                self.expected("a schema entry (`name`, `form`, `defines`, `field`, `clause`, `block`, `body`, `child`, `section`, `layout`, `from` or `lower`)");
+                self.expected("a schema entry (`name`, `form`, `defines`, `field`, `clause`, `block`, `body`, `child`, `section`, `layout`, `from`, `scopes by object` or `lower`)");
                 return Err(());
             }
         };

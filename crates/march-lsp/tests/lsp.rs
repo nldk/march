@@ -189,6 +189,35 @@ fn completion_after_at_lists_attributes_only() {
     c.shutdown();
 }
 
+/// `on <name>`: the game's on_actions complete as `OnAction` values with
+/// the pack's description of who is who (contract 2 §4.10).
+#[test]
+fn completion_lists_on_actions_with_their_description() {
+    let tmp = tempfile::tempdir().unwrap();
+    let uri = uri(&tmp.path().join("a.march"));
+    let mut c = Client::start(HOI4);
+    c.open(&uri, "on w\n");
+    let resp = c.request::<lsp_types::request::Completion>(lsp_types::CompletionParams {
+        text_document_position: doc_pos(&uri, 0, 4),
+        work_done_progress_params: Default::default(),
+        partial_result_params: Default::default(),
+        context: None,
+    });
+    let items = match resp {
+        Some(lsp_types::CompletionResponse::Array(items)) => items,
+        Some(lsp_types::CompletionResponse::List(list)) => list.items,
+        None => Vec::new(),
+    };
+    let war = items
+        .iter()
+        .find(|i| i.label == "warDeclared")
+        .expect("warDeclared");
+    assert_eq!(war.detail.as_deref(), Some("OnAction (on_declare_war)"));
+    let doc = format!("{:?}", war.documentation);
+    assert!(doc.contains("defender"), "{doc}");
+    c.shutdown();
+}
+
 #[test]
 fn completion_in_comment_is_empty() {
     let tmp = tempfile::tempdir().unwrap();

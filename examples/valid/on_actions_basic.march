@@ -1,0 +1,34 @@
+// on_actions: effects the game runs when something happens. Each block is
+// typed with the scopes the game gives it: in `on warDeclared`,
+// `attacker` is ROOT and `defender` is FROM, both countries.
+
+event WarDeclared for Country {
+    title = "War!"
+    desc = "We are at war."
+    option "To arms!" { warSupport += 5% }
+}
+
+// A new game starts: runs in no country, so name the ones it changes.
+on startup {
+    BEL.addStability(5%)
+}
+
+on warDeclared {
+    if (defender == BEL) {
+        defender.addStability(10%)
+    }
+    // One of these events fires for the attacker, by weight.
+    randomEvents { 100 = WarDeclared }
+}
+
+// FROM.FROM of `on_state_control_changed` is the state.
+on stateControlChanged {
+    if (state.isCoastal) {
+        oldController.addStability(-1%)
+    }
+}
+
+// `on_monthly_BEL`: only Belgium, once a month.
+on monthly for BEL {
+    politicalPower += 5
+}

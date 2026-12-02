@@ -53,6 +53,7 @@ mod ids;
 mod items;
 mod lowering;
 mod modifier;
+mod object_scopes;
 mod recursion;
 mod schema;
 mod stmt;

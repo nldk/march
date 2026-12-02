@@ -298,6 +298,8 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E1320 | HOI4 `targetedModifier` without its `for` country | 2 §7 |
 | E1321 | HOI4 `trait`: unit leader skills or `traitType` on a country leader trait, or bonuses on a unit leader trait | 2 §7 |
 | E1322 | HOI4 `setup`: a change the history file cannot express (a state-block field inside `at`/`withDlc`, `-=` with no undoing effect at a date, `puppet -=`, `+=` on a level) | 2 §8.2 |
+| E1370 | HOI4 `on`: a `randomEvents` weight that is not a positive whole number | 2 §7 |
+| E1371 | HOI4 `on … for TAG` on an on_action other than `daily`/`weekly`/`monthly` (only those have per-country `on_<x>_TAG` forms) | 2 §7 |
 | E1380 | HOI4 `opinionModifier` with more than one of `days`, `months`, `years` | 2 §7 |
 | W1380 | HOI4 `opinionModifier` with `value = 0` (it changes nothing) | 2 §7 |
 | E0306 | `-=` (or `+=` with a negative constant) on an `add_only` property (track B) | 2 §4.3 |

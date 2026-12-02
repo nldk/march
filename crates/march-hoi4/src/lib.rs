@@ -20,6 +20,7 @@ mod install;
 pub mod layout;
 mod manifest;
 mod map;
+mod on_action;
 mod opinion;
 pub mod preview;
 mod setup;
@@ -175,6 +176,7 @@ impl GamePack for Hoi4Pack {
             "trait" => Some(&traits::TraitHook),
             "opinionModifier" => Some(&opinion::OpinionModifierHook),
             "setup" => Some(&setup::SetupHook),
+            "onAction" => Some(&on_action::OnActionHook),
             "option" | "focus" | "test" | "expect" | "decision" | "characterRole" | "flag"
             | "bonus" | "armyPart" | "setupPart" => Some(&event::ChildHook),
             _ => None,

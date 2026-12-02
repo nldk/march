@@ -422,6 +422,21 @@ fn schema_from_entry() {
     assert!(matches!(&c.entries[1].kind, SchemaEntryKind::From(i) if i.text == "target"));
 }
 
+/// `scopes by object`: the body's scopes come from the named object's data.
+#[test]
+fn schema_scopes_by_object() {
+    let f = parse_ok("construct on { name object OnAction\n scopes by object\n body: effect }");
+    let ItemKind::Construct(c) = &f.items[0].kind else {
+        panic!()
+    };
+    assert!(matches!(
+        &c.entries[1].kind,
+        SchemaEntryKind::ScopesByObject
+    ));
+    let text = "construct on {\n    name object OnAction\n    scopes by object\n}\n";
+    assert_eq!(march_syntax::format(text).unwrap(), text);
+}
+
 /// `name object T`: the name is a game object of enum `T`.
 #[test]
 fn schema_name_object() {

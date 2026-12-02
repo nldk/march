@@ -20,16 +20,17 @@ friendly version.
 7. [Decisions](#decisions)
 8. [Characters](#characters)
 9. [Opinion modifiers](#opinion-modifiers)
-10. [Functions](#functions)
-11. [Classes](#classes)
-12. [Variables on countries and states: `extend`](#variables-on-countries-and-states-extend)
-13. [Compile-time code: `const`, `comptime`, `static assert`](#compile-time-code)
-14. [Attributes](#attributes)
-15. [Things defined elsewhere: `extern`](#things-defined-elsewhere-extern)
-16. [Build variants: `@if`](#build-variants-if)
-17. [Raw Paradox script: `paradox { }`](#raw-paradox-script-paradox--)
-18. [Modules and imports](#modules-and-imports)
-19. [Text and localisation](#text-and-localisation)
+10. [When things happen: `on`](#when-things-happen-on)
+11. [Functions](#functions)
+12. [Classes](#classes)
+13. [Variables on countries and states: `extend`](#variables-on-countries-and-states-extend)
+14. [Compile-time code: `const`, `comptime`, `static assert`](#compile-time-code)
+15. [Attributes](#attributes)
+16. [Things defined elsewhere: `extern`](#things-defined-elsewhere-extern)
+17. [Build variants: `@if`](#build-variants-if)
+18. [Raw Paradox script: `paradox { }`](#raw-paradox-script-paradox--)
+19. [Modules and imports](#modules-and-imports)
+20. [Text and localisation](#text-and-localisation)
 
 ## Syntax basics
 
@@ -919,6 +920,62 @@ event BeneluxTalks for Country BEL {
   `years`; more than one is error E1380. `value = 0` changes nothing
   (warning W1380).
 - `target = true` writes the game's `target = yes`.
+
+## When things happen: `on`
+
+The game runs *on_actions* when something happens: a war is declared, a
+country capitulates, a state changes hands, a new game starts. `on` adds
+effects to them:
+
+```march
+on warDeclared {
+    if (defender == BEL) {
+        defender.addStability(10%)
+        attacker.addStability(-2%)
+    }
+    randomEvents { 100 = WarDeclared }   // one of these fires, by weight
+}
+
+on stateControlChanged {
+    if (state.isCoastal) { oldController.addStability(-1%) }
+}
+
+on startup {                // a new game starts: runs in no country
+    BEL.addStability(5%)
+}
+
+on monthly for BEL {        // on_monthly_BEL: Belgium only
+    politicalPower += 5
+}
+```
+
+- Each on_action is typed with the scopes the game runs it in. In `on
+  warDeclared`, `attacker` (the game's ROOT) and `defender` (FROM) are
+  countries, so `defender.owner` is an error (a state's owner) and
+  `defender.addStability(5%)` is written `FROM = { add_stability = 0.05 }`.
+  `this`, `root` and `from` work too; the names are only known inside
+  their `on` block.
+- Some names: `warDeclared` (`attacker`, `defender`), `capitulation`
+  (`loser`, `winner`), `annexation` (`winner`, `annexed`), `puppeted`
+  (`puppet`, `overlord`), `peace`, `civilWarEnd` (`winner`, `loser`),
+  `stateControlChanged` (`newController`, `oldController`, `state`),
+  `coupSucceeded`, `governmentChanged`, `factionJoined` (`member`,
+  `leader`), `navalInvasion` (`invader`, `invadedState`),
+  `unitLeaderCreated` (`leader`, `country`), `daily`/`weekly`/`monthly`.
+  The editor completes them all and says who is who; the full list with
+  the game's names is `packs/hoi4/data/overlay/on_actions.toml`.
+- `startup` runs once when a new game starts (not when a save is loaded)
+  and in no country: name the countries it changes, or loop over them.
+- `for BEL` works on `daily`, `weekly` and `monthly` only (the game's
+  `on_daily_BEL`); on another on_action it is error E1371.
+- `randomEvents { 50 = A; 25 = B }` fires one of the events, picked by
+  weight, in the on_action's scope (for `warDeclared`, the attacker).
+  Weights are positive whole numbers (E1370 otherwise).
+- All `on` blocks of the project, in any file, end up in one
+  `common/on_actions/<mod>_on_actions.txt`, merged per on_action in
+  declaration order, after what characters (`recruitAtStart`) and
+  `extend` variables set at the start of a game. The game merges that
+  file with its own on_actions and other mods', so nothing is replaced.
 
 ## Starting positions
 

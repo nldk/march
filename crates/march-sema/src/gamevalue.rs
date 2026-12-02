@@ -36,6 +36,7 @@ pub(crate) fn value_scope(sv: &ScopeVal, depth: i32) -> Option<Option<IrScopeRef
         ScopeBase::Current(_) => None,
         ScopeBase::Root => Some(Some(IrScopeRef::Root)),
         ScopeBase::From => Some(Some(IrScopeRef::From)),
+        ScopeBase::FromFrom => Some(Some(crate::value::from_from())),
         ScopeBase::Literal(id) => Some(Some(IrScopeRef::Literal(id.clone()))),
         ScopeBase::Opaque => Some(None),
     }

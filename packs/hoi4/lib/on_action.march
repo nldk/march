@@ -1,0 +1,32 @@
+// HOI4 on_actions: effects the game runs when something happens. Lowered
+// by the pack's Rust hook "onAction" (crates/march-hoi4/src/on_action.rs)
+// into `on_actions = { <on_action> = { effect = { … } random_events =
+// { … } } }` of common/on_actions/<mod>_on_actions.txt, the file the game
+// merges with its own and other mods' on_actions. Every block of the
+// project lands there, merged per on_action in declaration order, after
+// the start-of-game effects other constructs write (`extend var`
+// defaults, `character … recruitAtStart`).
+//
+//     on warDeclared {
+//         if (defender == BEL) {
+//             defender.addStability(5%)      // FROM = { add_stability = 0.05 }
+//         }
+//         randomEvents { 50 = BelgiumInvaded }
+//     }
+//     on daily for BEL { … }                 // on_daily_BEL
+//
+// The names (`warDeclared` → `on_declare_war`), the scopes each runs in
+// (`this`/`root`, `from`) and their aliases (`attacker`, `defender`) are
+// the pack's data (packs/hoi4/data/overlay/on_actions.toml, enum
+// `OnAction`); the body is typed with them (`scopes by object`). `on
+// startup` runs in no country: name the countries it changes.
+construct on for Country {
+    name object OnAction
+    scopes by object
+    body: effect
+    // `random_events = { 50 = <event> … }`: the game fires one of the
+    // events, picked by weight (positive whole numbers, E1370 otherwise),
+    // in the on_action's scope.
+    block randomEvents: map Int -> Event
+    lower with hook "onAction"
+}

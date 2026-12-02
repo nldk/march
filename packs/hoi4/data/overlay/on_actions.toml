@@ -1,0 +1,610 @@
+# The game's on_actions, for `on <name> { … }` (packs/hoi4/lib/on_action.march):
+# each is a value of enum `OnAction` (MARCH `name` → game `game_name`) with
+# the scopes the game runs it in (contract 2 §4.10). `this` is the scope
+# type of THIS/ROOT (`root` when ROOT differs), `from` of FROM, `from_from`
+# of FROM.FROM; no `this`: the on_action runs in no scope. `aliases` name
+# them in the body (`defender.addStability(5%)` → `FROM = { … }`).
+#
+# Sources (HOI4 1.20): common/on_actions/_documentation.md (the list, and
+# ROOT/FROM of the peace conference ones) and the comments and usage of
+# common/on_actions/*.txt (ROOT/FROM of the others). The ignored test
+# `on_action_names_exist_in_the_game` checks every name against the install.
+# Not listed: La Résistance operative and MIO on_actions (their scopes are
+# kinds MARCH has no scope type for), `on_ruling_party_change_immediate`
+# (deprecated), and per-unit ones (`on_add_history`, promotions from ranks).
+
+[[enum]]
+name = "OnAction"
+
+# --- General -------------------------------------------------------------
+
+[[object]]
+enum = "OnAction"
+game_name = "on_startup"
+name = "startup"
+description = "A new game starts (not when a save is loaded). Runs in no country: name countries (`BEL.addStability(5%)`) or loop over them."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_daily"
+name = "daily"
+this = "Country"
+aliases = { country = "this" }
+description = "Every day, for every country. `on daily for BEL` runs for that country only (`on_daily_BEL`)."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_weekly"
+name = "weekly"
+this = "Country"
+aliases = { country = "this" }
+description = "Every week, for every country. `on weekly for BEL` runs for that country only (`on_weekly_BEL`)."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_monthly"
+name = "monthly"
+this = "Country"
+aliases = { country = "this" }
+description = "Every month, for every country. `on monthly for BEL` runs for that country only (`on_monthly_BEL`)."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_nuke_drop"
+name = "nukeDropped"
+this = "Country"
+from = "State"
+aliases = { nuker = "this", nukedState = "from" }
+description = "A country (`nuker`) dropped a nuke on a state (`nukedState`)."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_pride_of_the_fleet_sunk"
+name = "prideOfTheFleetSunk"
+this = "Country"
+from = "Country"
+aliases = { fleetOwner = "this", sinker = "from" }
+description = "The pride of the fleet of `fleetOwner` was sunk by `sinker`."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_naval_invasion"
+name = "navalInvasion"
+this = "State"
+root = "Country"
+from = "State"
+aliases = { invader = "root", invadedState = "this", originState = "from" }
+description = "`invader` lands in `invadedState` from `originState`."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_paradrop"
+name = "paradrop"
+this = "State"
+root = "Country"
+from = "State"
+aliases = { dropper = "root", targetState = "this", originState = "from" }
+description = "`dropper` paradrops a unit into `targetState` from `originState` (once per unit)."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_units_paradropped_in_state"
+name = "unitsParadropped"
+this = "State"
+from = "Country"
+aliases = { targetState = "this", dropper = "from" }
+description = "`dropper` paradropped into `targetState` (once per paradrop, not per unit)."
+
+# --- Politics ------------------------------------------------------------
+
+[[object]]
+enum = "OnAction"
+game_name = "on_coup_succeeded"
+name = "coupSucceeded"
+this = "Country"
+description = "A coup succeeded in this country."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_government_change"
+name = "governmentChanged"
+this = "Country"
+description = "The country's government changed."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_ruling_party_change"
+name = "rulingPartyChanged"
+this = "Country"
+description = "The country's ruling party changed (the temporary variable `old_ideology_token` holds the old one)."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_new_term_election"
+name = "newTermElection"
+this = "Country"
+description = "An election in this country starts a new term."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_before_peace_conference_start"
+name = "peaceConferenceStarting"
+this = "Country"
+from = "Country"
+aliases = { winner = "this", loser = "from" }
+description = "Before a peace conference starts, for every winner against every loser."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_peaceconference_started"
+name = "peaceConferenceStarted"
+this = "Country"
+from = "Country"
+aliases = { winner = "this", loser = "from" }
+description = "A peace conference started, for every winner against every loser."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_peaceconference_ended"
+name = "peaceConferenceEnded"
+this = "Country"
+from = "Country"
+aliases = { winner = "this", loser = "from" }
+description = "A peace conference ended, for every winner against every loser."
+
+# --- Diplomacy and war ---------------------------------------------------
+
+[[object]]
+enum = "OnAction"
+game_name = "on_send_volunteers"
+name = "volunteersSent"
+this = "Country"
+from = "Country"
+aliases = { sender = "this", receiver = "from" }
+description = "`sender` sent volunteers to `receiver`."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_recall_volunteers"
+name = "volunteersRecalled"
+this = "Country"
+description = "The country recalled its volunteers."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_border_war_lost"
+name = "borderWarLost"
+this = "State"
+aliases = { state = "this" }
+description = "A border war over this state was lost."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_declare_war"
+name = "warDeclared"
+this = "Country"
+from = "Country"
+aliases = { attacker = "this", defender = "from" }
+description = "`attacker` declared war on `defender` (fires before `warRelationAdded`)."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_war_relation_added"
+name = "warRelationAdded"
+this = "Country"
+from = "Country"
+aliases = { attacker = "this", defender = "from" }
+description = "Two countries are now at war with each other (always fires, also when joining a war)."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_war"
+name = "enteredWar"
+this = "Country"
+description = "The country went to war (again only after it made peace)."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_peace"
+name = "peace"
+this = "Country"
+description = "The country is at peace again."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_capitulation"
+name = "capitulation"
+this = "Country"
+from = "Country"
+aliases = { loser = "this", winner = "from" }
+description = "`loser` capitulated to `winner`."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_capitulation_immediate"
+name = "capitulationImmediate"
+this = "Country"
+from = "Country"
+aliases = { loser = "this", winner = "from" }
+description = "`loser` capitulated to `winner`; fires before the capitulation is applied."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_uncapitulation"
+name = "uncapitulation"
+this = "Country"
+description = "A capitulated country is back in the war."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_annex"
+name = "annexation"
+this = "Country"
+from = "Country"
+aliases = { winner = "this", annexed = "from" }
+description = "`winner` annexed `annexed` (also after a civil war)."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_civil_war_end_before_annexation"
+name = "civilWarEndBeforeAnnexation"
+this = "Country"
+from = "Country"
+aliases = { winner = "this", loser = "from" }
+description = "`winner` won a civil war; `loser` still exists (fires before `annexation` and `civilWarEnd`)."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_civil_war_end"
+name = "civilWarEnd"
+this = "Country"
+from = "Country"
+aliases = { winner = "this", loser = "from" }
+description = "`winner` won a civil war and annexes `loser`."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_puppet"
+name = "puppeted"
+this = "Country"
+from = "Country"
+aliases = { puppet = "this", overlord = "from" }
+description = "`puppet` was made a puppet of `overlord` in a peace conference."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_force_government"
+name = "governmentForced"
+this = "Country"
+description = "A government was forced on the country."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_liberate"
+name = "liberated"
+this = "Country"
+from = "Country"
+aliases = { liberated = "this", liberator = "from" }
+description = "`liberated` was liberated by `liberator`."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_release_as_free"
+name = "releasedAsFree"
+this = "Country"
+from = "Country"
+aliases = { released = "this", releaser = "from" }
+description = "`releaser` released `released` as a free nation."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_release_as_puppet"
+name = "releasedAsPuppet"
+this = "Country"
+from = "Country"
+aliases = { puppet = "this", overlord = "from" }
+description = "`overlord` released `puppet` as its puppet (occupied territories, in peace time)."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_call_allies"
+name = "alliesCalled"
+this = "Country"
+from = "Country"
+aliases = { caller = "this", ally = "from" }
+description = "`ally` accepted the call to war of `caller`."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_join_allies"
+name = "alliesJoined"
+this = "Country"
+from = "Country"
+aliases = { joiner = "this", ally = "from" }
+description = "`joiner` joined the war of `ally`."
+
+# --- Factions ------------------------------------------------------------
+
+[[object]]
+enum = "OnAction"
+game_name = "on_create_faction"
+name = "factionCreated"
+this = "Country"
+from = "Country"
+aliases = { leader = "this", member = "from" }
+description = "`leader` created a faction that `member` joins."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_faction_formed"
+name = "factionFormed"
+this = "Country"
+description = "A new faction was formed."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_offer_join_faction"
+name = "factionInvite"
+this = "Country"
+from = "Country"
+aliases = { leader = "this", invited = "from" }
+description = "`leader` invited `invited` into its faction."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_join_faction"
+name = "factionJoined"
+this = "Country"
+from = "Country"
+aliases = { member = "this", leader = "from" }
+description = "`member` joined the faction of `leader` on request (not through the `add_to_faction` effect)."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_assume_faction_leadership"
+name = "factionLeadershipAssumed"
+this = "Country"
+from = "Country"
+aliases = { newLeader = "this", oldLeader = "from" }
+description = "`newLeader` took the faction lead from `oldLeader`."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_leave_faction"
+name = "factionLeft"
+this = "Country"
+from = "Country"
+aliases = { member = "this", leader = "from" }
+description = "`member` left the faction of `leader`."
+
+# --- Autonomy ------------------------------------------------------------
+
+[[object]]
+enum = "OnAction"
+game_name = "on_subject_annexed"
+name = "subjectAnnexed"
+this = "Country"
+from = "Country"
+aliases = { subject = "this", overlord = "from" }
+description = "`overlord` annexed its subject `subject`."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_subject_free"
+name = "subjectFreed"
+this = "Country"
+from = "Country"
+aliases = { subject = "this", overlord = "from" }
+description = "`subject` is free of its former overlord `overlord`."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_subject_autonomy_level_change"
+name = "autonomyChanged"
+this = "Country"
+from = "Country"
+aliases = { subject = "this", overlord = "from" }
+description = "The autonomy level of `subject` under `overlord` changed."
+
+# --- Governments in exile -------------------------------------------------
+
+[[object]]
+enum = "OnAction"
+game_name = "on_government_exiled"
+name = "governmentExiled"
+this = "Country"
+from = "Country"
+aliases = { exile = "this", host = "from" }
+description = "`exile` became a government in exile hosted by `host`."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_host_changed_from_capitulation"
+name = "exileHostChanged"
+this = "Country"
+from = "Country"
+from_from = "Country"
+aliases = { exile = "this", newHost = "from", oldHost = "from.from" }
+description = "The host of `exile` capitulated: `newHost` replaces `oldHost`."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_exile_government_reinstated"
+name = "exileReinstated"
+this = "Country"
+from = "Country"
+aliases = { exile = "this", oldHost = "from" }
+description = "`exile` is back in power; `oldHost` hosted it."
+
+# --- States ---------------------------------------------------------------
+
+[[object]]
+enum = "OnAction"
+game_name = "on_state_control_changed"
+name = "stateControlChanged"
+this = "Country"
+from = "Country"
+from_from = "State"
+aliases = { newController = "this", oldController = "from", state = "from.from" }
+description = "`newController` took control of `state` from `oldController`."
+
+# --- War goals ------------------------------------------------------------
+
+[[object]]
+enum = "OnAction"
+game_name = "on_justifying_wargoal_pulse"
+name = "justifyingWargoal"
+this = "Country"
+from = "Country"
+aliases = { justifier = "this", target = "from" }
+description = "Every day while `justifier` justifies a war goal against `target`."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_wargoal_expire"
+name = "wargoalExpired"
+this = "Country"
+description = "A war goal of the country expired."
+
+# --- Unit leaders (THIS is the leader, a Character) --------------------------
+
+[[object]]
+enum = "OnAction"
+game_name = "on_unit_leader_created"
+name = "unitLeaderCreated"
+this = "Character"
+from = "Country"
+aliases = { leader = "this", country = "from" }
+description = "A unit leader (`leader`) of `country` was created."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_army_leader_daily"
+name = "armyLeaderDaily"
+this = "Character"
+from = "Country"
+aliases = { leader = "this", country = "from" }
+description = "Every day, for every army leader of every country."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_army_leader_won_combat"
+name = "armyLeaderWonCombat"
+this = "Character"
+from = "Country"
+aliases = { leader = "this", country = "from" }
+description = "An army leader of `country` won a combat."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_army_leader_lost_combat"
+name = "armyLeaderLostCombat"
+this = "Character"
+from = "Country"
+aliases = { leader = "this", country = "from" }
+description = "An army leader of `country` lost a combat."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_navy_leader_won_combat"
+name = "navyLeaderWonCombat"
+this = "Character"
+from = "Country"
+aliases = { leader = "this", country = "from" }
+description = "An admiral of `country` won a naval combat."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_navy_leader_lost_combat"
+name = "navyLeaderLostCombat"
+this = "Character"
+from = "Country"
+aliases = { leader = "this", country = "from" }
+description = "An admiral of `country` lost a naval combat."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_unit_leader_level_up"
+name = "unitLeaderLevelUp"
+this = "Character"
+from = "Country"
+from_from = "Country"
+aliases = { leader = "this", country = "from", originalCountry = "from.from" }
+description = "A unit leader of `country` gained a level (`originalCountry`: the original owner of an exiled leader)."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_army_leader_promoted"
+name = "armyLeaderPromoted"
+this = "Character"
+aliases = { leader = "this" }
+description = "An army leader was promoted to field marshal."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_deployed_leader_defeated"
+name = "deployedLeaderDefeated"
+this = "Character"
+from = "Country"
+aliases = { leader = "this", captor = "from" }
+description = "A deployed leader was defeated; `captor` may capture them."
+
+# --- Aces (FROM is the ace, which has no scope type in MARCH) ----------------
+
+[[object]]
+enum = "OnAction"
+game_name = "on_ace_promoted"
+name = "acePromoted"
+this = "Country"
+description = "One of the country's pilots became an ace (`from` is the ace)."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_ace_killed"
+name = "aceKilled"
+this = "Country"
+description = "One of the country's aces was killed by a pilot without a name (`from` is the ace)."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_ace_killed_on_accident"
+name = "aceKilledInAccident"
+this = "Country"
+description = "One of the country's aces died in an accident (`from` is the ace)."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_non_ace_killed_other_ace"
+name = "enemyAceKilled"
+this = "Country"
+description = "A pilot of the country without a name killed an enemy ace (`from`)."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_ace_killed_by_ace"
+name = "aceKilledByAce"
+this = "Country"
+description = "One of the country's aces (`from`) was killed by an enemy ace."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_ace_killed_other_ace"
+name = "aceKilledOtherAce"
+this = "Country"
+description = "One of the country's aces (`from`) killed an enemy ace."
+
+[[object]]
+enum = "OnAction"
+game_name = "on_aces_killed_each_other"
+name = "acesKilledEachOther"
+this = "Country"
+description = "One of the country's aces (`from`) and an enemy ace killed each other (fires for both)."
+
+# --- Special projects -------------------------------------------------------
+
+[[object]]
+enum = "OnAction"
+game_name = "on_project_completion"
+name = "projectCompleted"
+this = "Country"
+description = "The country completed a special project (`from` is the project)."

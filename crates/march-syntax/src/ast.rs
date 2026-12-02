@@ -322,6 +322,10 @@ pub enum SchemaEntryKind {
     /// `form extend`: the schema of `extend <keyword> <game object> { … }`
     /// (contract 2 §8).
     FormExtend,
+    /// `scopes by object`: the body of a `name object T` declaration is
+    /// typed with the scopes the game pack's data gives the named object
+    /// (`this`, `root`, `from` and named aliases).
+    ScopesByObject,
 }
 
 // ---------------------------------------------------------------------------
