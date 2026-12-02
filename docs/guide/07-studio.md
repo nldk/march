@@ -319,9 +319,10 @@ the DLC to `requires_dlc`, or put that army in `withDlc "…"`). Paradox
 text the game had that has no field (`paradox { … }`) is kept as written
 and shown read-only.
 
-On the **Map** tab, the **View | Army** switch under the toolbar turns on
-the Army layer. Each province with divisions gets a ⚔ counter with their
-count:
+On the **Map** tab, the **⚔ Army** button in the toolbar, next to
+**Setup**, turns on the Army layer. Only one of the two is on at a time;
+click the lit button again to turn it off. Each province with divisions
+gets a ⚔ counter showing how many it has:
 
 - Drag a counter to another land province to move its divisions there.
 - Click a counter to list its divisions in a side card and edit them.

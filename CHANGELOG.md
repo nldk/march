@@ -414,7 +414,9 @@ stop with E0906.
   install (`Visuals::army_catalog`, `march_gamepack::army`). Two new
   `GamePack` hooks, `army_start` and `import_army`, read the game's army
   and write it as MARCH; HOI4 implements them with `march_hoi4::army`.
-- Map tab **View | Army** switch: in Army mode the map draws a ⚔ counter
+- Map tab **⚔ Army** layer, a toolbar button next to **Setup**. The two
+  are one choice that shares the map's overlay slot. In Army mode the map
+  draws a ⚔ counter
   per province with that province's division count. Drag a counter to
   move its divisions (one edit to their `at = Province(n)`), click one to
   edit its divisions in a side card, or use **+ Place division** and then

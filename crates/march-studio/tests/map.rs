@@ -338,15 +338,68 @@ fn army_mode_drag_moves_divisions() {
         .text
         .clone();
     assert!(doc.contains("at = Province(4)"), "{doc}");
-    // Back to viewing: no counters drawn.
-    // (The menu bar has a "View" too: the switch is the lower one.)
-    h.get_all_by_label("View")
-        .max_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+    // Setup and Army are one toolbar choice: Setup takes the overlay over.
+    use march_studio::panels::map::MapEdit;
+    h.get_by_label("Setup").click();
+    h.run_steps(4);
+    let panel = h.state().project().unwrap().map_panel();
+    assert_eq!(panel.edit(), MapEdit::Setup);
+    assert!(panel.setup_mode());
+    assert!(h.query_by_label("Place division").is_none(), "no army card");
+    // Back to Army (from Setup): its counters are drawn again.
+    h.state_mut()
+        .project_mut()
         .unwrap()
-        .click();
+        .map_panel_mut()
+        .set_edit(MapEdit::Army);
+    h.run_steps(4);
+    let panel = h.state().project().unwrap().map_panel();
+    assert_eq!(panel.edit(), MapEdit::Army);
+    assert!(!panel.setup_mode());
+    assert!(h.query_by_label_contains("Place division").is_some());
+    let from = province_pos(&h, 4);
+    let counter = {
+        let panel = h.state().project().unwrap().map_panel();
+        let map = panel.view().map().unwrap().clone();
+        panel
+            .army()
+            .overlay
+            .counter_rect(&map, panel.view().camera(), panel.view().view_rect(), 4)
+            .unwrap()
+            .center()
+    };
+    // The counter takes the drag (the army overlay is in the slot).
+    let to = province_pos(&h, 1);
+    h.hover_at(counter);
+    h.step();
+    press(&mut h, counter, true, Modifiers::NONE);
+    h.step();
+    for i in 1..=8 {
+        h.hover_at(counter + (to - counter) * (i as f32 / 8.0));
+        h.step();
+    }
+    press(&mut h, to, false, Modifiers::NONE);
+    h.run_steps(4);
+    let _ = from;
+    let doc = &h
+        .state()
+        .project()
+        .unwrap()
+        .ws
+        .document(std::path::Path::new("src/setup.march"))
+        .unwrap()
+        .text;
+    assert!(doc.contains("at = Province(1)"), "{doc}");
+    // Off: the map modes only.
+    h.state_mut()
+        .project_mut()
+        .unwrap()
+        .map_panel_mut()
+        .set_edit(MapEdit::View);
     h.run_steps(3);
     assert_eq!(
         h.state().project().unwrap().map_panel().edit(),
-        march_studio::panels::map::MapEdit::View
+        MapEdit::View
     );
+    assert!(h.query_by_label_contains("Place division").is_none());
 }
