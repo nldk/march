@@ -1123,6 +1123,55 @@ ignored test `real_install_timings`).
 `steamapps/libraryfolders.vdf`; the game folder is recognised by
 `launcher-settings.json`.
 
+**Starting armies** (Studio part 4, track C; `packs/hoi4/lib/army.march`,
+`crates/march-hoi4/src/army/`). `army` is a child of a country `setup`
+(also inside its `at <date>`, `withDlc "…"`, `withoutDlc "…"` sections);
+the setup hook lowers it. Pinned constructs and field names (the Studio's
+army editor builds on these):
+
+| Construct | Name | Fields (default) | Children / blocks |
+|---|---|---|---|
+| `army` | none | — | `template`, `division`, `airWing`, `production` (many); `paradox { }` → land file before the divisions |
+| `template` | text (how divisions refer to it) | `name: String` (`""` = the key), `regiments: List<List<SubUnit>>` (columns, each top to bottom), `support: List<SubUnit>` (`[]`), `namesGroup: Ident` (none) | `paradox { }` → inside `division_template` |
+| `division` | text optional (`division "1e Inf" { … }` / `division { … }`) | `template: Ident`, `at: Province` (land), `experience: Percent` (0%), `equipment: Percent` (100%), `manpower: Percent` (100%), `nameOrder: Int` (0 = none) | `paradox { }` → inside `division` |
+| `airWing` | none | `at: State`, `equipment: EquipmentType`, `amount: Int`, `name: String`, `creator: Ident`, `design: String` (`version_name`), `owner: Ident` | `ace { paradox { … } }`, `paradox { }` → inside the wing |
+| `production` | none | `equipment: EquipmentType`, `factories: Int` (1), `progress: Percent` (0%), `efficiency: Int` (0 = not written), `creator: Ident`, `design: String`, `manufacturer: Ident` (`mio:<id>`), `amount: Int` (0), `name: String` | `paradox { }` → inside `add_equipment_production` |
+
+Enum `SubUnit` (`data/overlay/army.toml`): land sub-units of
+`common/units/*.txt` (those with a `group`), prop `group`. `SubUnit` and
+`EquipmentType` objects carry prop `dlc` (`"; "`-separated DLC names) when
+only a DLC unlocks them: technology `allow` / `allow_branch` `has_dlc` gates
+(inherited along `path.leads_to_tech`, an item needing what every
+technology enabling it needs) plus designer equipment (`_airframe` By Blood
+Alone, `_chassis` No Step Back, `ship_hull_` Man the Guns). Equipment made by
+`duplicate_archetypes` (`small_plane_cas_airframe_0`) is listed.
+
+Output per army: `history/units/<mod>_<TAG>[_<y>[_<m>_<d>]][_<dlc slug>|_no_<dlc slug>].txt`
+(land: templates, the army's `paradox`, `units`, `instant_effect` with the
+production lines) and `…_air.txt` (`air_wings = { <state> = { <equipment> =
+{ owner amount creator version_name } name ace } }`, wings in order, a run of
+wings at one state in one block). The country history file
+(`FilePatch` target `Country(TAG)`), per part — land (`set_oob`, `oob`)
+when the army has templates, divisions, production or `paradox`; air
+(`set_air_oob`) when it has wings; a part it lacks stays the game's:
+setup-level army → `Remove` of the part's keys (top level and every DLC
+branch, carried past later date blocks) then `Raw` `set_oob` /
+`set_air_oob`; `withDlc` / `withoutDlc` → `Raw` `if = { limit = { has_dlc
+= "X" } … }` (`NOT = { … }`), carried; `at <date>` → `AppendDateBlock`,
+carried from that date. Rust: `army::setup_armies(input, tag)` (files,
+`PatchStep`s, warnings), `army::lower_army`, `army::read_army_start`,
+`army::import_army(start, country_nodes, at)` / `import_army_from_install`
+(MARCH text of the game's all-DLC army; lossless: build → read gives the
+same `ArmyStart`, all 1.20 countries at 1936 and 1939).
+
+Diagnostics: **E1340** template over 5 columns, 5 rows or 5 support
+companies; **E1341** unknown template, two templates with one key or one
+game name; **E1342** DLC-only sub-unit / equipment outside `withDlc` that
+the mod's `requires_dlc` doesn't list (names the DLC); **E1343** a second
+army for the same players and date; **E1344** a statement other than
+`paradox { }` in an army part; **W1340** no game data (sub-units and DLC
+not checked).
+
 ## 8. Paradox script reader
 
 `march_pdx::reader` (game-agnostic, for packs and the conflict checker):

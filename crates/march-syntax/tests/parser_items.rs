@@ -392,6 +392,26 @@ fn construct_schema() {
     );
 }
 
+/// `name text optional`: display text that may be left out (army `division`).
+#[test]
+fn schema_name_text_optional() {
+    let f = parse_ok("construct d { name text optional\n name text\n field optional: Int = 1 }");
+    let ItemKind::Construct(c) = &f.items[0].kind else {
+        panic!()
+    };
+    assert!(matches!(
+        c.entries[0].kind,
+        SchemaEntryKind::Name(SchemaName::TextOptional)
+    ));
+    assert!(matches!(
+        c.entries[1].kind,
+        SchemaEntryKind::Name(SchemaName::Text)
+    ));
+    assert_eq!(c.entries.len(), 3);
+    let text = "construct d {\n    name text optional\n}\n";
+    assert_eq!(march_syntax::format(text).unwrap(), text);
+}
+
 /// `from target`: the field typing `from`.
 #[test]
 fn schema_from_entry() {

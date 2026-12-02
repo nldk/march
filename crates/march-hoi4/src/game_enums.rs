@@ -100,6 +100,44 @@ fn nested_entries(dir: &Path, key: &str) -> Vec<GameObject> {
     out
 }
 
+/// Technologies get `category` (the research screen folder they are
+/// shown in, `infantry_folder`) and `categoryName` (its English name,
+/// "Infantry"): the Studio's setup editor groups them by it.
+fn technology_folders(dir: &Path, techs: &mut [GameObject], loc: &HashMap<String, String>) {
+    let mut folder: HashMap<String, String> = HashMap::new();
+    for path in super::game::files(dir, "txt") {
+        for node in super::game::script(&path) {
+            if node.key != "technologies" {
+                continue;
+            }
+            for tech in block(&node.value) {
+                let name = block(&tech.value)
+                    .iter()
+                    .filter(|e| e.key == "folder")
+                    .flat_map(|e| block(&e.value))
+                    .find_map(|e| match (&e.value, e.key == "name") {
+                        (PdxValue::Ident(n), true) => Some(n.clone()),
+                        _ => None,
+                    });
+                if let Some(n) = name {
+                    folder.entry(tech.key.clone()).or_insert(n);
+                }
+            }
+        }
+    }
+    for t in techs {
+        if let Some(f) = folder.get(&t.id) {
+            let name = loc
+                .get(f)
+                .map(|n| plain(n))
+                .filter(|n| !n.is_empty())
+                .unwrap_or_else(|| f.clone());
+            t.props.insert("category".into(), f.clone());
+            t.props.insert("categoryName".into(), name);
+        }
+    }
+}
+
 /// `common/autonomous_states`: the `id` of every `autonomy_state`.
 fn autonomy_levels(dir: &Path) -> Vec<GameObject> {
     let mut seen = HashSet::new();
@@ -377,10 +415,10 @@ pub(crate) fn load(
         "Idea".into(),
         nested_entries(&common.join("ideas"), "ideas"),
     );
-    objects.insert(
-        "Technology".into(),
-        entries_of(&common.join("technologies"), "technologies"),
-    );
+    let mut techs = entries_of(&common.join("technologies"), "technologies");
+    technology_folders(&common.join("technologies"), &mut techs, loc);
+    localise(&mut techs, loc);
+    objects.insert("Technology".into(), techs);
     objects.insert(
         "Character".into(),
         entries_of(&common.join("characters"), "characters"),

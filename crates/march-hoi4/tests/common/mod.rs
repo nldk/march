@@ -119,6 +119,7 @@ pub mod ir {
             decl,
             loc,
             mod_id: "m".into(),
+            build: Default::default(),
         }
     }
 }

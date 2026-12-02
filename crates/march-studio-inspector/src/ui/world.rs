@@ -776,6 +776,28 @@ fn country_card(
         return;
     };
     let country = map.country(tag).expect("known").clone();
+    if env.edits_setups() {
+        let pal = Palette::of(ui.visuals());
+        ui.add_space(4.0);
+        let r = ui
+            .add_sized(
+                vec2(ui.available_width(), 26.0),
+                egui::Button::new(
+                    RichText::new(format!("{}  Edit starting position", icon::FLAG_BANNER))
+                        .size(12.5)
+                        .color(pal.accent),
+                )
+                .stroke(Stroke::new(1.0, pal.accent))
+                .fill(Color32::TRANSPARENT),
+            )
+            .on_hover_text(format!(
+                "Open {name}'s starting position: politics, spirits, research, diplomacy, army"
+            ));
+        if r.clicked() {
+            march_studio_ui::shared::request_edit_setup(ui.ctx(), tag);
+        }
+        ui.add_space(4.0);
+    }
     section(
         ui,
         Id::unique(("world-country", "overview")),

@@ -878,6 +878,66 @@ During the game: `recruitCharacter(C)`, `retireCharacter(C)`,
 `promoteCharacter(C)` and the condition `hasCharacter(C)`. A character
 of the base game is `extern character GER_erwin_rommel`.
 
+## Starting armies
+
+A country's army at the start of the game goes inside its `setup` as
+`army { … }`: division templates, divisions, air wings and production
+lines.
+
+```march
+setup BEL {
+    army {
+        template Infanterie {
+            name = "Division d'Infanterie"   // the name in the game; default: Infanterie
+            regiments = [[infantry, infantry, infantry], [infantry, infantry, infantry], [artillery_brigade]]
+            support = [engineer, recon]
+            namesGroup = BEL_INF_01
+        }
+        division "1e Infanterie" { template = Infanterie; at = Province(6446); experience = 10%; equipment = 80% }
+        division { template = Infanterie; at = Province(516); nameOrder = 2 }
+        production { equipment = infantry_equipment_1; factories = 2; progress = 50% }
+    }
+}
+```
+
+- `regiments` is a list of columns, each listed top to bottom; a template
+  has at most 5 columns of 5 regiments and 5 support companies (E1340).
+- A division without a name is named from its template's names group;
+  `nameOrder = 2` takes the second name of the list.
+- Sub-units (`infantry`, `armored_car`) and equipment are checked against
+  the installed game. Something only a DLC unlocks — `armored_car` needs La
+  Resistance, the new plane airframes need By Blood Alone — is an error
+  (E1342) unless your `mod.toml` says the mod needs that DLC
+  (`requires_dlc = ["La Resistance"]` under `[mod]`) or the army is inside
+  `withDlc "La Resistance" { … }`.
+
+The build writes the army to its own files (`history/units/<mod>_BEL.txt`
+and `…_air.txt`) and changes Belgium's history file to load them, for
+every player whatever DLC they own and at every bookmark. Only what the
+army has is replaced: an army without air wings keeps the game's air force.
+
+Different armies for different players and dates:
+
+```march
+setup BEL {
+    army { template T { regiments = [[infantry, infantry]] } }   // everyone
+    withDlc "By Blood Alone" {
+        army { airWing { at = State(6); equipment = small_plane_airframe_1; amount = 24; design = "Hawker Fury"; creator = ENG } }
+    }
+    withoutDlc "By Blood Alone" {
+        army { airWing { at = State(6); equipment = fighter_equipment_1; amount = 24 } }
+    }
+    at 1939.1.1 {
+        army { template T39 { regiments = [[infantry, infantry, infantry]] } }   // from the 1939 bookmark on
+    }
+}
+```
+
+Anything the army language has no field for goes in `paradox { … }`
+inside the part it belongs to (`force_equipment_variants` in a division,
+`priority = 2` in a template). In the Studio, "Edit the army" imports the
+game's army of a country as this text, nothing lost.
+
 ## Functions
 
 Functions keep code in one place. There are three kinds:

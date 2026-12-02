@@ -190,7 +190,20 @@ fn write_node(out: &mut String, node: &PdxNode, depth: usize) {
     }
     indent(out, depth);
     if !node.key.is_empty() {
-        out.push_str(&node.key);
+        // A key that can't be written bare is quoted (carrier air wings:
+        // `"HMS Furious" = { … }`), unless it is quoted already (the
+        // verbatim reader keeps the quotes).
+        let k = &node.key;
+        let quoted = k.len() >= 2 && k.starts_with('"') && k.ends_with('"');
+        let bare = quoted
+            || !k
+                .chars()
+                .any(|c| c.is_whitespace() || matches!(c, '"' | '=' | '{' | '}' | '#'));
+        if bare {
+            out.push_str(&node.key);
+        } else {
+            out.push_str(&quote(&node.key));
+        }
         out.push(' ');
         out.push_str(node.op.as_str());
         out.push(' ');

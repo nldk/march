@@ -916,6 +916,8 @@ impl Studio {
                     && top_keyword == p.info.character_keyword
                 {
                     Some(SceneKind::Character)
+                } else if !p.info.setup_keyword.is_empty() && top_keyword == p.info.setup_keyword {
+                    Some(SceneKind::CountrySetup)
                 } else {
                     None
                 };
@@ -925,6 +927,16 @@ impl Studio {
                     }
                     None => go_to(p, &decl.file, info.span.start),
                 }
+            }
+            Action::EditSetup(tag) => {
+                if p.info.setup_keyword.is_empty() {
+                    return;
+                }
+                let decl = setup_decl(&p.ws.decls(), p.info.setup_keyword, &tag);
+                layout::open_tab(
+                    &mut p.dock,
+                    Tab::Scene(SceneTab::decl_view(SceneKind::CountrySetup, &decl)),
+                );
             }
             Action::GoTo { file, offset } => {
                 if let Some(d) =
@@ -1394,5 +1406,38 @@ fn project_ui(
     }
     if let Some((file, offset)) = march_studio_ui::shared::take_go_to(ui.ctx()) {
         actions.push(Action::GoTo { file, offset });
+    }
+    if let Some(tag) = march_studio_ui::shared::take_edit_setup(ui.ctx()) {
+        actions.push(Action::EditSetup(tag));
+    }
+}
+
+/// The setup declaration of country `tag`: the project's `setup TAG`, or
+/// where a new one goes (next to the other setups, else the main file).
+/// The editor writes it on the first change.
+pub(crate) fn setup_decl(decls: &[march_edit::DeclInfo], keyword: &str, tag: &str) -> DeclPath {
+    let is_setup =
+        |d: &&march_edit::DeclInfo| d.path.segments.len() == 1 && d.path.segments[0].0 == keyword;
+    if let Some(d) = decls
+        .iter()
+        .filter(is_setup)
+        .find(|d| d.path.segments[0].1 == tag)
+    {
+        return d.path.clone();
+    }
+    let setups: Vec<PathBuf> = decls
+        .iter()
+        .filter(is_setup)
+        .map(|d| d.path.file.clone())
+        .collect();
+    let mut files: Vec<PathBuf> = Vec::new();
+    for d in decls {
+        if !files.contains(&d.path.file) {
+            files.push(d.path.file.clone());
+        }
+    }
+    DeclPath {
+        file: march_studio_setup::ops::setup_file(&setups, &files),
+        segments: vec![(keyword.to_owned(), tag.to_owned())],
     }
 }

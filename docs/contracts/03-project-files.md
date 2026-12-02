@@ -81,6 +81,7 @@ id           = "belgium_rework"   # namespace + prefix for generated names
 version      = "0.3.0"            # semver, written to the descriptor
 game         = "hoi4"             # game pack id
 game_version = "1.20.*"           # descriptor supported_version
+requires_dlc = ["La Resistance"]  # optional: DLC every player of the mod owns
 
 [mods]                            # other mods this one depends on
 kr        = { workshop = 1521695605, name = "Kaiserreich" }
@@ -107,6 +108,7 @@ Rules (enforced by `Manifest::parse`, unknown keys are errors):
 | `mods.<key>` | needs `workshop` or `path`; optional `name` = the mod's name in the launcher (default: the key). The key is the id for `mod("…")`, `--with` and `[variants]`; the descriptor lists every included mod's `name` under `dependencies`, which the game loads before this mod. (There is no `load` key: a descriptor cannot make the game load a mod after this one.) |
 | `libraries.<name>` | needs `git` or `path`; `git` needs `version` (semver requirement) or `rev` |
 | `variants.<name>.with` | every entry must be a key of `[mods]` |
+| `mod.requires_dlc` | optional list of DLC names as the game writes them (`"By Blood Alone"`, default none): content only those DLC unlock may be used outside `withDlc` (HOI4 army: E1342) |
 | `localisation.languages` | optional list of language names (default: none) |
 | `mod.game_version` | descriptor `supported_version`; the build warns (W0902) when the installed game's version is not covered by it (contract 2 §6). `march new` writes the installed game's `<major>.<minor>.*` (`--game-dir`, `$MARCH_GAME_DIR`, or detected), else the pack's default |
 
