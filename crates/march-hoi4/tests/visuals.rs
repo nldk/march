@@ -234,8 +234,17 @@ fn hoi4_decision_panel_follows_the_game_layout() {
         &t.days_field,
         &t.mission_field,
         &t.good_field,
+        &t.ai_field,
     ] {
         assert!(decision.contains(f), "`{f}` not in {decision:?}");
+    }
+    let lib = fs::read_to_string(Hoi4Pack::bundled_root().join("lib/decision.march")).unwrap();
+    assert!(!t.mission_only.is_empty());
+    for n in &t.mission_only {
+        assert!(
+            lib.contains(&format!("clause {n}:")) || lib.contains(&format!("block {n}:")),
+            "`{n}` is no clause or block of decisions"
+        );
     }
 }
 

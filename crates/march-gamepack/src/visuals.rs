@@ -113,6 +113,11 @@ pub struct DecisionPanelTemplate {
     pub days_field: String,
     pub mission_field: String,
     pub good_field: String,
+    /// The AI's weight field, edited apart from the other settings.
+    pub ai_field: String,
+    /// Clauses and blocks only missions use (editors show them with the
+    /// mission settings).
+    pub mission_only: Vec<String>,
     /// Height of the category header and its art.
     pub header_height: f32,
     pub header_sprite: Option<String>,
@@ -124,6 +129,8 @@ pub struct DecisionPanelTemplate {
     /// with or without a picture. Its height grows with the text (at least
     /// the picture's height plus `desc_pad`).
     pub desc_sprite: Option<String>,
+    /// Corner size of `desc_sprite` (nine-sliced), in texture pixels.
+    pub desc_border: f32,
     pub desc_pad: f32,
     pub desc_picture: Rect,
     pub desc_text: Rect,
