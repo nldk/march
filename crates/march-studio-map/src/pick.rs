@@ -2,6 +2,7 @@
 //! raster, with a fallback for land too small to hit at the current zoom.
 
 use crate::camera::wrap_x;
+use crate::smooth::{self, SMOOTH_ZOOM};
 use march_map::{Map, ProvinceId};
 
 /// How far (screen points) the cursor may be from a tiny piece of land and
@@ -73,4 +74,35 @@ pub fn pick(map: &Map, at: [f32; 2], zoom: f32) -> Option<ProvinceId> {
         }
     }
     best.map(|(_, id)| id).or(exact)
+}
+
+/// [`pick`] as the map is drawn: zoomed in (`zoom` points per map pixel
+/// at `ppp` pixels per point, at least [`SMOOTH_ZOOM`] pixels), shapes
+/// are smoothed, so the cursor picks the smoothed province under it.
+pub fn pick_drawn(map: &Map, at: [f32; 2], zoom: f32, ppp: f32) -> Option<ProvinceId> {
+    if zoom * ppp >= SMOOTH_ZOOM && (0.0..map.height() as f32).contains(&at[1]) {
+        let (w, h) = (map.width() as i32, map.height() as i32);
+        let wraps = map.wraps_x();
+        let id_at = |x: i32, y: i32| {
+            let x = if wraps {
+                x.rem_euclid(w)
+            } else {
+                x.clamp(0, w - 1)
+            };
+            map.province_at(x as u32, y.clamp(0, h - 1) as u32)
+                .unwrap_or(0)
+        };
+        let x = if wraps {
+            wrap_x(at[0], w as f32)
+        } else {
+            at[0]
+        };
+        if (0.0..w as f32).contains(&x) {
+            let id = smooth::province_at(&id_at, [x, at[1]]);
+            if id != 0 && map.province(id).is_some() {
+                return Some(id);
+            }
+        }
+    }
+    pick(map, at, zoom)
 }

@@ -630,6 +630,14 @@ impl Analysis {
     /// Markdown for the name at `offset` and the byte range it covers.
     pub fn hover(&mut self, id: FileId, offset: u32) -> Option<(String, u32, u32)> {
         let pack = self.pack_for(id);
+        // `Province(516)`, `State(6)`: what the game data says about it.
+        if let Some(lit) = crate::hover::object_literal_at(&self.doc(id).text, offset)
+            && let (Some(pack), Some(game)) = (pack.as_deref(), self.game(id))
+            && crate::hover::call_form_scopes(pack, &game).any(|k| k == lit.kind)
+            && let Some(md) = crate::hover::object_markdown(&game, &lit.kind, &lit.id)
+        {
+            return Some((md, lit.start, lit.end));
+        }
         let word = crate::hover::word_at(&self.doc(id).text, offset)?;
         if !word.attribute
             && let Some((md, start, end)) = self.typed_hover(id, offset)

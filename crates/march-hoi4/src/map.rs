@@ -92,6 +92,27 @@ impl MapSource for Hoi4Map {
         }
     }
 
+    fn flag(&self, install: &Path, tag: &str) -> Vec<PathBuf> {
+        let flags = install.join("gfx/flags");
+        let ideology = ruling_party(install, tag);
+        let mut names: Vec<String> = ideology.iter().map(|i| format!("{tag}_{i}")).collect();
+        names.push(tag.to_string());
+        let mut out = Vec::new();
+        // The medium size (41×26) suits cards and legends; the large one
+        // (82×52) when it is missing.
+        for dir in [flags.join("medium"), flags.clone()] {
+            for name in &names {
+                for ext in ["tga", "png", "dds"] {
+                    let p = dir.join(format!("{name}.{ext}"));
+                    if p.is_file() {
+                        out.push(p);
+                    }
+                }
+            }
+        }
+        out
+    }
+
     fn read(&self, install: &Path) -> Result<MapInput, MapError> {
         let f = map_files(install);
         let map = install.join("map");
@@ -285,6 +306,42 @@ pub(crate) fn read_continents(path: &Path) -> Vec<String> {
         Some(PdxValue::Block(items)) => items.iter().filter_map(|n| scalar(&n.value)).collect(),
         _ => Vec::new(),
     }
+}
+
+/// The party in power at the start (`set_politics = { ruling_party = … }`
+/// in `history/countries/<TAG> - <Name>.txt`), which picks the flag the
+/// game shows.
+fn ruling_party(install: &Path, tag: &str) -> Option<String> {
+    let prefix = format!("{tag} ");
+    let file = std::fs::read_dir(install.join("history/countries"))
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with(&prefix) || n == format!("{tag}.txt"))
+        })?;
+    let nodes = script_of(&file, &mut Vec::new());
+    politics(&nodes)
+}
+
+/// `ruling_party` of the first `set_politics` at the top level, else inside
+/// undated blocks (some countries set it per DLC in `IF`/`ELSE`; the first
+/// branch is taken). Dated history entries are later changes.
+fn politics(nodes: &[PdxNode]) -> Option<String> {
+    let found = nodes.iter().find_map(|n| match &n.value {
+        PdxValue::Block(body) if n.key == "set_politics" => {
+            child(body, "ruling_party").and_then(scalar)
+        }
+        _ => None,
+    });
+    found.or_else(|| {
+        nodes.iter().find_map(|n| match &n.value {
+            PdxValue::Block(body) if date(&n.key).is_none() => politics(body),
+            _ => None,
+        })
+    })
 }
 
 /// Script nodes of a file, with one warning per file that has errors.
