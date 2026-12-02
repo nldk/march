@@ -287,8 +287,11 @@ pub fn check_project_full(
     }
     let mod_id = &project.manifest.r#mod.id;
     let out = &checked.output;
-    let generated =
-        march_codegen::generate(&codegen_input(out, mod_id, build), &out.construct_registry(), pack);
+    let generated = march_codegen::generate(
+        &codegen_input(out, mod_id, build),
+        &out.construct_registry(),
+        pack,
+    );
     let codegen_failed = has_errors(&generated.diagnostics);
     let mut extra = generated.diagnostics;
     if !codegen_failed {
@@ -350,8 +353,11 @@ impl Driver {
             return result;
         }
         let out = &checked.output;
-        let generated =
-            march_codegen::generate(&codegen_input(out, mod_id, build), &out.construct_registry(), pack);
+        let generated = march_codegen::generate(
+            &codegen_input(out, mod_id, build),
+            &out.construct_registry(),
+            pack,
+        );
         let codegen_failed = has_errors(&generated.diagnostics);
         result.diagnostics.extend(generated.diagnostics);
         if codegen_failed {

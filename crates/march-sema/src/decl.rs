@@ -582,9 +582,9 @@ impl<'a> Checker<'a> {
                     return;
                 }
                 let unnamed_child = acc.info.child(&name.text).is_some()
-                    && self
-                        .resolve_construct(&name.text)
-                        .is_some_and(|i| matches!(i.schema.name, NameKind::None | NameKind::TextOptional));
+                    && self.resolve_construct(&name.text).is_some_and(|i| {
+                        matches!(i.schema.name, NameKind::None | NameKind::TextOptional)
+                    });
                 if unnamed_child {
                     let g = GenericDecl {
                         public: false,

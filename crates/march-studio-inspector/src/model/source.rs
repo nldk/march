@@ -189,7 +189,8 @@ impl Doc {
             .filter(|s| {
                 matches!(
                     s.name,
-                    march_ir::construct::NameKind::None | march_ir::construct::NameKind::TextOptional
+                    march_ir::construct::NameKind::None
+                        | march_ir::construct::NameKind::TextOptional
                 )
             })
             .map(|s| s.keyword.clone())

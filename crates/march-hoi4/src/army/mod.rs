@@ -5,7 +5,11 @@
 
 pub mod country;
 pub mod data;
+pub mod import;
 pub mod lower;
+pub mod read;
 
 pub use country::{DlcCond, army_patch_ops, drop_later_oob_resets};
+pub use import::{import_army, import_army_from_install, render_army};
 pub use lower::{ArmyCx, ArmyLowered, OOB_KEYS, lower_army, oob_name};
+pub use read::{read_army_start, read_oob, registered_oobs};

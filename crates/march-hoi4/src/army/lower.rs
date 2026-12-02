@@ -77,7 +77,12 @@ pub fn oob_name(cx: &ArmyCx) -> String {
         format!("{y}_{m}_{d}")
     };
     let mut name = format!("{}_{}_{date}", cx.mod_id, cx.tag);
-    if let Some(v) = cx.variant.as_deref().map(file_slug).filter(|v| !v.is_empty()) {
+    if let Some(v) = cx
+        .variant
+        .as_deref()
+        .map(file_slug)
+        .filter(|v| !v.is_empty())
+    {
         name.push('_');
         name.push_str(&v);
     }
@@ -173,10 +178,15 @@ fn verbatim(d: &IrDecl, block_name: &str, errors: &mut Vec<Diagnostic>) -> Vec<P
                 other => errors.push(
                     error(
                         "E1344",
-                        format!("`{}` takes only `paradox {{ … }}` besides its fields", d.construct),
+                        format!(
+                            "`{}` takes only `paradox {{ … }}` besides its fields",
+                            d.construct
+                        ),
                         effect_span(other).unwrap_or(d.span),
                     )
-                    .with_help("write game script the army language has no field for as `paradox { … }`"),
+                    .with_help(
+                        "write game script the army language has no field for as `paradox { … }`",
+                    ),
                 ),
             }
         }
@@ -237,11 +247,7 @@ struct Template<'a> {
     game_name: String,
 }
 
-fn template_node(
-    t: &Template,
-    dlc: &Dlc,
-    errors: &mut Vec<Diagnostic>,
-) -> PdxNode {
+fn template_node(t: &Template, dlc: &Dlc, errors: &mut Vec<Diagnostic>) -> PdxNode {
     let d = t.decl;
     let mut body = vec![kv("name", quoted(&t.game_name))];
     if let Some(group) = ident_field(d, "namesGroup") {
@@ -278,16 +284,21 @@ fn template_node(
                     ),
                     span,
                 )
-                .with_help("a division template has at most 5 × 5 regiments and 5 support companies"),
+                .with_help(
+                    "a division template has at most 5 × 5 regiments and 5 support companies",
+                ),
             );
         }
         for (y, unit) in rows.iter().enumerate() {
             let Some(id) = text_of(unit) else { continue };
             dlc.check("SubUnit", &id, "sub-unit", span, errors);
-            regiments.push(block(&id, vec![
-                kv("x", PdxValue::Int(x as i64)),
-                kv("y", PdxValue::Int(y as i64)),
-            ]));
+            regiments.push(block(
+                &id,
+                vec![
+                    kv("x", PdxValue::Int(x as i64)),
+                    kv("y", PdxValue::Int(y as i64)),
+                ],
+            ));
         }
     }
     body.push(block("regiments", regiments));
@@ -312,10 +323,10 @@ fn template_node(
         for (y, unit) in support.iter().enumerate() {
             let Some(id) = text_of(unit) else { continue };
             dlc.check("SubUnit", &id, "support company", sspan, errors);
-            nodes.push(block(&id, vec![
-                kv("x", PdxValue::Int(0)),
-                kv("y", PdxValue::Int(y as i64)),
-            ]));
+            nodes.push(block(
+                &id,
+                vec![kv("x", PdxValue::Int(0)), kv("y", PdxValue::Int(y as i64))],
+            ));
         }
         body.push(block("support", nodes));
     }
@@ -332,14 +343,18 @@ fn division_node(
     let mut body = Vec::new();
     if let Some(name) = header_name(loc, d) {
         body.push(kv("name", quoted(&name)));
-    } else {
-        let order = int_field(d, "nameOrder");
-        if order > 0 {
-            body.push(block("division_name", vec![
+    }
+    // With a name too (1.20 FIN_1936.txt does this) the name shows and the
+    // order still takes its slot in the names group.
+    let order = int_field(d, "nameOrder");
+    if order > 0 {
+        body.push(block(
+            "division_name",
+            vec![
                 kv("is_name_ordered", ident("yes")),
                 kv("name_order", PdxValue::Int(order)),
-            ]));
-        }
+            ],
+        ));
     }
     if let Some(p) = constant(d, "at").and_then(text_of) {
         let p = p.parse::<i64>().map(PdxValue::Int).unwrap_or(ident(p));
@@ -390,15 +405,27 @@ fn production_node(
     errors: &mut Vec<Diagnostic>,
 ) -> PdxNode {
     let equipment = ident_field(d, "equipment").unwrap_or_default();
-    dlc.check("EquipmentType", &equipment, "equipment", field_span(d, "equipment"), errors);
+    dlc.check(
+        "EquipmentType",
+        &equipment,
+        "equipment",
+        field_span(d, "equipment"),
+        errors,
+    );
     let creator = ident_field(d, "creator").unwrap_or_else(|| cx.tag.to_string());
-    let mut eq = vec![kv("type", ident(equipment)), kv("creator", quoted(&creator))];
+    let mut eq = vec![
+        kv("type", ident(equipment)),
+        kv("creator", quoted(&creator)),
+    ];
     if let Some(design) = text_field(loc, d, "design") {
         eq.push(kv("version_name", quoted(&design)));
     }
     let mut body = vec![
         block("equipment", eq),
-        kv("requested_factories", PdxValue::Int(int_field(d, "factories"))),
+        kv(
+            "requested_factories",
+            PdxValue::Int(int_field(d, "factories")),
+        ),
         kv("progress", fixed(percent_field(d, "progress", 0))),
     ];
     let efficiency = int_field(d, "efficiency");
@@ -429,7 +456,13 @@ fn wing_nodes(
     errors: &mut Vec<Diagnostic>,
 ) -> Vec<PdxNode> {
     let equipment = ident_field(d, "equipment").unwrap_or_default();
-    dlc.check("EquipmentType", &equipment, "equipment", field_span(d, "equipment"), errors);
+    dlc.check(
+        "EquipmentType",
+        &equipment,
+        "equipment",
+        field_span(d, "equipment"),
+        errors,
+    );
     let owner = ident_field(d, "owner").unwrap_or_else(|| cx.tag.to_string());
     let mut body = vec![
         kv("owner", quoted(&owner)),
@@ -497,7 +530,10 @@ pub fn lower_army(
         if templates[..i].iter().any(|o| o.game_name == t.game_name) {
             errors.push(error(
                 "E1341",
-                format!("two templates of this army are named \"{}\" in the game", t.game_name),
+                format!(
+                    "two templates of this army are named \"{}\" in the game",
+                    t.game_name
+                ),
                 t.decl.span,
             ));
         }
@@ -521,12 +557,13 @@ pub fn lower_army(
         land.push(block("instant_effect", production));
     }
 
-    // Wings grouped by state, states in order of first use.
+    // Wings in written order, wings in a row at the same state in one state
+    // block (a state may get several blocks, as in 1.20 ENG_1936_air_bba.txt).
     let mut states: Vec<(String, Vec<PdxNode>)> = Vec::new();
     for w in of("airWing") {
         let state = constant(w, "at").and_then(text_of).unwrap_or_default();
         let nodes = wing_nodes(w, loc, cx, &dlc, &mut errors);
-        match states.iter_mut().find(|(s, _)| *s == state) {
+        match states.last_mut().filter(|(s, _)| *s == state) {
             Some((_, list)) => list.extend(nodes),
             None => states.push((state, nodes)),
         }
@@ -579,9 +616,11 @@ impl march_gamepack::LoweringHook for ArmyHook {
     ) -> Result<march_ir::LoweringOutput, Vec<Diagnostic>> {
         let army = &input.decl;
         let Some(march_ir::ir::IrScopeRef::Literal(tag)) = &army.for_target else {
-            return Err(vec![
-                error("E1343", "an army needs its country: `army for BEL { … }`", army.span),
-            ]);
+            return Err(vec![error(
+                "E1343",
+                "an army needs its country: `army for BEL { … }`",
+                army.span,
+            )]);
         };
         let cx = ArmyCx {
             mod_id: &input.mod_id,

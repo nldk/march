@@ -111,8 +111,9 @@ fn air_oob_file_shape() {
         name = "2e Regiment"
         ace { paradox { name = "Jean" surname = "Offenberg" } }
     }
-    airWing { at = State(7); equipment = fighter_equipment_0; amount = 12 }
     airWing { at = State(6); equipment = small_plane_airframe_0; amount = 5 }
+    airWing { at = State(7); equipment = fighter_equipment_0; amount = 12 }
+    airWing { at = State(6); equipment = small_plane_airframe_0; amount = 2 }
 }
 "#;
     let out = compile(src, game("army-air"), &["By Blood Alone"]);
@@ -131,7 +132,11 @@ fn air_oob_file_shape() {
          \t7 = {\n\
          \t\tfighter_equipment_0 = {\n\t\t\towner = \"BEL\"\n\t\t\tamount = 12\n\t\t}\n\
          \t}\n\
-         }\n"
+         \t6 = {\n\
+         \t\tsmall_plane_airframe_0 = {\n\t\t\towner = \"BEL\"\n\t\t\tamount = 2\n\t\t}\n\
+         \t}\n\
+         }\n",
+        "wings keep their order; a state comes back as a new block"
     );
     assert!(!out.files.contains_key("history/units/m_BEL_1936.txt"));
 }
@@ -210,7 +215,8 @@ fn unknown_sub_unit_is_an_error() {
         &[],
     );
     assert!(
-        errs.iter().any(|(c, m)| c == "E0201" && m.contains("fighter")),
+        errs.iter()
+            .any(|(c, m)| c == "E0201" && m.contains("fighter")),
         "{errs:?}"
     );
 }
@@ -255,7 +261,8 @@ fn dlc_only_equipment_in_air_wing_and_production() {
         "{errs:?}"
     );
     assert!(
-        errs.iter().any(|(c, m)| c == "E1342" && m.contains("No Step Back")),
+        errs.iter()
+            .any(|(c, m)| c == "E1342" && m.contains("No Step Back")),
         "{errs:?}"
     );
     assert_eq!(errors(src, &["By Blood Alone", "No Step Back"]), []);
@@ -289,11 +296,11 @@ fn granted_dlc_allows_dlc_units() {
     t.fields.insert(
         "regiments".into(),
         march_ir::ir::Typed {
-            node: march_ir::ir::IrArg::Const(march_pdx::PdxValue::Block(vec![march_pdx::PdxNode::bare(
-                march_pdx::PdxValue::Block(vec![march_pdx::PdxNode::bare(march_pdx::PdxValue::Ident(
-                    "armored_car".into(),
-                ))]),
-            )])),
+            node: march_ir::ir::IrArg::Const(march_pdx::PdxValue::Block(vec![
+                march_pdx::PdxNode::bare(march_pdx::PdxValue::Block(vec![
+                    march_pdx::PdxNode::bare(march_pdx::PdxValue::Ident("armored_car".into())),
+                ])),
+            ])),
             ty: march_ir::types::Type::Unit,
             constness: march_ir::types::Constness::Const,
             span: decl.span,
@@ -307,7 +314,11 @@ fn granted_dlc_allows_dlc_units() {
     }];
     let build = march_ir::BuildContext {
         requires_dlc: Vec::new(),
-        dlc_objects: [("SubUnit:armored_car".to_string(), "La Resistance".to_string())].into(),
+        dlc_objects: [(
+            "SubUnit:armored_car".to_string(),
+            "La Resistance".to_string(),
+        )]
+        .into(),
         game_data: true,
     };
     let granted = ["La Resistance".to_string()];
@@ -321,7 +332,10 @@ fn granted_dlc_allows_dlc_units() {
     };
     let granted: &'static [String] = Box::leak(Box::new(granted));
     let lowered = lower_army(&decl, &loc, &cx(granted)).unwrap();
-    assert_eq!(lowered.files[0].path, "history/units/m_BEL_1936_la_resistance.txt");
+    assert_eq!(
+        lowered.files[0].path,
+        "history/units/m_BEL_1936_la_resistance.txt"
+    );
     assert_eq!(
         march_pdx::write_script(&lowered.effects),
         "set_oob = \"m_BEL_1936_la_resistance\"\n"
@@ -387,12 +401,21 @@ fn army_output_replaces_every_oob_branch() {
     assert_eq!(notes.len(), 2, "{notes:?}");
     assert_eq!(
         oob_nodes(&nodes),
-        ["set_oob = \"m_BEL_1936\"", "set_air_oob = \"m_BEL_1936_air\""],
+        [
+            "set_oob = \"m_BEL_1936\"",
+            "set_air_oob = \"m_BEL_1936_air\""
+        ],
         "no game registration is left in any branch or bookmark"
     );
     let text = march_pdx::write_script(&nodes);
-    assert!(text.contains("set_naval_oob = \"BEL_1936_naval_mtg\""), "{text}");
-    assert!(text.contains("set_naval_oob = \"BEL_1936_naval_legacy\""), "{text}");
+    assert!(
+        text.contains("set_naval_oob = \"BEL_1936_naval_mtg\""),
+        "{text}"
+    );
+    assert!(
+        text.contains("set_naval_oob = \"BEL_1936_naval_legacy\""),
+        "{text}"
+    );
     assert!(text.contains("ruling_party = democratic"), "{text}");
     for (dlc, at) in [
         (all.clone(), "1936.1.1"),
@@ -403,7 +426,10 @@ fn army_output_replaces_every_oob_branch() {
         let seen = view(&nodes, at, &DlcCond::new(dlc.clone()));
         assert_eq!(
             oob_nodes(&seen),
-            ["set_oob = \"m_BEL_1936\"", "set_air_oob = \"m_BEL_1936_air\""],
+            [
+                "set_oob = \"m_BEL_1936\"",
+                "set_air_oob = \"m_BEL_1936_air\""
+            ],
             "{dlc:?} at {at}"
         );
     }

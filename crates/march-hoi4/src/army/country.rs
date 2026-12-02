@@ -25,9 +25,9 @@ fn block(v: &PdxValue) -> &[PdxNode] {
 }
 
 fn mentions_dlc(nodes: &[PdxNode]) -> bool {
-    nodes.iter().any(|n| {
-        n.key.eq_ignore_ascii_case("has_dlc") || mentions_dlc(block(&n.value))
-    })
+    nodes
+        .iter()
+        .any(|n| n.key.eq_ignore_ascii_case("has_dlc") || mentions_dlc(block(&n.value)))
 }
 
 impl DlcCond {

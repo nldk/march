@@ -205,8 +205,7 @@ pub fn designer_dlc(equipment: &str) -> Option<&'static str> {
 fn set_dlc(obj: &mut GameObject, dlcs: &BTreeSet<String>) {
     if !dlcs.is_empty() {
         let joined: Vec<&str> = dlcs.iter().map(String::as_str).collect();
-        obj.props
-            .insert("dlc".into(), joined.join(DLC_SEPARATOR));
+        obj.props.insert("dlc".into(), joined.join(DLC_SEPARATOR));
     }
 }
 
@@ -243,7 +242,46 @@ fn sub_units(install: &Path) -> Vec<GameObject> {
     out
 }
 
-/// Adds `SubUnit` objects and the `dlc` prop of sub-units and equipment.
+/// Equipment made by `duplicate_archetypes` (common/units/equipment, 1.20
+/// `x_plane_airframes.txt`): `X = { archetype = A }` copies archetype `A`
+/// as `X` and every equipment `A_<n>` of that archetype as `X_<n>`
+/// (`small_plane_cas_airframe_0` from `small_plane_airframe_0`).
+fn duplicated_equipment(install: &Path) -> Vec<String> {
+    let mut archetype_of: Vec<(String, String)> = Vec::new();
+    let mut duplicates: Vec<(String, String)> = Vec::new();
+    for path in crate::game::files(&install.join("common/units/equipment"), "txt") {
+        for node in crate::game::script(&path) {
+            let into = match node.key.as_str() {
+                "equipments" => &mut archetype_of,
+                "duplicate_archetypes" => &mut duplicates,
+                _ => continue,
+            };
+            for e in block(&node.value) {
+                if let Some(a) =
+                    crate::game::child(block(&e.value), "archetype").and_then(crate::game::scalar)
+                {
+                    into.push((e.key.clone(), a));
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for (copy, archetype) in &duplicates {
+        out.push(copy.clone());
+        for (id, a) in &archetype_of {
+            if a == archetype
+                && let Some(suffix) = id.strip_prefix(archetype.as_str())
+                && suffix.starts_with('_')
+            {
+                out.push(format!("{copy}{suffix}"));
+            }
+        }
+    }
+    out
+}
+
+/// Adds `SubUnit` objects, duplicated-archetype equipment and the `dlc`
+/// prop of sub-units and equipment.
 pub(crate) fn load(install: &Path, objects: &mut BTreeMap<String, Vec<GameObject>>) {
     let techs = techs(install);
     let gates = effective_gates(&techs);
@@ -257,6 +295,15 @@ pub(crate) fn load(install: &Path, objects: &mut BTreeMap<String, Vec<GameObject
     }
     objects.insert("SubUnit".into(), units);
     if let Some(equipment) = objects.get_mut("EquipmentType") {
+        for id in duplicated_equipment(install) {
+            if !equipment.iter().any(|e| e.id == id) {
+                equipment.push(GameObject {
+                    id: id.clone(),
+                    name: id,
+                    props: BTreeMap::new(),
+                });
+            }
+        }
         for e in equipment {
             let mut d = equipment_needs.get(&e.id).cloned().unwrap_or_default();
             if let Some(designer) = designer_dlc(&e.id) {

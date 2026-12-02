@@ -946,7 +946,10 @@ fn nested_else_members_are_reached() {
     assert!(!text.contains("set_oob = \"C\""), "{text}");
     assert!(!text.contains("\"D\"") && !text.contains("\"E\""), "{text}");
     assert_eq!(text.matches("set_air_oob = \"M\"").count(), 2, "{text}");
-    assert!(text.contains("set_oob = \"F\""), "date blocks are not scopes: {text}");
+    assert!(
+        text.contains("set_oob = \"F\""),
+        "date blocks are not scopes: {text}"
+    );
 
     let mut nodes = read(NESTED);
     let notes = drop_later_resets(&mut nodes, &path(&["set_oob"]), "1936.1.1");
