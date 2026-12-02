@@ -385,15 +385,95 @@ fn state(body: &[PdxNode]) -> Option<State> {
     Some(state)
 }
 
+/// Whether a player with every DLC takes a branch with this `limit`:
+/// `Some` when the limit is only DLC checks (`has_dlc`, and `NOT` / `OR` /
+/// `AND` of them), `None` for any other condition (the branch is not
+/// evaluated). The Studio shows the all-DLC game by default (spec part 4 §2).
+fn all_dlc_limit(limit: &[PdxNode]) -> Option<bool> {
+    let mut all = true;
+    for n in limit {
+        let v = match (n.key.to_ascii_lowercase().as_str(), &n.value) {
+            ("has_dlc", _) => true,
+            ("not", PdxValue::Block(b)) => {
+                let inner: Option<Vec<bool>> = b.iter().map(|x| all_dlc_limit(std::slice::from_ref(x))).collect();
+                !inner?.into_iter().any(|x| x)
+            }
+            ("or", PdxValue::Block(b)) => {
+                let inner: Option<Vec<bool>> = b.iter().map(|x| all_dlc_limit(std::slice::from_ref(x))).collect();
+                inner?.into_iter().any(|x| x)
+            }
+            ("and", PdxValue::Block(b)) => all_dlc_limit(b)?,
+            _ => return None,
+        };
+        all &= v;
+    }
+    (!limit.is_empty()).then_some(all)
+}
+
+/// The branch of an `if` / `else_if` / `else` chain a player with every DLC
+/// takes, starting at `entries[i]` (an `if`): its entries, and how many
+/// nodes the chain spans. `None` entries: no branch is taken, or a
+/// condition is not a DLC check.
+fn dlc_branch(entries: &[PdxNode], i: usize) -> (Option<&[PdxNode]>, usize) {
+    let mut taken: Option<&[PdxNode]> = None;
+    let mut decided = false;
+    let mut j = i;
+    while let Some(n) = entries.get(j) {
+        let key = n.key.to_ascii_lowercase();
+        if (j == i && key != "if") || (j > i && key != "else_if" && key != "else") {
+            break;
+        }
+        if let PdxValue::Block(b) = &n.value
+            && !decided
+        {
+            let limit = b.iter().find(|x| x.key.eq_ignore_ascii_case("limit"));
+            let take = match (key.as_str(), limit.map(|l| &l.value)) {
+                ("else", _) => Some(true),
+                (_, Some(PdxValue::Block(l))) => all_dlc_limit(l),
+                _ => None,
+            };
+            match take {
+                Some(true) => {
+                    taken = Some(b.as_slice());
+                    decided = true;
+                }
+                Some(false) => {}
+                None => decided = true,
+            }
+        }
+        j += 1;
+    }
+    (taken, j - i)
+}
+
 fn apply_history(state: &mut State, entries: &[PdxNode]) {
     let add = |list: &mut Vec<String>, tag: String| {
         if !list.contains(&tag) {
             list.push(tag);
         }
     };
-    for node in entries {
+    let mut i = 0;
+    while let Some(node) = entries.get(i) {
+        i += 1;
+        if node.key.eq_ignore_ascii_case("if") {
+            let (branch, len) = dlc_branch(entries, i - 1);
+            i += len - 1;
+            if let Some(b) = branch {
+                let body: Vec<PdxNode> = b
+                    .iter()
+                    .filter(|x| !x.key.eq_ignore_ascii_case("limit"))
+                    .cloned()
+                    .collect();
+                apply_history(state, &body);
+            }
+            continue;
+        }
         let value = scalar(&node.value);
         match (node.key.as_str(), &node.value) {
+            ("transfer_state_to", _) => {
+                state.owner = value;
+                state.controller = None;
+            }
             ("owner", _) => state.owner = value,
             ("controller", _) => state.controller = value,
             ("add_core_of", _) => add(&mut state.cores, value.unwrap_or_default()),

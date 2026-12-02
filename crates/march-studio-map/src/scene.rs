@@ -1,9 +1,9 @@
 //! The CPU side of a loaded map: lookup tables per province (colour and
 //! info) that the shader reads, rebuilt when the mode or selection changes.
 
-use crate::labels::Labels;
+use crate::labels::{self, Labels, Moments};
 use crate::modes::{self, MapMode};
-use march_map::{Map, ProvinceId, StateId};
+use march_map::{Layered, Map, ProvinceId, StateId, StateOverride};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -72,6 +72,10 @@ pub struct Scene {
     pub region_index: Vec<u32>,
     /// Building names in the data, the most widespread first.
     pub buildings: Vec<String>,
+    /// States replaced by a mod's setup (Studio part 4).
+    over: Option<Arc<StateOverride>>,
+    /// For placing country labels again when owners change.
+    moments: Moments,
 }
 
 impl Scene {
@@ -91,7 +95,11 @@ impl Scene {
                 owners.push(tag.clone());
             }
         }
-        let labels = Labels::build(&map);
+        let moments = Moments::of(&map);
+        let labels = Labels {
+            countries: labels::country_spots(Layered::new(&map, None), &moments),
+            states: labels::state_spots(&map),
+        };
         let mut region_index = vec![0; map.id_bound()];
         for (i, r) in map.regions().iter().enumerate() {
             for &p in &r.provinces {
@@ -121,7 +129,42 @@ impl Scene {
             labels,
             region_index,
             buildings,
+            over: None,
+            moments,
         }
+    }
+
+    /// The map with the replaced states (see [`Scene::set_state_override`]).
+    pub fn layered(&self) -> Layered<'_> {
+        Layered::new(&self.map, self.over.as_deref())
+    }
+
+    /// The states that replace the map's own (a mod's 1936 setup over the
+    /// game's): political colours, owner borders, country labels, the hover
+    /// card and the legend follow them. `None`: the map as loaded.
+    pub fn set_state_override(&mut self, over: Option<Arc<StateOverride>>) {
+        let same = match (&self.over, &over) {
+            (None, None) => true,
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b) || a == b,
+            _ => false,
+        };
+        if same {
+            return;
+        }
+        for s in over.iter().flat_map(|o| o.values()) {
+            for tag in s.owner.iter().chain(&s.controller) {
+                if !self.owner_index.contains_key(tag) {
+                    self.owner_index.insert(tag.clone(), self.owners.len() as u32);
+                    self.owners.push(tag.clone());
+                }
+            }
+        }
+        self.over = over;
+        self.labels.countries = labels::country_spots(self.layered(), &self.moments);
+    }
+
+    pub fn state_override(&self) -> Option<&Arc<StateOverride>> {
+        self.over.as_ref()
     }
 
     /// The strategic region of a province.
@@ -145,13 +188,14 @@ impl Scene {
     /// The lookup tables for a mode and selection.
     pub fn tables(&self, mode: MapMode, selection: Option<&MapSelection>) -> Tables {
         let map = &*self.map;
+        let layered = self.layered();
         let mut t = Tables::new(map.id_bound());
         let colors = modes::colors(self, mode);
         let groups = modes::groups(self, mode);
         for p in map.provinces() {
             let id = p.id() as usize;
             let state = map.state_of(p.id()).unwrap_or(0);
-            let owner = map.owner_of(p.id()).map_or(0, |o| self.owner_index(o));
+            let owner = layered.owner_of(p.id()).map_or(0, |o| self.owner_index(o));
             let mut flags = 0;
             if p.kind().is_water() {
                 flags |= FLAG_WATER;
@@ -197,7 +241,8 @@ impl Scene {
                 .collect()
         };
         let countries = |tags: &[String]| -> Vec<ProvinceId> {
-            map.states()
+            self.layered()
+                .states()
                 .filter(|s| s.owner.as_ref().is_some_and(|o| tags.contains(o)))
                 .flat_map(|s| s.provinces.iter().copied())
                 .collect()
@@ -239,7 +284,7 @@ impl Scene {
         MapSelection {
             province,
             state: self.map.state_of(province),
-            owner: self.map.owner_of(province).map(str::to_owned),
+            owner: self.layered().owner_of(province).map(str::to_owned),
         }
     }
 }

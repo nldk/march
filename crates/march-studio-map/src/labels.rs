@@ -5,7 +5,7 @@
 
 use crate::camera::MapCamera;
 use egui::{Pos2, Rect, Vec2, pos2, vec2};
-use march_map::{Map, ProvinceId, StateId};
+use march_map::{Layered, Map, ProvinceId, StateId};
 use std::collections::HashMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -100,61 +100,11 @@ fn extent(map: &Map, bbox: [u32; 4], pixels: u32) -> Vec2 {
 
 impl Labels {
     pub fn build(map: &Map) -> Labels {
-        let mut states = Vec::new();
-        for s in map.states() {
-            let Some([x, y]) = map.state_label(s.id) else {
-                continue;
-            };
-            let mut bbox = None;
-            let mut pixels = 0;
-            for p in s.provinces.iter().filter_map(|&p| map.province(p)) {
-                if p.pixels > 0 {
-                    bbox = Some(union_box(bbox, p.bbox));
-                    pixels += p.pixels;
-                }
-            }
-            let Some(bbox) = bbox else { continue };
-            states.push(LabelSpot {
-                kind: LabelKind::State,
-                text: s.name.clone(),
-                anchor: pos2(x as f32 + 0.5, y as f32 + 0.5),
-                extent: extent(map, bbox, pixels),
-                weight: pixels,
-                key: s.id.to_string(),
-                angle: 0.0,
-                length: extent(map, bbox, pixels).x,
-                thickness: extent(map, bbox, pixels).y,
-                bend: 0.0,
-                secondary: false,
-            });
+        let moments = Moments::of(map);
+        Labels {
+            countries: country_spots(Layered::new(map, None), &moments),
+            states: state_spots(map),
         }
-        states.sort_by_key(|s| std::cmp::Reverse(s.weight));
-
-        let moments = moments(map);
-        let mut countries = Vec::new();
-        for c in map.countries() {
-            let Some(blobs) = country_blobs(map, &moments, &c.tag) else {
-                continue;
-            };
-            for blob in blobs {
-                countries.push(LabelSpot {
-                    kind: LabelKind::Country,
-                    text: c.name.to_uppercase(),
-                    anchor: blob.anchor,
-                    extent: blob.extent,
-                    weight: blob.pixels,
-                    key: c.tag.clone(),
-                    angle: blob.angle,
-                    length: blob.length,
-                    thickness: blob.thickness,
-                    bend: blob.bend,
-                    secondary: blob.secondary,
-                });
-            }
-        }
-        // Full labels first (biggest first), then the lighter ones.
-        countries.sort_by_key(|c| (c.secondary, std::cmp::Reverse(c.weight)));
-        Labels { countries, states }
     }
 
     pub fn state(&self, id: StateId) -> Option<&LabelSpot> {
@@ -164,6 +114,80 @@ impl Labels {
 
     pub fn country(&self, tag: &str) -> Option<&LabelSpot> {
         self.countries.iter().find(|s| s.key == tag)
+    }
+}
+
+/// Where state names go (they do not depend on who owns what).
+pub fn state_spots(map: &Map) -> Vec<LabelSpot> {
+    let mut states = Vec::new();
+    for s in map.states() {
+        let Some([x, y]) = map.state_label(s.id) else {
+            continue;
+        };
+        let mut bbox = None;
+        let mut pixels = 0;
+        for p in s.provinces.iter().filter_map(|&p| map.province(p)) {
+            if p.pixels > 0 {
+                bbox = Some(union_box(bbox, p.bbox));
+                pixels += p.pixels;
+            }
+        }
+        let Some(bbox) = bbox else { continue };
+        states.push(LabelSpot {
+            kind: LabelKind::State,
+            text: s.name.clone(),
+            anchor: pos2(x as f32 + 0.5, y as f32 + 0.5),
+            extent: extent(map, bbox, pixels),
+            weight: pixels,
+            key: s.id.to_string(),
+            angle: 0.0,
+            length: extent(map, bbox, pixels).x,
+            thickness: extent(map, bbox, pixels).y,
+            bend: 0.0,
+            secondary: false,
+        });
+    }
+    states.sort_by_key(|s| std::cmp::Reverse(s.weight));
+    states
+}
+
+/// Where country names go, from who owns what in `map` (the game's
+/// owners, or a mod's setup over them).
+pub fn country_spots(map: Layered<'_>, moments: &Moments) -> Vec<LabelSpot> {
+    let mut countries = Vec::new();
+    for c in map.map.countries() {
+        let Some(blobs) = country_blobs(map, &moments.0, &c.tag) else {
+            continue;
+        };
+        for blob in blobs {
+            countries.push(LabelSpot {
+                kind: LabelKind::Country,
+                text: c.name.to_uppercase(),
+                anchor: blob.anchor,
+                extent: blob.extent,
+                weight: blob.pixels,
+                key: c.tag.clone(),
+                angle: blob.angle,
+                length: blob.length,
+                thickness: blob.thickness,
+                bend: blob.bend,
+                secondary: blob.secondary,
+            });
+        }
+    }
+    // Full labels first (biggest first), then the lighter ones.
+    countries.sort_by_key(|c| (c.secondary, std::cmp::Reverse(c.weight)));
+    countries
+}
+
+/// Each province's pixel scatter (see `moments`), computed once per map so
+/// country labels can be placed again when owners change.
+#[derive(Debug, Clone, Default)]
+pub struct Moments(Vec<[f64; 3]>);
+
+impl Moments {
+    pub fn of(map: &Map) -> Moments {
+        Moments(moments(map))
     }
 }
 
@@ -195,11 +219,12 @@ pub const MAX_ANGLE: f32 = 0.6;
 /// The connected pieces of `tag`'s land (provinces touching in the raster
 /// or by a crossing) that get a label, the homeland first, each with a
 /// label point inside it.
-fn country_blobs(map: &Map, moments: &[[f64; 3]], tag: &str) -> Option<Vec<Blob>> {
-    let provinces: Vec<ProvinceId> = map
+fn country_blobs(layered: Layered<'_>, moments: &[[f64; 3]], tag: &str) -> Option<Vec<Blob>> {
+    let map = layered.map;
+    let provinces: Vec<ProvinceId> = layered
         .country_states(tag)
         .into_iter()
-        .filter_map(|s| map.state(s))
+        .filter_map(|s| layered.state(s))
         .flat_map(|s| s.provinces.iter().copied())
         .filter(|&p| map.province(p).is_some_and(|p| p.pixels > 0))
         .collect();
@@ -221,7 +246,7 @@ fn country_blobs(map: &Map, moments: &[[f64; 3]], tag: &str) -> Option<Vec<Blob>
             i += 1;
             for &n in &map.province(p).expect("known").neighbours {
                 if !component.contains_key(&n)
-                    && map.owner_of(n) == Some(tag)
+                    && layered.owner_of(n) == Some(tag)
                     && map.province(n).is_some_and(|q| q.pixels > 0)
                 {
                     component.insert(n, g);
@@ -244,7 +269,7 @@ fn country_blobs(map: &Map, moments: &[[f64; 3]], tag: &str) -> Option<Vec<Blob>
         states.dedup();
         states
             .iter()
-            .filter_map(|&s| map.state(s))
+            .filter_map(|&s| layered.state(s))
             .filter(|s| s.cores.iter().any(|c| c == tag))
             .count()
     };

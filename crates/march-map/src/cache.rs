@@ -64,8 +64,10 @@ pub enum CacheStatus {
 }
 
 const MAGIC: &[u8; 8] = b"MARCHMAP";
-/// Bump when the encoding or `Parts` change.
-const FORMAT: u32 = 3;
+/// Bump when the encoding or `Parts` change, or when a pack reads its
+/// files differently (4: DLC branches of the setup are read as a player
+/// with every DLC).
+const FORMAT: u32 = 4;
 
 /// The game version as a folder name: characters outside `[A-Za-z0-9._-]`
 /// become `_`.
