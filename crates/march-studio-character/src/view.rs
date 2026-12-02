@@ -147,7 +147,10 @@ pub fn humanize(name: &str) -> String {
             out.push(c);
         }
     }
-    out
+    match out.strip_prefix("Ai ") {
+        Some(rest) => format!("AI {rest}"),
+        None => out,
+    }
 }
 
 fn role_glyph(kind: RoleKind) -> &'static str {
@@ -528,12 +531,14 @@ impl CharacterView {
     ) {
         let t = f.t;
         let (paper, ink, border, chip) = (rgba(t.paper), rgba(t.ink), rgba(t.border), rgba(t.chip));
-        let width = t.width * s;
+        // Whole pixels everywhere: the card scales without blurry edges.
+        let px = |v: f32| (v * s).round();
+        let margin = px(12.0);
         egui::Frame::new()
             .fill(paper)
             .stroke(Stroke::new(1.5, border))
             .corner_radius(CornerRadius::same(3))
-            .inner_margin(egui::Margin::same((12.0 * s) as i8))
+            .inner_margin(egui::Margin::same(margin as i8))
             .shadow(Shadow {
                 offset: [0, 6],
                 blur: 18,
@@ -541,10 +546,10 @@ impl CharacterView {
                 color: Color32::from_black_alpha(110),
             })
             .show(ui, |ui| {
-                ui.set_width(width - 24.0 * s);
-                ui.set_min_height(t.height * s - 24.0 * s);
+                ui.set_width(px(t.width) - 2.0 * margin);
+                ui.set_min_height(px(t.height) - 2.0 * margin);
                 // Inner trim, like the game's brass edge.
-                let r = ui.max_rect().expand(6.0 * s);
+                let r = ui.max_rect().expand(px(6.0));
                 ui.painter().rect_stroke(
                     r,
                     CornerRadius::same(2),
@@ -552,10 +557,11 @@ impl CharacterView {
                     StrokeKind::Inside,
                 );
                 ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = 14.0 * s;
+                    ui.spacing_mut().item_spacing.x = px(14.0);
                     self.portrait_slot(ui, host, f, s, out);
                     ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 4.0 * s;
+                        ui.set_max_width(ui.available_width());
+                        ui.spacing_mut().item_spacing.y = px(4.0);
                         self.name_slot(ui, f, s, ink, border, out);
                         // Country and gender.
                         let mut sub = Vec::new();
@@ -572,11 +578,11 @@ impl CharacterView {
                         }
                         ui.label(
                             RichText::new(sub.join("  ·  "))
-                                .size(12.5 * s)
+                                .size(px(13.0))
                                 .color(alpha(ink, 170)),
                         );
-                        let line_w = ui.available_width();
-                        let (r, _) = ui.allocate_exact_size(vec2(line_w, 9.0 * s), Sense::hover());
+                        let line_w = ui.available_width().round();
+                        let (r, _) = ui.allocate_exact_size(vec2(line_w, px(10.0)), Sense::hover());
                         ui.painter().hline(
                             r.x_range(),
                             r.center().y,
@@ -593,7 +599,7 @@ impl CharacterView {
                             ui.label(
                                 RichText::new("No roles yet: add one on the right.")
                                     .italics()
-                                    .size(13.0 * s)
+                                    .size(px(13.0))
                                     .color(alpha(ink, 140)),
                             );
                         }
@@ -611,7 +617,7 @@ impl CharacterView {
         _out: &mut Out,
     ) {
         let t = f.t;
-        let size = vec2(t.portrait[0], t.portrait[1]) * s;
+        let size = (vec2(t.portrait[0], t.portrait[1]) * s).round();
         let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Change portrait"));
         let value = f.portrait_value();
@@ -639,7 +645,15 @@ impl CharacterView {
                     Color32::WHITE,
                 );
             }
-            None => draw_placeholder(painter, rect, rgba(t.paper), ink, s),
+            None => {
+                let default = f.field_default(&f.model.keyword, &t.portrait_field);
+                let label = if value.is_empty() || Some(&value) == default.as_ref() {
+                    "No portrait"
+                } else {
+                    "Portrait not found"
+                };
+                draw_placeholder(painter, rect, rgba(t.paper), ink, s, label)
+            }
         }
         painter.rect_stroke(
             rect,
@@ -706,7 +720,7 @@ impl CharacterView {
     ) {
         let field = &f.t.name_field;
         let current = f.model.text(field);
-        let font = style::heading_font(ui, 22.0 * s);
+        let font = style::heading_font(ui, (24.0 * s).round());
         let id = self.id().with("name-edit");
         if let Some((buf, started)) = &mut self.editing_name {
             let r = ui.add(
@@ -773,6 +787,7 @@ impl CharacterView {
         (ink, border, chip): (Color32, Color32, Color32),
         out: &mut Out,
     ) {
+        let px = |v: f32| (v * s).round();
         let schema = f.schema(&card.keyword);
         let mut parts = Vec::new();
         for name in &card.summary {
@@ -787,73 +802,78 @@ impl CharacterView {
                 parts.push(summary_part(fs, &v, f.data, f.game));
             }
         }
-        let resp = ui
-            .horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 6.0 * s;
-                ui.label(
-                    RichText::new(role_glyph(card.kind))
-                        .size(15.0 * s)
-                        .color(border),
-                );
-                ui.label(
-                    RichText::new(&card.label)
-                        .size(14.0 * s)
-                        .strong()
-                        .color(ink),
-                );
-                if !parts.is_empty() {
+        // Hover fill behind the line (painted once its size is known).
+        let bg = ui.painter().add(egui::Shape::Noop);
+        // Glyph, then everything else with a hanging indent.
+        let inner = ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = px(6.0);
+            let (g, _) = ui.allocate_exact_size(vec2(px(16.0), px(20.0)), Sense::hover());
+            ui.painter().text(
+                g.center(),
+                Align2::CENTER_CENTER,
+                role_glyph(card.kind),
+                FontId::proportional(px(15.0)),
+                border,
+            );
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = px(4.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = px(6.0);
                     ui.label(
-                        RichText::new(parts.join("  ·  "))
-                            .size(12.5 * s)
-                            .color(alpha(ink, 175)),
+                        RichText::new(&card.label)
+                            .size(px(15.0))
+                            .strong()
+                            .color(ink),
                     );
+                    for (i, p) in parts.iter().enumerate() {
+                        if i > 0 {
+                            ui.label(RichText::new("·").size(px(13.0)).color(alpha(ink, 120)));
+                        }
+                        ui.label(RichText::new(p).size(px(13.0)).color(alpha(ink, 175)));
+                    }
+                });
+                // Trait chips.
+                if let Some(field) = &card.traits_field {
+                    let traits = role.list(field);
+                    if !traits.is_empty() {
+                        let options = f.traits_for(&card.keyword, field);
+                        ui.horizontal_wrapped(|ui| {
+                            ui.spacing_mut().item_spacing = vec2(px(4.0), px(4.0));
+                            for id in &traits {
+                                let name = trait_name(&options, id);
+                                style::tag(
+                                    ui,
+                                    &name,
+                                    id,
+                                    px(12.0),
+                                    (chip, alpha(border, 120), ink),
+                                    None,
+                                );
+                            }
+                        });
+                    }
                 }
-            })
-            .response;
+            });
+        });
+        let rect = inner.response.rect;
         let resp = ui
-            .interact(
-                resp.rect,
-                self.id().with(("role", &role.path)),
-                Sense::click(),
-            )
+            .interact(rect, self.id().with(("role", &role.path)), Sense::click())
             .on_hover_text(format!("Select the {} role", card.label.to_lowercase()));
-        if resp.hovered() {
-            ui.painter().rect_filled(
-                resp.rect.expand(2.0),
-                CornerRadius::same(2),
-                alpha(border, 24),
+        let h = ui.ctx().animate_bool_responsive(resp.id, resp.hovered());
+        if h > 0.0 {
+            ui.painter().set(
+                bg,
+                egui::Shape::rect_filled(
+                    rect.expand(3.0),
+                    CornerRadius::same(2),
+                    alpha(border, (30.0 * h) as u8),
+                ),
             );
         }
         if resp.clicked() {
             out.select = Some(role.path.clone());
         }
-        // Trait chips.
-        if let Some(field) = &card.traits_field {
-            let traits = role.list(field);
-            if !traits.is_empty() {
-                let options = f.traits_for(&card.keyword, field);
-                ui.horizontal_wrapped(|ui| {
-                    ui.add_space(21.0 * s);
-                    ui.spacing_mut().item_spacing = vec2(4.0 * s, 4.0 * s);
-                    for id in &traits {
-                        egui::Frame::new()
-                            .fill(chip)
-                            .stroke(Stroke::new(1.0, alpha(border, 120)))
-                            .corner_radius(CornerRadius::same(2))
-                            .inner_margin(egui::Margin::symmetric(6, 1))
-                            .show(ui, |ui| {
-                                ui.label(
-                                    RichText::new(trait_name(&options, id))
-                                        .size(11.5 * s)
-                                        .color(ink),
-                                )
-                                .on_hover_text(id);
-                            });
-                    }
-                });
-            }
-        }
-        ui.add_space(3.0 * s);
+        ui.add_space(px(4.0));
     }
 
     // -------------------------------------------------------------- side panel
@@ -906,7 +926,9 @@ impl CharacterView {
                             Color32::WHITE,
                         );
                     }
-                    None => draw_placeholder(ui.painter(), rect, rgba(t.paper), rgba(t.ink), 0.45),
+                    None => {
+                        draw_placeholder(ui.painter(), rect, rgba(t.paper), rgba(t.ink), 0.45, "")
+                    }
                 }
                 ui.painter().rect_stroke(
                     rect,
@@ -916,14 +938,19 @@ impl CharacterView {
                 );
                 ui.vertical(|ui| {
                     ui.label(RichText::new(&value).font(FontId::monospace(12.5)));
-                    let (badge, tone) = match (&tex, is_mod) {
-                        (Some(_), true) => ("Your image", march_studio_ui::widgets::Tone::Accent),
-                        (Some(_), false) => {
-                            ("Game portrait", march_studio_ui::widgets::Tone::Neutral)
-                        }
-                        (None, _) => ("Not found", march_studio_ui::widgets::Tone::Warning),
+                    let theme = march_studio_ui::Theme::current(ui.ctx());
+                    let (status, color) = match (&tex, is_mod) {
+                        (Some(_), true) => ("Your image", theme.palette.accent),
+                        (Some(_), false) => ("Game portrait", theme.palette.text_weak),
+                        (None, _) if value.is_empty() => ("No portrait", theme.palette.warning),
+                        (None, _) => ("Not found", theme.palette.warning),
                     };
-                    march_studio_ui::widgets::badge(ui, badge, tone);
+                    ui.label(RichText::new(status).size(12.0).strong().color(color))
+                        .on_hover_text(if tex.is_some() {
+                            sprite.clone()
+                        } else {
+                            format!("{sprite} could not be loaded: the card shows a placeholder")
+                        });
                     ui.horizontal(|ui| {
                         if ui.button(format!("{}  Choose…", icon::IMAGES)).clicked() {
                             self.portrait_picker = Some(PortraitPicker::default());
@@ -1062,12 +1089,15 @@ impl CharacterView {
                 if many && !instances.is_empty() {
                     ui.horizontal(|ui| {
                         ui.add_space(28.0);
+                        let text = RichText::new(format!(
+                            "{}  Another {}",
+                            icon::PLUS,
+                            card.label.to_lowercase()
+                        ))
+                        .size(12.0)
+                        .color(style::weak(ui));
                         if ui
-                            .small_button(format!(
-                                "{}  Another {}",
-                                icon::PLUS,
-                                card.label.to_lowercase()
-                            ))
+                            .add(egui::Button::new(text).frame_when_inactive(false))
                             .clicked()
                         {
                             let required = f.required(&card.keyword);
@@ -1141,11 +1171,13 @@ impl CharacterView {
                 let ints: Vec<&FieldSchema> = schema
                     .fields
                     .iter()
-                    .filter(|x| matches!(x.ty, Type::Int(_)) && x.name != "aiWeight")
+                    .filter(|x| matches!(x.ty, Type::Int(_)))
                     .collect();
-                for fs in schema.fields.iter().filter(|x| {
-                    !matches!(x.ty, Type::Int(_) | Type::List(_)) || x.name == "aiWeight"
-                }) {
+                for fs in schema
+                    .fields
+                    .iter()
+                    .filter(|x| !matches!(x.ty, Type::Int(_) | Type::List(_)))
+                {
                     self.role_field(ui, f, role, schema, fs, &key, out);
                 }
                 if !ints.is_empty() {
@@ -1646,7 +1678,7 @@ impl CharacterView {
                                             Color32::WHITE,
                                         );
                                     }
-                                    None => draw_placeholder(ui.painter(), img, rgba(t.paper), rgba(t.ink), 0.5),
+                                    None => draw_placeholder(ui.painter(), img, rgba(t.paper), rgba(t.ink), 0.5, ""),
                                 }
                                 let label_rect = Rect::from_min_max(
                                     pos2(rect.left() + 6.0, img.bottom() + 4.0),
@@ -1945,7 +1977,14 @@ impl CharacterView {
 
 /// No portrait: a silhouette on a darker panel, like the game's unknown
 /// leader.
-fn draw_placeholder(painter: &egui::Painter, rect: Rect, paper: Color32, ink: Color32, s: f32) {
+fn draw_placeholder(
+    painter: &egui::Painter,
+    rect: Rect,
+    paper: Color32,
+    ink: Color32,
+    s: f32,
+    label: &str,
+) {
     let bg = style::lerp_color(paper, Color32::BLACK, 0.35);
     painter.rect_filled(rect, CornerRadius::ZERO, bg);
     painter.text(
@@ -1959,8 +1998,8 @@ fn draw_placeholder(painter: &egui::Painter, rect: Rect, paper: Color32, ink: Co
         painter.text(
             pos2(rect.center().x, rect.bottom() - 18.0 * s.max(0.6)),
             Align2::CENTER_CENTER,
-            "No portrait",
-            FontId::proportional(12.0 * s.max(0.8)),
+            label,
+            FontId::proportional((12.0 * s.max(0.8)).round()),
             alpha(ink, 130),
         );
     }

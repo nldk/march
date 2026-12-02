@@ -123,43 +123,80 @@ pub fn lerp_color(a: Color32, b: Color32, t: f32) -> Color32 {
     Color32::from_rgba_premultiplied(m(0), m(1), m(2), m(3))
 }
 
-/// A removable chip (`Career Officer ✕`): returns whether ✕ was clicked.
+/// A removable chip in the theme's accent (`Career Officer ✕`): returns
+/// whether ✕ was clicked.
 pub fn chip(ui: &mut Ui, text: &str, tip: &str, remove_label: &str) -> bool {
     let accent = accent(ui);
-    let mut removed = false;
-    egui::Frame::new()
-        .fill(alpha(accent, 34))
-        .stroke(Stroke::new(1.0, alpha(accent, 110)))
-        .corner_radius(CornerRadius::same(10))
-        .inner_margin(egui::Margin {
-            left: 8,
-            right: 2,
-            top: 1,
-            bottom: 1,
-        })
-        .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(text).size(12.0)).on_hover_text(tip);
-                let (rect, r) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::click());
-                let name = remove_label.to_owned();
-                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
-                let h = ui.ctx().animate_bool_responsive(r.id, r.hovered());
-                if h > 0.0 {
-                    ui.painter()
-                        .circle_filled(rect.center(), 7.0, alpha(accent, (80.0 * h) as u8));
-                }
-                ui.painter().text(
-                    rect.center(),
-                    egui::Align2::CENTER_CENTER,
-                    march_studio_ui::icons::X,
-                    FontId::proportional(10.0),
-                    lerp_color(weak(ui), ui.visuals().strong_text_color(), h),
-                );
-                removed = r.on_hover_text(remove_label).clicked();
-            });
-        });
-    removed
+    let ink = ui.visuals().text_color();
+    tag(
+        ui,
+        text,
+        tip,
+        12.0,
+        (alpha(accent, 34), alpha(accent, 110), ink),
+        Some(remove_label),
+    )
+}
+
+/// A tag sized from its text, so wrapped rows break between tags:
+/// `(fill, stroke, ink)` colours, an optional ✕ named `remove` (returns
+/// whether it was clicked). The text is an accessible label.
+pub fn tag(
+    ui: &mut Ui,
+    text: &str,
+    tip: &str,
+    size: f32,
+    (fill, stroke, ink): (Color32, Color32, Color32),
+    remove: Option<&str>,
+) -> bool {
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), FontId::proportional(size), ink);
+    let pad = (size * 0.6).round();
+    let x_w = if remove.is_some() { size + 6.0 } else { 0.0 };
+    let h = (size + 8.0).round();
+    let w = (galley.size().x + 2.0 * pad + x_w).ceil();
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, h), Sense::hover());
+    let label = text.to_owned();
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &label));
+    let tag_id = resp.id;
+    resp.on_hover_text(tip);
+    let radius = CornerRadius::same((h / 2.0) as u8);
+    ui.painter().rect(
+        rect,
+        radius,
+        fill,
+        Stroke::new(1.0, stroke),
+        egui::StrokeKind::Inside,
+    );
+    ui.painter().galley(
+        egui::pos2(rect.left() + pad, rect.center().y - galley.size().y / 2.0),
+        galley,
+        ink,
+    );
+    let Some(remove) = remove else {
+        return false;
+    };
+    let xr = egui::Rect::from_center_size(
+        egui::pos2(rect.right() - pad / 2.0 - x_w / 2.0, rect.center().y),
+        Vec2::splat(size + 4.0),
+    );
+    let r = ui.interact(xr, tag_id.with("remove"), Sense::click());
+    let name = remove.to_owned();
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+    let t = ui.ctx().animate_bool_responsive(r.id, r.hovered());
+    if t > 0.0 {
+        ui.painter()
+            .circle_filled(xr.center(), size * 0.6, alpha(stroke, (160.0 * t) as u8));
+    }
+    ui.painter().text(
+        xr.center(),
+        egui::Align2::CENTER_CENTER,
+        march_studio_ui::icons::X,
+        FontId::proportional(size * 0.8),
+        lerp_color(alpha(ink, 150), ink, t),
+    );
+    r.on_hover_text(remove).clicked()
 }
 
 /// Shown while there is no check yet.

@@ -193,10 +193,35 @@ fn plain(text: &str) -> String {
 /// Names from the English localisation where the game has one.
 fn localise(objects: &mut [GameObject], loc: &HashMap<String, String>) {
     for o in objects {
-        if let Some(name) = loc.get(&o.id).map(|t| plain(t)).filter(|n| !n.is_empty()) {
+        if let Some(name) = loc
+            .get(&o.id)
+            .map(|t| plain(&expand(t, loc)))
+            .filter(|n| !n.is_empty() && !n.contains('$'))
+        {
             o.name = name;
         }
     }
+}
+
+/// `$KEY$` references to other localisation keys replaced by their text
+/// (one level, as the traits use them: `$CHI_dubious_loyalty$`).
+fn expand(text: &str, loc: &HashMap<String, String>) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(start) = rest.find('$') {
+        let Some(len) = rest[start + 1..].find('$') else {
+            break;
+        };
+        let key = &rest[start + 1..start + 1 + len];
+        out.push_str(&rest[..start]);
+        match loc.get(key) {
+            Some(t) if !t.contains('$') => out.push_str(t),
+            _ => out.push_str(&rest[start..start + len + 2]),
+        }
+        rest = &rest[start + len + 2..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Adds `SubIdeology`, `LeaderTrait` (country leaders and advisors) and

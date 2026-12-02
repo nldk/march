@@ -80,7 +80,8 @@ fn fixture(name: &str) -> std::path::PathBuf {
             ),
             (
                 "localisation/english/traits_l_english.yml",
-                "\u{feff}l_english:\n wise: \"Wise §YOld§! One\"\n sea_dog:0 \"Sea Dog\"\n",
+                "\u{feff}l_english:\n wise: \"Wise §YOld§! One\"\n sea_dog:0 \"Sea Dog\"\n \
+                 bold: \"$brave_key$\"\n brave_key: \"Brave\"\n staff: \"$missing$\"\n",
             ),
             (
                 "map/definition.csv",
@@ -233,7 +234,10 @@ fn reads_sub_ideologies_and_traits() {
     // Names from the English localisation, formatting removed.
     assert_eq!(find(&data, "LeaderTrait", "wise").name, "Wise Old One");
     assert_eq!(find(&data, "UnitLeaderTrait", "sea_dog").name, "Sea Dog");
-    assert_eq!(find(&data, "UnitLeaderTrait", "bold").name, "bold");
+    // `$key$` names another key; unknown references keep the id.
+    assert_eq!(find(&data, "UnitLeaderTrait", "bold").name, "Brave");
+    assert_eq!(find(&data, "UnitLeaderTrait", "staff").name, "staff");
+    assert_eq!(find(&data, "UnitLeaderTrait", "lucky").name, "lucky");
 }
 
 #[test]
