@@ -1,8 +1,89 @@
 mod common;
 
 use common::*;
-use march_build::mods::{ModSearch, check_mods, workshop_dirs_for_install};
+use march_build::mods::{ModSearch, check_mods, game_file_layers, workshop_dirs_for_install};
 use std::fs;
+use std::path::{Path, PathBuf};
+
+const REL: &str = "history/countries/XYZ - Somewhere.txt";
+
+#[test]
+fn variant_patches_included_mods_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    let install = tmp.path().join("game");
+    let (one, two) = (tmp.path().join("one"), tmp.path().join("two"));
+    write(&install, REL, "capital = 1");
+    write(&one, REL, "capital = 2");
+    fs::create_dir_all(&two).unwrap();
+    let rel = Path::new(REL);
+    // default variant: the game's own file
+    assert_eq!(
+        game_file_layers(&install, &[], rel),
+        Some(install.join(REL))
+    );
+    // a mod that has it wins over the game
+    assert_eq!(
+        game_file_layers(&install, &[one.clone(), two.clone()], rel),
+        Some(one.join(REL))
+    );
+    // the last mod in order that has it wins
+    write(&two, REL, "capital = 3");
+    assert_eq!(
+        game_file_layers(&install, &[one.clone(), two.clone()], rel),
+        Some(two.join(REL))
+    );
+    assert_eq!(
+        game_file_layers(&install, &[two.clone(), one.clone()], rel),
+        Some(one.join(REL))
+    );
+}
+
+#[test]
+fn game_file_layers_none_when_nobody_has_it() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mods: Vec<PathBuf> = vec![tmp.path().join("m")];
+    fs::create_dir_all(&mods[0]).unwrap();
+    assert_eq!(
+        game_file_layers(tmp.path(), &mods, Path::new("history/countries/NOPE.txt")),
+        None
+    );
+}
+
+#[test]
+fn replace_path_hides_game_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    let install = tmp.path().join("game");
+    let (base, overhaul) = (tmp.path().join("base"), tmp.path().join("overhaul"));
+    write(&install, REL, "capital = 1");
+    write(&base, REL, "capital = 2");
+    write(
+        &overhaul,
+        "descriptor.mod",
+        "name = \"Overhaul\"\nreplace_path = \"history/countries\"\n",
+    );
+    let rel = Path::new(REL);
+    // the overhaul replaces the folder and lacks the file: nobody has it
+    assert_eq!(
+        game_file_layers(&install, &[base.clone(), overhaul.clone()], rel),
+        None
+    );
+    // once it has the file, it is the one
+    write(&overhaul, REL, "capital = 3");
+    assert_eq!(
+        game_file_layers(&install, &[base.clone(), overhaul.clone()], rel),
+        Some(overhaul.join(REL))
+    );
+    // a mod after it still wins; other folders are not replaced
+    assert_eq!(
+        game_file_layers(&install, &[overhaul.clone(), base.clone()], rel),
+        Some(base.join(REL))
+    );
+    write(&install, "history/states/1-A.txt", "id = 1");
+    assert_eq!(
+        game_file_layers(&install, &[overhaul], Path::new("history/states/1-A.txt")),
+        Some(install.join("history/states/1-A.txt"))
+    );
+}
 
 #[test]
 fn reports_missing_mods_as_w0901_and_finds_installed_ones() {
