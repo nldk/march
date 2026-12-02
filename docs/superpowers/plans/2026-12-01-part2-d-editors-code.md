@@ -50,3 +50,35 @@
 
 ### Task 5: focus tree editor
 - Header chip "for BEL · Belgium 🗺️" under the title; `canvas::Action::PickCountry`; `FocusHost::{request_pick, for_target}` defaulted. Tests: action → request with `PickKind::Country`, current `BEL`; edit replaces the tag.
+
+---
+
+## Status (2026-12-02)
+
+Done: Tasks 1–5. Changes from the plan while building:
+- Name comments come from agent A's shared formatter (`Picked::to_march`,
+  names via `pick::with_names` while the picker runs `on_pick`); `maplit`
+  only decides *where* the value and its comment go. Hover cards still use
+  `maplit::Names` (built once per `GameData` from `CheckSnapshot::game`).
+- `CheckSnapshot::game` landed from track E first; ours was dropped in the
+  merge (same field).
+- The code tab keeps track E's filter bar on top; the map gutter is a 16 px
+  column between line numbers and text. Shortcut: Ctrl+Shift+M inserts a
+  state at the cursor; the context menu has "Insert from map…" (state,
+  province, country).
+- Focus trees: a "for BEL · Belgium" chip under the tree title (no
+  default-tree country settings are shown in the editor; `default`/`weight`
+  are plain fields in the Inspector).
+
+Limits:
+- `CodeBox::map_picks` exists and is tested, but no Inspector code box uses
+  it yet (Inspector rows are track C's).
+- Event fields typed State/Province/Country get a 🗺️; the HOI4 event
+  construct has none today, so only "Fires for" shows one in practice.
+  A field written for the first time gets `/* name */` (SetField), later
+  picks replace the value and its comment exactly.
+- Tags in unchecked code (text newer than the last check) fall back to the
+  game's tag list, then to the `[A-Z][A-Z0-9]{2}` shape.
+
+Screenshots: `target/studio-screens/map-code/` (`cargo test -p march-studio
+--test map_code -- --ignored`).
