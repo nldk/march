@@ -258,7 +258,10 @@ fn verbatim_keeps_constants_and_quoted_keys() {
         nodes,
         vec![
             kv("@x", PdxValue::Int(5)),
-            kv("\"a \\\"b\\\"\"", PdxValue::Block(vec![kv("c", ident("@x"))])),
+            kv(
+                "\"a \\\"b\\\"\"",
+                PdxValue::Block(vec![kv("c", ident("@x"))])
+            ),
             kv("d", PdxValue::Str("e".into())),
         ]
     );
