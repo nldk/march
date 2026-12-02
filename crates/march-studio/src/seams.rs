@@ -183,6 +183,7 @@ impl Views {
     pub fn forget(&mut self, decl: &DeclPath) {
         self.trees.remove(decl);
         self.events.remove(decl);
+        self.spirits.remove(decl);
         self.characters.remove(decl);
         self.failed.remove(decl);
     }

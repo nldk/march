@@ -69,4 +69,4 @@ Tone: value > 0 and `good_when = higher` → good; < 0 → bad; `lower` inverts;
   (modifiers, conditions, effects, settings, used by). kittest view tests.
 - [x] 7. Shell: `SceneKind::Spirit`, seams entry, `OpenDecl` choice, tab icon.
 - [x] 8. Screenshots (both themes, with/without game) → review → polish.
-- [ ] 9. Merge main, full test/clippy/fmt, commit.
+- [x] 9. Merge main, full test/clippy/fmt, commit.
