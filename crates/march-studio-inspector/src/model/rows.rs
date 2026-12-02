@@ -6,7 +6,10 @@
 //! exactly becomes a [`Row::Code`] holding its canonical text, so nothing
 //! is ever lost.
 
-use super::conds::{CallArg, Cond, call_args, cond_from_expr, prefix, print_args, print_cond_list};
+use super::conds::{
+    CallArg, Cond, call_args, cond_from_expr, cond_from_expr_in, prefix, print_args,
+    print_cond_list,
+};
 use super::lexicon::Lexicon;
 use super::text::{column, comments, dedent, indent_all, newlines};
 use march_diagnostics::{FileId, Span};
@@ -188,8 +191,11 @@ fn braces(header: String, body: &Body) -> Vec<String> {
         return vec![format!("{header} {{}}")];
     }
     let inner = print_lines(&body.items);
+    // A one-line `/* … */` after the value (a picked name) keeps it one line,
+    // as `march fmt` does.
+    let inline_comment = |t: &String| t.starts_with("/*") && !t.contains('\n');
     let simple = body.items.len() == 1
-        && body.items[0].trailing.is_none()
+        && body.items[0].trailing.as_ref().is_none_or(inline_comment)
         && !matches!(body.items[0].row, Row::Comment(_));
     if body.one_line && simple && inner.len() == 1 {
         return vec![format!("{header} {{ {} }}", inner[0])];
@@ -343,12 +349,10 @@ impl Walk<'_> {
     fn row(&self, s: &Stmt) -> Row {
         let text = dedent(self.slice(s.span), column(self.src, s.span.start as usize));
         let code = || Row::Code(text.clone());
-        if !s.attrs.is_empty()
-            || !self
-                .comments_in(s.span.start as usize, s.span.end as usize)
-                .is_empty()
-                && !matches!(s.kind, StmtKind::If { .. } | StmtKind::For { .. })
-        {
+        // Comments inside the statement are kept only as name comments
+        // after values (`f(State(6) /* Flanders */)`); any other makes the
+        // printed row differ from the text, so it stays code (checked below).
+        if !s.attrs.is_empty() {
             return code();
         }
         let path = |e: &Expr| match &e.kind {
@@ -386,7 +390,7 @@ impl Walk<'_> {
             },
             (StmtKind::Expr(e), Mode::Effect) => match &e.kind {
                 ExprKind::Call { callee, args } => {
-                    match (path(callee), call_args(self.src, args)) {
+                    match (path(callee), call_args(self.src, args, e.span.end as usize)) {
                         (Some((target, name)), Some(args)) if self.lex.is_effect(&name) => {
                             Row::Call { target, name, args }
                         }
@@ -398,7 +402,7 @@ impl Walk<'_> {
             (StmtKind::If { branches, els }, _) => Row::If {
                 branches: branches
                     .iter()
-                    .map(|(c, b)| (self.cond_list(c), self.body(b)))
+                    .map(|(c, b)| (self.cond_list_in(c, b.span.start as usize), self.body(b)))
                     .collect(),
                 els: els.as_ref().map(|b| self.body(b)),
             },
@@ -414,7 +418,9 @@ impl Walk<'_> {
                 Some((t, name)) if t.is_empty() && self.lex.is_iterator(&name) => Row::For {
                     var: var.text.clone(),
                     iter: name,
-                    filter: filter.as_ref().map(|f| self.cond_list(f)),
+                    filter: filter
+                        .as_ref()
+                        .map(|f| self.cond_list_in(f, body.span.start as usize)),
                     body: self.body(body),
                 },
                 _ => return code(),
@@ -427,8 +433,9 @@ impl Walk<'_> {
         row
     }
 
-    fn cond_list(&self, e: &Expr) -> Vec<Cond> {
-        match cond_from_expr(self.src, e, self.lex) {
+    /// Conditions of `e`, which may end with a name comment before `limit`.
+    fn cond_list_in(&self, e: &Expr, limit: usize) -> Vec<Cond> {
+        match cond_from_expr_in(self.src, e, self.lex, limit) {
             Cond::Group {
                 op: super::conds::Logic::And,
                 items,
