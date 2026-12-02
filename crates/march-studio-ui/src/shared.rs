@@ -4,7 +4,10 @@
 //! - the loaded game map (`march_map::Map`), set by the shell each frame
 //!   once it is loaded ([`set_map`] / [`map`]);
 //! - a request to show a place in the source ([`request_go_to`]), which the
-//!   shell takes once per frame ([`take_go_to`]) and opens in a code tab.
+//!   shell takes once per frame ([`take_go_to`]) and opens in a code tab;
+//! - a request to edit a country's starting position
+//!   ([`request_edit_setup`]), which the shell takes ([`take_edit_setup`])
+//!   and opens in the country setup editor.
 
 use march_map::Map;
 use std::path::{Path, PathBuf};
@@ -49,6 +52,26 @@ pub fn take_go_to(ctx: &egui::Context) -> Option<(PathBuf, u32)> {
     })
 }
 
+fn edit_setup_key() -> egui::Id {
+    egui::Id::unique("march-studio-shared-edit-setup")
+}
+
+/// Asks the shell to open the starting position of country `tag` (its
+/// setup declaration, or a new one written on the first edit).
+pub fn request_edit_setup(ctx: &egui::Context, tag: &str) {
+    ctx.data_mut(|d| d.insert_temp(edit_setup_key(), tag.to_owned()));
+}
+
+/// The pending "edit starting position" request, taken (the shell calls
+/// this once per frame).
+pub fn take_edit_setup(ctx: &egui::Context) -> Option<String> {
+    ctx.data_mut(|d| {
+        let r = d.get_temp::<String>(edit_setup_key());
+        d.remove::<String>(edit_setup_key());
+        r
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -78,5 +101,14 @@ mod tests {
         request_go_to(&ctx, Path::new("src/a.march"), 12);
         assert_eq!(take_go_to(&ctx), Some((PathBuf::from("src/a.march"), 12)));
         assert_eq!(take_go_to(&ctx), None);
+    }
+
+    #[test]
+    fn edit_setup_is_taken_once() {
+        let ctx = egui::Context::default();
+        assert_eq!(take_edit_setup(&ctx), None);
+        request_edit_setup(&ctx, "BEL");
+        assert_eq!(take_edit_setup(&ctx).as_deref(), Some("BEL"));
+        assert_eq!(take_edit_setup(&ctx), None);
     }
 }
