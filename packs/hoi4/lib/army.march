@@ -1,21 +1,38 @@
 // HOI4 starting armies: division templates, divisions, air wings and
-// production lines a country starts with. Lowered by the pack's Rust code
+// production lines a country starts with, inside its setup
+// (packs/hoi4/lib/setup.march). Lowered by the pack's Rust code
 // (crates/march-hoi4/src/army/) into the game's order-of-battle files,
-// `history/units/<mod>_<TAG>_<date>.txt` (land) and `…_air.txt`, which the
-// country's history file loads with `set_oob` / `set_air_oob`.
+// `history/units/<mod>_<TAG>[_<date>][_<dlc>].txt` (land) and `…_air.txt`,
+// and the country's history file loads them with `set_oob` /
+// `set_air_oob`.
 //
-//     army for BEL {
-//         template Infanterie {
-//             name = "Division d'Infanterie"
-//             regiments = [[infantry, infantry, infantry], [infantry, infantry, infantry], [artillery_brigade]]
-//             support = [engineer, recon]
-//             namesGroup = BEL_INF_01
+//     setup BEL {
+//         army {
+//             template Infanterie {
+//                 name = "Division d'Infanterie"
+//                 regiments = [[infantry, infantry, infantry], [infantry, infantry, infantry], [artillery_brigade]]
+//                 support = [engineer, recon]
+//                 namesGroup = BEL_INF_01
+//             }
+//             division "1e Infanterie" { template = Infanterie; at = Province(6446); experience = 10%; equipment = 80% }
+//             division { template = Infanterie; at = Province(516); nameOrder = 2 }
+//             production { equipment = infantry_equipment_1; factories = 2 }
 //         }
-//         division "1e Infanterie" { template = Infanterie; at = Province(6446); experience = 10%; equipment = 80% }
-//         division { template = Infanterie; at = Province(516); nameOrder = 2 }
-//         airWing { at = State(6); equipment = small_plane_airframe_0; amount = 24; design = "Hawker Fury"; creator = ENG }
-//         production { equipment = infantry_equipment_1; factories = 2 }
+//         withDlc "By Blood Alone" {
+//             army { airWing { at = State(6); equipment = small_plane_airframe_0; amount = 24; design = "Hawker Fury"; creator = ENG } }
+//         }
+//         withoutDlc "By Blood Alone" {
+//             army { airWing { at = State(6); equipment = fighter_equipment_0; amount = 24 } }
+//         }
+//         at 1939.1.1 { army { … } }
 //     }
+//
+// An army replaces the game's land part (templates, divisions, production
+// lines) when it has one and the air force when it has air wings, for
+// every player (every DLC branch of the history file) and at every later
+// bookmark; the part it lacks stays as the game has it. One in
+// `withDlc` / `withoutDlc` replaces the parts it has for those players,
+// one in `at <date>` from that date on.
 //
 // Sub-units are the installed game's (common/units); a template has at
 // most 5 columns of 5 regiments and 5 support companies (E1340). Content
@@ -24,14 +41,14 @@
 // lists that DLC or the army is inside `withDlc "…"`. `paradox { … }`
 // inside any of these is written as it is inside the block it belongs to
 // (the army's goes into the land file, before the divisions).
-construct army for Country {
+construct army {
     name none
     body: effect
     child template many
     child division many
     child airWing many
     child production many
-    lower with hook "army"
+    lower with hook "armyPart"
 }
 
 // A division template. The name after `template` is how divisions refer

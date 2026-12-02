@@ -199,6 +199,7 @@ impl<'a> Checker<'a> {
             "Days" => Type::Int(UnitKind::Days),
             "String" => Type::String,
             "Ident" => Type::Ident,
+            "Date" => Type::Date,
             "List" => Type::List(Box::new(arg(0)?)),
             n if self.is_scope_type(n) => Type::Scope(n.to_owned()),
             n if self.is_enum_type(n) => Type::Enum(n.to_owned()),

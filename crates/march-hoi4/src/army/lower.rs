@@ -23,8 +23,9 @@ pub struct ArmyCx<'a> {
     pub mod_id: &'a str,
     /// The country (`BEL`).
     pub tag: &'a str,
-    /// The date the army starts (file names; `1936.1.1` → `1936`).
-    pub date: Date,
+    /// The bookmark date the army starts from (`at 1939.1.1 { army … }`;
+    /// file names: `1939.1.1` → `1939`); `None`: the game's start.
+    pub date: Option<Date>,
     /// Names a conditional army's files (`by_blood_alone` for
     /// `withDlc "By Blood Alone"`, `no_by_blood_alone` for `withoutDlc`);
     /// `None` for the setup's own army.
@@ -67,16 +68,17 @@ pub fn file_slug(text: &str) -> String {
     out.trim_matches('_').to_string()
 }
 
-/// `<mod>_<TAG>_<date>[_<variant>]`: the land OOB's name (the air OOB adds
-/// `_air`).
+/// `<mod>_<TAG>[_<date>][_<variant>]`: the land OOB's name (the air OOB
+/// adds `_air`).
 pub fn oob_name(cx: &ArmyCx) -> String {
-    let Date(y, m, d) = cx.date;
-    let date = if (m, d) == (1, 1) {
-        y.to_string()
-    } else {
-        format!("{y}_{m}_{d}")
-    };
-    let mut name = format!("{}_{}_{date}", cx.mod_id, cx.tag);
+    let mut name = format!("{}_{}", cx.mod_id, cx.tag);
+    if let Some(Date(y, m, d)) = cx.date {
+        if (m, d) == (1, 1) {
+            name.push_str(&format!("_{y}"));
+        } else {
+            name.push_str(&format!("_{y}_{m}_{d}"));
+        }
+    }
     if let Some(v) = cx
         .variant
         .as_deref()
@@ -164,7 +166,7 @@ fn quoted(s: &str) -> PdxValue {
     PdxValue::Str(s.to_string())
 }
 
-fn error(code: &'static str, msg: impl Into<String>, span: Span) -> Diagnostic {
+pub(super) fn error(code: &'static str, msg: impl Into<String>, span: Span) -> Diagnostic {
     Diagnostic::error(code, msg, span)
 }
 
@@ -597,61 +599,4 @@ pub fn lower_army(
         out.effects.push(kv("set_air_oob", quoted(&air)));
     }
     Ok(out)
-}
-
-/// The `army` hook: a top-level `army for TAG { … }` (until it is a part of
-/// a country setup) writes its OOB files for 1936.1.1.
-pub(crate) struct ArmyHook;
-
-impl march_gamepack::LoweringHook for ArmyHook {
-    /// Template and division names are written into the OOB files, not
-    /// localised.
-    fn replaces_loc(&self) -> bool {
-        true
-    }
-
-    fn lower(
-        &self,
-        input: &march_ir::LoweringInput,
-    ) -> Result<march_ir::LoweringOutput, Vec<Diagnostic>> {
-        let army = &input.decl;
-        let Some(march_ir::ir::IrScopeRef::Literal(tag)) = &army.for_target else {
-            return Err(vec![error(
-                "E1343",
-                "an army needs its country: `army for BEL { … }`",
-                army.span,
-            )]);
-        };
-        let cx = ArmyCx {
-            mod_id: &input.mod_id,
-            tag,
-            date: Date(1936, 1, 1),
-            variant: None,
-            granted_dlc: &[],
-            build: &input.build,
-        };
-        let lowered = lower_army(army, &input.loc, &cx)?;
-        Ok(march_ir::LoweringOutput {
-            files: lowered.files,
-            loc: Vec::new(),
-        })
-    }
-
-    fn lint(&self, input: &march_ir::LoweringInput) -> Vec<Diagnostic> {
-        let army = &input.decl;
-        let Some(march_ir::ir::IrScopeRef::Literal(tag)) = &army.for_target else {
-            return Vec::new();
-        };
-        let cx = ArmyCx {
-            mod_id: &input.mod_id,
-            tag,
-            date: Date(1936, 1, 1),
-            variant: None,
-            granted_dlc: &[],
-            build: &input.build,
-        };
-        lower_army(army, &input.loc, &cx)
-            .map(|l| l.warnings)
-            .unwrap_or_default()
-    }
 }

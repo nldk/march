@@ -3,7 +3,6 @@
 //! in every DLC branch, and later bookmarks don't re-set them
 //! (carry-forward, spec §7). The navy (`set_naval_oob`) is kept.
 
-use super::lower::OOB_KEYS;
 use march_gamepack::start::{Date, DlcSet};
 use march_pdx::patch::{CondEval, PatchNote, PatchOp, drop_later_resets};
 use march_pdx::{PdxNode, PdxValue};
@@ -64,16 +63,32 @@ impl CondEval for DlcCond {
     }
 }
 
+/// The country-file keys an army's loading `effects` replace: `set_oob`
+/// and `oob` when it has a land part, `set_air_oob` when it has air wings.
+/// A part the army doesn't have stays as the game has it.
+pub fn replaced_keys(effects: &[PdxNode]) -> Vec<&'static str> {
+    let has = |k: &str| effects.iter().any(|e| e.key == k);
+    let mut out = Vec::new();
+    if has("set_oob") {
+        out.extend(["set_oob", "oob"]);
+    }
+    if has("set_air_oob") {
+        out.push("set_air_oob");
+    }
+    out
+}
+
 /// The ops replacing the game's army with one whose loading effects are
 /// `effects` (`ArmyLowered::effects` of the setup's own army): every
-/// `set_oob` / `oob` / `set_air_oob` goes (top level and every DLC branch),
-/// then `effects` are added unconditionally. Conditional armies (`withDlc`)
-/// come after these, so they replace the land / air part they have.
+/// registration of the parts it has ([`replaced_keys`]) goes, at top level
+/// and in every DLC branch, then `effects` are added for every player.
+/// Conditional armies (`withDlc`) come after these, so they replace the
+/// land / air part they have.
 pub fn army_patch_ops(effects: &[PdxNode]) -> Vec<PatchOp> {
-    let mut ops: Vec<PatchOp> = OOB_KEYS
-        .iter()
+    let mut ops: Vec<PatchOp> = replaced_keys(effects)
+        .into_iter()
         .map(|k| PatchOp::Remove {
-            path: vec![(*k).to_string()],
+            path: vec![k.to_string()],
         })
         .collect();
     if !effects.is_empty() {
@@ -82,11 +97,16 @@ pub fn army_patch_ops(effects: &[PdxNode]) -> Vec<PatchOp> {
     ops
 }
 
-/// Carry-forward: removes the game's OOB re-sets in bookmark blocks later
-/// than `from` (the army's date), with a note for each.
-pub fn drop_later_oob_resets(nodes: &mut Vec<PdxNode>, from: Date) -> Vec<PatchNote> {
+/// Carry-forward: removes the game's re-sets of the parts `effects` load
+/// in bookmark blocks later than `from` (the army's date), with a note for
+/// each.
+pub fn drop_later_oob_resets(
+    nodes: &mut Vec<PdxNode>,
+    effects: &[PdxNode],
+    from: Date,
+) -> Vec<PatchNote> {
     let from = from.to_string();
-    OOB_KEYS
+    replaced_keys(effects)
         .iter()
         .flat_map(|k| drop_later_resets(nodes, &[(*k).to_string()], &from))
         .collect()

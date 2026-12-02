@@ -7,7 +7,7 @@ use crate::ast::{
     BodyContext, ChildCount, ClassBase, ClassDecl, ClassEntry, ClauseSchemaKind, CondGroup,
     ConstDecl, ConstructDecl, ConstructFor, Context, DocComment, ExtendDecl, ExtendEntry,
     ExternDecl, FnKind, FunctionDecl, Import, Item, ItemKind, LowerWith, Param, SchemaEntry,
-    SchemaEntryKind, SchemaName, StaticAssert,
+    SchemaEntryKind, SchemaName, StaticAssert, TypeExpr,
 };
 use crate::lexer::{Keyword, TokenKind};
 
@@ -476,8 +476,14 @@ impl Parser<'_> {
                     TokenKind::Kw(Keyword::Trigger) => BodyContext::Trigger,
                     TokenKind::Ident(s) if s == "decls" => BodyContext::Decls,
                     TokenKind::Ident(s) if s == "none" => BodyContext::None,
+                    TokenKind::Ident(s) if s == "patch" => BodyContext::Patch,
+                    TokenKind::Ident(s) if s == "map" => {
+                        self.bump();
+                        let (k, v) = self.map_types()?;
+                        return Ok(SchemaEntryKind::Body(BodyContext::Map(k, v)));
+                    }
                     _ => {
-                        self.expected("`effect`, `trigger`, `decls` or `none`");
+                        self.expected("`effect`, `trigger`, `decls`, `none`, `patch` or `map`");
                         return Err(());
                     }
                 };
@@ -497,6 +503,13 @@ impl Parser<'_> {
                     None
                 };
                 SchemaEntryKind::Child { keyword, count }
+            }
+            "section" => {
+                self.bump();
+                let keyword = self.ident()?;
+                self.expect(TokenKind::Colon)?;
+                let ty = self.type_expr()?;
+                SchemaEntryKind::Section { keyword, ty }
             }
             "layout" => {
                 self.bump();
@@ -518,7 +531,7 @@ impl Parser<'_> {
                 }
             }
             _ => {
-                self.expected("a schema entry (`name`, `defines`, `field`, `clause`, `block`, `body`, `child`, `layout`, `from` or `lower`)");
+                self.expected("a schema entry (`name`, `defines`, `field`, `clause`, `block`, `body`, `child`, `section`, `layout`, `from` or `lower`)");
                 return Err(());
             }
         };
@@ -533,9 +546,21 @@ impl Parser<'_> {
         } else if self.is_word("modifier") {
             self.bump();
             Ok(Context::Modifier)
+        } else if self.is_word("map") {
+            self.bump();
+            let (k, v) = self.map_types()?;
+            Ok(Context::Map(k, v))
         } else {
-            self.expected("`effect`, `trigger` or `modifier`");
+            self.expected("`effect`, `trigger`, `modifier` or `map`");
             Err(())
         }
+    }
+
+    /// `K -> V` after `map`.
+    fn map_types(&mut self) -> PResult<(TypeExpr, TypeExpr)> {
+        let key = self.type_expr()?;
+        self.expect(TokenKind::Arrow)?;
+        let value = self.type_expr()?;
+        Ok((key, value))
     }
 }

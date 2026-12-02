@@ -231,7 +231,8 @@ fn round_trip(install: &Path, tag: &str, at: Date, game: march_gamepack::GameDat
     let original = read_army_start(install, tag, &nodes, at, &all).expect("an army");
     let src = import_army_from_install(install, tag, at)
         .unwrap()
-        .replacen("army {", &format!("army for {tag} {{"), 1);
+        .replacen("army {", &format!("setup {tag} {{ army {{"), 1)
+        + "}\n";
     let out = compile(&src, game, dlcs);
     out.assert_clean();
     let built = read_built(&out.files, tag);

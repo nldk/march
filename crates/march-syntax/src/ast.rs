@@ -232,21 +232,31 @@ pub enum SchemaName {
     Object(Ident),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Context {
     Effect,
     Trigger,
     /// Schema blocks only (`block modifiers: modifier`): `name = value`
     /// modifier entries checked against the pack's `[[modifier]]` data.
     Modifier,
+    /// Schema blocks only (`block buildings: map Building -> Int`):
+    /// `key = value` entries (also `+=` / `-=`), keys of the first type,
+    /// values of the second.
+    Map(TypeExpr, TypeExpr),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum BodyContext {
     Effect,
     Trigger,
     Decls,
     None,
+    /// `body: patch`: changes to a game file (contract 1 §8.4): `f = v`
+    /// replaces, `f += [..]` / `f -= [..]` add or remove list items; no
+    /// field is required and none gets its default.
+    Patch,
+    /// `body: map K -> V`: the body is `key = value` entries.
+    Map(TypeExpr, TypeExpr),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -283,6 +293,12 @@ pub enum SchemaEntryKind {
         name: Ident,
         ty: TypeExpr,
         default: Option<Expr>,
+    },
+    /// `section at: Date`: a nested `at 1939.1.1 { … }` that takes the
+    /// same entries as this construct (contract 1 §8.4).
+    Section {
+        keyword: Ident,
+        ty: TypeExpr,
     },
     Clause {
         name: Ident,
@@ -332,6 +348,20 @@ pub struct GenericDecl {
 pub enum DeclName {
     Ident(Ident),
     Str(StrLit),
+    /// A value naming a game object or a date: `setup State(6)`,
+    /// `provinceBuildings Province(6446)` (a PascalCase name directly
+    /// followed by `(`), `at 1939.1.1` (contract 1 §8.1).
+    Object(Expr),
+}
+
+impl DeclName {
+    pub fn span(&self) -> Span {
+        match self {
+            DeclName::Ident(i) => i.span,
+            DeclName::Str(s) => s.span,
+            DeclName::Object(e) => e.span,
+        }
+    }
 }
 
 /// `for path [target]`. Whether a single path is a type or a target is decided
@@ -495,6 +525,12 @@ pub enum ExprKind {
     Percent(i64),
     Bool(bool),
     Str(StrLit),
+    /// A game date, `1936.1.1` (contract 1 §2.4), as written.
+    Date {
+        year: u32,
+        month: u32,
+        day: u32,
+    },
     Duration {
         amount: Box<Expr>,
         unit: DurationUnit,

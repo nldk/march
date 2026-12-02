@@ -120,6 +120,9 @@ impl<'a> Checker<'a> {
                         write_script(&lower_trigger(t, &ctx))
                     }
                     Some(IrBlock::Modifiers(m)) => write_script(&march_codegen::lower_modifiers(m)),
+                    Some(IrBlock::Entries(e)) => {
+                        write_script(&march_codegen::lower_entries(e, &ctx))
+                    }
                     None => String::new(),
                 };
                 str_val(text.trim_end().to_owned(), span)
@@ -286,6 +289,7 @@ impl<'a> Checker<'a> {
                         nodes: vec![PdxNode::raw(text.clone())],
                     }],
                     loc: Vec::new(),
+                    patches: Vec::new(),
                 };
                 TExpr::constant(
                     Value::Lowered(Rc::new(out)),

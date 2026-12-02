@@ -5,7 +5,7 @@ mod army_common;
 
 use army_common::{compile, game};
 
-const ARMY: &str = r#"army for BEL {
+const ARMY: &str = r#"setup BEL { army {
     template Infanterie {
         name = "Division d'Infanterie"
         regiments = [[infantry, infantry], [infantry], [artillery_brigade]]
@@ -26,7 +26,7 @@ const ARMY: &str = r#"army for BEL {
     }
     production { equipment = infantry_equipment_1; factories = 2; progress = 52%; efficiency = 100; manufacturer = BEL_fn_herstal_organization }
     paradox { create_colonial_division_template = { subject = COG } }
-}
+} }
 "#;
 
 #[test]
@@ -34,7 +34,7 @@ fn land_oob_file_shape() {
     let out = compile(ARMY, game("army-land"), &[]);
     out.assert_clean();
     assert_eq!(
-        out.file("history/units/m_BEL_1936.txt"),
+        out.file("history/units/m_BEL.txt"),
         "division_template = {\n\
          \tname = \"Division d'Infanterie\"\n\
          \tdivision_names_group = BEL_INF_01\n\
@@ -101,7 +101,7 @@ fn land_oob_file_shape() {
 
 #[test]
 fn air_oob_file_shape() {
-    let src = r#"army for BEL {
+    let src = r#"setup BEL { army {
     airWing {
         at = State(6)
         equipment = small_plane_airframe_0
@@ -114,12 +114,12 @@ fn air_oob_file_shape() {
     airWing { at = State(6); equipment = small_plane_airframe_0; amount = 5 }
     airWing { at = State(7); equipment = fighter_equipment_0; amount = 12 }
     airWing { at = State(6); equipment = small_plane_airframe_0; amount = 2 }
-}
+} }
 "#;
     let out = compile(src, game("army-air"), &["By Blood Alone"]);
     out.assert_clean();
     assert_eq!(
-        out.file("history/units/m_BEL_1936_air.txt"),
+        out.file("history/units/m_BEL_air.txt"),
         "air_wings = {\n\
          \t6 = {\n\
          \t\tsmall_plane_airframe_0 = {\n\
@@ -138,7 +138,7 @@ fn air_oob_file_shape() {
          }\n",
         "wings keep their order; a state comes back as a new block"
     );
-    assert!(!out.files.contains_key("history/units/m_BEL_1936.txt"));
+    assert!(!out.files.contains_key("history/units/m_BEL.txt"));
 }
 
 fn errors(src: &str, requires: &[&str]) -> Vec<(String, String)> {
@@ -168,7 +168,7 @@ fn template_over_5x5_is_an_error() {
         ),
     ] {
         let src = format!(
-            "army for BEL {{\n    template T {{ regiments = {regiments}; support = {support} }}\n}}\n"
+            "setup BEL {{ army {{\n    template T {{ regiments = {regiments}; support = {support} }}\n}} }}\n"
         );
         let errs = errors(&src, &[]);
         assert!(
@@ -177,7 +177,7 @@ fn template_over_5x5_is_an_error() {
         );
     }
     let ok = format!(
-        "army for BEL {{\n    template T {{ regiments = [[{five}], [{five}], [{five}], [{five}], [{five}]]; support = [engineer, recon, engineer, recon, engineer] }}\n}}\n"
+        "setup BEL {{ army {{\n    template T {{ regiments = [[{five}], [{five}], [{five}], [{five}], [{five}]]; support = [engineer, recon, engineer, recon, engineer] }}\n}} }}\n"
     );
     assert_eq!(errors(&ok, &[]), []);
 }
@@ -185,7 +185,7 @@ fn template_over_5x5_is_an_error() {
 #[test]
 fn unknown_template_is_an_error() {
     let errs = errors(
-        "army for BEL {\n    template A { regiments = [[infantry]] }\n    division { template = B; at = Province(516) }\n}\n",
+        "setup BEL { army {\n    template A { regiments = [[infantry]] }\n    division { template = B; at = Province(516) }\n} }\n",
         &[],
     );
     assert!(
@@ -193,7 +193,7 @@ fn unknown_template_is_an_error() {
         "{errs:?}"
     );
     let errs = errors(
-        "army for BEL {\n    template A { regiments = [[infantry]] }\n    template A { regiments = [[infantry]] }\n}\n",
+        "setup BEL { army {\n    template A { regiments = [[infantry]] }\n    template A { regiments = [[infantry]] }\n} }\n",
         &[],
     );
     assert!(errs.iter().any(|(c, _)| c == "E1341"), "{errs:?}");
@@ -202,7 +202,7 @@ fn unknown_template_is_an_error() {
 #[test]
 fn division_at_must_be_land_province() {
     let errs = errors(
-        "army for BEL {\n    template A { regiments = [[infantry]] }\n    division { template = A; at = Province(9000) }\n}\n",
+        "setup BEL { army {\n    template A { regiments = [[infantry]] }\n    division { template = A; at = Province(9000) }\n} }\n",
         &[],
     );
     assert!(errs.iter().any(|(c, _)| c == "E0201"), "{errs:?}");
@@ -211,7 +211,7 @@ fn division_at_must_be_land_province() {
 #[test]
 fn unknown_sub_unit_is_an_error() {
     let errs = errors(
-        "army for BEL {\n    template A { regiments = [[infantry, fighter]] }\n}\n",
+        "setup BEL { army {\n    template A { regiments = [[infantry, fighter]] }\n} }\n",
         &[],
     );
     assert!(
@@ -224,7 +224,7 @@ fn unknown_sub_unit_is_an_error() {
 #[test]
 fn statement_in_army_is_an_error() {
     let errs = errors(
-        "army for BEL {\n    template A { regiments = [[infantry]] }\n    addPoliticalPower(10)\n}\n",
+        "setup BEL { army {\n    template A { regiments = [[infantry]] }\n    addPoliticalPower(10)\n} }\n",
         &[],
     );
     assert!(errs.iter().any(|(c, _)| c == "E1344"), "{errs:?}");
@@ -232,7 +232,7 @@ fn statement_in_army_is_an_error() {
 
 #[test]
 fn dlc_only_unit_needs_requires_dlc() {
-    let src = "army for BEL {\n    template Cavalerie { regiments = [[armored_car]] }\n}\n";
+    let src = "setup BEL { army {\n    template Cavalerie { regiments = [[armored_car]] }\n} }\n";
     let errs = errors(src, &[]);
     assert!(
         errs.iter()
@@ -243,7 +243,7 @@ fn dlc_only_unit_needs_requires_dlc() {
     // A sub-unit one ungated technology also enables needs no DLC.
     assert_eq!(
         errors(
-            "army for BEL {\n    template T { regiments = [[infantry]]; support = [recon] }\n}\n",
+            "setup BEL { army {\n    template T { regiments = [[infantry]]; support = [recon] }\n} }\n",
             &[]
         ),
         []
@@ -252,8 +252,8 @@ fn dlc_only_unit_needs_requires_dlc() {
 
 #[test]
 fn dlc_only_equipment_in_air_wing_and_production() {
-    let src = "army for BEL {\n    airWing { at = State(6); equipment = small_plane_airframe_0; amount = 5 }\n    \
-               production { equipment = light_tank_chassis_1 }\n}\n";
+    let src = "setup BEL { army {\n    airWing { at = State(6); equipment = small_plane_airframe_0; amount = 5 }\n    \
+               production { equipment = light_tank_chassis_1 }\n} }\n";
     let errs = errors(src, &[]);
     assert!(
         errs.iter()
@@ -269,84 +269,9 @@ fn dlc_only_equipment_in_air_wing_and_production() {
 }
 
 #[test]
-fn granted_dlc_allows_dlc_units() {
-    use march_hoi4::army::{ArmyCx, lower_army};
-    let out = compile(
-        "army for BEL {\n    template Cavalerie { regiments = [[armored_car]] }\n}\n",
-        game("army-granted"),
-        &["La Resistance"],
-    );
-    out.assert_clean();
-    // The library function used by `setup`: a `withDlc "La Resistance"` army.
-    let mut decl = march_ir::ir::IrDecl {
-        construct: "army".into(),
-        generated_id: "m.army1".into(),
-        for_target: None,
-        for_scope: None,
-        fields: Default::default(),
-        clauses: Default::default(),
-        blocks: Default::default(),
-        children: Vec::new(),
-        layout: None,
-        span: march_diagnostics::Span::new(march_diagnostics::FileId(0), 0, 1),
-    };
-    let mut t = decl.clone();
-    t.construct = "template".into();
-    t.generated_id = "m.army1.template1".into();
-    t.fields.insert(
-        "regiments".into(),
-        march_ir::ir::Typed {
-            node: march_ir::ir::IrArg::Const(march_pdx::PdxValue::Block(vec![
-                march_pdx::PdxNode::bare(march_pdx::PdxValue::Block(vec![
-                    march_pdx::PdxNode::bare(march_pdx::PdxValue::Ident("armored_car".into())),
-                ])),
-            ])),
-            ty: march_ir::types::Type::Unit,
-            constness: march_ir::types::Constness::Const,
-            span: decl.span,
-        },
-    );
-    decl.children.push(t);
-    let loc = vec![march_ir::ir::IrLoc {
-        key: "m.army1.template1".into(),
-        text: "Cavalerie".into(),
-        span: decl.span,
-    }];
-    let build = march_ir::BuildContext {
-        requires_dlc: Vec::new(),
-        dlc_objects: [(
-            "SubUnit:armored_car".to_string(),
-            "La Resistance".to_string(),
-        )]
-        .into(),
-        game_data: true,
-    };
-    let granted = ["La Resistance".to_string()];
-    let cx = |granted: &'static [String]| ArmyCx {
-        mod_id: "m",
-        tag: "BEL",
-        date: march_gamepack::start::Date(1936, 1, 1),
-        variant: Some("La Resistance".into()),
-        granted_dlc: granted,
-        build: &build,
-    };
-    let granted: &'static [String] = Box::leak(Box::new(granted));
-    let lowered = lower_army(&decl, &loc, &cx(granted)).unwrap();
-    assert_eq!(
-        lowered.files[0].path,
-        "history/units/m_BEL_1936_la_resistance.txt"
-    );
-    assert_eq!(
-        march_pdx::write_script(&lowered.effects),
-        "set_oob = \"m_BEL_1936_la_resistance\"\n"
-    );
-    assert!(lower_army(&decl, &loc, &cx(&[])).is_err());
-}
-
-#[test]
 fn no_game_data_warns() {
     let out = compile(
-        "army for BEL {\n    template T { regiments = [[infantry]] }\n}\n",
+        "setup BEL { army {\n    template T { regiments = [[infantry]] }\n} }\n",
         march_gamepack::GameData::default(),
         &[],
     );
@@ -373,64 +298,177 @@ fn oob_nodes(nodes: &[march_pdx::PdxNode]) -> Vec<String> {
 }
 
 #[test]
-fn army_output_replaces_every_oob_branch() {
-    use march_gamepack::start::{Date, DlcSet};
-    use march_hoi4::army::{DlcCond, army_patch_ops, drop_later_oob_resets};
-    use march_pdx::patch::{apply, view};
-    let (mut nodes, _) = march_pdx::reader::read_script_verbatim(
+fn granted_dlc_allows_dlc_units() {
+    let out = compile(
+        "setup BEL {\n    withDlc \"La Resistance\" {\n        army { template Cavalerie { regiments = [[armored_car]] } }\n    }\n}\n",
+        game("army-granted"),
+        &[],
+    );
+    out.assert_clean();
+    assert!(
+        out.files
+            .contains_key("history/units/m_BEL_la_resistance.txt"),
+        "{:?}",
+        out.files.keys()
+    );
+    let steps: Vec<String> = out.patches[0]
+        .steps
+        .iter()
+        .map(|s| format!("{:?}", s.op))
+        .collect();
+    assert_eq!(steps.len(), 1, "{steps:?}");
+    assert!(steps[0].contains("has_dlc") && steps[0].contains("m_BEL_la_resistance"));
+}
+
+/// The effective land and air OOB of a player: the last registration of
+/// each in what they get up to `at`.
+fn effective(nodes: &[march_pdx::PdxNode], at: &str, dlc: &[&str]) -> (String, String) {
+    use march_gamepack::start::DlcSet;
+    let owned: Vec<String> = dlc.iter().map(|s| s.to_string()).collect();
+    let seen = march_pdx::patch::view(
+        nodes,
+        at,
+        &march_hoi4::army::DlcCond::new(DlcSet::all(&owned)),
+    );
+    let last = |keys: &[&str]| {
+        seen.iter()
+            .rev()
+            .find(|n| keys.contains(&n.key.as_str()))
+            .and_then(|n| match &n.value {
+                march_pdx::PdxValue::Str(s) | march_pdx::PdxValue::Ident(s) => Some(s.clone()),
+                _ => None,
+            })
+            .unwrap_or_default()
+    };
+    (last(&["set_oob", "oob"]), last(&["set_air_oob"]))
+}
+
+const ALL_DLC: [&str; 4] = [
+    "Gotterdammerung",
+    "La Resistance",
+    "By Blood Alone",
+    "Man the Guns",
+];
+
+fn patched_history(out: &army_common::Build) -> Vec<march_pdx::PdxNode> {
+    assert_eq!(out.patches.len(), 1, "{:?}", out.patches);
+    assert_eq!(
+        out.patches[0].target,
+        march_ir::ir::PatchTarget::Country("BEL".into())
+    );
+    let text = army_common::apply_patch(
         &format!("oob = \"BEL_OLD\"\n{}", army_common::BEL_HISTORY),
-        march_diagnostics::FileId(0),
+        &out.patches[0],
     );
-    let effects = march_pdx::reader::read_script(
-        "set_oob = \"m_BEL_1936\"\nset_air_oob = \"m_BEL_1936_air\"\n",
-        march_diagnostics::FileId(0),
-    )
-    .0;
-    let all = DlcSet::all(&[
-        "Gotterdammerung".into(),
-        "La Resistance".into(),
-        "By Blood Alone".into(),
-        "Man the Guns".into(),
-    ]);
-    apply(
-        &mut nodes,
-        &army_patch_ops(&effects),
-        &DlcCond::new(all.clone()),
+    march_pdx::reader::read_script(&text, march_diagnostics::FileId(0)).0
+}
+
+#[test]
+fn army_output_replaces_every_oob_branch() {
+    let out = compile(
+        "setup BEL { army {\n    template T { regiments = [[infantry]] }\n    \
+         airWing { at = State(6); equipment = fighter_equipment_0; amount = 5 }\n} }\n",
+        game("army-country"),
+        &[],
     );
-    let notes = drop_later_oob_resets(&mut nodes, Date(1936, 1, 1));
-    assert_eq!(notes.len(), 2, "{notes:?}");
+    out.assert_clean();
+    let nodes = patched_history(&out);
     assert_eq!(
         oob_nodes(&nodes),
-        [
-            "set_oob = \"m_BEL_1936\"",
-            "set_air_oob = \"m_BEL_1936_air\""
-        ],
+        ["set_oob = \"m_BEL\"", "set_air_oob = \"m_BEL_air\""],
         "no game registration is left in any branch or bookmark"
     );
     let text = march_pdx::write_script(&nodes);
-    assert!(
-        text.contains("set_naval_oob = \"BEL_1936_naval_mtg\""),
-        "{text}"
-    );
-    assert!(
-        text.contains("set_naval_oob = \"BEL_1936_naval_legacy\""),
-        "{text}"
-    );
-    assert!(text.contains("ruling_party = democratic"), "{text}");
-    for (dlc, at) in [
-        (all.clone(), "1936.1.1"),
-        (DlcSet::none(), "1936.1.1"),
-        (all, "1939.1.1"),
-        (DlcSet::none(), "1939.1.1"),
+    for kept in [
+        "set_naval_oob = \"BEL_1936_naval_mtg\"",
+        "set_naval_oob = \"BEL_1936_naval_legacy\"",
+        "ruling_party = democratic",
     ] {
-        let seen = view(&nodes, at, &DlcCond::new(dlc.clone()));
-        assert_eq!(
-            oob_nodes(&seen),
-            [
-                "set_oob = \"m_BEL_1936\"",
-                "set_air_oob = \"m_BEL_1936_air\""
-            ],
-            "{dlc:?} at {at}"
+        assert!(text.contains(kept), "{text}");
+    }
+    let mine = ("m_BEL".to_string(), "m_BEL_air".to_string());
+    for at in ["1936.1.1", "1939.1.1"] {
+        assert_eq!(effective(&nodes, at, &ALL_DLC), mine, "every DLC, {at}");
+        assert_eq!(effective(&nodes, at, &[]), mine, "no DLC, {at}");
+    }
+}
+
+#[test]
+fn army_keeps_the_part_it_lacks() {
+    let out = compile(
+        "setup BEL { army { template T { regiments = [[infantry]] } } }\n",
+        game("army-country"),
+        &[],
+    );
+    out.assert_clean();
+    let nodes = patched_history(&out);
+    assert_eq!(
+        effective(&nodes, "1936.1.1", &ALL_DLC),
+        ("m_BEL".into(), "BEL_1936_air_bba".into())
+    );
+    assert_eq!(
+        effective(&nodes, "1936.1.1", &[]),
+        ("m_BEL".into(), "BEL_1936_air_legacy".into())
+    );
+}
+
+#[test]
+fn per_bookmark_and_dlc_armies() {
+    let src = r#"setup BEL {
+    army { template T { regiments = [[infantry]] } }
+    withDlc "By Blood Alone" {
+        army { airWing { at = State(6); equipment = small_plane_airframe_0; amount = 24 } }
+    }
+    withoutDlc "By Blood Alone" {
+        army { airWing { at = State(6); equipment = fighter_equipment_0; amount = 24 } }
+    }
+    at 1939.1.1 {
+        army { template T39 { regiments = [[infantry, infantry]] } }
+    }
+}
+"#;
+    let out = compile(src, game("army-country"), &[]);
+    out.assert_clean();
+    for path in [
+        "history/units/m_BEL.txt",
+        "history/units/m_BEL_by_blood_alone_air.txt",
+        "history/units/m_BEL_no_by_blood_alone_air.txt",
+        "history/units/m_BEL_1939.txt",
+    ] {
+        assert!(
+            out.files.contains_key(path),
+            "{path}: {:?}",
+            out.files.keys()
         );
     }
+    let nodes = patched_history(&out);
+    let bba = || "m_BEL_by_blood_alone_air".to_string();
+    let legacy = || "m_BEL_no_by_blood_alone_air".to_string();
+    assert_eq!(
+        effective(&nodes, "1936.1.1", &ALL_DLC),
+        ("m_BEL".into(), bba())
+    );
+    assert_eq!(
+        effective(&nodes, "1936.1.1", &[]),
+        ("m_BEL".into(), legacy())
+    );
+    assert_eq!(
+        effective(&nodes, "1939.1.1", &ALL_DLC),
+        ("m_BEL_1939".into(), bba())
+    );
+    assert_eq!(
+        effective(&nodes, "1939.1.1", &[]),
+        ("m_BEL_1939".into(), legacy())
+    );
+}
+
+#[test]
+fn two_armies_for_the_same_players_is_an_error() {
+    let errs = errors(
+        "setup BEL {\n    withDlc \"La Resistance\" { army { template A { regiments = [[infantry]] } } }\n    \
+         withDlc \"La Resistance\" { army { template B { regiments = [[infantry]] } } }\n}\n",
+        &[],
+    );
+    assert_eq!(errs.len(), 1, "{errs:?}");
+    assert_eq!(errs[0].0, "E1343");
 }

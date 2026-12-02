@@ -20,6 +20,7 @@ pub mod layout;
 mod manifest;
 mod map;
 pub mod preview;
+mod setup;
 mod spirit;
 pub mod templates;
 mod testing;
@@ -169,9 +170,9 @@ impl GamePack for Hoi4Pack {
             "extendCategory" => Some(&decision::ExtendCategoryHook),
             "character" => Some(&character::CharacterHook),
             "trait" => Some(&traits::TraitHook),
-            "army" => Some(&army::lower::ArmyHook),
+            "setup" => Some(&setup::SetupHook),
             "option" | "focus" | "test" | "expect" | "decision" | "characterRole" | "flag"
-            | "bonus" | "armyPart" => Some(&event::ChildHook),
+            | "bonus" | "armyPart" | "setupPart" => Some(&event::ChildHook),
             _ => None,
         }
     }

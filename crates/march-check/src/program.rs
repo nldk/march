@@ -208,6 +208,14 @@ impl<'a> Walker<'a> {
                 IrBlock::Effect(effects) => self.effects(effects),
                 IrBlock::Trigger(t) => self.trigger(t),
                 IrBlock::Modifiers(_) => {}
+                IrBlock::Entries(entries) => {
+                    for e in entries {
+                        self.arg(&e.key, e.span);
+                        if let Some(v) = &e.value {
+                            self.arg(v, e.span);
+                        }
+                    }
+                }
             }
         }
         if let Some(LayoutHint::Below(x) | LayoutHint::RightOf(x) | LayoutHint::LeftOf(x)) =

@@ -152,7 +152,7 @@ pub use common::Compiled;
 
 /// Checks and generates `src` like `march build` with `game` and the
 /// mod's `requires_dlc`.
-pub fn compile(src: &str, game: GameData, requires_dlc: &[&str]) -> Compiled {
+pub fn compile(src: &str, game: GameData, requires_dlc: &[&str]) -> Build {
     let pack = march_hoi4::Hoi4Pack::bundled().unwrap();
     let (pack_lib, lib_diags) = march_sema::load_pack_lib(&pack, FileId(80));
     assert!(lib_diags.is_empty(), "{lib_diags:#?}");
@@ -183,9 +183,10 @@ pub fn compile(src: &str, game: GameData, requires_dlc: &[&str]) -> Compiled {
     let checked = march_sema::check(&input, &pack);
     let mut diagnostics = checked.diagnostics.clone();
     let mut files = std::collections::BTreeMap::new();
+    let mut patches = Vec::new();
     if !diagnostics.iter().any(|d| d.severity == Severity::Error) {
         let code = march_codegen::CodegenInput {
-            build,
+            build: build.clone(),
             ..checked.codegen_input("m")
         };
         let output = march_codegen::generate(&code, &checked.construct_registry(), &pack);
@@ -193,6 +194,58 @@ pub fn compile(src: &str, game: GameData, requires_dlc: &[&str]) -> Compiled {
         for f in output.files {
             files.insert(f.path, String::from_utf8(f.bytes).unwrap());
         }
+        // The build doesn't apply setup patches yet (track B): run the
+        // setup hook again for them.
+        for item in &code.items {
+            if let march_codegen::Item::Decl { decl, loc } = item
+                && decl.construct == "setup"
+            {
+                let input = march_ir::LoweringInput {
+                    decl: decl.clone(),
+                    loc: loc.clone(),
+                    mod_id: "m".into(),
+                    build: build.clone(),
+                };
+                if let Ok(out) = pack.hook("setup").unwrap().lower(&input) {
+                    patches.extend(out.patches);
+                }
+            }
+        }
     }
-    Compiled { files, diagnostics }
+    Build {
+        out: Compiled { files, diagnostics },
+        patches,
+    }
+}
+
+/// A compiled source and the changes its setups make to game files.
+pub struct Build {
+    pub out: Compiled,
+    pub patches: Vec<march_ir::ir::FilePatch>,
+}
+
+impl std::ops::Deref for Build {
+    type Target = Compiled;
+    fn deref(&self) -> &Compiled {
+        &self.out
+    }
+}
+
+/// Applies a country file patch to `text` like the build does (contract 2
+/// §8.1): each step's op, then carry-forward of its `carry` paths.
+pub fn apply_patch(text: &str, patch: &march_ir::ir::FilePatch) -> String {
+    use march_pdx::patch::{apply, drop_later_resets};
+    let (mut nodes, diags) = march_pdx::reader::read_script_verbatim(text, FileId(0));
+    assert!(diags.is_empty(), "{diags:?}");
+    let all = march_gamepack::start::DlcSet::all(&[]);
+    let cond = march_hoi4::army::DlcCond::new(all);
+    for step in &patch.steps {
+        assert!(step.within.is_empty(), "country file steps are top level");
+        apply(&mut nodes, std::slice::from_ref(&step.op), &cond);
+        let from = step.carry_from.clone().unwrap_or_else(|| "0.1.1".into());
+        for path in &step.carry {
+            drop_later_resets(&mut nodes, path, &from);
+        }
+    }
+    march_pdx::write_script(&nodes)
 }

@@ -580,11 +580,15 @@ impl<'a> Formatter<'a> {
                     format!("clause {}: refs any {}", name.text, self.ty(t))
                 }
             },
+            SchemaEntryKind::Section { keyword, ty } => {
+                format!("section {}: {}", keyword.text, self.ty(ty))
+            }
             SchemaEntryKind::Block { name, ctx, scope } => {
                 let c = match ctx {
-                    Context::Effect => "effect",
-                    Context::Trigger => "trigger",
-                    Context::Modifier => "modifier",
+                    Context::Effect => "effect".to_owned(),
+                    Context::Trigger => "trigger".to_owned(),
+                    Context::Modifier => "modifier".to_owned(),
+                    Context::Map(k, v) => format!("map {} -> {}", self.ty(k), self.ty(v)),
                 };
                 let mut s = format!("block {}: {c}", name.text);
                 if let Some(t) = scope {
@@ -595,10 +599,12 @@ impl<'a> Formatter<'a> {
             SchemaEntryKind::Body(b) => format!(
                 "body: {}",
                 match b {
-                    BodyContext::Effect => "effect",
-                    BodyContext::Trigger => "trigger",
-                    BodyContext::Decls => "decls",
-                    BodyContext::None => "none",
+                    BodyContext::Effect => "effect".to_owned(),
+                    BodyContext::Trigger => "trigger".to_owned(),
+                    BodyContext::Decls => "decls".to_owned(),
+                    BodyContext::None => "none".to_owned(),
+                    BodyContext::Patch => "patch".to_owned(),
+                    BodyContext::Map(k, v) => format!("map {} -> {}", self.ty(k), self.ty(v)),
                 }
             ),
             SchemaEntryKind::Child { keyword, count } => {
@@ -632,6 +638,7 @@ impl<'a> Formatter<'a> {
         match &d.name {
             Some(DeclName::Ident(i)) => h.push_str(&format!(" {}", i.text)),
             Some(DeclName::Str(s)) => h.push_str(&format!(" {}", self.text(s.span))),
+            Some(DeclName::Object(e)) => h.push_str(&format!(" {}", self.expr(e))),
             None => {}
         }
         if let Some(f) = &d.for_clause {
@@ -845,6 +852,7 @@ impl<'a> Formatter<'a> {
             ExprKind::Int(_)
             | ExprKind::Decimal(_)
             | ExprKind::Percent(_)
+            | ExprKind::Date { .. }
             | ExprKind::Str(_)
             | ExprKind::Raw(_) => self.text(span).to_owned(),
             ExprKind::Bool(b) => b.to_string(),

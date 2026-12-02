@@ -56,6 +56,7 @@ names in §5.1.
 | Bool | `true`, `false` | `Bool` |
 | String | `"Liège"` | `String` (§2.5) |
 | Duration | `70 days`, `2 weeks`, `1 month`, `1 year` | `Days` (§2.6) |
+| Date | `1936.1.1`, `1939.09.01` | `Date`: three dot-separated digit runs; month 1–12 and day 1–31 or **error E0613**; written as `year.month.day` |
 
 Negative numbers are the unary `-` operator applied to a literal.
 
@@ -362,7 +363,10 @@ target      = expr ;                                (must be a property, variabl
 generic_decl = [ "pub" ] keyword [ decl_name ] [ for_clause ] { clause } "{" { body_entry } "}"
              | [ "pub" ] keyword [ decl_name ] [ for_clause ] { clause } ;     (no body)
 keyword      = ident ;                       (must name a construct, else E0601)
-decl_name    = ident | string ;
+decl_name    = ident | string | object_name ;
+object_name  = Upper_ident "(" args ")"      (`State(6)`, `Province(6446)`: a PascalCase
+                                              name directly followed by "(")
+             | date ;                         (`at 1939.1.1`)
 for_clause   = "for" path [ expr ] ;
 clause       = ident "(" expr ")" ;
 body_entry   = { attribute } entry_body ;
@@ -427,7 +431,10 @@ schema_entry    = "name" ( "id" ( "numeric" | "prefixed" ) | "text" | "none" | "
                 | "field" ident ":" type [ "=" expr ]   (no default → required)
                 | "clause" ident ":" ( "trigger" | "refs" [ "any" ] type )
                 | "block" ident ":" ( "effect" | "trigger" | "modifier" ) [ "in" type ]
-                | "body" ":" ( "effect" | "trigger" | "decls" | "none" )
+                | "block" ident ":" "map" type "->" type
+                | "body" ":" ( "effect" | "trigger" | "decls" | "none" | "patch" )
+                | "body" ":" "map" type "->" type
+                | "section" ident ":" type              (`at 1939.1.1 { … }`)
                 | "child" ident [ "many" | "one" ]
                 | "layout"                              (enables @layout)
                 | "from" ident                          (the field typing `from`)
@@ -443,6 +450,25 @@ schema_entry    = "name" ( "id" ( "numeric" | "prefixed" ) | "text" | "none" | "
   It is checked like an enum value (unknown with game data: E0201; any
   name with W0301 without it) and its game name is the generated ID, so
   the declaration adds to the game's object instead of defining one.
+  `T` may also be a scope type (`Country`, `State`, `Province`: the name is
+  a tag or an object name such as `State(6)`, and the generated ID is the
+  game ID) or `Date`. Several constructs may share a keyword when each is
+  `name object T` with a different `T` (`setup BEL` / `setup State(6)`);
+  a declaration takes the one its name's type matches (otherwise E0801 at
+  the second construct).
+- `body: patch` — the declaration changes a game object instead of making
+  one: no field is required and none gets a default; `f = v` replaces,
+  `f += [a, b]` / `f -= [a]` on a `List` field add or remove items (an
+  `IrBlock::Entries` under the field's name, contract 3). A second
+  top-level `body: patch` declaration naming the same object (in the
+  project or a library) is **error E0612**, labelled at the first.
+- `block x: map K -> V` / `body: map K -> V` — key/value entries
+  `key = value`, `key += value`, `key -= value`; keys are `K` values (an
+  `Ident` key takes any name), values `V`. Lowered to `IrBlock::Entries`.
+- `section kw: T` — inside the declaration, `kw <T value> { … }` takes the
+  same entries as the declaration itself (`at 1939.1.1 { stability = 50% }`,
+  `withDlc "By Blood Alone" { … }`); it becomes a child declaration with
+  construct `kw` and the value's game text as its generated ID.
 - `for scope` — the declaration's `for` clause chooses the scope type
   (`event … for Country`); `for Country` — the target must be a Country.
 - `refs Focus` — the clause takes a boolean combination of references:
@@ -685,4 +711,5 @@ comptime-only statement at runtime, E0501 recursion, E0502 effect returns a valu
 E0503 statement not allowed in trigger function, E0504 comptime recursion limit,
 W0501 deprecated, E0601 unknown construct, E0602 construct declared outside a
 game pack, E0603 wrong `for` clause, E0604 unknown clause, E0611 unknown
-modifier.
+modifier, E0612 a second patch declaration of one game object, E0613 bad
+date.

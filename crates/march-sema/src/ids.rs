@@ -194,7 +194,7 @@ impl<'a> Checker<'a> {
             let name = match &g.name {
                 Some(DeclName::Ident(i)) => Some((i.text.clone(), i.span)),
                 Some(DeclName::Str(s)) => plain_text(s).map(|t| (t, s.span)),
-                None => None,
+                Some(DeclName::Object(_)) | None => None,
             };
             if let Some((text, nspan)) = name
                 && let Some(id) = self.decl_id(cx, &info, &text, nspan, attrs, g.span)

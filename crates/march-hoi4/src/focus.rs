@@ -300,6 +300,7 @@ impl LoweringHook for FocusTreeHook {
                 nodes: vec![block("focus_tree", nodes)],
             }],
             loc,
+            ..Default::default()
         })
     }
 }

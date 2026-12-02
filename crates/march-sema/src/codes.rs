@@ -46,6 +46,10 @@ pub const BAD_LAYOUT: &str = "E0608";
 pub const ATTR_PLACEMENT: &str = "E0609";
 pub const OTHER_PARENT: &str = "E0610";
 pub const UNKNOWN_MODIFIER: &str = "E0611";
+/// A second `body: patch` declaration (a `setup`) for the same game object.
+pub const DUPLICATE_PATCH: &str = "E0612";
+/// A date literal that is no date (`1936.13.1`).
+pub const BAD_DATE: &str = "E0613";
 
 pub const BAD_ID_ATTR: &str = "E0704";
 

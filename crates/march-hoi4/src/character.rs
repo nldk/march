@@ -221,6 +221,10 @@ impl LoweringHook for CharacterHook {
             })
             .into_iter()
             .collect();
-        Ok(LoweringOutput { files, loc })
+        Ok(LoweringOutput {
+            files,
+            loc,
+            ..Default::default()
+        })
     }
 }
