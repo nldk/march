@@ -3,7 +3,7 @@
 
 use march_gamepack::GameObject;
 use march_pdx::{PdxNode, PdxValue};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 fn object(id: &str) -> GameObject {
@@ -64,16 +64,157 @@ fn sub_ideologies(install: &Path) -> Vec<GameObject> {
     out
 }
 
+/// Character role constructs (packs/hoi4/lib/character.march) in the
+/// order `roles` lists them; `operative` is the game's operative leader,
+/// which no MARCH role is.
+const ROLE_ORDER: [&str; 6] = [
+    "countryLeader",
+    "advisor",
+    "corpsCommander",
+    "fieldMarshal",
+    "navyLeader",
+    "operative",
+];
+
+/// The role constructs a unit leader trait `type` (`land`, `navy`, …)
+/// applies to. Field marshals also take corps commander traits.
+fn unit_roles(kind: &str) -> &'static [&'static str] {
+    match kind {
+        "land" | "corps_commander" => &["corpsCommander", "fieldMarshal"],
+        "field_marshal" => &["fieldMarshal"],
+        "navy" => &["navyLeader"],
+        "operative" => &["operative"],
+        _ => &["corpsCommander", "fieldMarshal", "navyLeader"],
+    }
+}
+
+/// `roles` prop text: `roles` in [`ROLE_ORDER`], space-separated.
+fn roles_text(roles: &HashSet<&str>) -> String {
+    ROLE_ORDER
+        .iter()
+        .filter(|r| roles.contains(*r))
+        .copied()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Unit leader traits get `roles` from their `type` (one name or a list;
+/// none means every kind of leader).
+fn unit_trait_roles(install: &Path, traits: &mut [GameObject]) {
+    let mut by_id: HashMap<String, HashSet<&str>> = HashMap::new();
+    for path in super::game::files(&install.join("common/unit_leader"), "txt") {
+        for node in super::game::script(&path) {
+            if node.key != "leader_traits" {
+                continue;
+            }
+            for entry in block(&node.value) {
+                let PdxValue::Block(body) = &entry.value else {
+                    continue;
+                };
+                let kinds: Vec<String> = match body.iter().find(|n| n.key == "type") {
+                    Some(n) => match &n.value {
+                        PdxValue::Block(items) => items
+                            .iter()
+                            .filter_map(|i| super::game::scalar(&i.value))
+                            .collect(),
+                        v => super::game::scalar(v).into_iter().collect(),
+                    },
+                    None => vec![String::new()],
+                };
+                let roles = by_id.entry(entry.key.clone()).or_default();
+                for k in &kinds {
+                    roles.extend(unit_roles(k));
+                }
+            }
+        }
+    }
+    for t in traits {
+        if let Some(roles) = by_id.get(&t.id) {
+            t.props.insert("roles".into(), roles_text(roles));
+        }
+    }
+}
+
+/// Country leader traits get `roles` from the game's characters: those
+/// written in a `country_leader` and/or an `advisor` (traits no character
+/// uses get none: offered for both).
+fn leader_trait_roles(install: &Path, traits: &mut [GameObject]) {
+    let mut by_id: HashMap<String, HashSet<&str>> = HashMap::new();
+    for path in super::game::files(&install.join("common/characters"), "txt") {
+        for root in super::game::script(&path)
+            .iter()
+            .filter(|n| n.key == "characters")
+        {
+            for character in block(&root.value) {
+                for (key, role) in [("country_leader", "countryLeader"), ("advisor", "advisor")] {
+                    for r in block(&character.value).iter().filter(|n| n.key == key) {
+                        for t in block(&r.value).iter().filter(|n| n.key == "traits") {
+                            for item in block(&t.value) {
+                                if let Some(id) = super::game::scalar(&item.value) {
+                                    by_id.entry(id).or_default().insert(role);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for t in traits {
+        if let Some(roles) = by_id.get(&t.id) {
+            t.props.insert("roles".into(), roles_text(roles));
+        }
+    }
+}
+
+/// Localised text without the game's formatting (`§Y…§!` colours,
+/// `£icon£`), trimmed.
+fn plain(text: &str) -> String {
+    let mut out = String::new();
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '§' => {
+                chars.next();
+            }
+            '£' => {
+                for c in chars.by_ref() {
+                    if c == '£' || c.is_whitespace() {
+                        break;
+                    }
+                }
+            }
+            c => out.push(c),
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Names from the English localisation where the game has one.
+fn localise(objects: &mut [GameObject], loc: &HashMap<String, String>) {
+    for o in objects {
+        if let Some(name) = loc.get(&o.id).map(|t| plain(t)).filter(|n| !n.is_empty()) {
+            o.name = name;
+        }
+    }
+}
+
 /// Adds `SubIdeology`, `LeaderTrait` (country leaders and advisors) and
-/// `UnitLeaderTrait` (army and navy leaders) to `objects`.
-pub(crate) fn load(install: &Path, objects: &mut BTreeMap<String, Vec<GameObject>>) {
+/// `UnitLeaderTrait` (army and navy leaders) to `objects`. Traits carry
+/// `roles` (the character role constructs they are for) and their English
+/// names.
+pub(crate) fn load(
+    install: &Path,
+    loc: &HashMap<String, String>,
+    objects: &mut BTreeMap<String, Vec<GameObject>>,
+) {
     objects.insert("SubIdeology".into(), sub_ideologies(install));
-    objects.insert(
-        "LeaderTrait".into(),
-        entries_of(&install.join("common/country_leader"), "leader_traits"),
-    );
-    objects.insert(
-        "UnitLeaderTrait".into(),
-        entries_of(&install.join("common/unit_leader"), "leader_traits"),
-    );
+    let mut leader = entries_of(&install.join("common/country_leader"), "leader_traits");
+    leader_trait_roles(install, &mut leader);
+    localise(&mut leader, loc);
+    objects.insert("LeaderTrait".into(), leader);
+    let mut unit = entries_of(&install.join("common/unit_leader"), "leader_traits");
+    unit_trait_roles(install, &mut unit);
+    localise(&mut unit, loc);
+    objects.insert("UnitLeaderTrait".into(), unit);
 }

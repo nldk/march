@@ -94,6 +94,54 @@ pub struct CharacterCardTemplate {
     pub height: f32,
     /// Portrait size.
     pub portrait: [f32; 2],
+    /// Construct keyword this card draws (`character`).
+    pub construct: String,
+    /// String field shown as the name.
+    pub name_field: String,
+    /// Ident field naming the portrait sprite (see [`Visuals::sprite_name`]).
+    pub portrait_field: String,
+    /// Sub-folder of the project's `icons/` holding the mod's own portraits:
+    /// `icons/<dir>/<key>.png` is referenced as `<key>` (the asset build
+    /// turns it into a sprite). `None`: the pack has no portrait folder.
+    pub portrait_icons: Option<String>,
+    /// The roles a character can have (child constructs), in card order.
+    pub roles: Vec<RoleCard>,
+    /// Fallback look without game art: card fill, text ink, border/accent,
+    /// and the fill behind trait chips.
+    pub paper: [u8; 4],
+    pub ink: [u8; 4],
+    pub border: [u8; 4],
+    pub chip: [u8; 4],
+}
+
+/// What kind of role a [`RoleCard`] is (the tool picks a glyph).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RoleKind {
+    /// Heads the country.
+    Leader,
+    /// Hired into a government slot.
+    Advisor,
+    /// Commands land units.
+    Army,
+    /// Commands ships.
+    Navy,
+    #[default]
+    Other,
+}
+
+/// One role of a character card.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct RoleCard {
+    /// Child construct keyword (`countryLeader`).
+    pub keyword: String,
+    /// Shown name ("Country leader").
+    pub label: String,
+    pub kind: RoleKind,
+    /// Fields shown on the card after the label, in order (`ideology`,
+    /// `slot`, `cost`, `skill`).
+    pub summary: Vec<String>,
+    /// List field holding the role's traits.
+    pub traits_field: Option<String>,
 }
 
 /// How an event looks in game, and which schema items it shows where.
@@ -209,6 +257,7 @@ mod tests {
     fn defaults_draw_nothing_and_keep_names() {
         assert!(Nothing.event_window().is_none());
         assert!(Nothing.focus_box().is_none());
+        assert!(Nothing.character_card().is_none());
         assert_eq!(Nothing.sprite_name("event", "picture", "x"), "x");
         assert!(Nothing.sprite_catalog("event", "picture", None).is_empty());
         let r = Rect::new(1.0, 2.0, 3.0, 4.0);

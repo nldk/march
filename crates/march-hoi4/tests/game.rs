@@ -68,7 +68,19 @@ fn fixture(name: &str) -> std::path::PathBuf {
             ),
             (
                 "common/unit_leader/00_traits.txt",
-                "leader_traits = {\n\tbold = { type = land }\n\tsea_dog = { type = navy }\n}\n",
+                "leader_traits = {\n\tbold = { type = land }\n\tsea_dog = { type = navy }\n\
+                 \tbrave = { type = { land navy } }\n\tstaff = { type = field_marshal }\n\
+                 \tspy = { type = operative }\n\tlucky = { type = all }\n}\n",
+            ),
+            (
+                "common/characters/BEL.txt",
+                "characters = {\n\tBEL_a = {\n\t\tcountry_leader = { ideology = red_one traits = { wise } }\n\t}\n\
+                 \tBEL_b = { advisor = { slot = political_advisor traits = { silent_type } } }\n\
+                 \tBEL_c = { country_leader = { traits = { silent_type } } }\n}\n",
+            ),
+            (
+                "localisation/english/traits_l_english.yml",
+                "\u{feff}l_english:\n wise: \"Wise §YOld§! One\"\n sea_dog:0 \"Sea Dog\"\n",
             ),
             (
                 "map/definition.csv",
@@ -187,7 +199,41 @@ fn reads_sub_ideologies_and_traits() {
         ["red_one", "red_two", "blue_one"]
     );
     assert_eq!(ids(&data, "LeaderTrait"), ["wise", "silent_type"]);
-    assert_eq!(ids(&data, "UnitLeaderTrait"), ["bold", "sea_dog"]);
+    assert_eq!(
+        ids(&data, "UnitLeaderTrait"),
+        ["bold", "sea_dog", "brave", "staff", "spy", "lucky"]
+    );
+    // `roles`: the character role constructs a trait is offered for
+    // (Studio's trait picker): unit leader traits by `type`, country leader
+    // traits by where the game's characters use them.
+    let roles = |kind: &str, id: &str| {
+        find(&data, kind, id)
+            .props
+            .get("roles")
+            .cloned()
+            .unwrap_or_default()
+    };
+    assert_eq!(
+        roles("UnitLeaderTrait", "bold"),
+        "corpsCommander fieldMarshal"
+    );
+    assert_eq!(roles("UnitLeaderTrait", "sea_dog"), "navyLeader");
+    assert_eq!(
+        roles("UnitLeaderTrait", "brave"),
+        "corpsCommander fieldMarshal navyLeader"
+    );
+    assert_eq!(roles("UnitLeaderTrait", "staff"), "fieldMarshal");
+    assert_eq!(roles("UnitLeaderTrait", "spy"), "operative");
+    assert_eq!(
+        roles("UnitLeaderTrait", "lucky"),
+        "corpsCommander fieldMarshal navyLeader"
+    );
+    assert_eq!(roles("LeaderTrait", "wise"), "countryLeader");
+    assert_eq!(roles("LeaderTrait", "silent_type"), "countryLeader advisor");
+    // Names from the English localisation, formatting removed.
+    assert_eq!(find(&data, "LeaderTrait", "wise").name, "Wise Old One");
+    assert_eq!(find(&data, "UnitLeaderTrait", "sea_dog").name, "Sea Dog");
+    assert_eq!(find(&data, "UnitLeaderTrait", "bold").name, "bold");
 }
 
 #[test]
@@ -232,6 +278,14 @@ fn real_install_game_data() {
     assert!(ids(&data, "LeaderTrait").contains(&"captain_of_industry".to_string()));
     assert!(ids(&data, "UnitLeaderTrait").contains(&"career_officer".to_string()));
     assert!(data.objects["LeaderTrait"].len() > 500);
+    let co = find(&data, "UnitLeaderTrait", "career_officer");
+    assert_eq!(co.props["roles"], "corpsCommander fieldMarshal");
+    assert_eq!(co.name, "Career Officer");
+    assert_eq!(
+        find(&data, "UnitLeaderTrait", "seawolf").props["roles"],
+        "navyLeader"
+    );
+    assert!(find(&data, "LeaderTrait", "captain_of_industry").props["roles"].contains("advisor"));
     // Provinces: land only; Brussels (vanilla 6-Belgium.txt
     // lists 516) is in Europe, in state 6.
     assert!(data.objects["Province"].len() > 9000);

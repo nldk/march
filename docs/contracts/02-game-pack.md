@@ -940,6 +940,7 @@ generated layer is §3's `sync_generated`. `steam_app_id` from `pack.toml`.
 | `ideas/` | `gfx/interface/ideas/<mod_id>/<name>.dds` | `interface/<mod_id>_ideas.gfx`: `GFX_idea_<name>` |
 | `decisions/` | `gfx/interface/decisions/<mod_id>/<name>.dds` | `interface/<mod_id>_decisions.gfx`: `GFX_decision_<name>` |
 | `decision_categories/` | `gfx/interface/decisions/categories/<mod_id>/<name>.dds` | `interface/<mod_id>_decision_categories.gfx`: `GFX_decision_category_<name>` |
+| `portraits/` | `gfx/leaders/<mod_id>/<name>.dds` | `interface/<mod_id>_portraits.gfx`: `GFX_<name>` (character `portrait = <key>`; 156 × 210 like the game's) |
 
 Textures are `DxtAuto` (`march_assets::dds::DdsFormat`): DXT1 (BC1) when
 every pixel is opaque, else DXT5 (BC3), no mipmaps, header like the game's
