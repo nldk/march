@@ -70,13 +70,53 @@ pub struct SpritePiece {
     pub rect: Rect,
 }
 
-/// A national spirit tooltip, in game UI pixels (Studio part 3, track 1
-/// extends this additively).
+/// A national spirit tooltip, in game UI pixels: the icon beside the name,
+/// the description, then one line per modifier (`Label: value`, the value
+/// coloured `good` / `bad` / `neutral` by the modifier's `good_when`,
+/// contract 2 §4.8), then the lines of `extra_blocks` the construct has.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct TooltipTemplate {
     pub width: f32,
     /// Optional background/frame sprite.
     pub frame: Option<String>,
+    /// Construct keyword this template draws (`spirit`).
+    pub construct: String,
+    /// Field shown as the name.
+    pub name_field: String,
+    /// Field shown as the description.
+    pub desc_field: String,
+    /// Field naming the icon sprite (see `icon_prefix`).
+    pub icon_field: String,
+    /// Modifier block shown as the tooltip's lines.
+    pub modifiers_block: String,
+    /// Further blocks listed after the modifiers when the construct has
+    /// them (bonuses), each line as `Label: value`.
+    pub extra_blocks: Vec<String>,
+    /// Sprite names of icons start with this (`GFX_idea_`); the value
+    /// written is the rest. [`Visuals::sprite_name`] maps a value back.
+    pub icon_prefix: String,
+    /// Sub-folder of the project's `icons/` with the mod's own icons for
+    /// `icon_field` (`icons/<dir>/x.png` is written `x`).
+    pub icon_dir: Option<String>,
+    /// Size of an icon.
+    pub icon_size: [f32; 2],
+    /// Space between the frame and the content.
+    pub padding: f32,
+    /// Text sizes of the name and the other lines.
+    pub title_size: f32,
+    pub body_size: f32,
+    /// Small text under the name (`National spirit`).
+    pub kind_label: String,
+    /// Background, border, name, text and description colours.
+    pub fill: [u8; 4],
+    pub border: [u8; 4],
+    pub title_color: [u8; 4],
+    pub text_color: [u8; 4],
+    pub desc_color: [u8; 4],
+    /// Value colours.
+    pub good: [u8; 4],
+    pub bad: [u8; 4],
+    pub neutral: [u8; 4],
 }
 
 /// A decision category as the game's decisions panel shows it, in game UI
@@ -218,6 +258,54 @@ pub struct CharacterCardTemplate {
     pub height: f32,
     /// Portrait size.
     pub portrait: [f32; 2],
+    /// Construct keyword this card draws (`character`).
+    pub construct: String,
+    /// String field shown as the name.
+    pub name_field: String,
+    /// Ident field naming the portrait sprite (see [`Visuals::sprite_name`]).
+    pub portrait_field: String,
+    /// Sub-folder of the project's `icons/` holding the mod's own portraits:
+    /// `icons/<dir>/<key>.png` is referenced as `<key>` (the asset build
+    /// turns it into a sprite). `None`: the pack has no portrait folder.
+    pub portrait_icons: Option<String>,
+    /// The roles a character can have (child constructs), in card order.
+    pub roles: Vec<RoleCard>,
+    /// Fallback look without game art: card fill, text ink, border/accent,
+    /// and the fill behind trait chips.
+    pub paper: [u8; 4],
+    pub ink: [u8; 4],
+    pub border: [u8; 4],
+    pub chip: [u8; 4],
+}
+
+/// What kind of role a [`RoleCard`] is (the tool picks a glyph).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RoleKind {
+    /// Heads the country.
+    Leader,
+    /// Hired into a government slot.
+    Advisor,
+    /// Commands land units.
+    Army,
+    /// Commands ships.
+    Navy,
+    #[default]
+    Other,
+}
+
+/// One role of a character card.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct RoleCard {
+    /// Child construct keyword (`countryLeader`).
+    pub keyword: String,
+    /// Shown name ("Country leader").
+    pub label: String,
+    pub kind: RoleKind,
+    /// Fields shown on the card after the label, in order (`ideology`,
+    /// `slot`, `cost`, `skill`).
+    pub summary: Vec<String>,
+    /// List field holding the role's traits.
+    pub traits_field: Option<String>,
 }
 
 /// How an event looks in game, and which schema items it shows where.
@@ -355,6 +443,7 @@ mod tests {
     fn defaults_draw_nothing_and_keep_names() {
         assert!(Nothing.event_window().is_none());
         assert!(Nothing.focus_box().is_none());
+        assert!(Nothing.character_card().is_none());
         assert_eq!(Nothing.sprite_name("event", "picture", "x"), "x");
         assert!(Nothing.sprite_catalog("event", "picture", None).is_empty());
         assert!(Nothing.decision_panel().is_none());

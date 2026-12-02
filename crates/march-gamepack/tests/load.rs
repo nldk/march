@@ -300,3 +300,33 @@ label = "Capital state"
         assert_eq!(data.links[0].label.as_deref(), Some("Capital state"));
     }
 }
+
+/// `good_when` (Studio part 3): which sign the game colours green. Absent
+/// reads as `higher`, the game's usual convention.
+#[test]
+fn modifier_good_when_reads_and_defaults() {
+    let data = PackData::from_toml(
+        r#"
+[[modifier]]
+game_name = "consumer_goods_factor"
+good_when = "lower"
+
+[[modifier]]
+game_name = "communism_drift"
+good_when = "neutral"
+
+[[modifier]]
+game_name = "stability_factor"
+"#,
+    )
+    .unwrap();
+    let get = |n: &str| data.modifier(n).unwrap();
+    assert_eq!(
+        get("consumer_goods_factor").good_when,
+        Some(GoodWhen::Lower)
+    );
+    assert_eq!(get("communism_drift").good_when, Some(GoodWhen::Neutral));
+    assert_eq!(get("stability_factor").good_when, None);
+    assert_eq!(get("stability_factor").good_when(), GoodWhen::Higher);
+    assert!(PackData::from_toml("[[modifier]]\ngame_name = \"x\"\ngood_when = \"up\"\n").is_err());
+}

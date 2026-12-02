@@ -60,6 +60,8 @@ pub struct Views {
     trees: HashMap<DeclPath, march_studio_focus::FocusTreeView>,
     events: HashMap<DeclPath, march_studio_event::EventView>,
     decisions: HashMap<DeclPath, march_studio_decision::DecisionView>,
+    spirits: HashMap<DeclPath, march_studio_spirit::SpiritView>,
+    characters: HashMap<DeclPath, march_studio_character::CharacterView>,
     /// Views that panicked, with the message (see `guarded`).
     failed: HashMap<DeclPath, String>,
     inspector_failed: Option<String>,
@@ -126,7 +128,13 @@ impl Views {
             failed_ui(ui, cx.ws, Some(decl), error);
             return;
         }
-        let (trees, events, decisions) = (&mut self.trees, &mut self.events, &mut self.decisions);
+        let (trees, events, decisions, spirits, characters) = (
+            &mut self.trees,
+            &mut self.events,
+            &mut self.decisions,
+            &mut self.spirits,
+            &mut self.characters,
+        );
         let result = guarded(ui, |ui| {
             let mut sc = cx.studio_ctx();
             match kind {
@@ -141,6 +149,14 @@ impl Views {
                 SceneKind::DecisionCategory => decisions
                     .entry(decl.clone())
                     .or_insert_with(|| march_studio_decision::DecisionView::new(decl.clone()))
+                    .ui(ui, &mut sc),
+                SceneKind::Spirit => spirits
+                    .entry(decl.clone())
+                    .or_insert_with(|| march_studio_spirit::SpiritView::new(decl.clone()))
+                    .ui(ui, &mut sc),
+                SceneKind::Character => characters
+                    .entry(decl.clone())
+                    .or_insert_with(|| march_studio_character::CharacterView::new(decl.clone()))
                     .ui(ui, &mut sc),
                 SceneKind::Code => {}
             }
@@ -168,12 +184,22 @@ impl Views {
         self.events.get(event)
     }
 
+    /// The character editor of an open tab.
+    pub fn character_view(
+        &self,
+        character: &DeclPath,
+    ) -> Option<&march_studio_character::CharacterView> {
+        self.characters.get(character)
+    }
+
     /// Drops the view state of a closed tab (a failed view gets another
     /// try when reopened).
     pub fn forget(&mut self, decl: &DeclPath) {
         self.trees.remove(decl);
         self.events.remove(decl);
         self.decisions.remove(decl);
+        self.spirits.remove(decl);
+        self.characters.remove(decl);
         self.failed.remove(decl);
     }
 }

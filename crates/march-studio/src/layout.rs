@@ -17,8 +17,12 @@ pub enum SceneKind {
     Event,
     /// A decision category (Studio part 3).
     DecisionCategory,
+    /// A national spirit (Studio part 3).
+    Spirit,
     /// A `.march` file in a code editor tab.
     Code,
+    /// The character editor (Studio part 3).
+    Character,
 }
 
 /// One open editor. `segments` is the declaration path inside `file`

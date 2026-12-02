@@ -796,7 +796,8 @@ character PaulVanZeeland for BEL {
   (`conservatism`, `career_officer`) and checked against your installed
   game; without the game they are accepted with warning W0301.
 - `portrait` — a sprite (`GFX_` is added; default `portrait_unknown`), or
-  your own image from `icons/` by its key.
+  your own image from `icons/portraits/` by its key (`icons/portraits/leopold.png`
+  → `portrait = leopold`; 156 × 210 like the game's portraits).
 - `gender = Female`.
 - `recruitAtStart = true` puts the character in the `for` country when a
   new game starts; `promoteAtStart = true` also makes them leader of their

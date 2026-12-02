@@ -23,6 +23,10 @@ pub struct StudioPackInfo {
     /// Construct keywords opened in the decision category editor (a mod's
     /// category, decisions added to a game category).
     pub decision_category_keywords: &'static [&'static str],
+    /// Construct keyword opened in the spirit editor.
+    pub spirit_keyword: &'static str,
+    /// Construct keyword opened in the character editor.
+    pub character_keyword: &'static str,
     /// Hierarchy groups shown first, in this order.
     pub groups: &'static [GroupInfo],
     /// Children the Hierarchy offers "+ New …" for under their parent.
@@ -63,6 +67,8 @@ impl StudioPackInfo {
         focus_tree_keyword: "",
         event_keyword: "",
         decision_category_keywords: &[],
+        spirit_keyword: "",
+        character_keyword: "",
         groups: &[],
         children: &[],
     };
@@ -150,6 +156,8 @@ static INFO: &[StudioPackInfo] = &[StudioPackInfo {
             template: NEW_DECISION,
         },
     ],
+    spirit_keyword: "spirit",
+    character_keyword: "character",
     groups: &[
         GroupInfo {
             keyword: "focusTree",

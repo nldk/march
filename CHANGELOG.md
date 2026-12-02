@@ -249,6 +249,15 @@ stop with E0906.
 
 ### Studio
 
+- Spirit editor (`march-studio-spirit`): double-click a national spirit to
+  see it drawn like the game's tooltip, with click-to-edit name,
+  description and modifier values, modifier values coloured good/bad the
+  way the game does (`[[modifier]] good_when` in pack data: consumer goods,
+  costs and times are bad when higher), remove on hover, the Inspector's
+  grouped modifier picker, an icon picker over the game's `GFX_idea_`
+  icons and the mod's `icons/ideas/`, conditions, on add/on remove effects
+  and a "Used by" list (adds / removes / checks, with links). HOI4's look
+  comes from the pack's `Visuals::spirit_tooltip()`.
 - Map scene (`march-studio-map`): the installed game's map drawn on the
   GPU (wgpu shader over the province id raster; repainting a mode uploads
   a small per-province table), wrapping east–west, with eased pan and zoom
@@ -269,6 +278,15 @@ stop with E0906.
   game's ids with their names (state, owner, terrain; type digits or a
   name), and hovering `Province(516)` / `State(6)` shows the name, state,
   owner and terrain from the same game data the checker uses.
+- Character editor (`march-studio-character`): a character card like the
+  game's (portrait, name, roles with their key values, trait chips;
+  placeholder for a missing portrait) and a side panel with a portrait
+  picker (the game's portraits, or a PNG dropped on the editor, copied to
+  `icons/portraits/`), roles as switches with their settings, traits
+  picked from those the role can have, game start and "recruited by / used
+  in". The HOI4 pack's `character_card()` template, a `portraits` icon
+  group (`icons/portraits/x.png` → `GFX_<mod>__x`, `gfx/leaders/<mod>/`),
+  and trait game data with `roles` and English names.
 
 ### Showcase
 

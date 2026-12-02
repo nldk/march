@@ -444,3 +444,33 @@ fn overlay_modifiers_match_the_game() {
         }
     }
 }
+
+/// Modifiers from the documentation get the game's colour convention from
+/// their name: costs, times, attrition, consumption, upkeep, penalties,
+/// losses and tension are bad when higher, unless they apply to the enemy
+/// or reduce the bad thing.
+#[test]
+fn documented_modifiers_guess_good_when() {
+    use march_gamepack::data::GoodWhen::{Higher, Lower};
+    use march_hoi4::modifier_good_when;
+    for (name, want) in [
+        ("air_doctrine_cost_factor", Lower),
+        ("justify_war_goal_time", Lower),
+        ("army_fuel_consumption_factor", Lower),
+        ("winter_attrition_factor", Lower),
+        ("subversive_activites_upkeep", Lower),
+        ("naval_invasion_penalty", Lower),
+        ("experience_loss_factor", Lower),
+        ("lend_lease_tension", Lower),
+        ("consumer_goods_expected_value", Lower),
+        ("enemy_attrition", Higher),
+        ("enemy_justify_war_goal_time", Higher),
+        ("terrain_penalty_reduction", Higher),
+        ("carrier_capacity_penalty_reduction", Higher),
+        ("casualty_trickleback", Higher),
+        ("army_attack_factor", Higher),
+        ("research_speed_factor", Higher),
+    ] {
+        assert_eq!(modifier_good_when(name), want, "{name}");
+    }
+}

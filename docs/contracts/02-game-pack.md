@@ -413,12 +413,18 @@ categories = ["country"]         # optional: the game's categories
 label = "Stability"              # optional: display name for editors
 group = "Politics"               # optional: editor group
 description = ""
+good_when = "higher"             # optional: "higher" (default), "lower" or "neutral"
 ```
 
 What a modifier block (`block x: modifier`, contract 1 §8.4) may contain:
 `stability = -5%` → `stability_factor = -0.05`. The generated layer lists
 every documented modifier (§3); the overlay types the common ones and gives
 them labels and groups (editors list modifiers by `group`, then `label`).
+`good_when` is which values the game's tooltips show as good (green):
+`higher` (positive is good), `lower` (positive is bad: consumer goods,
+training time, costs) or `neutral`; editors colour previews with it
+(`ModifierDef::good_when()`). HOI4's generated layer guesses it from the
+name (`march_hoi4::modifier_good_when`); the overlay states it.
 
 ### 4.9 Editor labels and groups (MARCH Studio) — optional
 Only the Studio's visual condition/effect lists read these; the compiler
@@ -714,6 +720,17 @@ pub trait LoweringHook: Send + Sync {
   prepended; the picture catalog is every `spriteType` in
   `interface/*.gfx` whose texture is below `gfx/event_pictures/` (focus
   icons: `gfx/interface/goals/`), without `GFX_`.
+  `spirit_tooltip() -> Option<&TooltipTemplate>`: how a national spirit's
+  tooltip looks — the schema items it shows (`construct`, `name_field`,
+  `desc_field`, `icon_field`, `modifiers_block`, `extra_blocks` shown when
+  the construct has them), the icon sprites (`icon_prefix`, the mod's own
+  `icons/<icon_dir>/`, `icon_size`), text sizes, a `kind_label`, and colours
+  (`fill`, `border`, `title_color`, `text_color`, `desc_color`, and the
+  value colours `good` / `bad` / `neutral` chosen by each modifier's
+  `good_when`, §4.8). HOI4: the 1.20 tooltip text colours of
+  `interface/core.gfx` (G 0,159,3; R 255,50,50; Y 255,189,0; name in H),
+  idea icons 60 × 68, `spirit.picture` → `GFX_idea_<picture>`, catalog
+  below `gfx/interface/ideas/` without `GFX_idea_`.
 
 ## 7. The HOI4 pack
 
@@ -968,6 +985,7 @@ generated layer is §3's `sync_generated`. `steam_app_id` from `pack.toml`.
 | `ideas/` | `gfx/interface/ideas/<mod_id>/<name>.dds` | `interface/<mod_id>_ideas.gfx`: `GFX_idea_<name>` |
 | `decisions/` | `gfx/interface/decisions/<mod_id>/<name>.dds` | `interface/<mod_id>_decisions.gfx`: `GFX_decision_<name>` |
 | `decision_categories/` | `gfx/interface/decisions/categories/<mod_id>/<name>.dds` | `interface/<mod_id>_decision_categories.gfx`: `GFX_decision_category_<name>` |
+| `portraits/` | `gfx/leaders/<mod_id>/<name>.dds` | `interface/<mod_id>_portraits.gfx`: `GFX_<name>` (character `portrait = <key>`; 156 × 210 like the game's) |
 
 Textures are `DxtAuto` (`march_assets::dds::DdsFormat`): DXT1 (BC1) when
 every pixel is opaque, else DXT5 (BC3), no mipmaps, header like the game's

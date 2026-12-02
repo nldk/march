@@ -909,6 +909,12 @@ impl Studio {
                     Some(SceneKind::Event)
                 } else if p.info.decision_category_keywords.contains(&top_keyword) {
                     Some(SceneKind::DecisionCategory)
+                } else if top_keyword == p.info.spirit_keyword {
+                    Some(SceneKind::Spirit)
+                } else if !p.info.character_keyword.is_empty()
+                    && top_keyword == p.info.character_keyword
+                {
+                    Some(SceneKind::Character)
                 } else {
                     None
                 };

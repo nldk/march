@@ -79,7 +79,9 @@ impl egui_dock::TabViewer for Viewer<'_> {
                     SceneKind::FocusTree => icons::TREE_STRUCTURE,
                     SceneKind::Event => icons::NEWSPAPER,
                     SceneKind::DecisionCategory => icons::STAMP,
+                    SceneKind::Spirit => icons::FLAG_BANNER,
                     SceneKind::Code => icons::FILE_CODE,
+                    SceneKind::Character => icons::USER,
                 };
                 let text = s
                     .segments

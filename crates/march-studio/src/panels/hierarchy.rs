@@ -389,9 +389,9 @@ fn group_ui(
         if let (Some(new), Some((noun, _))) = (new, &group.new)
             && st.filter.trim().is_empty()
         {
-            // Wraps in narrow panels; each part keeps to one line, cut
-            // with an ellipsis when even that does not fit.
-            ui.horizontal_wrapped(|ui| {
+            // Two lines, each cut with an ellipsis in narrow panels (the
+            // same height at every width, so rows below never jump).
+            ui.horizontal(|ui| {
                 ui.add_space(30.0);
                 ui.add(
                     egui::Label::new(
@@ -400,8 +400,18 @@ fn group_ui(
                     )
                     .truncate(),
                 );
+            });
+            ui.horizontal(|ui| {
+                ui.add_space(30.0);
+                let text = format!("{} New {noun}", icons::PLUS);
+                let colour = ui.visuals().hyperlink_color;
                 let link = ui
-                    .add(egui::Link::new(format!("{} New {noun}", icons::PLUS)))
+                    .add(
+                        egui::Label::new(RichText::new(&text).color(colour))
+                            .truncate()
+                            .sense(egui::Sense::click()),
+                    )
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
                     .on_hover_text(format!("New {noun}"));
                 if link.clicked() {
                     actions.push(new);

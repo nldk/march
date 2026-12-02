@@ -127,6 +127,17 @@ pub(crate) fn spec() -> AssetSpec {
                         vec![],
                     )],
                 ),
+                // Character portraits (156 × 210 like the game's):
+                // `portrait = <name>` → `GFX_<name>` once resolved.
+                group(
+                    "portraits",
+                    "gfx/leaders/{mod_id}",
+                    vec![sprite(
+                        "interface/{mod_id}_portraits.gfx",
+                        "GFX_{name}",
+                        vec![],
+                    )],
+                ),
             ],
         },
         flags: FlagSpec {

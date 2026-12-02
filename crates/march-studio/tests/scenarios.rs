@@ -120,6 +120,14 @@ fn open(root: &Path) -> Harness<'static, Studio> {
     let mut h = harness(s);
     h.run_steps(3);
     assert_eq!(h.state().screen(), Screen::Project);
+    // The game map loads in the background and then lists its countries
+    // and states in the Hierarchy, moving the rows below: wait for it so
+    // clicks land where the last frame put their targets.
+    step_until(&mut h, 60, |s| {
+        s.project()
+            .is_none_or(|p| !p.map_panel().view().is_loading())
+    });
+    h.run_steps(2);
     h
 }
 
@@ -567,6 +575,76 @@ fn spirit_add_modifier_save_build() {
     assert_eq!(trimmed(added), ["stability_factor = 0.05"]);
 }
 
+/// The spirit editor (opened like from the Hierarchy): rename in the
+/// preview, change a modifier's value in place, remove another; save,
+/// build: the ideas file and the localisation change, nothing else.
+#[test]
+fn spirit_editor_name_value_save_build() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = examples_project(tmp.path());
+    let before = build(&root);
+    let original = std::fs::read_to_string(root.join("src/spirits.march")).unwrap();
+    let spirit = decl("src/spirits.march", &[("spirit", "WarEconomy")]);
+    let mut h = open(&root);
+    h.state_mut().queue(Action::OpenDecl(spirit.clone()));
+    h.run_steps(6);
+    assert_eq!(project(&h).selection, Selection::Decl(spirit));
+    h.get_by_label("War Economy").click();
+    h.run_steps(3);
+    h.event(Event::Text("Total War".into()));
+    h.step();
+    h.key_press(Key::Enter);
+    h.run_steps(3);
+    // The value as the game shows it; the editor shows the source.
+    h.get_by_label("+10%").click();
+    h.run_steps(3);
+    h.event(Event::Text("15%".into()));
+    h.step();
+    h.key_press(Key::Enter);
+    h.run_steps(3);
+    h.get_by_label("Remove Daily political power").click();
+    h.run_steps(3);
+    let edited = text_of(&h, "src/spirits.march");
+    let expected = original
+        .replacen("name = \"War Economy\"", "name = \"Total War\"", 1)
+        .replacen(
+            "        productionSpeedIndustrialComplex = 10%\n        politicalPowerGain = 0.1\n",
+            "        productionSpeedIndustrialComplex = 15%\n",
+            1,
+        );
+    assert_eq!(edited, expected, "only the edited parts change");
+    save(&mut h);
+    let after = build(&root);
+    let diff = output_diff(&before, &after);
+    let files: Vec<&String> = diff.keys().collect();
+    assert_eq!(files.len(), 2, "{files:#?}");
+    let ideas = diff
+        .iter()
+        .find(|(f, _)| f.starts_with("common/ideas/"))
+        .unwrap()
+        .1;
+    assert_eq!(
+        trimmed(&ideas.0),
+        [
+            "production_speed_industrial_complex_factor = 0.1",
+            "political_power_gain = 0.1"
+        ]
+    );
+    assert_eq!(
+        trimmed(&ideas.1),
+        ["production_speed_industrial_complex_factor = 0.15"]
+    );
+    let loc = diff
+        .iter()
+        .find(|(f, _)| f.starts_with("localisation/"))
+        .unwrap()
+        .1;
+    assert!(
+        trimmed(&loc.1).iter().any(|l| l.contains("Total War")),
+        "{loc:#?}"
+    );
+}
+
 /// Changes `time` of Industry to 35 days through the Inspector.
 fn edit_industry_time(h: &mut Harness<'_, Studio>) {
     let industry = decl(
@@ -668,13 +746,16 @@ fn hierarchy_lists_nested_declarations_and_roles() {
     h.get_by_label("Fortify");
     assert!(h.query_by_label("Factories").is_none());
     // "Open" on a focus opens its tree with the focus selected.
-    h.get_by_label("Fortify").click_secondary();
-    h.run_steps(2);
-    h.get_by_label(&format!(
-        "{}  Open",
-        march_studio_ui::icons::ARROW_SQUARE_OUT
-    ))
-    .click();
+    // A check finishing in between can close the menu: retry the click.
+    let open = format!("{}  Open", march_studio_ui::icons::ARROW_SQUARE_OUT);
+    for _ in 0..5 {
+        h.get_by_label("Fortify").click_secondary();
+        h.run_steps(2);
+        if h.query_by_label(&open).is_some() {
+            break;
+        }
+    }
+    h.get_by_label(&open).click();
     h.run_steps(4);
     let fortify = decl(
         "src/tree.march",
@@ -814,5 +895,38 @@ fn decision_category_open_new_decision_reorder() {
         text.find("decision GovernmentCrisis").unwrap()
             < text.find("decision ReformCabinet").unwrap(),
         "{text}"
+    );
+}
+
+/// Character: open the character editor, give the character a navy leader
+/// role with its switch, save, build.
+#[test]
+fn character_role_toggle_save_build() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = examples_project(tmp.path());
+    let before = build(&root);
+    let file = "src/characters.march";
+    let leopold = decl(file, &[("character", "LeopoldIII")]);
+
+    let mut h = open(&root);
+    h.state_mut().queue(Action::OpenDecl(leopold.clone()));
+    h.run_steps(6);
+    assert!(project(&h).views().character_view(&leopold).is_some());
+    h.get_by_role_and_label(egui::accesskit::Role::Switch, "Navy leader")
+        .click_accesskit();
+    h.run_steps(4);
+    let edited = text_of(&h, file);
+    assert!(edited.contains("    navyLeader {"), "{edited}");
+    save(&mut h);
+
+    let after = build(&root);
+    let diff = output_diff(&before, &after);
+    let files: Vec<&String> = diff.keys().collect();
+    assert_eq!(files.len(), 1, "{files:#?}");
+    let (out, (_, added)) = diff.iter().next().unwrap();
+    assert!(out.starts_with("common/characters/"), "{out}");
+    assert!(
+        trimmed(added).iter().any(|l| l.starts_with("navy_leader")),
+        "{added:#?}"
     );
 }

@@ -4,7 +4,11 @@
 //! midsection from y = 121; the bottom window from y = 221 with the picture
 //! at 5,5 and the options grid at 215,−1 with 300 × 47 slots). Focus hints
 //! follow `interface/nationalfocusview.gui` (`focus_spacing` 96 × 130,
-//! `national_focus_item` 165 × 128; goal icons are 100 × 88). Game art is
+//! `national_focus_item` 165 × 128; goal icons are 100 × 88). The spirit
+//! tooltip uses the tooltip text colours of `interface/core.gfx`
+//! (`textcolors`: G 0,159,3; R 255,50,50; Y 255,189,0; H 255,189,0;
+//! L 195,176,145) and idea icons of 60 × 68 (`gfx/interface/ideas/*.dds`,
+//! sprites `GFX_idea_<picture>` in `interface/ideas.gfx`). Game art is
 //! named, never shipped: tools load it from the user's install. The
 //! decisions panel follows `interface/countrydecisionview.gui`
 //! (`countrydecisionview` 550 wide with the grid at 14,45; the
@@ -17,8 +21,9 @@
 use crate::game::{child, files, read_text, scalar, script};
 use march_diagnostics::FileId;
 use march_gamepack::visuals::{
-    DecisionPanelTemplate, EventWindowTemplate, FocusBoxHints, FontRole, GameCategory,
-    GameDecision, Rect, SpritePiece, TextAlign, TextStyle, Visuals,
+    CharacterCardTemplate, DecisionPanelTemplate, EventWindowTemplate, FocusBoxHints, FontRole,
+    GameCategory, GameDecision, Rect, RoleCard, RoleKind, SpritePiece, TextAlign, TextStyle,
+    TooltipTemplate, Visuals,
 };
 use march_pdx::{PdxNode, PdxValue};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -175,20 +180,107 @@ fn decision_panel() -> DecisionPanelTemplate {
     }
 }
 
+/// The idea tooltip (what the game shows over a national spirit), drawn
+/// on the game's dark tooltip tile.
+fn spirit_tooltip() -> TooltipTemplate {
+    TooltipTemplate {
+        width: 380.0,
+        frame: None,
+        construct: "spirit".into(),
+        name_field: "name".into(),
+        desc_field: "desc".into(),
+        icon_field: "picture".into(),
+        modifiers_block: "modifiers".into(),
+        extra_blocks: vec![
+            "researchBonus".into(),
+            "equipmentBonus".into(),
+            "targetedModifier".into(),
+        ],
+        icon_prefix: "GFX_idea_".into(),
+        icon_dir: Some("ideas".into()),
+        icon_size: [60.0, 68.0],
+        padding: 12.0,
+        title_size: 17.0,
+        body_size: 14.0,
+        kind_label: "National spirit".into(),
+        fill: [24, 25, 23, 246],
+        border: [92, 88, 72, 255],
+        // `H` (header) for the name, `W` for lines, `L` for the description.
+        title_color: [255, 189, 0, 255],
+        text_color: [255, 255, 255, 255],
+        desc_color: [195, 176, 145, 255],
+        good: [0, 159, 3, 255],
+        bad: [255, 50, 50, 255],
+        neutral: [255, 189, 0, 255],
+    }
+}
+
+/// A character as the politics and leader views show it: the large
+/// portrait (`gfx/leaders/*`, 156 × 210) beside the name, then the roles
+/// with their key values and traits. Fields and roles as in
+/// `packs/hoi4/lib/character.march`; mod portraits go in `icons/portraits/`
+/// (the `portraits` icon group, see `assets.rs`).
+fn character_card() -> CharacterCardTemplate {
+    let role = |keyword: &str, label: &str, kind: RoleKind, summary: &[&str]| RoleCard {
+        keyword: keyword.into(),
+        label: label.into(),
+        kind,
+        summary: summary.iter().map(|s| (*s).to_owned()).collect(),
+        traits_field: Some("traits".into()),
+    };
+    let skills = ["skill", "attack", "defense", "planning", "logistics"];
+    CharacterCardTemplate {
+        width: 520.0,
+        height: 234.0,
+        portrait: [156.0, 210.0],
+        construct: "character".into(),
+        name_field: "name".into(),
+        portrait_field: "portrait".into(),
+        portrait_icons: Some("portraits".into()),
+        roles: vec![
+            role(
+                "countryLeader",
+                "Country leader",
+                RoleKind::Leader,
+                &["ideology"],
+            ),
+            role("advisor", "Advisor", RoleKind::Advisor, &["slot", "cost"]),
+            role("corpsCommander", "Corps commander", RoleKind::Army, &skills),
+            role("fieldMarshal", "Field marshal", RoleKind::Army, &skills),
+            role(
+                "navyLeader",
+                "Navy leader",
+                RoleKind::Navy,
+                &["skill", "attack", "defense", "maneuvering", "coordination"],
+            ),
+        ],
+        // The dark olive panels and brass trim of the 1.20 politics view.
+        paper: [39, 38, 31, 255],
+        ink: [229, 220, 194, 255],
+        border: [176, 146, 84, 255],
+        chip: [64, 61, 46, 255],
+    }
+}
+
 const FOCUS: FocusBoxHints = FocusBoxHints {
     spacing: (96.0, 130.0),
     item_size: (165.0, 128.0),
     icon_size: (100.0, 88.0),
 };
 
-/// Fields whose values are sprites written without the `GFX_` prefix.
-fn is_sprite_field(construct: &str, field: &str) -> bool {
-    matches!((construct, field), ("event", "picture") | ("focus", "icon"))
+/// The prefix the game puts before the values of a sprite field (a value
+/// starting with `GFX_` is used as it is).
+fn sprite_prefix(construct: &str, field: &str) -> Option<&'static str> {
+    match (construct, field) {
+        ("event", "picture") | ("focus", "icon") | ("character", "portrait") => Some("GFX_"),
+        ("spirit", "picture") => Some("GFX_idea_"),
+        _ => decision_prefix(construct, field),
+    }
 }
 
-/// Fields whose values are sprites written without a longer prefix: the
-/// game's own `GFX_decision_<icon>` naming (MARCH writes the same values).
-fn sprite_prefix(construct: &str, field: &str) -> Option<&'static str> {
+/// The game's own `GFX_decision_<icon>` naming for decision art (MARCH
+/// writes the same values).
+fn decision_prefix(construct: &str, field: &str) -> Option<&'static str> {
     match (construct, field) {
         ("decision", "icon") => Some("GFX_decision_"),
         ("decisionCategory", "icon") => Some("GFX_decision_category_"),
@@ -197,11 +289,13 @@ fn sprite_prefix(construct: &str, field: &str) -> Option<&'static str> {
     }
 }
 
-/// Folder below `gfx/` holding the textures offered for a sprite field.
+/// Folder holding the textures offered for a sprite field.
 fn catalog_folder(construct: &str, field: &str) -> Option<&'static str> {
     match (construct, field) {
         ("event", "picture") => Some("gfx/event_pictures/"),
         ("focus", "icon") => Some("gfx/interface/goals/"),
+        ("spirit", "picture") => Some("gfx/interface/ideas/"),
+        ("character", "portrait") => Some("gfx/leaders/"),
         _ => None,
     }
 }
@@ -213,8 +307,9 @@ fn str_value(v: &PdxValue) -> Option<&str> {
     }
 }
 
-/// `name`s of `spriteType` blocks whose texture lies below `folder`.
-fn collect(nodes: &[PdxNode], folder: &str, out: &mut BTreeSet<String>) {
+/// `name`s of `spriteType` blocks whose texture lies below `folder` and
+/// whose name starts with `prefix`, without the prefix.
+fn collect(nodes: &[PdxNode], folder: &str, prefix: &str, out: &mut BTreeSet<String>) {
     for node in nodes {
         let PdxValue::Block(children) = &node.value else {
             continue;
@@ -228,12 +323,14 @@ fn collect(nodes: &[PdxNode], folder: &str, out: &mut BTreeSet<String>) {
             };
             if let (Some(name), Some(texture)) = (get("name"), get("texturefile")) {
                 let texture = texture.replace('\\', "/").to_ascii_lowercase();
-                if texture.starts_with(folder) {
-                    out.insert(name.strip_prefix("GFX_").unwrap_or(name).to_owned());
+                if texture.starts_with(folder)
+                    && let Some(value) = name.strip_prefix(prefix)
+                {
+                    out.insert(value.to_owned());
                 }
             }
         } else {
-            collect(children, folder, out);
+            collect(children, folder, prefix, out);
         }
     }
 }
@@ -261,16 +358,22 @@ impl Visuals for Hoi4Visuals {
         game_category(install?, id)
     }
 
+    fn spirit_tooltip(&self) -> Option<&TooltipTemplate> {
+        static T: OnceLock<TooltipTemplate> = OnceLock::new();
+        Some(T.get_or_init(spirit_tooltip))
+    }
+
+    fn character_card(&self) -> Option<&CharacterCardTemplate> {
+        static T: OnceLock<CharacterCardTemplate> = OnceLock::new();
+        Some(T.get_or_init(character_card))
+    }
+
     fn sprite_name(&self, construct: &str, field: &str, value: &str) -> String {
-        if let Some(prefix) = sprite_prefix(construct, field)
-            && !value.is_empty()
-            && !value.starts_with("GFX_")
-        {
-            format!("{prefix}{value}")
-        } else if is_sprite_field(construct, field) && !value.starts_with("GFX_") {
-            format!("GFX_{value}")
-        } else {
-            value.to_owned()
+        match sprite_prefix(construct, field) {
+            Some(prefix) if !value.is_empty() && !value.starts_with("GFX_") => {
+                format!("{prefix}{value}")
+            }
+            _ => value.to_owned(),
         }
     }
 
@@ -299,16 +402,22 @@ impl Visuals for Hoi4Visuals {
     }
 
     fn sprite_catalog(&self, construct: &str, field: &str, install: Option<&Path>) -> Vec<String> {
-        if let Some(prefix) = sprite_prefix(construct, field) {
+        if let Some(prefix) = decision_prefix(construct, field) {
             return install.map_or_else(Vec::new, |i| prefixed_sprites(i, prefix));
         }
-        let (Some(folder), Some(install)) = (catalog_folder(construct, field), install) else {
+        let (Some(folder), Some(prefix), Some(install)) = (
+            catalog_folder(construct, field),
+            sprite_prefix(construct, field),
+            install,
+        ) else {
             return Vec::new();
         };
         let Ok(dir) = std::fs::read_dir(install.join("interface")) else {
             return Vec::new();
         };
         let mut out = BTreeSet::new();
+        // Portraits: the large ones (each has a `_small` twin for lists).
+        let small = (construct, field) == ("character", "portrait");
         for entry in dir.flatten() {
             let path = entry.path();
             if path.extension().is_none_or(|e| e != "gfx") {
@@ -319,7 +428,10 @@ impl Visuals for Hoi4Visuals {
             };
             let text = String::from_utf8_lossy(&bytes);
             let (nodes, _) = march_pdx::reader::read_script(&text, FileId(0));
-            collect(&nodes, folder, &mut out);
+            collect(&nodes, folder, prefix, &mut out);
+        }
+        if small {
+            out.retain(|n| !n.ends_with("_small"));
         }
         out.into_iter().collect()
     }
@@ -337,19 +449,17 @@ fn prefixed_sprites(install: &Path, prefix: &str) -> Vec<String> {
     // e.g. `GFX_decision_AI_item_bg`, does not).
     let mut names = BTreeSet::new();
     for path in files(&install.join("interface"), "gfx") {
-        collect(&script(&path), "gfx/interface/decisions/", &mut names);
+        collect(
+            &script(&path),
+            "gfx/interface/decisions/",
+            prefix,
+            &mut names,
+        );
     }
-    let bare = |p: &str| p.strip_prefix("GFX_").unwrap_or(p).to_owned();
-    let (prefix, longer) = (
-        bare(prefix),
-        longer.into_iter().map(bare).collect::<Vec<_>>(),
-    );
+    let longer: Vec<&str> = longer.iter().map(|l| &l[prefix.len()..]).collect();
     names
-        .iter()
-        .filter(|n| !longer.iter().any(|l| n.starts_with(l.as_str())))
-        .filter_map(|n| n.strip_prefix(prefix.as_str()))
-        .filter(|rest| !rest.is_empty())
-        .map(str::to_owned)
+        .into_iter()
+        .filter(|n| !n.is_empty() && !longer.iter().any(|l| n.starts_with(l)))
         .collect()
 }
 

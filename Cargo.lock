@@ -2471,11 +2471,13 @@ dependencies = [
  "march-pdx",
  "march-preview",
  "march-project",
+ "march-studio-character",
  "march-studio-decision",
  "march-studio-event",
  "march-studio-focus",
  "march-studio-inspector",
  "march-studio-map",
+ "march-studio-spirit",
  "march-studio-ui",
  "march-syntax",
  "semver",
@@ -2491,14 +2493,22 @@ name = "march-studio-character"
 version = "0.1.0"
 dependencies = [
  "egui",
+ "egui_kittest",
+ "image",
+ "march-build",
  "march-diagnostics",
+ "march-driver",
  "march-edit",
  "march-gamepack",
+ "march-hoi4",
  "march-ir",
+ "march-project",
  "march-sema",
+ "march-studio-event",
  "march-studio-inspector",
  "march-studio-ui",
  "march-syntax",
+ "tempfile",
 ]
 
 [[package]]
@@ -2613,15 +2623,23 @@ dependencies = [
 name = "march-studio-spirit"
 version = "0.1.0"
 dependencies = [
+ "ddsfile",
  "egui",
+ "egui_kittest",
+ "image",
+ "march-build",
  "march-diagnostics",
+ "march-driver",
  "march-edit",
  "march-gamepack",
+ "march-hoi4",
  "march-ir",
+ "march-pdx",
  "march-sema",
  "march-studio-inspector",
  "march-studio-ui",
  "march-syntax",
+ "tempfile",
 ]
 
 [[package]]

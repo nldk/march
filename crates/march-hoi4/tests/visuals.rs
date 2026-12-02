@@ -193,9 +193,81 @@ fn real_install_lists_event_pictures() {
     assert!(pics.contains(&"report_event_generic_read_write".to_owned()));
 }
 
-/// Fields and children of a construct in `lib/<file>`.
+/// The character card follows the game's large portraits (156 × 210,
+/// `gfx/leaders/*`) and names the character construct's fields and roles.
+#[test]
+fn hoi4_character_card_template() {
+    let pack = Hoi4Pack::bundled().unwrap();
+    let v = pack.visuals().unwrap();
+    let t = v.character_card().expect("character card");
+    assert_eq!(t.construct, "character");
+    assert_eq!(t.portrait, [156.0, 210.0]);
+    assert_eq!(
+        (t.name_field.as_str(), t.portrait_field.as_str()),
+        ("name", "portrait")
+    );
+    assert_eq!(t.portrait_icons.as_deref(), Some("portraits"));
+    let roles: Vec<&str> = t.roles.iter().map(|r| r.keyword.as_str()).collect();
+    assert_eq!(
+        roles,
+        [
+            "countryLeader",
+            "advisor",
+            "corpsCommander",
+            "fieldMarshal",
+            "navyLeader"
+        ]
+    );
+    assert!(
+        t.roles
+            .iter()
+            .all(|r| r.traits_field.as_deref() == Some("traits"))
+    );
+    assert_eq!(
+        v.sprite_name("character", "portrait", "portrait_BEL_x"),
+        "GFX_portrait_BEL_x"
+    );
+    // Every role and field the card names exists in the pack's character
+    // construct (packs/hoi4/lib/character.march).
+    let lib = fs::read_to_string(pack.lib_dir().join("character.march")).unwrap();
+    for r in &t.roles {
+        assert!(
+            lib.contains(&format!("construct {} {{", r.keyword)),
+            "{}",
+            r.keyword
+        );
+        for f in &r.summary {
+            assert!(lib.contains(&format!("field {f}:")), "{f}");
+        }
+    }
+}
+
+#[test]
+fn hoi4_portrait_catalog_lists_large_leader_portraits() {
+    let tmp = tempfile::tempdir().unwrap();
+    let interface = tmp.path().join("interface");
+    fs::create_dir_all(&interface).unwrap();
+    fs::write(
+        interface.join("_leader_portraits.gfx"),
+        "spriteTypes = {\n\
+         spriteType = { name = GFX_portrait_BEL_a texturefile = \"gfx/leaders/BEL/a.dds\" }\n\
+         spriteType = { name = GFX_portrait_BEL_a_small texturefile = \"gfx/leaders/BEL/a_small.dds\" }\n\
+         spriteType = { name = \"GFX_idea_x\" texturefile = \"gfx/interface/ideas/x.dds\" }\n\
+         spriteType = { name = GFX_portrait_unknown texturefile = \"gfx/leaders/leader_unknown.dds\" }\n}\n",
+    )
+    .unwrap();
+    let pack = Hoi4Pack::bundled().unwrap();
+    assert_eq!(
+        pack.visuals()
+            .unwrap()
+            .sprite_catalog("character", "portrait", Some(tmp.path())),
+        ["portrait_BEL_a", "portrait_unknown"]
+    );
+}
+
+/// Fields, clauses, blocks and children of the bundled construct `keyword` in `file`.
 fn construct_items(file: &str, keyword: &str) -> Vec<String> {
-    let path = Hoi4Pack::bundled_root().join("lib").join(file);
+    let path = Hoi4Pack::bundled_root().join(file);
     let text = fs::read_to_string(path).unwrap();
     let (parsed, diags) = march_syntax::parse(FileId(0), &text);
     assert!(diags.is_empty(), "{diags:?}");
@@ -209,13 +281,84 @@ fn construct_items(file: &str, keyword: &str) -> Vec<String> {
         }
         for e in c.entries {
             match e.kind {
-                SchemaEntryKind::Field { name, .. } => out.push(name.text),
+                SchemaEntryKind::Field { name, .. }
+                | SchemaEntryKind::Clause { name, .. }
+                | SchemaEntryKind::Block { name, .. } => out.push(name.text),
                 SchemaEntryKind::Child { keyword, .. } => out.push(keyword.text),
                 _ => {}
             }
         }
     }
     out
+}
+
+/// The spirit tooltip: the game's tooltip text colours (1.20
+/// `interface/core.gfx` `textcolors`: G 0,159,3; R 255,50,50; Y 255,189,0)
+/// and idea icons of 60 × 68 (`gfx/interface/ideas/*.dds`).
+#[test]
+fn hoi4_spirit_tooltip_is_sane() {
+    let pack = Hoi4Pack::bundled().unwrap();
+    let v = pack.visuals().unwrap();
+    let t = v.spirit_tooltip().expect("spirit tooltip template");
+    assert_eq!(t.construct, "spirit");
+    assert_eq!(t.good, [0, 159, 3, 255]);
+    assert_eq!(t.bad, [255, 50, 50, 255]);
+    assert_eq!(t.neutral, [255, 189, 0, 255]);
+    assert_eq!(t.icon_size, [60.0, 68.0]);
+    assert_eq!(t.icon_prefix, "GFX_idea_");
+    assert_eq!(t.icon_dir.as_deref(), Some("ideas"));
+    assert!(t.width > t.icon_size[0] * 3.0);
+    assert!(t.title_size > t.body_size);
+    let items = construct_items("lib/spirit.march", "spirit");
+    for name in [
+        &t.name_field,
+        &t.desc_field,
+        &t.icon_field,
+        &t.modifiers_block,
+    ] {
+        assert!(items.contains(name), "`{name}` not in {items:?}");
+    }
+    // Spirit pictures are `GFX_idea_<picture>`, as the game looks them up.
+    assert_eq!(
+        v.sprite_name("spirit", "picture", "generic_production_bonus"),
+        "GFX_idea_generic_production_bonus"
+    );
+    assert_eq!(v.sprite_name("spirit", "picture", "GFX_x"), "GFX_x");
+}
+
+#[test]
+fn hoi4_idea_catalog_reads_gfx_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    let interface = tmp.path().join("interface");
+    fs::create_dir_all(&interface).unwrap();
+    fs::write(
+        interface.join("ideas.gfx"),
+        r#"spriteTypes = {
+    spriteType = {
+        name = "GFX_idea_generic_production_bonus"
+        texturefile = "gfx/interface/ideas/generic_production_bonus.dds"
+    }
+    spriteType = {
+        name = "GFX_idea_FRA_strikes"
+        texturefile = "gfx/interface/ideas/FRA_factory_strikes.dds"
+    }
+    spriteType = {
+        name = "GFX_idea_slot_bg"
+        texturefile = "gfx/interface/idea_slot.dds"
+    }
+}
+"#,
+    )
+    .unwrap();
+    let pack = Hoi4Pack::bundled().unwrap();
+    let v = pack.visuals().unwrap();
+    assert_eq!(
+        v.sprite_catalog("spirit", "picture", Some(tmp.path())),
+        vec![
+            "FRA_strikes".to_owned(),
+            "generic_production_bonus".to_owned()
+        ]
+    );
 }
 
 #[test]
@@ -252,8 +395,8 @@ fn hoi4_decision_panel_follows_the_game_layout() {
         let s = s.as_deref().expect("HOI4 names its art");
         assert!(s.starts_with("GFX_"), "{s}");
     }
-    let category = construct_items("decision.march", &t.category_construct);
-    let decision = construct_items("decision.march", &t.decision_construct);
+    let category = construct_items("lib/decision.march", &t.category_construct);
+    let decision = construct_items("lib/decision.march", &t.decision_construct);
     assert!(category.contains(&t.decision_construct), "{category:?}");
     for f in [
         &t.name_field,

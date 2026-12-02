@@ -118,6 +118,24 @@ mod's event pictures. Next to it:
   effects and its conditions are edited below.
 - **Fired by** — every place that fires this event, with a link to it.
 
+## Editing a national spirit
+
+Double-click a spirit. The editor draws it like the game's tooltip: its
+icon, name and description, then one line per modifier, the value green
+when it helps the country and red when it hurts, as the game colours it
+(more consumer goods or a longer training time are red). Click the name,
+the description or a value to type over it; hover a modifier for ✕ to
+remove it; **+ Add modifier** opens the grouped, searchable modifier list.
+Click the icon to pick another: the game's idea icons, or your own PNGs in
+`icons/ideas/` (`icons/ideas/war.png` is the icon `war`). Next to it:
+
+- **Spirit** — the country it is for, hidden.
+- **Modifiers** — the same rows as in the Inspector.
+- **Conditions** — allowed, active while, shown while, removed when.
+- **Effects** — when added, when removed.
+- **Used by** — every focus, decision and event that adds, removes or
+  checks the spirit, with a link to it.
+
 ## Conditions and effects as rows
 
 Every condition and effect list (a reward, an option, `available`, `when`)
@@ -141,6 +159,28 @@ modifiers as rows (**+ Add modifier**), conditions and on-add/on-remove
 effects; decision categories list their decisions; characters list their
 roles (country leader, advisor, corps commander, …), each expandable in
 the Inspector and in the Hierarchy.
+
+### The character editor
+
+Double-click a character (or one of its roles) to open it as a card like
+the game shows it: the portrait, the name, each role with its key values
+(ideology; slot and cost; skills) and traits. Click the name to rename,
+click a role to select it for the Inspector.
+
+- **Portrait**: click it to choose one of the game's portraits (search by
+  name), or drop a PNG anywhere on the editor (or give its path in the
+  picker): it is copied to `icons/portraits/` and referenced by its file
+  name (`portrait = leopold`); the build turns it into a sprite. A missing
+  portrait shows a placeholder.
+- **Roles** are switches: turning one on adds it with the values it needs,
+  off removes it. Each role's settings (ideology, slot, cost, skills, AI
+  weight) and **traits** sit under its switch; **+ Add trait** only offers
+  traits that role can have (a navy trait is never offered to a general),
+  your own trait declarations first.
+- **At game start**: recruited by its country when a new game starts, and
+  party leader at start (needs a country and a country leader role).
+- **Recruited by and used in** lists every effect and condition naming the
+  character, each a link to it.
 
 ## Saving
 
