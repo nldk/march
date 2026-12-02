@@ -5,6 +5,7 @@ pub mod catalog;
 pub mod conds;
 pub mod edit;
 pub mod lexicon;
+pub mod pick;
 pub mod rows;
 pub mod source;
 pub mod text;

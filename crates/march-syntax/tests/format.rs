@@ -106,6 +106,21 @@ fn comments_inside_expressions_move_before_the_statement() {
     );
 }
 
+/// A one-line `/* … */` right after a value stays after it (names the map
+/// picker writes: `State(6) /* Flanders */`); one-line blocks stay so.
+#[test]
+fn block_comments_after_values_stay_inline() {
+    check(
+        "effect f() {\n    transferState(State(6)   /* Flanders */)\n    g(a /* x */, [State(6) /* Flanders */, State(34) /* Wallonia */])\n    if (owns(State(6) /* Flanders */) && x) { give(BEL /* Belgium */) }\n    capital = State(6) /* Flanders */\n}\n",
+        "effect f() {\n    transferState(State(6) /* Flanders */)\n    g(a /* x */, [State(6) /* Flanders */, State(34) /* Wallonia */])\n    if (owns(State(6) /* Flanders */) && x) { give(BEL /* Belgium */) }\n    capital = State(6) /* Flanders */\n}\n",
+    );
+    // Before a value, or spanning lines: moved before the statement.
+    check(
+        "effect f() {\n    g(/* who */ a)\n    h(a /* one\n    two */)\n}\n",
+        "effect f() {\n    /* who */\n    g(a)\n    /* one\n    two */\n    h(a)\n}\n",
+    );
+}
+
 #[test]
 fn comments_between_attributes_and_item() {
     check(

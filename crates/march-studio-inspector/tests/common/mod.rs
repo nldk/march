@@ -7,6 +7,9 @@ use march_gamepack::GamePack;
 use march_gamepack::data::PackData;
 use march_studio_inspector::InspectorEnv;
 use march_studio_inspector::model::source::Schemas;
+use march_studio_ui::PickRequest;
+use march_studio_ui::map_highlight::{FilterPreview, Highlight};
+use march_studio_ui::pick::PickNames;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
@@ -59,6 +62,24 @@ pub struct FakeEnv {
     pub selection: Option<DeclPath>,
     pub refs: HashMap<String, Vec<String>>,
     pub diagnostics: Vec<Diagnostic>,
+    /// Map picker requests made.
+    pub picks: Vec<PickRequest>,
+    pub names: Arc<PickNames>,
+    /// Filter previews offered (all files, any range).
+    pub previews: Vec<FilterPreview>,
+    /// Highlights asked for (`true`: show on the map).
+    pub highlights: Vec<(Highlight, bool)>,
+}
+
+/// Names of a few Benelux states, provinces and countries.
+pub fn benelux_names() -> PickNames {
+    let mut n = PickNames::default();
+    n.states.insert(6, "Flanders".into());
+    n.states.insert(34, "Wallonia".into());
+    n.provinces.insert(6555, "Brabant, province 6555".into());
+    n.countries.insert("BEL".into(), "Belgium".into());
+    n.countries.insert("HOL".into(), "Holland".into());
+    n
 }
 
 impl FakeEnv {
@@ -71,6 +92,10 @@ impl FakeEnv {
             selection: None,
             refs: HashMap::new(),
             diagnostics: Vec::new(),
+            picks: Vec::new(),
+            names: Arc::new(benelux_names()),
+            previews: Vec::new(),
+            highlights: Vec::new(),
         }
     }
 }
@@ -121,6 +146,18 @@ impl InspectorEnv for FakeEnv {
     }
     fn diagnostics(&self, _file: &Path) -> Vec<Diagnostic> {
         self.diagnostics.clone()
+    }
+    fn pick(&mut self, req: PickRequest) {
+        self.picks.push(req);
+    }
+    fn pick_names(&self) -> Arc<PickNames> {
+        self.names.clone()
+    }
+    fn filter_previews(&self, _file: &Path, _range: std::ops::Range<u32>) -> Vec<FilterPreview> {
+        self.previews.clone()
+    }
+    fn highlight(&mut self, highlight: Highlight, show: bool) {
+        self.highlights.push((highlight, show));
     }
 }
 
