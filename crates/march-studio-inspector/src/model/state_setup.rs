@@ -939,6 +939,15 @@ fn delete_range(text: &str, m: &[u8], span: &Range<usize>) -> Range<usize> {
 
 /// Text edits (range, replacement) that make the entries in `body` say
 /// `want`, keeping every other byte.
+/// The same value however it is written (`2_000_000`, `2000000`).
+fn same_value(written: &str, wanted: &str) -> bool {
+    if written == wanted {
+        return true;
+    }
+    let num = |s: &str| s.replace('_', "").parse::<f64>().ok();
+    matches!((num(written), num(wanted)), (Some(a), Some(b)) if a == b)
+}
+
 fn reconcile(
     text: &str,
     m: &[u8],
@@ -976,7 +985,7 @@ fn reconcile(
             }
             (Want::Value(Some(v)), Some(e)) => {
                 if let Kind::Assign { value, .. } = &e.kind
-                    && value_text(text, value) != v
+                    && !same_value(value_text(text, value), v)
                 {
                     let vt = value_text(text, value);
                     edits.push((value.start..value.start + vt.len(), v.clone()));
@@ -1057,7 +1066,7 @@ fn reconcile(
             }
         });
     let mut s = String::new();
-    if at == body.end {
+    if !text[..at].ends_with('\n') {
         s.push('\n');
     }
     for i in &inserts {
@@ -1134,7 +1143,14 @@ fn apply_edits(text: &str, mut edits: Vec<(Range<usize>, String)>) -> String {
     let mut out = text.to_owned();
     let mut floor = usize::MAX;
     for (r, s) in edits {
-        // Overlapping edits (should not happen): the later one wins.
+        // Overlapping deletions (two declarations taking the blank line
+        // between them): delete up to the one already done.
+        let r = if r.end > floor && s.is_empty() && r.start < floor {
+            r.start..floor
+        } else {
+            r
+        };
+        // Other overlapping edits (should not happen): the later one wins.
         if r.end > floor {
             continue;
         }
@@ -1426,9 +1442,8 @@ mod tests {
     #[test]
     fn reads_every_field_and_keeps_the_rest() {
         let text = "event A for BEL {\n    title = \"setup State(9) { owner = X }\"\n}\n\n\
-            setup State(6) { // Flanders\n    owner = HOL\n    controller = GER\n    cores += [HOL, LUX /* Luxembourg */]\n    cores -= [BEL]\n    claims += [GER]\n    category = metropolis\n    manpower = 1_200_000\n    buildings {\n        arms_factory = 4\n    }\n    resources { steel = 6; oil = 2.5 }\n    victoryPoints { Province(6446) = 10 }\n    at 1939.1.1 { owner = GER }\n}\n";
-        // The dated block is the language's to parse (track B).
-        parses(&text.replace("    at 1939.1.1 { owner = GER }\n", ""));
+            setup State(6) { // Flanders\n    owner = HOL\n    controller = GER\n    cores += [HOL, LUX /* Luxembourg */]\n    cores -= [BEL]\n    claims += [GER]\n    category = metropolis\n    manpower = 1_200_000\n    buildings {\n        arms_factory = 4\n    }\n    resources { steel = 6; oil = 2 }\n    victoryPoints { Province(6446) = 10 }\n    provinceBuildings Province(6446) { naval_base = 3 }\n    withDlc \"Arms Against Tyranny\" { cores += [FRA] }\n    at 1939.1.1 { owner = GER }\n}\n";
+        parses(text);
         let s = read(text);
         assert_eq!(s.states.len(), 1, "not inside a string");
         let st = &s.states[&6];
@@ -1441,9 +1456,9 @@ mod tests {
         assert_eq!(ch.category.as_deref(), Some("metropolis"));
         assert_eq!(ch.manpower, Some(1_200_000));
         assert_eq!(ch.buildings.get("arms_factory"), Some(&4));
-        assert_eq!(ch.resources.get("oil"), Some(&2.5));
+        assert_eq!(ch.resources.get("oil"), Some(&2.0));
         assert_eq!(ch.victory_points.get(&6446), Some(&10.0));
-        assert_eq!(st.kept, 1, "the dated block");
+        assert_eq!(st.kept, 3, "province buildings, the DLC and the dated block");
         assert_eq!(st.line(text), 5);
         let e = apply(&game(), ch);
         assert_eq!(e.owner.as_deref(), Some("HOL"));
@@ -1482,7 +1497,7 @@ mod tests {
             out,
             "// head\nsetup State(6) {\n    owner = LUX // why\n    cores += [LUX]\n    buildings {\n        arms_factory = 5\n    }\n    at 1939.1.1 { owner = GER }\n}\n// tail\n"
         );
-        parses(&out.replace("    at 1939.1.1 { owner = GER }\n", ""));
+        parses(&out);
     }
 
     #[test]
@@ -1525,6 +1540,34 @@ mod tests {
             out2,
             "setup State(6) { manpower = 7; resources { steel = 9 } }\n"
         );
+    }
+
+    #[test]
+    fn new_field_before_a_closing_brace_at_the_line_start() {
+        let text = "setup State(34) {\n    owner = GER\n}\n";
+        let mut ch = read(text).states[&34].changes.clone();
+        ch.set_building(&game(), "infrastructure", 4);
+        assert_eq!(
+            write(text, 34, Some(ch)),
+            "setup State(34) {\n    owner = GER\n    buildings {\n        infrastructure = 4\n    }\n}\n"
+        );
+    }
+
+    #[test]
+    fn neighbouring_setups_reset_together() {
+        let text = "setup State(34) {\n    owner = GER\n}\n\nsetup State(6) {\n    owner = HOL\n}\n";
+        let setups = read(text);
+        let mut w = Write::default();
+        w.reset(34);
+        w.reset(6);
+        let ops = w.ops(&setups, &|_| Some(text.to_owned()), &|_| None);
+        let mut out = text.to_owned();
+        for op in ops {
+            if let EditOp::ReplaceText { start, end, text, .. } = op {
+                out.replace_range(start as usize..end as usize, &text);
+            }
+        }
+        assert_eq!(out, "");
     }
 
     #[test]

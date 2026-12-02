@@ -212,6 +212,13 @@ fn setup_row(ui: &mut Ui, label: &str, mark: &Mark, add: impl FnOnce(&mut Ui)) -
             egui::FontId::proportional(13.0),
             if changed { pal.text } else { pal.weak },
         );
+        // Named for screen readers and tests: the field, and what the
+        // game has when the mod changed it.
+        let name = match mark {
+            Mark::Changed(game) => format!("{label} (changed; game: {game})"),
+            Mark::Game => label.to_owned(),
+        };
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &name));
         if let Mark::Changed(game) = mark {
             resp.on_hover_text(format!("game: {game}"));
         }
@@ -308,7 +315,7 @@ fn drag_number(ui: &mut Ui, salt: &str, current: f64, speed: f64, whole: bool) -
             .custom_formatter(|n, _| thousands(n.round() as i64))
             .custom_parser(|s| s.replace([',', ' ', '_'], "").parse().ok())
     } else {
-        drag.max_decimals(1)
+        drag.max_decimals(1).custom_formatter(|n, _| number(n))
     };
     let resp = ui.add(drag);
     let editing = resp.dragged() || resp.has_focus();
@@ -808,7 +815,7 @@ fn one_state(ui: &mut Ui, env: &mut dyn InspectorEnv, cx: &mut Cx<'_>) {
                     };
                     let now = start.resources.get(k).copied().unwrap_or(0.0);
                     if setup_row(ui, &readable(k), &m, |ui| {
-                        if let Some(v) = drag_number(ui, &format!("res-{id}-{k}"), now, 0.5, false)
+                        if let Some(v) = drag_number(ui, &format!("res-{id}-{k}"), now, 0.25, true)
                         {
                             cx.edits.push(CardEdit::Resource(k.clone(), v));
                         }

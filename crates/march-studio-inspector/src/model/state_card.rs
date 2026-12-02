@@ -49,7 +49,8 @@ impl CardEdit {
                 let level = now().buildings.get(b).copied().unwrap_or(0) as i64;
                 ch.set_building(game, b, (level + *d as i64).max(0) as u32);
             }
-            CardEdit::Resource(r, v) => ch.set_resource(game, r, v.max(0.0)),
+            // Whole amounts (the language's `resources` map is `Int`).
+            CardEdit::Resource(r, v) => ch.set_resource(game, r, v.max(0.0).round()),
             CardEdit::VictoryPoints(p, v) => ch.set_victory_points(game, *p, v.max(0.0)),
             CardEdit::Reset(f) => ch.reset(f),
             CardEdit::ResetState => *ch = Changes::default(),
