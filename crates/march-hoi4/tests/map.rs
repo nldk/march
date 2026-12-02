@@ -292,6 +292,58 @@ fn missing_bitmap_is_an_error() {
     assert!(march_map::load(source, &install).is_err());
 }
 
+#[test]
+fn state_history_takes_dlc_branches() {
+    // As a player with every DLC sees the start (spec part 4 §2): a DLC
+    // `if` inside a date block transfers the state, its `else` does not
+    // run, a branch for players without a DLC is skipped, and an `if` on
+    // anything but DLC is not evaluated (nor its `else`).
+    let install = fake_install("map-dlc");
+    std::fs::write(
+        install.join("history/states/2-Beta.txt"),
+        "state={ id=2 name=\"STATE_2\" manpower = 50 state_category = city
+	history={
+		owner = BBB
+		add_core_of = BBB
+		1936.1.1 = {
+			IF = {
+				limit = { has_dlc = \"Some Expansion\" }
+				transfer_state_to = AAA
+				add_core_of = AAA
+			}
+			else = { add_claim_by = CCC }
+			if = {
+				limit = { NOT = { has_dlc = \"Other Expansion\" } }
+				add_claim_by = DDD
+			}
+			if = {
+				limit = { OR = { has_dlc = \"A\" has_dlc = \"B\" } }
+				add_claim_by = EEE
+			}
+			if = {
+				limit = { has_war = yes }
+				owner = FFF
+			}
+			else = { add_claim_by = GGG }
+		}
+		1938.10.25 = { IF = { limit = { has_dlc = \"Some Expansion\" } remove_core_of = AAA } }
+	}
+	provinces={ 3 4 } }
+",
+    )
+    .unwrap();
+    let (map, _) = load(&install, &common::temp_dir("map-dlc-cache"));
+    let s = map.state(2).unwrap();
+    assert_eq!(
+        s.owner.as_deref(),
+        Some("AAA"),
+        "transfer_state_to in a DLC branch"
+    );
+    assert_eq!(s.controller, None);
+    assert_eq!(s.cores, vec!["BBB", "AAA"], "1938 is after the start");
+    assert_eq!(s.claims, vec!["EEE"]);
+}
+
 /// Cold and warm load of the installed game's map. Run with
 /// `cargo test --release -p march-hoi4 --test map -- --ignored --nocapture`.
 #[test]

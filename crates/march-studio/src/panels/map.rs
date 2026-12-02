@@ -17,6 +17,7 @@
 //! (`march_studio_army::ArmyLayer`).
 
 use crate::layout::STATE_DIR;
+use crate::panels::map_setup::{self, SetupMode};
 use egui::{Rect, Ui, pos2};
 use march_gamepack::GamePack;
 use march_map::{Map, ProvinceId};
@@ -136,7 +137,7 @@ fn provinces_of(map: &Map, sel: &Selection) -> Vec<ProvinceId> {
 fn is_map_selection(sel: &Selection) -> bool {
     matches!(
         sel,
-        Selection::State(_) | Selection::Province(_) | Selection::Country(_)
+        Selection::State(_) | Selection::States(_) | Selection::Province(_) | Selection::Country(_)
     )
 }
 
@@ -210,6 +211,8 @@ pub struct MapPanel {
     fly: bool,
     /// Fit the camera to this box the next time the map is shown.
     fit_box: Option<Rect>,
+    /// The Setup mode: redrawing the 1936 map (Studio part 4).
+    setup: SetupMode,
 }
 
 impl MapPanel {
@@ -218,6 +221,7 @@ impl MapPanel {
     pub fn new(root: &Path, pack: Arc<dyn GamePack>, install: Option<PathBuf>) -> MapPanel {
         let saved = load_saved(root);
         let mut view = MapView::new();
+        view.set_layers(map_setup::layers());
         if let Some(s) = &saved {
             if let Some(m) = mode_named(&s.mode, s.building) {
                 view.set_mode(m);
@@ -237,6 +241,7 @@ impl MapPanel {
             synced: Selection::None,
             fly: false,
             fit_box: None,
+            setup: SetupMode::new(),
         }
     }
 
@@ -244,6 +249,7 @@ impl MapPanel {
     pub fn set_loaded(&mut self, loaded: Loaded) {
         let (mode, look) = (self.view.mode(), self.view.game_look);
         self.view = MapView::with_loaded(loaded);
+        self.view.set_layers(map_setup::layers());
         self.view.set_mode(mode);
         self.view.game_look = look;
         self.spec = None;
@@ -323,6 +329,29 @@ impl MapPanel {
         self.view.map()
     }
 
+    pub fn setup(&self) -> &SetupMode {
+        &self.setup
+    }
+
+    pub fn setup_mut(&mut self) -> &mut SetupMode {
+        &mut self.setup
+    }
+
+    /// Turns the Setup mode on or off (the toolbar's "Setup" button).
+    pub fn set_setup_mode(&mut self, on: bool) {
+        self.view.set_layer(on.then_some(map_setup::SETUP_LAYER));
+    }
+
+    pub fn setup_mode(&self) -> bool {
+        self.view.layer() == Some(map_setup::SETUP_LAYER)
+    }
+
+    /// Every frame, after [`MapPanel::tick`]: the project's state setups
+    /// on the map and for the Inspector (see `map_setup`).
+    pub fn sync_setup(&mut self, ctx: &egui::Context, ws: &march_edit::Workspace) {
+        self.setup.sync(ctx, ws, &mut self.view);
+    }
+
     /// Every frame, shown or not: starts and polls loading, publishes the
     /// map, saves the mode and camera now and then.
     pub fn tick(&mut self, ctx: &egui::Context) {
@@ -370,6 +399,18 @@ impl MapPanel {
 
     /// Mirrors a selection made elsewhere onto the map.
     fn apply(&mut self, sel: &Selection) {
+        // Several states are drawn as selected (Setup mode).
+        let marked = match sel {
+            Selection::States(states) => self.view.map().map(|m| {
+                states
+                    .iter()
+                    .filter_map(|s| m.state(*s))
+                    .flat_map(|s| s.provinces.iter().copied())
+                    .collect()
+            }),
+            _ => None,
+        };
+        self.view.set_marked(marked);
         match sel {
             Selection::State(s) => self.view.select_state(*s),
             Selection::Province(p) => {
@@ -412,6 +453,7 @@ impl MapPanel {
         let before = self.view.selection().cloned();
         let alt = ui.input(|i| i.modifiers.alt);
         self.view.ui(ui, cx);
+        self.setup.after_ui(ui, cx, &mut self.view);
         let ready = self.view.map().is_some() && self.view.view_rect().is_positive();
         if !ready {
             return;
@@ -449,6 +491,7 @@ impl MapPanel {
                 None if is_map_selection(cx.selection) => Selection::None,
                 None => cx.selection.clone(),
             };
+            self.view.set_marked(None);
             *cx.selection = sel.clone();
             self.synced = sel;
             self.fly = false;

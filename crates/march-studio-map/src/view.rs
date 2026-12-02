@@ -90,6 +90,20 @@ pub struct MapView {
     /// Drawn over the map and given the pointer first (Studio part 4: the
     /// Army counters, the Setup mode's owner brush).
     map_overlay: Option<Box<dyn MapOverlay>>,
+    /// Toggle buttons after the modes in the toolbar (Studio part 4:
+    /// "Setup", "Army"), and the one that is on.
+    layers: Vec<MapLayer>,
+    layer: Option<usize>,
+}
+
+/// A toggle button in the map's toolbar after the modes, for an editing
+/// layer over the map (Studio part 4: "Setup", "Army"). At most one is on;
+/// see [`MapView::layer`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct MapLayer {
+    pub icon: &'static str,
+    pub name: String,
+    pub tip: String,
 }
 
 /// Something drawn over the map that can take the pointer (Studio part 4).
@@ -164,6 +178,8 @@ impl MapView {
             dismissed: false,
             flags: Flags::default(),
             map_overlay: None,
+            layers: Vec::new(),
+            layer: None,
         }
     }
 
@@ -236,6 +252,57 @@ impl MapView {
     /// The overlay set with [`MapView::set_overlay`].
     pub fn overlay_mut(&mut self) -> Option<&mut (dyn MapOverlay + 'static)> {
         self.map_overlay.as_deref_mut()
+    }
+
+    /// The layer buttons shown after the modes in the toolbar.
+    pub fn set_layers(&mut self, layers: Vec<MapLayer>) {
+        if self.layer.is_some_and(|l| l >= layers.len()) {
+            self.layer = None;
+        }
+        self.layers = layers;
+    }
+
+    /// The layer that is on (index into [`MapView::set_layers`]'s list).
+    pub fn layer(&self) -> Option<usize> {
+        self.layer
+    }
+
+    pub fn set_layer(&mut self, layer: Option<usize>) {
+        self.layer = layer.filter(|&l| l < self.layers.len());
+    }
+
+    /// States that replace the loaded map's (a mod's 1936 setup over the
+    /// game's): the political colours, owner borders, country labels, the
+    /// hover card and the legend follow them. `None`: the map as loaded.
+    pub fn set_state_override(&mut self, over: Option<Arc<march_map::StateOverride>>) {
+        let Some(scene) = &mut self.scene else {
+            return;
+        };
+        let before = scene.state_override().cloned();
+        scene.set_state_override(over);
+        let changed = match (&before, scene.state_override()) {
+            (None, None) => false,
+            (Some(a), Some(b)) => !Arc::ptr_eq(a, b),
+            _ => true,
+        };
+        if changed {
+            // Colours and markers are rebuilt on the next frame.
+            self.tables_mode = None;
+            self.overlay = None;
+            if let Some(sel) = &mut self.selection {
+                sel.owner = scene.layered().owner_of(sel.province).map(str::to_owned);
+            }
+        }
+    }
+
+    /// The states set with [`MapView::set_state_override`].
+    pub fn state_override(&self) -> Option<&Arc<march_map::StateOverride>> {
+        self.scene.as_ref()?.state_override()
+    }
+
+    /// A country's flag (`None` until loaded, or without a flag source).
+    pub fn flag(&mut self, ctx: &egui::Context, tag: &str) -> Option<egui::TextureHandle> {
+        self.flags.get(ctx, tag)
     }
 
     /// Where country flags come from (set by [`MapView::load`]; views made
@@ -1174,6 +1241,18 @@ impl MapView {
                                 .font(theme.strong_font(13.0))
                                 .color(p.text),
                         );
+                        if !self.layers.is_empty() {
+                            ui.add_space(2.0);
+                            ui.separator();
+                            for (i, l) in self.layers.iter().enumerate() {
+                                let on = self.layer == Some(i);
+                                if layer_button(ui, l.icon, &l.name, on, &l.tip).clicked() {
+                                    self.layer = if on { None } else { Some(i) };
+                                }
+                            }
+                            ui.add_space(4.0);
+                            ui.separator();
+                        }
                         if let MapMode::Buildings(i) = self.mode {
                             let names = self
                                 .scene
@@ -1423,7 +1502,7 @@ impl MapView {
         // The hovered province's owner's flag.
         let owner = self.scene.as_ref().and_then(|scene| {
             let map = &scene.map;
-            let state = map.state(map.state_of(self.hovered?)?)?;
+            let state = scene.layered().state(map.state_of(self.hovered?)?)?;
             state.owner.clone()
         });
         let flag = owner.and_then(|tag| self.flags.get(ui.ctx(), &tag));
@@ -1517,6 +1596,36 @@ impl MapView {
             });
         });
     }
+}
+
+/// A toolbar toggle with an icon and a name, highlighted while `on`.
+fn layer_button(ui: &mut Ui, icon: &str, name: &str, on: bool, tip: &str) -> egui::Response {
+    let theme = Theme::current(ui.ctx());
+    let p = &theme.palette;
+    let font = theme.strong_font(13.0);
+    let text = ui
+        .painter()
+        .layout_no_wrap(format!("{icon}  {name}"), font, Color32::WHITE);
+    let h = ui.spacing().interact_size.y.max(26.0);
+    let size = vec2(text.size().x + 20.0, h);
+    let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, name));
+    let t = widgets::anim::hover_t(ui, resp.id, resp.hovered());
+    let s = widgets::anim::select_t(ui, resp.id, on);
+    let lerp = widgets::anim::lerp_color;
+    let fill = lerp(lerp(Color32::TRANSPARENT, p.bg_raised, t), p.accent_soft, s);
+    let stroke = lerp(Color32::TRANSPARENT, p.accent.gamma_multiply(0.7), s);
+    ui.painter().rect(
+        rect,
+        theme.radius(),
+        fill,
+        Stroke::new(1.0, stroke),
+        StrokeKind::Inside,
+    );
+    let color = lerp(lerp(p.text_weak, p.text, t), p.accent, s);
+    ui.painter()
+        .galley_with_override_text_color(rect.center() - text.size() / 2.0, text, color);
+    resp.on_hover_text(tip)
 }
 
 /// A country's flag (or, without one, its colour) in a thin dark frame.

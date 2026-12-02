@@ -352,6 +352,73 @@ impl Workspace {
         }
     }
 
+    /// Applies `ops` in order, each to the text the ones before it left, as
+    /// one gesture: one undo step per file it changes (never merged with
+    /// typing). All or nothing: when one op fails, no document changes.
+    /// `AddDecl` without a parent may create a new file; `RenameDecl` is
+    /// not supported here (use [`Workspace::apply`]).
+    pub fn apply_all(&mut self, ops: Vec<EditOp>) -> Result<(), EditError> {
+        // (file, text, created)
+        let mut scratch: Vec<(PathBuf, String, bool)> = Vec::new();
+        for op in &ops {
+            if matches!(op, EditOp::RenameDecl { .. }) {
+                return Err(EditError::Invalid(
+                    "a rename cannot be part of a grouped edit".into(),
+                ));
+            }
+            let file = self.rel(op_file(op));
+            if self.libs.iter().any(|l| l.path == file) {
+                return Err(EditError::Invalid(format!(
+                    "{} belongs to a library and is read-only",
+                    file.display()
+                )));
+            }
+            let slot = match scratch.iter().position(|s| s.0 == file) {
+                Some(i) => i,
+                None => {
+                    let (text, created) = match self.doc_index(&file) {
+                        Some(i) => (self.docs[i].text.clone(), false),
+                        None => match op {
+                            EditOp::AddDecl { parent: None, .. } => {
+                                check_new_path(&file)?;
+                                (String::new(), true)
+                            }
+                            EditOp::ReplaceText { .. } | EditOp::AddDecl { .. } => {
+                                return Err(EditError::Invalid(format!(
+                                    "{} is not open",
+                                    file.display()
+                                )));
+                            }
+                            _ => return Err(EditError::NotFound(op_decl(op).clone())),
+                        },
+                    };
+                    scratch.push((file.clone(), text, created));
+                    scratch.len() - 1
+                }
+            };
+            let text = &scratch[slot].1;
+            let parse = Parse::new(FileId(0), text);
+            let cx = ops::Ctx {
+                file: &file,
+                text,
+                parse: &parse,
+                schemas: &self.schemas,
+            };
+            let new = ops::apply(&cx, op, None)?;
+            scratch[slot].1 = new;
+        }
+        for (file, text, created) in scratch {
+            if created {
+                self.insert_doc(file.clone(), String::new(), None);
+            }
+            let idx = self.doc_index(&file).expect("document exists");
+            if text != self.docs[idx].text {
+                self.commit(idx, text, false);
+            }
+        }
+        Ok(())
+    }
+
     pub fn undo(&mut self, file: &Path) -> bool {
         self.step(file, true)
     }

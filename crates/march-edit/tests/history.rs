@@ -105,3 +105,64 @@ fn undo_is_per_file() {
     assert!(!ws.undo(std::path::Path::new("src/b.march")));
     assert!(ws.can_undo(&main_file()));
 }
+
+#[test]
+fn apply_all_is_one_undo_step() {
+    let (_tmp, mut ws) = single(SRC);
+    // Pure insertions: as typing they would merge with a later edit;
+    // grouped they are one step of their own.
+    ws.apply_all(vec![
+        time("5 days"),
+        EditOp::ReplaceText {
+            file: main_file(),
+            start: 0,
+            end: 0,
+            text: "// one\n".into(),
+        },
+    ])
+    .unwrap();
+    let after = main_text(&ws);
+    assert!(after.starts_with("// one\n"));
+    assert!(after.contains("time = 5 days"));
+    let end = after.len() as u32;
+    ws.apply_all(vec![EditOp::ReplaceText {
+        file: main_file(),
+        start: end,
+        end,
+        text: "// more\n".into(),
+    }])
+    .unwrap();
+    assert!(ws.undo(&main_file()));
+    assert_eq!(main_text(&ws), after, "the second group alone");
+    assert!(ws.undo(&main_file()));
+    assert_eq!(main_text(&ws), SRC, "the first group in one step");
+    assert!(!ws.can_undo(&main_file()));
+}
+
+#[test]
+fn apply_all_is_all_or_nothing() {
+    let (_tmp, mut ws) = single(SRC);
+    let err = ws.apply_all(vec![
+        time("5 days"),
+        EditOp::ReplaceText {
+            file: main_file(),
+            start: 0,
+            end: 100_000,
+            text: String::new(),
+        },
+    ]);
+    assert!(err.is_err());
+    assert_eq!(main_text(&ws), SRC);
+    assert!(!ws.can_undo(&main_file()));
+    // A new file from a grouped edit.
+    ws.apply_all(vec![EditOp::AddDecl {
+        file: "src/more.march".into(),
+        parent: None,
+        text: "event E for BEL {\n    title = \"E\"\n}".into(),
+    }])
+    .unwrap();
+    assert!(
+        ws.document(std::path::Path::new("src/more.march"))
+            .is_some()
+    );
+}
