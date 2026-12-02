@@ -30,6 +30,10 @@ construct decisionCategory for Country {
     // Sprite `GFX_decision_category_<icon>`; a name starting with `GFX_` is
     // used as it is. `icons/decision_categories/x.png` → `x`.
     field icon: Ident = generic
+    // Sprite `GFX_decision_cat_picture_<picture>` shown beside the
+    // description; a name starting with `GFX_` is used as it is. `none`:
+    // no picture.
+    field picture: Ident = none
     // Order in the decisions list; 0 = not written (game default).
     field priority: Int = 0
     // Shown even when none of its decisions is visible.

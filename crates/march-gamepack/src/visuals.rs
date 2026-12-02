@@ -11,7 +11,7 @@
 use std::path::Path;
 
 /// A rectangle in window coordinates.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Rect {
     pub x: f32,
     pub y: f32,
@@ -34,9 +34,10 @@ impl Rect {
 }
 
 /// Which kind of font a text uses; the tool maps it to a font it has.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum FontRole {
     /// The tool's normal UI font.
+    #[default]
     Body,
     /// A heading font (serif).
     Heading,
@@ -44,13 +45,16 @@ pub enum FontRole {
     Typewriter,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum TextAlign {
+    #[default]
     Left,
     Center,
+    /// Right aligned (Studio part 3: costs in the decisions panel).
+    Right,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct TextStyle {
     /// Size in window pixels.
     pub size: f32,
@@ -75,15 +79,104 @@ pub struct TooltipTemplate {
     pub frame: Option<String>,
 }
 
-/// A decision category panel, in game UI pixels (Studio part 3, track 2
-/// extends this additively).
+/// A decision category as the game's decisions panel shows it, in game UI
+/// pixels: the category header (`header` tall), then the description box
+/// (when the category has a description or picture), then one entry per
+/// decision (`entry_height` apart). Rects of the header and the entries are
+/// relative to their own top left; the panel's content starts at
+/// `content.x`/`content.y` inside the frame.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct DecisionPanelTemplate {
+    /// Width of the decision entries.
     pub width: f32,
-    /// Height of one decision entry.
+    /// Height of one decision entry (its slot; the art may be smaller).
     pub entry_height: f32,
-    /// Optional background/frame sprite.
+    /// Background/frame sprite: drawn nine-sliced with `frame_border`.
     pub frame: Option<String>,
+    /// Corner size of the frame sprite, in texture pixels.
+    pub frame_border: f32,
+    /// Where the header and entries start inside the frame; `w` is the
+    /// frame's width, `h` the space below the last entry.
+    pub content: Rect,
+    /// Construct keyword of the category, and of its decisions (children).
+    pub category_construct: String,
+    pub decision_construct: String,
+    /// Fields: shown name, description, icon (both constructs), category
+    /// picture.
+    pub name_field: String,
+    pub desc_field: String,
+    pub icon_field: String,
+    pub picture_field: String,
+    /// Decision fields shown in the entries: political power cost, active
+    /// days, mission days, and whether a mission is good for the player.
+    pub cost_field: String,
+    pub days_field: String,
+    pub mission_field: String,
+    pub good_field: String,
+    /// Height of the category header and its art.
+    pub header_height: f32,
+    pub header_sprite: Option<String>,
+    pub header_art: Rect,
+    pub category_icon: Rect,
+    pub category_name: Rect,
+    pub category_name_style: TextStyle,
+    /// The description box: its art (tiled), the picture, and the text
+    /// with or without a picture. Its height grows with the text (at least
+    /// the picture's height plus `desc_pad`).
+    pub desc_sprite: Option<String>,
+    pub desc_pad: f32,
+    pub desc_picture: Rect,
+    pub desc_text: Rect,
+    pub desc_text_beside_picture: Rect,
+    pub desc_style: TextStyle,
+    /// One decision entry: its art, the icon (centered in `icon`), name,
+    /// cost and timer texts, the timer icon and the select button art.
+    pub entry_sprite: Option<String>,
+    pub entry_art: Rect,
+    pub icon: Rect,
+    pub name: Rect,
+    pub name_style: TextStyle,
+    pub cost: Rect,
+    pub cost_style: TextStyle,
+    /// The political power icon drawn after the cost.
+    pub cost_icon: Option<String>,
+    pub timer_icon: Option<String>,
+    pub timer: Rect,
+    pub select_icon: Option<String>,
+    pub select: Rect,
+    /// Mission progress bar (good / bad mission).
+    pub progress: Rect,
+    pub progress_good: Option<String>,
+    pub progress_bad: Option<String>,
+    /// Fallback look without game art: panel, entry fill, text ink,
+    /// border, and the header's fill.
+    pub panel: [u8; 4],
+    pub entry_fill: [u8; 4],
+    pub ink: [u8; 4],
+    pub border: [u8; 4],
+    pub header_fill: [u8; 4],
+}
+
+/// One of the game's own decisions in a game category, as the decisions
+/// panel lists it (Studio part 3: a mod adding decisions to a vanilla
+/// category sees the game's ones read-only).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct GameDecision {
+    /// Game id (`political_actions_x`).
+    pub id: String,
+    /// Display name (localised, or the id).
+    pub name: String,
+    /// Sprite name of the icon (`GFX_…`).
+    pub icon: String,
+    pub cost: i64,
+    /// Active days (`days_remove`), 0 if none.
+    pub days: i64,
+    /// Mission days (`days_mission_timeout`), 0 if not a mission.
+    pub mission_days: i64,
+    /// Has `visible`/`available`/`allowed` conditions.
+    pub conditional: bool,
+    /// The game file defining it, relative to the install.
+    pub file: String,
 }
 
 /// A character card, in game UI pixels (Studio part 3, track 3 extends this
@@ -182,6 +275,14 @@ pub trait Visuals: Send + Sync {
         None
     }
 
+    /// The game's own decisions in the game's category `category` (an id
+    /// of the game, not of a mod), in panel order, read from `install`.
+    /// Default: none.
+    fn game_decisions(&self, category: &str, install: Option<&Path>) -> Vec<GameDecision> {
+        let _ = (category, install);
+        Vec::new()
+    }
+
     /// The sprite (GFX) name to look up for `value`, written in field
     /// `field` of construct `construct` (e.g. an event picture). Default:
     /// the value itself.
@@ -211,6 +312,8 @@ mod tests {
         assert!(Nothing.focus_box().is_none());
         assert_eq!(Nothing.sprite_name("event", "picture", "x"), "x");
         assert!(Nothing.sprite_catalog("event", "picture", None).is_empty());
+        assert!(Nothing.decision_panel().is_none());
+        assert!(Nothing.game_decisions("political_actions", None).is_empty());
         let r = Rect::new(1.0, 2.0, 3.0, 4.0);
         assert_eq!((r.right(), r.bottom()), (4.0, 6.0));
     }

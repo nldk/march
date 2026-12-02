@@ -160,3 +160,221 @@ fn real_install_lists_event_pictures() {
     assert!(pics.len() > 500, "{}", pics.len());
     assert!(pics.contains(&"report_event_generic_read_write".to_owned()));
 }
+
+/// Fields and children of a construct in `lib/<file>`.
+fn construct_items(file: &str, keyword: &str) -> Vec<String> {
+    let path = Hoi4Pack::bundled_root().join("lib").join(file);
+    let text = fs::read_to_string(path).unwrap();
+    let (parsed, diags) = march_syntax::parse(FileId(0), &text);
+    assert!(diags.is_empty(), "{diags:?}");
+    let mut out = Vec::new();
+    for item in parsed.items {
+        let ItemKind::Construct(c) = item.kind else {
+            continue;
+        };
+        if c.keyword.text != keyword {
+            continue;
+        }
+        for e in c.entries {
+            match e.kind {
+                SchemaEntryKind::Field { name, .. } => out.push(name.text),
+                SchemaEntryKind::Child { keyword, .. } => out.push(keyword.text),
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn hoi4_decision_panel_follows_the_game_layout() {
+    let pack = Hoi4Pack::bundled().unwrap();
+    let t = pack
+        .visuals()
+        .unwrap()
+        .decision_panel()
+        .expect("decision panel template");
+    // countrydecisionview.gui: 502 wide entries in 41 high slots.
+    assert_eq!((t.width, t.entry_height), (502.0, 41.0));
+    let (w, h) = (t.width, t.entry_height);
+    for r in [&t.icon, &t.name, &t.cost, &t.select, &t.progress] {
+        assert!(inside(r, w + 4.0, h), "{r:?} outside an entry");
+    }
+    // Name, then cost, then the select button, left to right.
+    assert!(t.icon.right() <= t.name.x);
+    assert!(t.cost.right() <= t.select.x);
+    assert!(inside(&t.category_icon, w, t.header_height));
+    assert!(t.category_icon.right() <= t.category_name.x);
+    assert!(t.desc_picture.right() <= t.desc_text_beside_picture.x);
+    for s in [
+        &t.frame,
+        &t.header_sprite,
+        &t.desc_sprite,
+        &t.entry_sprite,
+        &t.cost_icon,
+        &t.timer_icon,
+        &t.select_icon,
+        &t.progress_good,
+        &t.progress_bad,
+    ] {
+        let s = s.as_deref().expect("HOI4 names its art");
+        assert!(s.starts_with("GFX_"), "{s}");
+    }
+    let category = construct_items("decision.march", &t.category_construct);
+    let decision = construct_items("decision.march", &t.decision_construct);
+    assert!(category.contains(&t.decision_construct), "{category:?}");
+    for f in [&t.name_field, &t.desc_field, &t.icon_field, &t.picture_field] {
+        assert!(category.contains(f), "`{f}` not in {category:?}");
+    }
+    for f in [
+        &t.name_field,
+        &t.desc_field,
+        &t.icon_field,
+        &t.cost_field,
+        &t.days_field,
+        &t.mission_field,
+        &t.good_field,
+    ] {
+        assert!(decision.contains(f), "`{f}` not in {decision:?}");
+    }
+}
+
+#[test]
+fn hoi4_decision_sprites_follow_the_game_naming() {
+    let pack = Hoi4Pack::bundled().unwrap();
+    let v = pack.visuals().unwrap();
+    assert_eq!(
+        v.sprite_name("decision", "icon", "generic_political_discourse"),
+        "GFX_decision_generic_political_discourse"
+    );
+    assert_eq!(
+        v.sprite_name("decisionCategory", "icon", "generic_political_actions"),
+        "GFX_decision_category_generic_political_actions"
+    );
+    assert_eq!(
+        v.sprite_name("decisionCategory", "picture", "gateway_to_europe"),
+        "GFX_decision_cat_picture_gateway_to_europe"
+    );
+    assert_eq!(v.sprite_name("decision", "icon", "GFX_mine"), "GFX_mine");
+    assert_eq!(v.sprite_name("decisionCategory", "picture", ""), "");
+}
+
+/// A hand-written stand-in for the game's decision files.
+fn decision_install() -> tempfile::TempDir {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    for dir in [
+        "interface",
+        "common/decisions",
+        "localisation/english/replace",
+    ] {
+        fs::create_dir_all(root.join(dir)).unwrap();
+    }
+    fs::write(
+        root.join("interface/decisions.gfx"),
+        "spriteTypes = {\n\
+         spriteType = { name = \"GFX_decision_category_generic\" texturefile = \"a.dds\" }\n\
+         spriteType = { name = \"GFX_decision_cat_picture_harbour\" texturefile = \"b.dds\" }\n\
+         spriteType = { name = \"GFX_decision_generic_decision\" texturefile = \"c.dds\" }\n\
+         spriteType = { name = \"GFX_decision_generic_army_support\" texturefile = \"d.dds\" }\n\
+         spriteType = { name = \"GFX_goal_x\" texturefile = \"e.dds\" }\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("common/decisions/political.txt"),
+        "political_actions = {\n\
+         \tboost_party_popularity = {\n\t\ticon = generic_political_discourse\n\t\tcost = 75\n\t\tdays_remove = 35\n\t\tavailable = { has_war = no }\n\t}\n\
+         \tlobby = {\n\t\ticon = { key = generic_army_support trigger = { always = yes } }\n\t\tcost = @cost\n\t}\n\
+         }\n\
+         economy_decisions = {\n\tbuild_it = { cost = 10 }\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("common/decisions/missions.txt"),
+        "political_actions = {\n\tthe_crisis = {\n\t\tdays_mission_timeout = 60\n\t\tactivation = { always = yes }\n\t}\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("localisation/english/decisions_l_english.yml"),
+        "\u{feff}l_english:\n boost_party_popularity:0 \"Boost Party Popularity\"\n lobby: \"Lobby\"\n other_key:0 \"x\"\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("localisation/english/replace/fix_l_english.yml"),
+        "l_english:\n lobby:0 \"Lobby the Generals\"\n",
+    )
+    .unwrap();
+    tmp
+}
+
+#[test]
+fn hoi4_decision_catalogs_strip_their_prefix() {
+    let tmp = decision_install();
+    let pack = Hoi4Pack::bundled().unwrap();
+    let v = pack.visuals().unwrap();
+    let at = Some(tmp.path());
+    assert_eq!(
+        v.sprite_catalog("decision", "icon", at),
+        ["generic_army_support", "generic_decision"]
+    );
+    assert_eq!(
+        v.sprite_catalog("decisionCategory", "icon", at),
+        ["generic"]
+    );
+    assert_eq!(
+        v.sprite_catalog("decisionCategory", "picture", at),
+        ["harbour"]
+    );
+    assert!(v.sprite_catalog("decision", "icon", None).is_empty());
+}
+
+#[test]
+fn hoi4_game_decisions_of_a_category() {
+    let tmp = decision_install();
+    let pack = Hoi4Pack::bundled().unwrap();
+    let v = pack.visuals().unwrap();
+    let list = v.game_decisions("political_actions", Some(tmp.path()));
+    let ids: Vec<&str> = list.iter().map(|d| d.id.as_str()).collect();
+    // Files in name order, decisions in file order.
+    assert_eq!(ids, ["the_crisis", "boost_party_popularity", "lobby"]);
+    let boost = &list[1];
+    assert_eq!(boost.name, "Boost Party Popularity");
+    assert_eq!(boost.icon, "GFX_decision_generic_political_discourse");
+    assert_eq!((boost.cost, boost.days, boost.mission_days), (75, 35, 0));
+    assert!(boost.conditional);
+    assert_eq!(boost.file, "common/decisions/political.txt");
+    let lobby = &list[2];
+    assert_eq!(lobby.name, "Lobby the Generals");
+    assert_eq!(lobby.icon, "GFX_decision_generic_army_support");
+    assert_eq!(lobby.cost, 0);
+    assert!(!lobby.conditional);
+    let crisis = &list[0];
+    assert_eq!(crisis.name, "the_crisis");
+    assert_eq!(crisis.icon, "GFX_decision_generic_decision");
+    assert_eq!(crisis.mission_days, 60);
+    assert!(v.game_decisions("no_such", Some(tmp.path())).is_empty());
+    assert!(v.game_decisions("political_actions", None).is_empty());
+}
+
+/// Against the real 1.20 install (`MARCH_GAME_DIR` or detected).
+#[test]
+#[ignore = "needs a game install"]
+fn real_install_lists_political_actions() {
+    let pack = Hoi4Pack::bundled().unwrap();
+    let install = std::env::var_os("MARCH_GAME_DIR")
+        .map(std::path::PathBuf::from)
+        .or_else(|| pack.detect_install())
+        .expect("game install");
+    let v = pack.visuals().unwrap();
+    let list = v.game_decisions("political_actions", Some(&install));
+    assert!(list.len() > 10, "{}", list.len());
+    assert!(
+        list.iter().all(|d| d.icon.starts_with("GFX_")),
+        "{list:?}"
+    );
+    let icons = v.sprite_catalog("decision", "icon", Some(&install));
+    assert!(icons.contains(&"generic_political_discourse".to_owned()));
+    assert!(!icons.iter().any(|i| i.starts_with("category_")));
+    let pictures = v.sprite_catalog("decisionCategory", "picture", Some(&install));
+    assert!(pictures.len() > 50, "{}", pictures.len());
+}

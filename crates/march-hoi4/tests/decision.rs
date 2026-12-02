@@ -162,6 +162,26 @@ fn mission_fields_need_a_mission() {
 }
 
 #[test]
+fn category_picture_names_its_sprite() {
+    let out = compile(
+        "decisionCategory A {\n name = \"A\"\n picture = gateway_to_europe\n}\n\
+         decisionCategory B {\n name = \"B\"\n picture = GFX_my_picture\n}\n",
+    );
+    out.assert_clean();
+    assert_eq!(
+        out.file("common/decisions/categories/m_decision_categories.txt"),
+        "m__A = {\n\
+         \ticon = generic\n\
+         \tpicture = GFX_decision_cat_picture_gateway_to_europe\n\
+         }\n\
+         m__B = {\n\
+         \ticon = generic\n\
+         \tpicture = GFX_my_picture\n\
+         }\n"
+    );
+}
+
+#[test]
 fn project_icons_name_their_sprites() {
     let out = compile_with(
         "decisionCategory C {\n name = \"C\"\n icon = cat\n decision D {\n  name = \"D\"\n  icon = reform\n }\n}\n",
