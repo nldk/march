@@ -163,3 +163,12 @@ fn raw_blank_lines_have_no_indent() {
     let nodes = vec![kv("k", PdxValue::Block(vec![PdxNode::raw("a\n\nb")]))];
     assert_eq!(write_script(&nodes), "k = {\n\ta\n\n\tb\n}\n");
 }
+
+#[test]
+fn key_with_space_is_quoted() {
+    let text = "\"HMS Furious\" = {\n\tamount = 9\n}\n";
+    let (nodes, diags) = reader::read_script(text, march_diagnostics::FileId(0));
+    assert!(diags.is_empty(), "{diags:?}");
+    assert_eq!(nodes[0].key, "HMS Furious");
+    assert_eq!(write_script(&nodes), text);
+}

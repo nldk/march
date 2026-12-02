@@ -314,7 +314,7 @@ pub fn add_child(env: &mut dyn InspectorEnv, parent: &DeclPath, keyword: &str) -
             let n = edit::unique_name("New option", &taken);
             (format!("{keyword} {}", crate::model::text::quote(&n)), n)
         }
-        Some(NameKind::None) => {
+        Some(NameKind::None | NameKind::TextOptional) => {
             let segment = match taken.len() {
                 0 => String::new(),
                 n => format!("#{}", n + 1),

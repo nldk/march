@@ -1,0 +1,8 @@
+// expect: E1340 a template has at most 5 columns of regiments
+setup BEL {
+    army {
+        template Wide {
+            regiments = [[infantry], [infantry], [infantry], [infantry], [infantry], [infantry]]
+        }
+    }
+}

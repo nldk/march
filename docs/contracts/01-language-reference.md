@@ -444,6 +444,7 @@ schema_entry    = "name" ( "id" ( "numeric" | "prefixed" ) | "text" | "none" | "
 - `name id numeric` — gets a numeric ID `<mod_id>.<n>` (events).
 - `name id prefixed` — gets a prefixed name `<mod_id>__<Name>` (focuses).
 - `name text` — the name is display text (option `"Good"`).
+- `name text optional` — display text that may be left out (`division "1e Infanterie" { … }` and `division { … }`); without one the ID is `<parent id>.<keyword><n>` and there is no loc entry.
 - `name object T` — the name is a value of the enum `T`, usually backed by
   game data (contract 2 §4.6 `objects`): HOI4 `extendCategory
   political_actions { … }` names one of the game's decision categories.

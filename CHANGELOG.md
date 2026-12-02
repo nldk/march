@@ -179,6 +179,27 @@ stop with E0906.
   and where the game's own map pictures are (`MapSource::look`: colour,
   water, height and river maps, read at runtime, never copied).
 
+- Starting armies (Studio part 4): `army { … }` inside `setup BEL { … }`
+  with division templates (at most 5×5 regiments and 5 support companies,
+  E1340), divisions (named, or by `nameOrder` from the names group), air
+  wings (designs with `creator` / `design`, aces) and production lines,
+  per bookmark (`at 1939.1.1`) and per DLC (`withDlc` / `withoutDlc`).
+  Written to the game's order-of-battle files and loaded from the
+  country's history file for every player and every later bookmark,
+  replacing only the parts the army has. Sub-units and equipment are
+  checked against the installed game; one only a DLC unlocks is an error
+  (E1342, naming the DLC) unless `mod.toml` `[mod] requires_dlc` lists it
+  or the army is in `withDlc`. The game's armies import as this text
+  without losing anything (all 1.20 countries at 1936 and 1939
+  round-trip). Diagnostics E1340–E1344, W1340.
+- `name text optional` for constructs: a declaration with or without a
+  name (`division "1e Infanterie" { … }` and `division { … }`).
+- Lowering hooks get facts about the build (`LoweringInput::build`: the
+  mod's `requires_dlc`, which game objects need a DLC).
+- The patch engine also reaches `else_if` / `else` written inside the `if`
+  block (1.20 BEL history); Paradox keys with spaces are written quoted
+  (`"HMS Furious" = { … }`).
+
 ### Tool
 
 - W1130 (an id saves use is gone) compares with the last *installed*

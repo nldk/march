@@ -118,6 +118,22 @@ pub struct GameData {
     pub objects: BTreeMap<String, Vec<GameObject>>,
 }
 
+impl GameData {
+    /// Objects that need a DLC (prop `dlc`), keyed `<Kind>:<id>` → the
+    /// DLC's name (`march_ir::BuildContext::dlc_objects`).
+    pub fn dlc_objects(&self) -> BTreeMap<String, String> {
+        self.objects
+            .iter()
+            .flat_map(|(kind, objs)| {
+                objs.iter().filter_map(move |o| {
+                    let dlc = o.props.get("dlc").filter(|d| !d.is_empty())?;
+                    Some((format!("{kind}:{}", o.id), dlc.clone()))
+                })
+            })
+            .collect()
+    }
+}
+
 /// One game. Everything game-specific lives behind this trait.
 pub trait GamePack: Send + Sync {
     /// Matches `mod.game` in `mod.toml`.

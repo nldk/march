@@ -149,8 +149,14 @@ snippets) is track E/H's job; `LineIndex` maps offsets to line/column.
 - `ir::IrDecl` — one construct instance: generated ID, fields, clauses
   (`IrClause::Trigger` or `IrClause::Refs(RefExpr)`), blocks (effect/trigger),
   children, layout hint.
-- `ir::LoweringInput { decl, loc, mod_id }` — handed to a game pack's
-  `LoweringHook`, which returns `LoweringOutput { files, loc }` or diagnostics.
+- `ir::LoweringInput { decl, loc, mod_id, build }` — handed to a game pack's
+  `LoweringHook`, which returns `LoweringOutput { files, loc, patches }` or
+  diagnostics. `build: BuildContext { requires_dlc, dlc_objects, game_data }`:
+  the mod's `[mod] requires_dlc`, the game objects only a DLC unlocks
+  (`"<Kind>:<id>"` → `"; "`-joined DLC names, from the objects' `dlc` prop;
+  `BuildContext::dlc_of(kind, id)`) and whether game data was loaded; the
+  driver fills it (`march_driver::build_context`), `CodegenInput::build`
+  carries it.
 - `ir::IrTrigger::CompareVar` — comparing a Paradox variable; written with the
   pack's `VariableSyntax`.
 - `ir::IrArg::GameValue { name, scope }` — a game value read like a
