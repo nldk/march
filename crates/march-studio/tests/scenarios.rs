@@ -752,3 +752,67 @@ fn showcase_drag_focus_save_build() {
     assert_eq!(trimmed(removed), [format!("y = {}", start.1).as_str()]);
     assert_eq!(trimmed(added), [format!("y = {}", start.1 + 2).as_str()]);
 }
+
+/// Decision category: opening a decision opens its category's editor with
+/// it selected; "+ New decision" (the Hierarchy's action) adds one inside
+/// the category; the editor's move button reorders in the source.
+#[test]
+fn decision_category_open_new_decision_reorder() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = examples_project(tmp.path());
+    let file = "src/decisions.march";
+    let category = decl(file, &[("decisionCategory", "BelgianPolitics")]);
+    let in_category = |name: &str| {
+        decl(
+            file,
+            &[("decisionCategory", "BelgianPolitics"), ("decision", name)],
+        )
+    };
+    let mut h = open(&root);
+    h.state_mut()
+        .queue(Action::OpenDecl(in_category("GovernmentCrisis")));
+    h.run_steps(6);
+    let view = project(&h)
+        .views()
+        .decision_view(&category)
+        .expect("decision category tab open");
+    assert_eq!(
+        view.selected_decision(),
+        Some(&in_category("GovernmentCrisis"))
+    );
+
+    h.state_mut().queue(Action::NewChild {
+        parent: category.clone(),
+        keyword: "decision".into(),
+        noun: "decision".into(),
+        template: "decision {name} {\n    name = \"{name}\"\n    cost = 25\n}".into(),
+    });
+    h.run_steps(3);
+    h.event(Event::Text("Rearm".into()));
+    h.step();
+    h.key_press(Key::Enter);
+    h.run_steps(4);
+    let text = text_of(&h, file);
+    let rearm = text.find("decision Rearm {").expect("added");
+    let end = text.find("\nevent CrisisLooms").unwrap();
+    assert!(
+        text.find("decision GovernmentCrisis").unwrap() < rearm && rearm < end,
+        "{text}"
+    );
+    assert_eq!(project(&h).selection, Selection::Decl(in_category("Rearm")));
+
+    // Opening the category itself shows its decision list with move buttons.
+    h.state_mut().queue(Action::OpenDecl(category.clone()));
+    h.run_steps(4);
+    h.get_all_by_label("Move “Reform the Cabinet” down")
+        .next()
+        .unwrap()
+        .click_accesskit();
+    h.run_steps(3);
+    let text = text_of(&h, file);
+    assert!(
+        text.find("decision GovernmentCrisis").unwrap()
+            < text.find("decision ReformCabinet").unwrap(),
+        "{text}"
+    );
+}

@@ -342,6 +342,7 @@ fn header(
     resp
 }
 
+#[allow(clippy::too_many_arguments)]
 fn group_ui(
     ui: &mut Ui,
     st: &mut HierarchyState,
