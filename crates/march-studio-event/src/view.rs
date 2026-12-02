@@ -9,6 +9,7 @@
 use crate::fired_by::{FiredBy, fired_by};
 use crate::host::EventHost;
 use crate::icons as icon;
+use crate::map_pick;
 use crate::model::{EventModel, TextValue};
 use crate::ops;
 use crate::style::{self, alpha};
@@ -24,6 +25,7 @@ use march_gamepack::visuals::{
 use march_ir::construct::{ConstructSchema, FieldSchema};
 use march_ir::types::{Type, UnitKind};
 use march_sema::CheckOutput;
+use march_studio_ui::PickRequest;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -55,6 +57,8 @@ struct Picker {
 struct Out {
     ops: Vec<EditOp>,
     select: Option<DeclPath>,
+    /// Map picker requests (🗺️ buttons).
+    picks: Vec<PickRequest>,
 }
 
 /// Fired-by list for one check result.
@@ -297,6 +301,9 @@ impl EventView {
 
         for op in out.ops {
             host.apply(op);
+        }
+        for req in out.picks {
+            host.request_pick(req);
         }
         if let Some(decl) = out.select {
             host.select(decl);
@@ -1233,8 +1240,22 @@ impl EventView {
                     .labelled_by(label);
             });
             style::row(ui, "Target", |ui, _| {
+                // Right to left: the map button sits after the input.
+                if map_pick::kind_for_scope(&scope).is_some() {
+                    let label = format!("Pick the target {} on the map", scope.to_lowercase());
+                    if style::icon_button(ui, icon::MAP_TRIFOLD, &label, true).clicked()
+                        && let Some(req) = map_pick::fires_for_request(model, text)
+                    {
+                        out.picks.push(req);
+                    }
+                }
+                let width = if map_pick::kind_for_scope(&scope).is_some() {
+                    124.0
+                } else {
+                    150.0
+                };
                 if let Some(target) =
-                    self.text_input(ui, "for-target", &target, "any, or e.g. BEL", 150.0)
+                    self.text_input(ui, "for-target", &target, "any, or e.g. BEL", width)
                 {
                     out.ops.push(ops::set_for(model, &new_scope, &target));
                 }
@@ -1317,7 +1338,9 @@ impl EventView {
                 Some(s) => {
                     for f in s.fields.iter().filter(|f| !skip.contains(&&f.name)) {
                         let current = model.field_source(&f.name).map(str::to_owned);
-                        if let Some(op) = self.field_row(ui, model, &model.path, f, current) {
+                        if let Some(op) =
+                            self.field_row(ui, model, &model.path, f, current, text, out)
+                        {
                             out.ops.push(op);
                         }
                     }
@@ -1425,8 +1448,15 @@ impl EventView {
                         let opt_model = EventModel::read(text, &path, &t.option_child);
                         for f in &s.fields {
                             if let Some(m) = &opt_model
-                                && let Some(op) =
-                                    self.field_row(ui, m, &path, f, o.fields.get(&f.name).cloned())
+                                && let Some(op) = self.field_row(
+                                    ui,
+                                    m,
+                                    &path,
+                                    f,
+                                    o.fields.get(&f.name).cloned(),
+                                    text,
+                                    out,
+                                )
                             {
                                 out.ops.push(op);
                             }
@@ -1492,6 +1522,9 @@ impl EventView {
     }
 
     /// One schema field as a control. Returns the edit when committed.
+    /// One field of the event or an option; states, provinces and countries
+    /// also get a map button (its request goes to `out.picks`).
+    #[allow(clippy::too_many_arguments)]
     fn field_row(
         &mut self,
         ui: &mut Ui,
@@ -1499,6 +1532,8 @@ impl EventView {
         decl: &DeclPath,
         f: &FieldSchema,
         current: Option<String>,
+        text: &str,
+        out: &mut Out,
     ) -> Option<EditOp> {
         let default = f.default.clone();
         let value = current
@@ -1541,6 +1576,15 @@ impl EventView {
                 };
                 self.text_input(ui, &key, &text, "", 160.0)
                     .map(|v| ops::set_text(model, &f.name, &v))
+            }
+            ty if let Some(kind) = map_pick::kind_for_type(ty) => {
+                let label = format!("Pick {} on the map", humanize(&f.name).to_lowercase());
+                if style::icon_button(ui, icon::MAP_TRIFOLD, &label, true).clicked() {
+                    out.picks
+                        .push(map_pick::field_request(model, text, &f.name, kind));
+                }
+                self.text_input(ui, &key, &value, "", 134.0)
+                    .map(|v| ops::set_value(model, &f.name, &v, default.as_deref()))
             }
             _ => self
                 .text_input(ui, &key, &value, "", 160.0)

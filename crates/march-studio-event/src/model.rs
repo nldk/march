@@ -52,6 +52,8 @@ pub struct EventModel {
     pub name_end: u32,
     /// Field name → (value source, value).
     pub fields: BTreeMap<String, (String, TextValue)>,
+    /// Field name → byte range of its value.
+    pub field_spans: BTreeMap<String, (u32, u32)>,
     /// Clause name → condition source.
     pub clauses: BTreeMap<String, String>,
     /// Block name → statements source (between the braces).
@@ -213,6 +215,7 @@ impl EventModel {
                 .map(|i| kid_names[i].clone())
         };
         let mut fields = BTreeMap::new();
+        let mut field_spans = BTreeMap::new();
         let mut blocks = BTreeMap::new();
         let mut options = Vec::new();
         for e in &body {
@@ -228,6 +231,7 @@ impl EventModel {
                         _ => TextValue::Code(source.clone()),
                     };
                     fields.insert(key.text.clone(), (source, v));
+                    field_spans.insert(key.text.clone(), (value.span.start, value.span.end));
                 }
                 BodyEntryKind::Block { name, stmts } => {
                     let src = match (stmts.first(), stmts.last()) {
@@ -284,6 +288,7 @@ impl EventModel {
             name_end: name_span(d).map_or(d.keyword.span.end, |s| s.1),
             clauses: clauses_of(d, &body, text),
             fields,
+            field_spans,
             blocks,
             options,
         })

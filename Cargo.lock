@@ -2628,6 +2628,7 @@ dependencies = [
  "march-gamepack",
  "march-hoi4",
  "march-pdx",
+ "march-sema",
  "march-syntax",
  "tempfile",
 ]

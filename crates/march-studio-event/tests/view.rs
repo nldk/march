@@ -221,3 +221,34 @@ fn view_is_send() {
     fn send<T: Send + 'static>() {}
     send::<EventView>();
 }
+
+#[test]
+fn fires_for_map_button_requests_the_target() {
+    let mut h = harness(FakeHost::checked(EXAMPLE));
+    h.run_steps(2);
+    h.get_by_label("Pick the target country on the map").click();
+    h.run_steps(2);
+    let picks = &mut h.state_mut().host.picks;
+    assert_eq!(picks.len(), 1);
+    let req = picks.remove(0);
+    assert_eq!(req.kind, march_studio_ui::PickKind::Country);
+    assert_eq!(
+        req.current,
+        Some(march_studio_ui::Picked::Country("BEL".into()))
+    );
+    let ops = (req.on_pick)(&march_studio_ui::Picked::Country("HOL".into()));
+    let EditOp::ReplaceText {
+        file,
+        start,
+        end,
+        text,
+    } = &ops[0]
+    else {
+        panic!("{ops:?}")
+    };
+    assert_eq!(file, &PathBuf::from(FILE));
+    assert_eq!(&EXAMPLE[*start as usize..*end as usize], "BEL");
+    assert_eq!(text, "HOL");
+    // Nothing was written by the click itself.
+    assert!(h.state().host.ops.is_empty());
+}

@@ -12,9 +12,13 @@ use egui::text::{CCursor, CCursorRange, LayoutJob};
 use egui::{FontId, RichText, Ui};
 use march_diagnostics::Severity;
 use march_edit::EditOp;
-use march_studio_ui::MapHighlight;
 use march_studio_ui::highlight::CodeDiagnostic;
 use march_studio_ui::map_highlight::{FilterPreview, Preview, filter_preview};
+use march_studio_ui::maplit::{
+    MapLiteral, Names, TagOracle, find_literals, insert_request, repick_request,
+};
+use march_studio_ui::widgets::{MAP_GUTTER, MapAction, map_marks};
+use march_studio_ui::{MapHighlight, Picker};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -83,9 +87,34 @@ pub fn live_marks(ws: &Workspace, file: &Path) -> Vec<CodeDiagnostic> {
         .collect()
 }
 
+/// The map literals of a file's text, for one document and check version.
+struct LiteralMemo {
+    key: (u64, Option<u64>),
+    literals: Vec<MapLiteral>,
+}
+
+/// Map literals of `file` (whose current text is `text`). Tags are told
+/// apart from other identifiers by the latest check when it saw this text,
+/// else by the game's tag list.
+pub fn map_literals(ws: &Workspace, file: &Path, text: &str) -> Vec<MapLiteral> {
+    let snap = ws.latest_check();
+    let game = snap.as_ref().and_then(|s| s.game.clone());
+    let mut tags = TagOracle::heuristic().with_game(game.as_deref());
+    let current = ws.document(file).is_some_and(|d| d.text == text);
+    if let Some(s) = &snap
+        && let Some(out) = &s.output
+        && current
+        && ws.document(file).is_some_and(|d| d.version <= s.version)
+    {
+        tags = tags.with_check(out, file, 0, text.len());
+    }
+    find_literals(text, &tags)
+}
+
 #[derive(Default)]
 pub struct CodeTabs {
     buffers: HashMap<PathBuf, String>,
+    literals: HashMap<PathBuf, LiteralMemo>,
     /// Put the cursor here on the next frame the tab is drawn.
     pub goto: Option<(PathBuf, u32)>,
     /// The `where` filter under the cursor (filter preview) and the file
@@ -96,6 +125,7 @@ pub struct CodeTabs {
 impl CodeTabs {
     pub fn forget(&mut self, file: &Path) {
         self.buffers.remove(file);
+        self.literals.remove(file);
     }
 
     pub fn ui(
@@ -103,6 +133,7 @@ impl CodeTabs {
         ui: &mut Ui,
         file: &Path,
         ws: &Workspace,
+        picker: &mut Picker,
         map_highlight: &mut MapHighlight,
         actions: &mut Vec<Action>,
     ) {
@@ -137,6 +168,22 @@ impl CodeTabs {
             job.wrap.max_width = wrap;
             ui.fonts_mut(|f| f.layout_job(job))
         };
+        // Map literals, while the buffer is the document.
+        let key = (doc.version, ws.latest_check().map(|s| s.version));
+        let synced = *buffer == doc.text;
+        let names = ws
+            .latest_check()
+            .and_then(|s| s.game.clone())
+            .map_or_else(|| Names::cached(None), |g| Names::cached(Some(&g)));
+        if synced && self.literals.get(file).is_none_or(|m| m.key != key) {
+            let literals = map_literals(ws, file, &doc.text);
+            self.literals
+                .insert(file.to_owned(), LiteralMemo { key, literals });
+        }
+        let literals: &[MapLiteral] = match self.literals.get(file) {
+            Some(m) if synced => &m.literals,
+            _ => &[],
+        };
         let id = egui::Id::unique(("code-tab", file));
         let goto = self.goto.take_if(|(f, _)| f == file);
         let mut cursor = None;
@@ -157,6 +204,9 @@ impl CodeTabs {
                         )
                         .selectable(false),
                     );
+                    // The map icons' column.
+                    let (gutter, _) =
+                        ui.allocate_exact_size(egui::vec2(MAP_GUTTER, 1.0), egui::Sense::hover());
                     let out = egui::TextEdit::multiline(buffer)
                         .id(id)
                         .code_editor()
@@ -170,6 +220,21 @@ impl CodeTabs {
                         && let Some(op) = minimal_edit(file, &doc.text, buffer)
                     {
                         actions.push(Action::Edit(op));
+                    } else if synced {
+                        let strip = egui::Rect::from_x_y_ranges(
+                            gutter.x_range(),
+                            out.response.rect.y_range(),
+                        );
+                        let text = doc.text.as_str();
+                        match map_marks(ui, &out, Some(strip), text, literals, &names, true) {
+                            Some(MapAction::Pick(i)) => {
+                                picker.request(repick_request(file, text, 0, &literals[i]))
+                            }
+                            Some(MapAction::Insert(kind, at)) => {
+                                picker.request(insert_request(file, text, 0, at, kind))
+                            }
+                            None => {}
+                        }
                     }
                     if let Some(range) = out.cursor_range {
                         let chars = range.primary.index.0;
