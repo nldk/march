@@ -9,9 +9,7 @@ use crate::model::{ArmyBlock, ArmyModel};
 use crate::ops;
 use crate::stats::{self, Arsenal, Stats};
 use crate::syntax as kw;
-use egui::{
-    Align, Color32, CornerRadius, Id, Layout, RichText, Sense, Stroke, StrokeKind, Ui, vec2,
-};
+use egui::{Align, Color32, Id, Layout, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
 use march_edit::{DeclPath, EditOp};
 use march_gamepack::army::ArmyCatalog;
 use march_gamepack::start::{AirWingStart, ArmyStart, CountryStart, ProductionStart};
@@ -820,17 +818,16 @@ pub(crate) fn division_fields(
                                 value.unwrap_or(if key == kw::EXPERIENCE { 0.0 } else { 1.0 });
                             if let Some(v) =
                                 percent_field(ui, Id::unique(("army-pct", i, key)), label, shown)
-                            {
-                                if let Some(op) = ops::set_division_field(
+                                && let Some(op) = ops::set_division_field(
                                     cx.text,
                                     cx.file,
                                     b,
                                     i,
                                     key,
                                     Some(&kw::percent(v)),
-                                ) {
-                                    edits.push(op);
-                                }
+                                )
+                            {
+                                edits.push(op);
                             }
                             if value.is_none() {
                                 ui.label(RichText::new("game default").color(p.text_faint));
@@ -1174,9 +1171,4 @@ fn number_field(
     ui.data_mut(|d| d.remove::<f64>(id));
     let done = held.unwrap_or(v);
     ((done - current).abs() > 1e-9).then_some(done)
-}
-
-#[allow(dead_code)]
-fn radius(theme: &Theme) -> CornerRadius {
-    theme.radius()
 }

@@ -128,7 +128,7 @@ mod tests {
         c.sort();
         assert_eq!(c.sub_unit("a").unwrap().id, "a");
         assert!(c.sub_unit("c").is_none());
-        assert_eq!(c.equipment("gun").unwrap().is_archetype, true);
+        assert!(c.equipment("gun").unwrap().is_archetype);
         assert_eq!(c.variants("gun").count(), 1);
         assert_eq!(c.equipment("gun_1").unwrap().stat("soft_attack"), 0.0);
     }

@@ -291,3 +291,62 @@ fn map_mode_and_camera_are_remembered_per_project() {
     );
     let _ = Tab::Map;
 }
+
+/// Studio part 4, track E: the Army mode over the map — a counter per
+/// province holding divisions; dragging one moves them in the setup's text.
+#[test]
+fn army_mode_drag_moves_divisions() {
+    let toml = format!(
+        "[mod]\nname = \"Map Mod\"\nid = \"mapmod\"\nversion = \"1.0.0\"\ngame = \"{MAP_GAME}\"\ngame_version = \"1.*\"\n"
+    );
+    let setup = "setup BEL {\n    army {\n        template Infanterie {\n            regiments = [[infantry, infantry]]\n        }\n        division \"1e Infanterie\" { template = Infanterie; at = Province(1) }\n    }\n}\n";
+    let p = project(&[("mod.toml", toml.as_str()), ("src/setup.march", setup)]);
+    let mut h = open(p.path(), true);
+    open_map(&mut h);
+    h.get_by_label("Army").click();
+    h.run_steps(4);
+    let panel = h.state().project().unwrap().map_panel();
+    assert_eq!(panel.edit(), march_studio::panels::map::MapEdit::Army);
+    let counters = panel.army().overlay.counters();
+    assert_eq!(counters.len(), 1, "one counter: {counters:?}");
+    assert_eq!(counters[0].province, 1);
+    let map = panel.view().map().unwrap().clone();
+    let from = panel
+        .army()
+        .overlay
+        .counter_rect(&map, panel.view().camera(), panel.view().view_rect(), 1)
+        .unwrap()
+        .center();
+    let to = province_pos(&h, 4);
+    h.hover_at(from);
+    h.step();
+    press(&mut h, from, true, Modifiers::NONE);
+    h.step();
+    for i in 1..=8 {
+        h.hover_at(from + (to - from) * (i as f32 / 8.0));
+        h.step();
+    }
+    press(&mut h, to, false, Modifiers::NONE);
+    h.run_steps(4);
+    let doc = h
+        .state()
+        .project()
+        .unwrap()
+        .ws
+        .document(std::path::Path::new("src/setup.march"))
+        .unwrap()
+        .text
+        .clone();
+    assert!(doc.contains("at = Province(4)"), "{doc}");
+    // Back to viewing: no counters drawn.
+    // (The menu bar has a "View" too: the switch is the lower one.)
+    h.get_all_by_label("View")
+        .max_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+        .unwrap()
+        .click();
+    h.run_steps(3);
+    assert_eq!(
+        h.state().project().unwrap().map_panel().edit(),
+        march_studio::panels::map::MapEdit::View
+    );
+}

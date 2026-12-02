@@ -396,9 +396,14 @@ impl MapPanel {
             self.army.decl = Some(decl);
             self.set_edit(MapEdit::Army);
         }
-        if self.edit == MapEdit::Army {
+        let setups = if self.edit == MapEdit::Army {
+            let setups = army_setups(cx);
+            self.army.choose_setup(&setups);
             self.army.sync(&*cx);
-        }
+            setups
+        } else {
+            Vec::new()
+        };
         if *cx.selection != self.synced && self.view.map().is_some() {
             let sel = cx.selection.clone();
             self.apply(&sel);
@@ -414,7 +419,6 @@ impl MapPanel {
         self.edit_switch(ui);
         if self.edit == MapEdit::Army {
             self.army.handle(cx);
-            let setups = army_setups(cx);
             let rect = self.view.view_rect();
             self.army.controls_ui(ui, rect, cx, &setups);
         }

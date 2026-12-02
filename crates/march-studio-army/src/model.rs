@@ -178,6 +178,8 @@ pub fn decl_name(text: &str, d: &GenericDecl) -> String {
     match &d.name {
         Some(DeclName::Ident(i)) => i.text.clone(),
         Some(DeclName::Str(s)) => str_text(text, s),
+        // `setup State(6)`: the value as written.
+        Some(DeclName::Object(e)) => slice(text, e.span.start, e.span.end).to_owned(),
         None => d
             .for_clause
             .as_ref()
@@ -285,7 +287,7 @@ fn army_block(text: &str, e: &BodyEntry) -> Option<ArmyBlock> {
                     name: match &d.name {
                         Some(DeclName::Str(s)) => Some(str_text(text, s)),
                         Some(DeclName::Ident(i)) => Some(i.text.clone()),
-                        None => None,
+                        Some(DeclName::Object(_)) | None => None,
                     },
                     name_order: fields.number(kw::NAME_ORDER).map(|n| n as u32),
                     template: fields.name(kw::OF_TEMPLATE).unwrap_or_default(),
@@ -346,6 +348,7 @@ fn entry(text: &str, d: &GenericDecl) -> Entry {
         name: d.name.as_ref().map(|n| match n {
             DeclName::Ident(i) => range(i.span),
             DeclName::Str(s) => range(s.span),
+            DeclName::Object(e) => range(e.span),
         }),
         header_state: d.clauses.first().map(|c| range(c.span)),
         span,

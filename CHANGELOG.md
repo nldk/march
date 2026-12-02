@@ -332,6 +332,30 @@ stop with E0906.
   Chips wrap in a narrow panel and long names are cut, never overflowing.
   The widget, list reading and the removal edit live in
   `march_studio_ui::places`.
+- Army editor (`march-studio-army`, Studio part 4): a country setup's
+  **Army** tab. The game's army is shown read-only under a banner; **Edit
+  the army** copies it into the setup in one undo step, and from then on
+  the setup owns it. A division template designer like the game's: a
+  support column of 5 slots and a 5 × 5 regiment grid with the game's
+  battalion icons (short labels without the game). Click a slot to choose
+  a sub-unit from a searchable picker grouped like the game's. It also
+  shows the combat width and battalion count, and approximate soft/hard
+  attack, defense, breakthrough, organisation, speed and production cost;
+  the formula is in the crate docs. Templates over 5 × 5 are flagged and
+  not editable. Divisions are listed with their name (or "next from name
+  list"), template and province name, and their experience, equipment
+  and manpower are editable. **Show on map** opens them on the map. Air
+  wings per state use the map picker, and production lines too. The HOI4
+  pack reads the sub-units, equipment and technology unlocks from the
+  install (`Visuals::army_catalog`, `march_gamepack::army`).
+- Map tab **View | Army** switch: in Army mode the map draws a ⚔ counter
+  per province with that province's division count. Drag a counter to
+  move its divisions (one edit to their `at = Province(n)`), click one to
+  edit its divisions in a side card, or use **+ Place division** and then
+  click a land province. The Army layer plugs into
+  `march_studio_map::MapOverlay`.
+- The segmented control (`widgets::segmented`) gives each option an
+  accessible name.
 
 ### Showcase
 

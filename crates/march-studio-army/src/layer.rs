@@ -40,6 +40,17 @@ impl ArmyLayer {
     }
 
     /// Before the map is drawn: the counters of the army shown.
+    /// Keeps the setup shown one of `setups` (the first when it isn't).
+    pub fn choose_setup(&mut self, setups: &[(DeclPath, String)]) {
+        if self
+            .decl
+            .as_ref()
+            .is_none_or(|d| !setups.iter().any(|(s, _)| s == d))
+        {
+            self.decl = setups.first().map(|(d, _)| d.clone());
+        }
+    }
+
     pub fn sync(&mut self, host: &dyn ArmyHost) {
         let counters = self
             .army(host)
@@ -129,13 +140,7 @@ impl ArmyLayer {
                     color: egui::Color32::from_black_alpha(90),
                 })
         };
-        if self
-            .decl
-            .as_ref()
-            .is_none_or(|d| !setups.iter().any(|(s, _)| s == d))
-        {
-            self.decl = setups.first().map(|(d, _)| d.clone());
-        }
+        self.choose_setup(setups);
         let army = self.army(host);
         let mut edits: Vec<EditOp> = Vec::new();
         // Left: which army, placing.
@@ -261,6 +266,9 @@ impl ArmyLayer {
             .map(|(i, _)| i)
             .collect();
         if here.is_empty() {
+            for op in edits {
+                host.apply(op);
+            }
             return;
         }
         let places = Places::new(ui.ctx(), host.game().as_ref());
