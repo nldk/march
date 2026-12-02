@@ -4,6 +4,7 @@
 pub mod model;
 pub mod ops;
 pub mod tone;
+pub mod used_by;
 
 use march_edit::DeclPath;
 use march_studio_ui::StudioCtx;
