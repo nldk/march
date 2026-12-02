@@ -41,6 +41,28 @@ pub fn set_value(m: &SpiritModel, field: &str, value: &str, default: Option<&str
     }
 }
 
+/// The `for` target (`BEL`): replaces the written clause, inserts one after
+/// the name, or removes it when empty.
+pub fn set_for(m: &SpiritModel, target: &str) -> Option<EditOp> {
+    let target = target.trim();
+    if target == m.for_target() {
+        return None;
+    }
+    let (start, end, text) = match (&m.for_clause, target.is_empty()) {
+        // ` for BEL` with the space before it.
+        (Some((_, start, end)), true) => (m.name_end.min(*start), *end, String::new()),
+        (Some((_, start, end)), false) => (*start, *end, format!("for {target}")),
+        (None, true) => return None,
+        (None, false) => (m.name_end, m.name_end, format!(" for {target}")),
+    };
+    Some(EditOp::ReplaceText {
+        file: m.path.file.clone(),
+        start,
+        end,
+        text,
+    })
+}
+
 /// The value of modifier `index` of `block` was edited: only the value's
 /// text is replaced. `None`: no such line, empty or unchanged value.
 pub fn set_modifier_value(
@@ -280,6 +302,21 @@ mod tests {
         );
         let m2 = SpiritModel::read(&after, &spirit_path("ArmedNeutrality")).unwrap();
         assert_eq!(m2.modifiers("modifiers").len(), 3);
+    }
+
+    #[test]
+    fn for_target_edits() {
+        let m = model(EXAMPLE, "WarEconomy");
+        let after = replace(EXAMPLE, &set_for(&m, "FRA").unwrap());
+        assert!(after.starts_with("// National spirits"), "{after}");
+        assert!(after.contains("spirit WarEconomy for FRA {"), "{after}");
+        let after = replace(EXAMPLE, &set_for(&m, "").unwrap());
+        assert!(after.contains("spirit WarEconomy {"), "{after}");
+        assert_eq!(set_for(&m, "BEL"), None);
+        let m = model(EXAMPLE, "ArmedNeutrality");
+        let after = replace(EXAMPLE, &set_for(&m, "HOL").unwrap());
+        assert!(after.contains("spirit ArmedNeutrality for HOL {"), "{after}");
+        assert_eq!(set_for(&m, ""), None);
     }
 
     #[test]

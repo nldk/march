@@ -56,8 +56,10 @@ pub struct SpiritModel {
     pub keyword: String,
     /// The declaration's name (`WarEconomy`).
     pub name: String,
-    /// `for …` clause source (`for BEL`).
-    pub for_clause: Option<String>,
+    /// `for …` clause: (source text, start, end).
+    pub for_clause: Option<(String, u32, u32)>,
+    /// End of the name (where a missing `for` clause goes).
+    pub name_end: u32,
     /// Field name → (value source, value).
     pub fields: BTreeMap<String, (String, TextValue)>,
     /// Clause name → condition source.
@@ -245,10 +247,18 @@ impl SpiritModel {
             path: path.clone(),
             keyword: d.keyword.text.clone(),
             name: decl_name(d, text).unwrap_or_default(),
-            for_clause: d
-                .for_clause
-                .as_ref()
-                .map(|f| slice(text, f.span.start, f.span.end).to_owned()),
+            for_clause: d.for_clause.as_ref().map(|f| {
+                (
+                    slice(text, f.span.start, f.span.end).to_owned(),
+                    f.span.start,
+                    f.span.end,
+                )
+            }),
+            name_end: match d.name.as_ref() {
+                Some(DeclName::Ident(i)) => i.span.end,
+                Some(DeclName::Str(s)) => s.span.end,
+                None => d.keyword.span.end,
+            },
             fields,
             clauses,
             blocks,
@@ -260,6 +270,13 @@ impl SpiritModel {
         self.fields
             .get(name)
             .map_or(TextValue::Missing, |(_, v)| v.clone())
+    }
+
+    /// The `for` target (`BEL`), empty when not written.
+    pub fn for_target(&self) -> &str {
+        self.for_clause.as_ref().map_or("", |(t, ..)| {
+            t.trim().strip_prefix("for").unwrap_or(t).trim()
+        })
     }
 
     /// The source of a field's value, if written.
@@ -336,7 +353,8 @@ mod tests {
         let m = SpiritModel::read(EXAMPLE, &path("WarEconomy")).unwrap();
         assert_eq!(m.keyword, "spirit");
         assert_eq!(m.name, "WarEconomy");
-        assert_eq!(m.for_clause.as_deref(), Some("for BEL"));
+        assert_eq!(m.for_clause.as_ref().unwrap().0, "for BEL");
+        assert!(EXAMPLE[..m.name_end as usize].ends_with("\nspirit WarEconomy"));
         assert_eq!(m.field_text("name"), TextValue::Literal("War Economy".into()));
         assert_eq!(
             m.field_text("desc"),
