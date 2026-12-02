@@ -45,3 +45,9 @@
 
 ### Task 5: shell wiring
 Code tab: filter under the cursor → highlight + bar "12 states match · Show on map"; Show on map opens/focuses the Map tab (when the map tab exists) and fits. Final: merge main, workspace tests, clippy, fmt.
+
+## Status (done)
+- Tasks 1–5 implemented. Measured on the 1.20 install (release): game data index 3 ms; `filter` over 1,081 states 0.6–2 ms; `matching` over all provinces 11 ms.
+- Screenshots: `target/studio-screens/map_filter_highlight{,_game}_{wartime,slate}.png` (`cargo test --release -p march-studio-map --test highlight_screens -- --ignored`).
+- Shell: "Show on map" sets `MapHighlight::show_on_map`; the Map tab (track B) consumes `take_show()` and its `MapView::ui` follows the request (`sync_highlight`, `take_fit`).
+- Limits: loops the game runs (`ownedStates`, `allStates`) are not previewed; `GameQuery` has no project context (constants/functions of the mod are not visible to constraints, only the game's objects and the pack); the fit box of a highlight across the date line spans the map.

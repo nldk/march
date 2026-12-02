@@ -25,18 +25,21 @@ struct Uniforms {
     widths: vec4<f32>,
     // terrain shading strength, river visibility, water depth strength, sea tint
     shading: vec4<f32>,
-    // sea level in the height map, smoothing zoom (physical px per map
-    // px; 0 = never), unused x2
+    // sea level in the height map, highlight colour (rgb)
     extra: vec4<f32>,
+    // smoothing zoom (physical px per map px; 0 = never), unused x3
+    smoothing: vec4<f32>,
 };
 
 const FLAG_WRAPS: u32 = 1u;
 const FLAG_LOOK: u32 = 2u;
 const FLAG_HAS_RIVERS: u32 = 4u;
+const FLAG_HIGHLIGHT_ON: u32 = 8u;
 
 const INFO_WATER: u32 = 1u;
 const INFO_SELECTED: u32 = 2u;
 const INFO_NONE: u32 = 4u;
+const INFO_HIGHLIGHT: u32 = 8u;
 
 @group(0) @binding(0) var<uniform> u: Uniforms;
 @group(0) @binding(1) var raster: texture_2d<u32>;
@@ -298,7 +301,7 @@ fn fill(m: vec2<f32>, id: u32, inf: vec4<u32>) -> vec3<f32> {
         land = land * s;
         if ((u.params.z & FLAG_HAS_RIVERS) != 0u && u.shading.y > 0.0) {
             var a = 0.0;
-            if (u.extra.y > 0.0 && u.center_zoom.z >= u.extra.y) {
+            if (u.smoothing.x > 0.0 && u.center_zoom.z >= u.smoothing.x) {
                 // Zoomed in: a cubic B-spline of the mask, so rivers are
                 // smooth lines instead of chains of pixels.
                 a = smoothstep(0.26, 0.42, river_bspline(uv)) * u.shading.y;
@@ -331,7 +334,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         return vec4<f32>(u.bg.rgb, 1.0);
     }
     // Zoomed in, shapes are smoothed (no staircase borders).
-    let smooth_on = u.extra.y > 0.0 && zoom >= u.extra.y;
+    let smooth_on = u.smoothing.x > 0.0 && zoom >= u.smoothing.x;
     var id = province(m);
     var sm: Smooth;
     if (smooth_on) {
@@ -365,10 +368,22 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     if (selected) {
         col = mix(col, u.selection.rgb, 0.2);
     }
+    // Filter preview: matches tinted, other land dimmed.
+    let hl_on = (u.params.z & FLAG_HIGHLIGHT_ON) != 0u;
+    let highlit = (inf.w & INFO_HIGHLIGHT) != 0u;
+    if (hl_on && !is_water(inf)) {
+        if (highlit) {
+            col = mix(col, u.extra.yzw, 0.55);
+        } else {
+            let grey = dot(col, vec3<f32>(0.299, 0.587, 0.114));
+            col = mix(col, vec3<f32>(grey), 0.7) * 0.55;
+        }
+    }
 
     // Borders: the nearest neighbour sample of each kind.
     var dist = array<f32, 5>(99.0, 99.0, 99.0, 99.0, 99.0);
     var sel_dist = 99.0;
+    var hl_dist = 99.0;
     let dirs = array<vec2<f32>, 8>(
         vec2<f32>(1.0, 0.0), vec2<f32>(-1.0, 0.0), vec2<f32>(0.0, 1.0), vec2<f32>(0.0, -1.0),
         vec2<f32>(0.7071, 0.7071), vec2<f32>(-0.7071, 0.7071),
@@ -384,6 +399,9 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
             dist[k] = min(dist[k], rad);
             if (((qinf.w & INFO_SELECTED) != 0u) != selected) {
                 sel_dist = min(sel_dist, rad);
+            }
+            if (hl_on && ((qinf.w & INFO_HIGHLIGHT) != 0u) != highlit) {
+                hl_dist = min(hl_dist, rad);
             }
         }
     }
@@ -401,6 +419,9 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
                 dist[k] = min(dist[k], rad);
                 if (((qinf.w & INFO_SELECTED) != 0u) != selected) {
                     sel_dist = min(sel_dist, rad);
+                }
+                if (hl_on && ((qinf.w & INFO_HIGHLIGHT) != 0u) != highlit) {
+                    hl_dist = min(hl_dist, rad);
                 }
             }
         }
@@ -422,6 +443,17 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let wk = u.widths.w;
     let ak = 1.0 - smoothstep(wk * 0.5 - aa, wk * 0.5 + aa, dist[4]);
     col = mix(col, u.border_coast.rgb, ak * u.border_coast.a);
+    // Highlight outline: a line in the highlight colour with a dark edge
+    // outside, so it reads on any fill.
+    if (hl_dist < 90.0) {
+        let wh = 3.0 * ppp;
+        let ah = 1.0 - smoothstep(wh * 0.5 - aa, wh * 0.5 + aa, hl_dist);
+        if (highlit) {
+            col = mix(col, u.extra.yzw, ah);
+        } else {
+            col = mix(col, vec3<f32>(0.05, 0.05, 0.06), ah * 0.7);
+        }
+    }
     // Selection outline: a bright line with a soft glow on the inside.
     if (sel_dist < 90.0) {
         let wl = 3.4 * ppp;

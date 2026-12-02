@@ -32,11 +32,16 @@ pub struct Uniforms {
     pub widths: [f32; 4],
     pub shading: [f32; 4],
     pub extra: [f32; 4],
+    /// Smoothing zoom (see `map.wgsl`).
+    pub smoothing: [f32; 4],
 }
 
 pub const FLAG_WRAPS: u32 = 1;
 pub const FLAG_LOOK: u32 = 2;
 pub const FLAG_HAS_RIVERS: u32 = 4;
+/// A filter-preview highlight is shown: matches are tinted and outlined,
+/// other land is dimmed. Its colour is in `Uniforms::extra[1..4]`.
+pub const FLAG_HIGHLIGHT_ON: u32 = 8;
 
 /// Set once [`init`] ran in this process.
 static READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);

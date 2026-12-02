@@ -18,6 +18,9 @@ pub struct MapStyle {
     pub border_country: Color32,
     pub border_coast: Color32,
     pub selection: Color32,
+    /// Filter-preview matches (tint and outline), distinct from the
+    /// selection.
+    pub highlight: Color32,
     pub label_country: Color32,
     pub label_state: Color32,
     pub label_halo: Color32,
@@ -44,6 +47,7 @@ impl MapStyle {
                 border_country: rgba(16, 12, 6, 230),
                 border_coast: rgba(14, 22, 30, 170),
                 selection: p.accent,
+                highlight: Color32::from_rgb(86, 214, 204),
                 label_country: Color32::from_rgb(246, 236, 210),
                 label_state: Color32::from_rgb(238, 228, 204),
                 label_halo: rgba(20, 14, 6, 170),
@@ -60,6 +64,7 @@ impl MapStyle {
                 border_country: rgba(8, 10, 14, 225),
                 border_coast: rgba(8, 14, 24, 165),
                 selection: p.accent,
+                highlight: Color32::from_rgb(255, 190, 60),
                 label_country: Color32::from_rgb(244, 246, 250),
                 label_state: Color32::from_rgb(232, 236, 242),
                 label_halo: rgba(8, 10, 16, 170),
