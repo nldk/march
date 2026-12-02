@@ -298,6 +298,8 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E1320 | HOI4 `targetedModifier` without its `for` country | 2 §7 |
 | E1321 | HOI4 `trait`: unit leader skills or `traitType` on a country leader trait, or bonuses on a unit leader trait | 2 §7 |
 | E1322 | HOI4 `setup`: a change the history file cannot express (a state-block field inside `at`/`withDlc`, `-=` with no undoing effect at a date, `puppet -=`, `+=` on a level) | 2 §8.2 |
+| E1380 | HOI4 `opinionModifier` with more than one of `days`, `months`, `years` | 2 §7 |
+| W1380 | HOI4 `opinionModifier` with `value = 0` (it changes nothing) | 2 §7 |
 | E0306 | `-=` (or `+=` with a negative constant) on an `add_only` property (track B) | 2 §4.3 |
 | E0202 | item, declaration, `extend` method or variable is private to its module (`pub` missing): "`x` is private to module `m`; mark it `pub`" | 1 §3.1 |
 | E0203 | name defined twice in one module (among items active in this build) | 1 §3 |

@@ -19,16 +19,17 @@ friendly version.
 6. [National spirits](#national-spirits)
 7. [Decisions](#decisions)
 8. [Characters](#characters)
-9. [Functions](#functions)
-10. [Classes](#classes)
-11. [Variables on countries and states: `extend`](#variables-on-countries-and-states-extend)
-12. [Compile-time code: `const`, `comptime`, `static assert`](#compile-time-code)
-13. [Attributes](#attributes)
-14. [Things defined elsewhere: `extern`](#things-defined-elsewhere-extern)
-15. [Build variants: `@if`](#build-variants-if)
-16. [Raw Paradox script: `paradox { }`](#raw-paradox-script-paradox--)
-17. [Modules and imports](#modules-and-imports)
-18. [Text and localisation](#text-and-localisation)
+9. [Opinion modifiers](#opinion-modifiers)
+10. [Functions](#functions)
+11. [Classes](#classes)
+12. [Variables on countries and states: `extend`](#variables-on-countries-and-states-extend)
+13. [Compile-time code: `const`, `comptime`, `static assert`](#compile-time-code)
+14. [Attributes](#attributes)
+15. [Things defined elsewhere: `extern`](#things-defined-elsewhere-extern)
+16. [Build variants: `@if`](#build-variants-if)
+17. [Raw Paradox script: `paradox { }`](#raw-paradox-script-paradox--)
+18. [Modules and imports](#modules-and-imports)
+19. [Text and localisation](#text-and-localisation)
 
 ## Syntax basics
 
@@ -878,6 +879,47 @@ During the game: `recruitCharacter(C)`, `retireCharacter(C)`,
 `promoteCharacter(C)` and the condition `hasCharacter(C)`. A character
 of the base game is `extern character GER_erwin_rommel`.
 
+## Opinion modifiers
+
+What one country thinks of another moves with opinion modifiers. The game
+has its own (`large_increase`, `protest_action_light`, …); a mod defines
+more with `opinionModifier`:
+
+```march
+opinionModifier DutchRivalry {
+    name = "Old Rivalry"     // shown in the diplomacy screen
+    value = -20
+    decay = 1                // fades by 1 a day
+    months = 12              // or `days`, `years`: gone after a year
+    min = -50                // the value stays between these
+    max = 0
+}
+
+opinionModifier BeneluxTrade {
+    name = "Benelux Trade"
+    value = 15
+    trade = true             // counts as trade opinion
+}
+
+event BeneluxTalks for Country BEL {
+    title = "Benelux Talks"
+    option "Sign" {
+        addOpinionModifier(target: HOL, modifier: BeneluxTrade)
+        reverseAddOpinionModifier(target: HOL, modifier: large_increase)
+        removeOpinionModifier(target: HOL, modifier: DutchRivalry)
+    }
+}
+```
+
+- The mod's modifiers and the game's are used the same way: the effects
+  above, the condition `hasOpinionModifier(BeneluxTrade)`, and a setup's
+  `diplomacy { opinion { FRA += DutchRivalry } }` (below). A name that is
+  neither is an error (with the game installed; a warning, W0301, without).
+- A modifier lasts until removed unless it has one of `days`, `months` or
+  `years`; more than one is error E1380. `value = 0` changes nothing
+  (warning W1380).
+- `target = true` writes the game's `target = yes`.
+
 ## Starting positions
 
 How a country or a state looks when the game starts is written as
@@ -903,7 +945,7 @@ setup BEL {
     research += [infantry_weapons1]
     diplomacy {
         guarantee += [NED, LUX]
-        opinion { NED += 20 }
+        opinion { NED += 20; FRA += DutchRivalry }
         faction { name = "Benelux"; members += [NED, LUX] }
     }
     flags += [ReworkActive]
@@ -939,6 +981,10 @@ setup State(6) {
 - Diplomacy where the country is the junior side — `overlord = FRA`
   (with `autonomy = autonomy_dominion`), `joinFaction = ENG` — is written
   into its own file as effects of the other country.
+- `opinion { … }` takes a number (`NED += 20`: a starting opinion of
+  that size, through a modifier the build defines) or an opinion
+  modifier, the mod's or the game's (`FRA += DutchRivalry`; `-=` removes
+  one the game gives).
 - A faction uses the installed game's templates (`template =
   faction_template_allies`; default `faction_template_generic`); `name`
   replaces the template's name.

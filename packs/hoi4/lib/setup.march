@@ -143,9 +143,11 @@ construct diplomacy {
     field autonomy: AutonomyLevel
     // Joins the faction led by this country.
     field joinFaction: Country
-    // Starting opinion of other countries (`add_opinion_modifier` with a
-    // static opinion modifier the mod defines).
-    block opinion: map Country -> Int
+    // Starting opinion of other countries: a number (`NED += 20`, an
+    // `add_opinion_modifier` with a static modifier the build defines) or
+    // an opinion modifier, the mod's or the game's (`FRA += Rivalry`;
+    // `-=` removes one: `remove_opinion_modifier`).
+    block opinion: map Country -> StartOpinion
     child faction one
     lower with hook "setupPart"
 }

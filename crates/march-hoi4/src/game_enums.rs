@@ -369,8 +369,9 @@ fn expand(text: &str, loc: &HashMap<String, String>) -> String {
 /// Adds `SubIdeology`, `LeaderTrait` (country leaders and advisors),
 /// `UnitLeaderTrait` (army and navy leaders), `GameDecisionCategory`
 /// (common/decisions/categories), `ResearchCategory` (common/
-/// technology_tags) and `EquipmentType` (common/units/equipment, common/
-/// equipment_groups) to `objects`. Traits carry `roles` (the character
+/// technology_tags), `EquipmentType` (common/units/equipment, common/
+/// equipment_groups), `OpinionModifier` (common/opinion_modifiers) and the
+/// setup's game objects to `objects`. Traits carry `roles` (the character
 /// role constructs they are for) and their English names.
 pub(crate) fn load(
     install: &Path,
@@ -442,6 +443,11 @@ pub(crate) fn load(
     objects.insert(
         "AutonomyLevel".into(),
         autonomy_levels(&common.join("autonomous_states")),
+    );
+    // Opinion modifiers (`opinion_modifiers = { large_increase = { … } }`).
+    objects.insert(
+        "OpinionModifier".into(),
+        entries_of(&common.join("opinion_modifiers"), "opinion_modifiers"),
     );
     objects.insert(
         "Dlc".into(),

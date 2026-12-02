@@ -198,7 +198,11 @@ pub fn compile(src: &str, game: GameData, requires_dlc: &[&str]) -> Build {
         patches = output.patches;
     }
     Build {
-        out: Compiled { files, diagnostics },
+        out: Compiled {
+            files,
+            diagnostics,
+            patches: patches.clone(),
+        },
         patches,
     }
 }

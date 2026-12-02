@@ -153,6 +153,8 @@ pub fn real_install() -> Option<PathBuf> {
 pub struct Compiled {
     pub files: std::collections::BTreeMap<String, String>,
     pub diagnostics: Vec<march_diagnostics::Diagnostic>,
+    /// Changes to the game's files (a setup's), in declaration order.
+    pub patches: Vec<march_ir::ir::FilePatch>,
 }
 
 impl Compiled {
@@ -210,6 +212,7 @@ pub fn compile_with(src: &str, game: march_gamepack::GameData, icons: Vec<String
     let checked = march_sema::check(&input, &pack);
     let mut diagnostics = checked.diagnostics.clone();
     let mut files = std::collections::BTreeMap::new();
+    let mut patches = Vec::new();
     if !diagnostics.iter().any(|d| d.severity == Severity::Error) {
         let output = march_codegen::generate(
             &checked.codegen_input("m"),
@@ -220,6 +223,11 @@ pub fn compile_with(src: &str, game: march_gamepack::GameData, icons: Vec<String
         for f in output.files {
             files.insert(f.path, String::from_utf8(f.bytes).unwrap());
         }
+        patches = output.patches;
     }
-    Compiled { files, diagnostics }
+    Compiled {
+        files,
+        diagnostics,
+        patches,
+    }
 }

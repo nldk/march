@@ -1,0 +1,47 @@
+// Mod-defined opinion modifiers. Lowered by the pack's Rust hook
+// "opinionModifier" (crates/march-hoi4/src/opinion.rs) into
+// `opinion_modifiers = { … }` of common/opinion_modifiers/
+// <mod>_opinion_modifiers.txt, with localisation `<id>` (the name shown
+// in the diplomacy screen).
+//
+//     opinionModifier Rivalry {
+//         name = "Old Rivalry"
+//         value = -20
+//         decay = 1
+//         months = 12
+//         min = -50
+//         max = 0
+//     }
+//
+// Use them like the game's own opinion modifiers (`large_increase`, …):
+// `addOpinionModifier(target: FRA, modifier: Rivalry)`,
+// `reverseAddOpinionModifier`, `removeOpinionModifier`,
+// `hasOpinionModifier(Rivalry)`, and in a setup's `diplomacy { opinion {
+// FRA += Rivalry } }`.
+construct opinionModifier {
+    name id prefixed
+    defines OpinionModifier
+
+    // Localisation `<id>`.
+    field name: String
+    // The opinion it gives (`value`).
+    field value: Int
+    // How much of it fades each day (`decay`); 0: it stays.
+    field decay: Fixed = 0
+    // How long it lasts (`days`, `months` or `years`; at most one,
+    // E1380); 0: until removed.
+    field days: Int = 0
+    field months: Int = 0
+    field years: Int = 0
+    // Counts as trade opinion (`trade = yes`).
+    field trade: Bool = false
+    // The lowest and highest value the modifier keeps when it decays or
+    // is added again (`min_trust`, `max_trust`); written only when
+    // narrower than the game's -200 to 200.
+    field min: Int = -200
+    field max: Int = 200
+    // `target = yes` (vanilla's second `guarantee`).
+    field target: Bool = false
+
+    lower with hook "opinionModifier"
+}

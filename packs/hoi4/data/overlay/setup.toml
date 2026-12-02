@@ -15,6 +15,15 @@ name = "StartSpirit"
 objects = "Idea"
 declared = { kind = "Idea" }
 
+# Starting opinions (`diplomacy { opinion { NED += 20; FRA += Rivalry } }`):
+# a whole number, or an opinion modifier of common/opinion_modifiers or the
+# mod's `opinionModifier`s.
+[[enum]]
+name = "StartOpinion"
+objects = "OpinionModifier"
+declared = { kind = "OpinionModifier" }
+ints = true
+
 # Technologies of common/technologies.
 [[enum]]
 name = "Technology"

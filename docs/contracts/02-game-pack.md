@@ -382,6 +382,12 @@ declared = { kind = "Trait", field = "kind", values = ["countryLeader"] }   # op
 name = "NavyLeaderTrait"
 objects = "UnitLeaderTrait"
 objects_with = ["roles", "navyLeader"]   # optional
+
+[[enum]]
+name = "StartOpinion"
+objects = "OpinionModifier"
+declared = { kind = "OpinionModifier" }
+ints = true   # optional
 ```
 
 `objects` (optional): the installed game's objects of that kind
@@ -404,6 +410,12 @@ whose field has another value is E0302 ("`IronWill` is a Trait with
 `kind = countryLeader`, but CorpsCommanderTrait takes kind `land`, …").
 References carry their declaration's `Bool` and enum fields for this
 (read before the declaration is checked).
+
+`ints` (optional, default `false`): a whole number (`Int` without a
+unit) is a value too, written as it is; fractions, percentages and days
+are not (E0302). For a map whose entries take a number or a name (a
+setup's `opinion { NED += 20; FRA += Rivalry }`); the hook tells them
+apart by the written value (a number or an identifier).
 
 ### 4.7 `[[value]]` — key: `game_name`
 ```toml
@@ -506,6 +518,7 @@ names map to `GameData::objects` kinds through `GamePack::comptime_lists()`
 | — | `LeaderTrait` | each key of `leader_traits` in `common/country_leader/*.txt` (country leader and advisor traits) | the id | — |
 | — | `UnitLeaderTrait` | each key of `leader_traits` in `common/unit_leader/*.txt` (army and navy leader traits; `leader_skills` files are not traits) | the id | `roles` (the character roles taking it, by the trait's `type`, one name or a list: `land`/`corps_commander` → `corpsCommander fieldMarshal`, `field_marshal` → `fieldMarshal`, `navy` → `navyLeader`, `operative` → `operative`, others (`all`, `cavalry`, …) → all three commanders) |
 | — | `GameDecisionCategory` | each top-level key of `common/decisions/categories/*.txt` (`political_actions`) | the id | — |
+| — | `OpinionModifier` | each key of `opinion_modifiers` in `common/opinion_modifiers/*.txt` (`large_increase`; vanilla's two `guarantee`s once) | the id | — |
 | — | `ResearchCategory` | each item of `technology_categories = { … }` in `common/technology_tags/*.txt` (`industry`) | the id | — |
 | — | `EquipmentType` | each key of `equipments` in `common/units/equipment/*.txt` (types and archetypes: `infantry_equipment`, `light_tank_chassis`), then each top-level key of `common/equipment_groups/*.txt` (`mio_cat_eq_all_small_plane`) | the id | — |
 
@@ -818,7 +831,14 @@ game data (§5). Enums (`characters.toml`): `AdvisorSlot`
 `LeaderTrait`, `UnitLeaderTrait`, `CorpsCommanderTrait`,
 `FieldMarshalTrait`, `NavyLeaderTrait` backed by game data (§5) and
 taking the mod's `trait`s of a fitting kind (`declared`), `TraitKind`,
-`UnitTraitType`. Every name is checked against the 1.20 documentation by an ignored
+`UnitTraitType`. Enums (`ui_diplomacy.toml`): `OpinionModifier` backed by
+game data (`opinion_modifiers` of `common/opinion_modifiers/*.txt`, §5)
+and taking the mod's `opinionModifier`s (`declared = { kind =
+"OpinionModifier" }`): the `modifier` parameter of
+`addOpinionModifier`/`reverseAddOpinionModifier`/`removeOpinionModifier`
+and the value of `hasOpinionModifier`; (`setup.toml`) `StartOpinion`, the
+same values plus whole numbers (`ints`, §4.6), for a setup's `opinion`.
+Every name is checked against the 1.20 documentation by an ignored
 test (`crates/march-hoi4/tests/overlay.rs`), game values against
 `dynamic_variables_documentation.md` (the part before `@`, in the scope
 they are read in).
@@ -989,6 +1009,16 @@ body entry, which the checker reinterprets as the `name none` child
   `anyUnitLeader`. The roles' `traits` are `List<LeaderTrait>`,
   `List<CorpsCommanderTrait>`, `List<FieldMarshalTrait>`,
   `List<NavyLeaderTrait>`.
+- `opinionModifier` (`name id prefixed`, `defines OpinionModifier`;
+  fields `name`, `value: Int`, `decay: Fixed = 0`, `days`/`months`/`years:
+  Int = 0`, `trade: Bool = false`, `min: Int = -200`, `max: Int = 200`,
+  `target: Bool = false`) → `common/opinion_modifiers/<mod_id>_opinion_modifiers.txt`
+  (merge depth 1): `opinion_modifiers = { <id> = { value = N decay = X
+  days|months|years = N trade = yes min_trust = N max_trust = N target =
+  yes } }` (the keys of the game's `00_opinion_modifiers.txt` header and
+  vanilla's second `guarantee`); `decay`, the timer, `trade`, `target` and
+  `min`/`max` at their defaults are left out. Loc `<id>`. **E1380**: more
+  than one of `days`, `months`, `years`. **W1380**: `value = 0`.
 - `option`, `focus`, `decision`, the character roles (hook
   `characterRole`), the bonus children (hook `bonus`) → empty output
   (lowered by their parent).
@@ -1302,6 +1332,7 @@ state `setup` lowers to one `FilePatch`:
 | `diplomacy { overlord = X; autonomy = A }` | `Raw X = { set_autonomy = { target = TAG autonomous_state = A } }` |
 | `diplomacy { joinFaction = X }` | `Raw X = { add_to_faction = TAG }` |
 | `diplomacy { opinion { X += n } }` | `Raw add_opinion_modifier = { target = X modifier = <mod>_setup_TAG_X }` + `common/opinion_modifiers/<mod>_setup_opinions.txt` |
+| `diplomacy { opinion { X += M } }` (an opinion modifier, the mod's or the game's; `-=`) | `Raw add_opinion_modifier = { target = X modifier = M }` (`remove_opinion_modifier`) |
 | `diplomacy { faction { template, name, members } }` | `Raw create_faction_from_template = { template name = <mod>_setup_TAG_faction }` + `add_to_faction` per member (default template `faction_template_generic`) |
 | `withDlc "D" { … }` / `withoutDlc` | `Raw if = { limit = { has_dlc = "D" } … }` (`NOT`) with the entries as history effects |
 | `at D { … }` | `AppendDateBlock D` with the entries as history effects; its sets carried forward from `D` |

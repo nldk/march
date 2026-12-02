@@ -20,6 +20,7 @@ mod install;
 pub mod layout;
 mod manifest;
 mod map;
+mod opinion;
 pub mod preview;
 mod setup;
 mod spirit;
@@ -172,6 +173,7 @@ impl GamePack for Hoi4Pack {
             "extendCategory" => Some(&decision::ExtendCategoryHook),
             "character" => Some(&character::CharacterHook),
             "trait" => Some(&traits::TraitHook),
+            "opinionModifier" => Some(&opinion::OpinionModifierHook),
             "setup" => Some(&setup::SetupHook),
             "option" | "focus" | "test" | "expect" | "decision" | "characterRole" | "flag"
             | "bonus" | "armyPart" | "setupPart" => Some(&event::ChildHook),
@@ -241,7 +243,7 @@ impl GamePack for Hoi4Pack {
 
     /// Database files wrap their entries, once per file (vanilla never
     /// repeats the wrapper): `ideas = { country = { … } }`, `characters =
-    /// { … }`, `leader_traits = { … }`, `on_actions = { on_startup = { effect = { … } } }` and the
+    /// { … }`, `leader_traits = { … }`, `opinion_modifiers = { … }`, `on_actions = { on_startup = { effect = { … } } }` and the
     /// decisions file's `<category> = { … }`.
     fn merge_depth(&self, path: &str) -> usize {
         if path.starts_with("common/ideas/") {
@@ -249,6 +251,7 @@ impl GamePack for Hoi4Pack {
         } else if path.starts_with("common/characters/")
             || path.starts_with("common/country_leader/")
             || path.starts_with("common/unit_leader/")
+            || path.starts_with("common/opinion_modifiers/")
         {
             1
         } else if path.starts_with("common/on_actions/") {

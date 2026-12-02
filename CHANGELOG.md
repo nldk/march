@@ -225,6 +225,18 @@ stop with E0906.
 - The patch engine also reaches `else_if` / `else` written inside the `if`
   block (1.20 BEL history); Paradox keys with spaces are written quoted
   (`"HMS Furious" = { … }`).
+- Opinion modifiers: `opinionModifier X { name value decay days|months|years
+  trade min max target }` written to
+  `common/opinion_modifiers/<mod>_opinion_modifiers.txt` (`min`/`max` as
+  the game's `min_trust`/`max_trust`) with its localisation; E1380 for
+  more than one timer, W1380 for `value = 0`. The `modifier` of
+  `addOpinionModifier`, `reverseAddOpinionModifier`,
+  `removeOpinionModifier` and the new `hasOpinionModifier` take the mod's
+  modifiers and the game's (checked against
+  `common/opinion_modifiers`, W0301 without the game). A setup's
+  `diplomacy { opinion { … } }` takes them next to numbers
+  (`FRA += Rivalry`; `-=` removes one). Pack enums can take whole numbers
+  too (`[[enum]] ints`).
 
 ### Tool
 
