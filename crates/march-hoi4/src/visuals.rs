@@ -9,15 +9,24 @@
 //! (`textcolors`: G 0,159,3; R 255,50,50; Y 255,189,0; H 255,189,0;
 //! L 195,176,145) and idea icons of 60 × 68 (`gfx/interface/ideas/*.dds`,
 //! sprites `GFX_idea_<picture>` in `interface/ideas.gfx`). Game art is
-//! named, never shipped: tools load it from the user's install.
+//! named, never shipped: tools load it from the user's install. The
+//! decisions panel follows `interface/countrydecisionview.gui`
+//! (`countrydecisionview` 550 wide with the grid at 14,45; the
+//! `category_header` 58 high with its art at −4,8, the icon at 10,16 and the
+//! name centred in 74..439; the `decision_category_desc` with the picture
+//! at 3,3; `decision_item` slots 41 high with the art 512 × 40, the icon
+//! centred at 30,19, the name at 63, the cost right-aligned in 112..432, the
+//! timer icon centred at 492,15 and the select button at 465,6).
 
+use crate::game::{child, files, read_text, scalar, script};
 use march_diagnostics::FileId;
 use march_gamepack::visuals::{
-    CharacterCardTemplate, EventWindowTemplate, FocusBoxHints, FontRole, Rect, RoleCard, RoleKind,
-    SpritePiece, TextAlign, TextStyle, TooltipTemplate, Visuals,
+    CharacterCardTemplate, DecisionPanelTemplate, EventWindowTemplate, FocusBoxHints, FontRole,
+    GameCategory, GameDecision, Rect, RoleCard, RoleKind, SpritePiece, TextAlign, TextStyle,
+    TooltipTemplate, Visuals,
 };
 use march_pdx::{PdxNode, PdxValue};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 use std::sync::OnceLock;
 
@@ -83,6 +92,91 @@ fn event_window() -> EventWindowTemplate {
         ink: INK,
         border: [46, 44, 38, 255],
         option_fill: [70, 72, 52, 255],
+    }
+}
+
+/// Light text on the decisions panel's dark art.
+const PANEL_TEXT: [u8; 4] = [226, 222, 205, 255];
+
+fn decision_panel() -> DecisionPanelTemplate {
+    let body = |size: f32, align: TextAlign| TextStyle {
+        size,
+        color: PANEL_TEXT,
+        font: FontRole::Body,
+        align,
+    };
+    DecisionPanelTemplate {
+        width: 502.0,
+        entry_height: 41.0,
+        frame: Some("GFX_tiled_window2_1b_border".into()),
+        frame_border: 64.0,
+        content: Rect::new(14.0, 45.0, 530.0, 14.0),
+        category_construct: "decisionCategory".into(),
+        decision_construct: "decision".into(),
+        extend_construct: Some("extendCategory".into()),
+        target_field: Some("target".into()),
+        target_items: [
+            ("targetStates", Some("State")),
+            ("stateTarget", Some("State")),
+            ("targetCountries", Some("Country")),
+            ("targetNonExisting", Some("Country")),
+            ("targetArray", None),
+            ("targetsDynamic", None),
+            ("mapMode", None),
+            ("targetRootIf", None),
+            ("targetIf", None),
+        ]
+        .into_iter()
+        .map(|(n, k)| (n.to_owned(), k.map(str::to_owned)))
+        .collect(),
+        name_field: "name".into(),
+        desc_field: "desc".into(),
+        icon_field: "icon".into(),
+        picture_field: "picture".into(),
+        cost_field: "cost".into(),
+        days_field: "days".into(),
+        mission_field: "missionDays".into(),
+        good_field: "isGood".into(),
+        ai_field: "aiWeight".into(),
+        mission_only: vec!["activation".into(), "timeout".into()],
+        header_height: 58.0,
+        header_sprite: Some("GFX_category_header_bg".into()),
+        header_art: Rect::new(-4.0, 8.0, 516.0, 53.0),
+        category_icon: Rect::new(10.0, 16.0, 52.0, 40.0),
+        category_name: Rect::new(74.0, 22.0, 365.0, 28.0),
+        category_name_style: TextStyle {
+            size: 19.0,
+            color: [240, 232, 206, 255],
+            font: FontRole::Heading,
+            align: TextAlign::Center,
+        },
+        desc_sprite: Some("GFX_tiled_decisions_bg_small".into()),
+        desc_border: 16.0,
+        desc_pad: 6.0,
+        desc_picture: Rect::new(3.0, 3.0, 114.0, 101.0),
+        desc_text: Rect::new(14.0, 6.0, 470.0, 20.0),
+        desc_text_beside_picture: Rect::new(125.0, 9.0, 370.0, 20.0),
+        desc_style: body(14.0, TextAlign::Left),
+        entry_sprite: Some("GFX_decision_item_bg".into()),
+        entry_art: Rect::new(0.0, 0.0, 512.0, 40.0),
+        icon: Rect::new(15.0, 4.0, 30.0, 30.0),
+        name: Rect::new(63.0, 2.0, 330.0, 32.0),
+        name_style: body(15.0, TextAlign::Left),
+        cost: Rect::new(112.0, 9.0, 320.0, 20.0),
+        cost_style: body(15.0, TextAlign::Right),
+        cost_icon: Some("GFX_pol_power".into()),
+        timer_icon: Some("GFX_decision_timer_icon_strip".into()),
+        timer: Rect::new(478.0, 1.0, 28.0, 28.0),
+        select_icon: Some("GFX_decision_select_icon_strip".into()),
+        select: Rect::new(465.0, 6.0, 40.0, 28.0),
+        progress: Rect::new(9.0, 28.0, 484.0, 8.0),
+        progress_good: Some("GFX_decision_item_progress_good".into()),
+        progress_bad: Some("GFX_decision_item_progress_bad".into()),
+        panel: [36, 36, 34, 255],
+        entry_fill: [54, 55, 52, 255],
+        ink: PANEL_TEXT,
+        border: [96, 92, 80, 255],
+        header_fill: [74, 58, 38, 255],
     }
 }
 
@@ -180,6 +274,17 @@ fn sprite_prefix(construct: &str, field: &str) -> Option<&'static str> {
     match (construct, field) {
         ("event", "picture") | ("focus", "icon") | ("character", "portrait") => Some("GFX_"),
         ("spirit", "picture") => Some("GFX_idea_"),
+        _ => decision_prefix(construct, field),
+    }
+}
+
+/// The game's own `GFX_decision_<icon>` naming for decision art (MARCH
+/// writes the same values).
+fn decision_prefix(construct: &str, field: &str) -> Option<&'static str> {
+    match (construct, field) {
+        ("decision", "icon") => Some("GFX_decision_"),
+        ("decisionCategory", "icon") => Some("GFX_decision_category_"),
+        ("decisionCategory", "picture") => Some("GFX_decision_cat_picture_"),
         _ => None,
     }
 }
@@ -240,6 +345,19 @@ impl Visuals for Hoi4Visuals {
         Some(&FOCUS)
     }
 
+    fn decision_panel(&self) -> Option<&DecisionPanelTemplate> {
+        static T: OnceLock<DecisionPanelTemplate> = OnceLock::new();
+        Some(T.get_or_init(decision_panel))
+    }
+
+    fn game_decisions(&self, category: &str, install: Option<&Path>) -> Vec<GameDecision> {
+        install.map_or_else(Vec::new, |i| game_decisions(i, category))
+    }
+
+    fn game_category(&self, id: &str, install: Option<&Path>) -> Option<GameCategory> {
+        game_category(install?, id)
+    }
+
     fn spirit_tooltip(&self) -> Option<&TooltipTemplate> {
         static T: OnceLock<TooltipTemplate> = OnceLock::new();
         Some(T.get_or_init(spirit_tooltip))
@@ -252,7 +370,9 @@ impl Visuals for Hoi4Visuals {
 
     fn sprite_name(&self, construct: &str, field: &str, value: &str) -> String {
         match sprite_prefix(construct, field) {
-            Some(prefix) if !value.starts_with("GFX_") => format!("{prefix}{value}"),
+            Some(prefix) if !value.is_empty() && !value.starts_with("GFX_") => {
+                format!("{prefix}{value}")
+            }
             _ => value.to_owned(),
         }
     }
@@ -282,6 +402,9 @@ impl Visuals for Hoi4Visuals {
     }
 
     fn sprite_catalog(&self, construct: &str, field: &str, install: Option<&Path>) -> Vec<String> {
+        if let Some(prefix) = decision_prefix(construct, field) {
+            return install.map_or_else(Vec::new, |i| prefixed_sprites(i, prefix));
+        }
         let (Some(folder), Some(prefix), Some(install)) = (
             catalog_folder(construct, field),
             sprite_prefix(construct, field),
@@ -314,6 +437,164 @@ impl Visuals for Hoi4Visuals {
     }
 }
 
+/// Every sprite of the install named `<prefix><rest>`, as `rest`; names of
+/// a longer decision prefix (`GFX_decision_category_…` for decision icons)
+/// belong to the other field and are left out.
+fn prefixed_sprites(install: &Path, prefix: &str) -> Vec<String> {
+    let longer: Vec<&str> = ["GFX_decision_category_", "GFX_decision_cat_picture_"]
+        .into_iter()
+        .filter(|p| p.len() > prefix.len() && p.starts_with(prefix))
+        .collect();
+    // Decision art lives in gfx/interface/decisions/ (the panel's own art,
+    // e.g. `GFX_decision_AI_item_bg`, does not).
+    let mut names = BTreeSet::new();
+    for path in files(&install.join("interface"), "gfx") {
+        collect(
+            &script(&path),
+            "gfx/interface/decisions/",
+            prefix,
+            &mut names,
+        );
+    }
+    let longer: Vec<&str> = longer.iter().map(|l| &l[prefix.len()..]).collect();
+    names
+        .into_iter()
+        .filter(|n| !n.is_empty() && !longer.iter().any(|l| n.starts_with(l)))
+        .collect()
+}
+
+/// A number written in a decision (`cost = 50`); anything else (a
+/// variable, `@constant`) counts as 0.
+fn number(nodes: &[PdxNode], key: &str) -> i64 {
+    child(nodes, key)
+        .and_then(scalar)
+        .and_then(|s| s.parse::<f64>().ok())
+        .map_or(0, |n| n as i64)
+}
+
+/// The icon sprite of a decision: `icon = x`, or the first `key` of an
+/// `icon = { key = x trigger = { … } }` list.
+fn decision_icon(nodes: &[PdxNode]) -> String {
+    let icon = match child(nodes, "icon") {
+        Some(PdxValue::Block(b)) => child(b, "key").and_then(scalar),
+        Some(v) => scalar(v),
+        None => None,
+    }
+    .unwrap_or_else(|| "generic_decision".to_owned());
+    if icon.starts_with("GFX_") {
+        icon
+    } else {
+        format!("GFX_decision_{icon}")
+    }
+}
+
+/// The game's decisions in category `category`, from
+/// `common/decisions/*.txt` of the install, names from the English
+/// localisation.
+fn game_decisions(install: &Path, category: &str) -> Vec<GameDecision> {
+    let mut out = Vec::new();
+    for path in files(&install.join("common/decisions"), "txt") {
+        let rel = path
+            .strip_prefix(install)
+            .unwrap_or(&path)
+            .to_string_lossy()
+            .replace('\\', "/");
+        for node in script(&path).into_iter().filter(|n| n.key == category) {
+            let PdxValue::Block(decisions) = node.value else {
+                continue;
+            };
+            for d in decisions {
+                let PdxValue::Block(body) = &d.value else {
+                    continue;
+                };
+                let has = |k: &str| child(body, k).is_some();
+                out.push(GameDecision {
+                    name: d.key.clone(),
+                    icon: decision_icon(body),
+                    cost: number(body, "cost"),
+                    days: number(body, "days_remove"),
+                    mission_days: number(body, "days_mission_timeout"),
+                    conditional: has("visible") || has("available") || has("allowed"),
+                    file: rel.clone(),
+                    id: d.key,
+                });
+            }
+        }
+    }
+    let wanted: HashSet<&str> = out.iter().map(|d| d.id.as_str()).collect();
+    let names = loc_keys(install, &wanted);
+    for d in &mut out {
+        if let Some(n) = names.get(&d.id) {
+            d.name = n.clone();
+        }
+    }
+    out
+}
+
+/// The game's category `id` from `common/decisions/categories/*.txt`.
+fn game_category(install: &Path, id: &str) -> Option<GameCategory> {
+    let body = files(&install.join("common/decisions/categories"), "txt")
+        .into_iter()
+        .flat_map(|p| script(&p))
+        .find(|n| n.key == id)
+        .and_then(|n| match n.value {
+            PdxValue::Block(b) => Some(b),
+            _ => None,
+        })?;
+    let icon = child(&body, "icon")
+        .and_then(scalar)
+        .unwrap_or_else(|| "generic".to_owned());
+    let icon = if icon.starts_with("GFX_") {
+        icon
+    } else {
+        format!("GFX_decision_category_{icon}")
+    };
+    let desc_key = format!("{id}_desc");
+    let keys: HashSet<&str> = [id, desc_key.as_str()].into_iter().collect();
+    let loc = loc_keys(install, &keys);
+    Some(GameCategory {
+        id: id.to_owned(),
+        name: loc.get(id).cloned().unwrap_or_else(|| id.to_owned()),
+        icon,
+        desc: loc.get(&desc_key).cloned().unwrap_or_default(),
+        picture: child(&body, "picture").and_then(scalar),
+    })
+}
+
+/// The English localisation of `keys` only: lines `key:0 "text"` of the
+/// install's `localisation/english` files (`replace/` wins), without
+/// keeping the whole localisation in memory.
+fn loc_keys(install: &Path, keys: &HashSet<&str>) -> HashMap<String, String> {
+    let dir = install.join("localisation/english");
+    let mut out = HashMap::new();
+    if keys.is_empty() {
+        return out;
+    }
+    for path in files(&dir, "yml")
+        .into_iter()
+        .chain(files(&dir.join("replace"), "yml"))
+    {
+        let Some(text) = read_text(&path) else {
+            continue;
+        };
+        for line in text.lines() {
+            let line = line.trim_start_matches('\u{feff}').trim();
+            let Some((key, rest)) = line.split_once(':') else {
+                continue;
+            };
+            if !keys.contains(key) {
+                continue;
+            }
+            if let (Some(a), Some(b)) = (rest.find('"'), rest.rfind('"'))
+                && b > a
+            {
+                out.insert(key.to_owned(), plain_text(&rest[a + 1..b]));
+            }
+        }
+    }
+    out
+}
+
 /// `ruling_party` of `set_politics` in `history/countries/<TAG> - *.txt`.
 fn ruling_party(install: &Path, tag: &str) -> Option<String> {
     let dir = std::fs::read_dir(install.join("history/countries")).ok()?;
@@ -342,4 +623,18 @@ fn ruling_party(install: &Path, tag: &str) -> Option<String> {
             PdxValue::Ident(s) | PdxValue::Str(s) => Some(s.clone()),
             _ => None,
         })
+}
+
+/// Localised text without the game's colour codes (`§Y…§!`).
+fn plain_text(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars();
+    while let Some(c) = chars.next() {
+        if c == '§' {
+            chars.next();
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }

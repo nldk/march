@@ -31,6 +31,14 @@ pub enum Action {
         template: String,
         file: PathBuf,
     },
+    /// Ask for a name, then add a declaration inside `parent` (a decision
+    /// in a decision category).
+    NewChild {
+        parent: DeclPath,
+        keyword: String,
+        noun: String,
+        template: String,
+    },
     Save(PathBuf),
     /// Save the file of the active editor (or the selection).
     SaveCurrent,

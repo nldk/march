@@ -15,6 +15,8 @@ const LAYOUT_VERSION: u32 = 1;
 pub enum SceneKind {
     FocusTree,
     Event,
+    /// A decision category (Studio part 3).
+    DecisionCategory,
     /// A national spirit (Studio part 3).
     Spirit,
     /// A `.march` file in a code editor tab.

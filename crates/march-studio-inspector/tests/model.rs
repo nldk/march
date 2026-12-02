@@ -180,6 +180,65 @@ fn condition_rows_round_trip_examples() {
     assert!(checked >= 10, "{checked}");
 }
 
+/// Targeted decisions compare scopes (`from.controller == root`): a row
+/// with the two scopes, the right side an object literal with the map
+/// button when it is one. Printing gives the text back exactly.
+#[test]
+fn scope_comparisons_are_rows() {
+    use march_studio_inspector::model::conds::CmpOp;
+    let lex = lex();
+    let same = |left: &[&str], op, right: &str| Cond::SameScope {
+        left: left.iter().map(|s| s.to_string()).collect(),
+        op,
+        right: right.into(),
+    };
+    for (text, want) in [
+        (
+            "from.controller == root",
+            vec![same(&["from", "controller"], CmpOp::Eq, "root")],
+        ),
+        (
+            "from.owner != BEL",
+            vec![same(&["from", "owner"], CmpOp::Ne, "BEL")],
+        ),
+        (
+            "root.capital == State(6) /* Flanders */",
+            vec![same(
+                &["root", "capital"],
+                CmpOp::Eq,
+                "State(6) /* Flanders */",
+            )],
+        ),
+        (
+            "from == prev && stability > 30%",
+            vec![
+                same(&["from"], CmpOp::Eq, "prev"),
+                parse_cond_list("stability > 30%", &lex).remove(0),
+            ],
+        ),
+    ] {
+        let conds = parse_cond_list(text, &lex);
+        assert_eq!(conds, want, "{text}");
+        assert_eq!(print_cond_list(&conds), text);
+    }
+    // Negated: `!(…)` round-trips.
+    let conds = parse_cond_list("!(from.controller == root)", &lex);
+    assert_eq!(print_cond_list(&conds), "!(from.controller == root)");
+    let not = [Cond::Not(Box::new(same(&["from"], CmpOp::Eq, "root")))];
+    assert_eq!(print_cond_list(&not), "!(from == root)");
+    // Not scopes on both sides: still code (or a comparison).
+    for text in [
+        "from.controller == 3",
+        "foo == root",
+        "from.controller < root",
+    ] {
+        assert!(
+            !matches!(parse_cond_list(text, &lex)[0], Cond::SameScope { .. }),
+            "{text}"
+        );
+    }
+}
+
 #[test]
 fn finds_nested_option_by_text_name() {
     let text = "event E for Country BEL {\n    title = \"T\"\n    option \"Good\" { politicalPower += 50 }\n    option \"Bad\" {\n        stability -= 1%\n    }\n}\n";

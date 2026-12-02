@@ -92,6 +92,14 @@ pub enum Cond {
         name: String,
         args: Vec<CallArg>,
     },
+    /// `from.controller == root`: two scopes are (not) the same; the right
+    /// side is a scope path or an object literal (`BEL`, `State(6)`, with
+    /// its name comment).
+    SameScope {
+        left: Vec<String>,
+        op: CmpOp,
+        right: String,
+    },
     /// `!x`
     Not(Box<Cond>),
     /// `a && b`, `a || b`; `parens`: written inside `( )`.
@@ -157,12 +165,15 @@ fn render(c: &Cond) -> String {
             value,
         } => format!("{}{name} {} {value}", prefix(target), op.as_str()),
         Cond::Flag { target, name } => format!("{}{name}", prefix(target)),
+        Cond::SameScope { left, op, right } => {
+            format!("{} {} {right}", left.join("."), op.as_str())
+        }
         Cond::Call { target, name, args } => {
             format!("{}{name}({})", prefix(target), print_args(args))
         }
         Cond::Not(inner) => match &**inner {
             Cond::Code(t) if !is_atomic_code(t) => format!("!({t})"),
-            Cond::Compare { .. } => format!("!({})", render(inner)),
+            Cond::Compare { .. } | Cond::SameScope { .. } => format!("!({})", render(inner)),
             _ => format!("!{}", print_in(inner, None)),
         },
         Cond::Group { op, items, parens } => {
@@ -210,6 +221,40 @@ fn path_parts(e: &Expr) -> Option<(Vec<String>, String)> {
         }
         _ => None,
     }
+}
+
+/// `a.b.c` where every part is a scope word (`from.controller`).
+fn scope_path(e: &Expr, lex: &Lexicon) -> Option<Vec<String>> {
+    let ExprKind::Path(p) = &e.kind else {
+        return None;
+    };
+    let parts: Vec<String> = p.iter().map(|i| i.text.clone()).collect();
+    parts.iter().all(|s| lex.is_scope_word(s)).then_some(parts)
+}
+
+/// A country tag (`BEL`, `D01`).
+pub fn is_tag(s: &str) -> bool {
+    s.len() == 3
+        && s.starts_with(|c: char| c.is_ascii_uppercase())
+        && s.chars()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+}
+
+/// The right side of a scope comparison: a scope path, a tag, or
+/// `State(n)` / `Province(n)`, with a name comment after it.
+fn scope_value(src: &str, e: &Expr, lex: &Lexicon, limit: usize) -> Option<String> {
+    let ok = match &e.kind {
+        ExprKind::Path(p) => scope_path(e, lex).is_some() || (p.len() == 1 && is_tag(&p[0].text)),
+        ExprKind::Call { callee, args } => {
+            matches!(&callee.kind, ExprKind::Path(p)
+                if p.len() == 1 && matches!(p[0].text.as_str(), "State" | "Province"))
+                && args.len() == 1
+                && args[0].name.is_none()
+                && matches!(args[0].value.kind, ExprKind::Int(_))
+        }
+        _ => false,
+    };
+    ok.then(|| src[e.span.start as usize..value_end(src, e.span.end as usize, limit)].to_owned())
 }
 
 /// End of a value ending at `end`, with a one-line `/* … */` written
@@ -290,6 +335,12 @@ pub(crate) fn cond_from_expr_in(src: &str, e: &Expr, lex: &Lexicon, limit: usize
                 value: src[rhs.span.start as usize..value_end(src, rhs.span.end as usize, limit)]
                     .to_owned(),
             },
+            (Some(op @ (CmpOp::Eq | CmpOp::Ne)), _) => {
+                match (scope_path(lhs, lex), scope_value(src, rhs, lex, limit)) {
+                    (Some(left), Some(right)) => Cond::SameScope { left, op, right },
+                    _ => return code(),
+                }
+            }
             _ => return code(),
         },
         ExprKind::Path(_) => match path_parts(e) {

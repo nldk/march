@@ -329,6 +329,8 @@ pub struct NewDeclPrompt {
     pub noun: String,
     pub template: String,
     pub file: PathBuf,
+    /// The declaration it goes in (`None`: top level of `file`).
+    pub parent: Option<march_edit::DeclPath>,
     pub name: String,
     pub error: Option<String>,
 }
@@ -357,7 +359,11 @@ pub fn new_decl(ctx: &egui::Context, p: &mut NewDeclPrompt) -> Option<bool> {
         if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
             answer = Some(true);
         }
-        ui.label(RichText::new(format!("Added to {}", p.file.display())).color(kit::weak(ui)));
+        let place = match p.parent.as_ref().and_then(|d| d.segments.last()) {
+            Some((keyword, name)) => format!("Added to {keyword} {name} in {}", p.file.display()),
+            None => format!("Added to {}", p.file.display()),
+        };
+        ui.label(RichText::new(place).color(kit::weak(ui)));
         if let Some(e) = &p.error {
             ui.colored_label(ui.visuals().error_fg_color, e);
         }

@@ -20,12 +20,30 @@ pub struct StudioPackInfo {
     pub focus_tree_keyword: &'static str,
     /// Construct keyword opened in the event editor.
     pub event_keyword: &'static str,
+    /// Construct keywords opened in the decision category editor (a mod's
+    /// category, decisions added to a game category).
+    pub decision_category_keywords: &'static [&'static str],
     /// Construct keyword opened in the spirit editor.
     pub spirit_keyword: &'static str,
     /// Construct keyword opened in the character editor.
     pub character_keyword: &'static str,
     /// Hierarchy groups shown first, in this order.
     pub groups: &'static [GroupInfo],
+    /// Children the Hierarchy offers "+ New …" for under their parent.
+    pub children: &'static [ChildInfo],
+}
+
+/// A kind of nested declaration added from the Hierarchy ("+ New
+/// decision" under a decision category).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChildInfo {
+    /// Keyword of the parent declaration.
+    pub parent: &'static str,
+    pub keyword: &'static str,
+    /// Singular, for "New <noun>".
+    pub noun: &'static str,
+    /// Text of the new declaration; `{name}` is replaced.
+    pub template: &'static str,
 }
 
 /// A Hierarchy group for one construct keyword.
@@ -48,9 +66,11 @@ impl StudioPackInfo {
         game_name: "the game",
         focus_tree_keyword: "",
         event_keyword: "",
+        decision_category_keywords: &[],
         spirit_keyword: "",
         character_keyword: "",
         groups: &[],
+        children: &[],
     };
 }
 
@@ -96,6 +116,19 @@ const NEW_DECISION_CATEGORY: &str = "decisionCategory {name} {
     }
 }";
 
+/// `{name}` is the game category's id (`political_actions`).
+const NEW_EXTEND_CATEGORY: &str = "extendCategory {name} {
+    decision {name}Decision {
+        name = \"New decision\"
+        cost = 25
+    }
+}";
+
+const NEW_DECISION: &str = "decision {name} {
+    name = \"{name}\"
+    cost = 25
+}";
+
 const NEW_CHARACTER: &str = "character {name} {
     name = \"{name}\"
     advisor {
@@ -108,6 +141,21 @@ static INFO: &[StudioPackInfo] = &[StudioPackInfo {
     game_name: "Hearts of Iron IV",
     focus_tree_keyword: "focusTree",
     event_keyword: "event",
+    decision_category_keywords: &["decisionCategory", "extendCategory"],
+    children: &[
+        ChildInfo {
+            parent: "decisionCategory",
+            keyword: "decision",
+            noun: "decision",
+            template: NEW_DECISION,
+        },
+        ChildInfo {
+            parent: "extendCategory",
+            keyword: "decision",
+            noun: "decision",
+            template: NEW_DECISION,
+        },
+    ],
     spirit_keyword: "spirit",
     character_keyword: "character",
     groups: &[
@@ -138,6 +186,13 @@ static INFO: &[StudioPackInfo] = &[StudioPackInfo {
             noun: "decision category",
             icon: icons::STAMP,
             template: NEW_DECISION_CATEGORY,
+        },
+        GroupInfo {
+            keyword: "extendCategory",
+            label: "Decisions in game categories",
+            noun: "game category to add to",
+            icon: icons::GAVEL,
+            template: NEW_EXTEND_CATEGORY,
         },
         GroupInfo {
             keyword: "character",

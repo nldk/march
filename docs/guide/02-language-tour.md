@@ -684,7 +684,8 @@ decisionCategory BelgianPolitics for BEL {
 ```
 
 - Category: `name`, `desc`, `icon` (sprite `GFX_decision_category_<icon>`;
-  your own: `icons/decision_categories/`), `priority`,
+  your own: `icons/decision_categories/`), `picture` (sprite
+  `GFX_decision_cat_picture_<picture>` beside the description), `priority`,
   `visibleWhenEmpty`, `allowed (…)`, `visible (…)`. `for BEL` limits it to
   Belgium (`original_tag = BEL` in `allowed`).
 - Decision: `name`, `desc`, `icon` (sprite `GFX_decision_<icon>`; your

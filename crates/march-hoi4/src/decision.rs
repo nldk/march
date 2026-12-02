@@ -235,6 +235,15 @@ impl LoweringHook for DecisionCategoryHook {
         let cat = &input.decl;
         let id = &cat.generated_id;
         let mut body = vec![kv("icon", ident(field_ident(cat, "icon", "generic")))];
+        let picture = field_ident(cat, "picture", "none");
+        if picture != "none" {
+            let sprite = if picture.starts_with("GFX_") {
+                picture
+            } else {
+                format!("GFX_decision_cat_picture_{picture}")
+            };
+            body.push(kv("picture", ident(sprite)));
+        }
         let priority = field_int(cat, "priority", 0);
         if priority != 0 {
             body.push(kv("priority", int(priority)));
