@@ -5,7 +5,7 @@
 
 use march_diagnostics::Span;
 use march_gamepack::{GamePack, VariableSyntax};
-use march_ir::ir::{IrArg, IrEffect, IrModifier, IrScopeRef, IrTrigger, VarOp};
+use march_ir::ir::{IrArg, IrEffect, IrEntry, IrModifier, IrScopeRef, IrTrigger, VarOp};
 use march_pdx::{Fixed, PdxNode, PdxOp, PdxValue, line_count, lower_compare};
 
 /// What lowering needs to know about the game. Hooks in game packs build one
@@ -89,6 +89,32 @@ impl SNode {
 
     fn to_pdx(&self) -> PdxNode {
         self.finish(1, &mut Vec::new())
+    }
+}
+
+/// A map block's entries as `key = value` nodes (an `+=` / `-=` entry is
+/// written the same way: what it means is the lowering hook's), list
+/// items (entries without a value) as bare items.
+pub fn lower_entries(entries: &[IrEntry], ctx: &LowerCtx) -> Vec<PdxNode> {
+    entries
+        .iter()
+        .map(|e| {
+            let key = lower_arg(&e.key, ctx);
+            match &e.value {
+                Some(v) => PdxNode::new(key_text(&key), lower_arg(v, ctx)),
+                None => PdxNode::bare(key),
+            }
+        })
+        .collect()
+}
+
+/// A value written as a key (`6446`, `infrastructure`).
+pub fn key_text(v: &PdxValue) -> String {
+    match v {
+        PdxValue::Ident(s) | PdxValue::Str(s) | PdxValue::Raw(s) => s.clone(),
+        PdxValue::Int(i) => i.to_string(),
+        PdxValue::Fixed(f) => f.to_string(),
+        PdxValue::Block(_) => String::new(),
     }
 }
 

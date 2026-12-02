@@ -54,6 +54,7 @@ impl LoweringHook for RecordingHook {
                 nodes: vec![PdxNode::new("run", PdxValue::Str(run))],
             }],
             loc: Vec::new(),
+            ..Default::default()
         })
     }
 }

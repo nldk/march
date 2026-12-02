@@ -313,10 +313,7 @@ fn body_open(text: &str, d: &march_syntax::ast::GenericDecl) -> usize {
         .map(|c| c.span.end)
         .chain(d.for_clause.as_ref().map(|f| f.span.end))
         .chain(std::iter::once(d.keyword.span.end))
-        .chain(d.name.as_ref().map(|n| match n {
-            march_syntax::ast::DeclName::Ident(i) => i.span.end,
-            march_syntax::ast::DeclName::Str(s) => s.span.end,
-        }))
+        .chain(d.name.as_ref().map(|n| n.span().end))
         .max()
         .unwrap_or(d.span.start) as usize;
     text[header_end..]

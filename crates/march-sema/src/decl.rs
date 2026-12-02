@@ -9,10 +9,12 @@ use crate::schema::SchemaInfo;
 use crate::stmt::Sink;
 use crate::value::{ScopeBase, TExpr, TKind, Value};
 use march_diagnostics::{Diagnostic, Span};
-use march_ir::construct::{BlockCtx, BodyCtx, ClauseKind, FieldSchema, ForKind, NameKind};
+use march_ir::construct::{
+    BlockCtx, BodyCtx, ClauseKind, FieldSchema, ForKind, MapTypes, NameKind,
+};
 use march_ir::ir::{
-    IrArg, IrBlock, IrClause, IrDecl, IrEffect, IrLoc, IrScopeRef, IrTrigger, LayoutHint, RefExpr,
-    Typed,
+    EntryOp, IrArg, IrBlock, IrClause, IrDecl, IrEffect, IrEntry, IrLoc, IrScopeRef, IrTrigger,
+    LayoutHint, RefExpr, Typed,
 };
 use march_ir::types::{Constness, Type};
 use march_pdx::PdxValue;
@@ -70,7 +72,13 @@ impl<'a> Checker<'a> {
         }
         self.record_allow(attrs, g.span);
         let kw = g.keyword.text.as_str();
-        let Some(info) = self.resolve_construct(kw) else {
+        if let Some(p) = parent.as_deref_mut()
+            && p.info.section(kw).is_some()
+        {
+            self.section_decl(cx, attrs, g, p);
+            return;
+        }
+        let Some(mut info) = self.resolve_construct(kw) else {
             self.error(
                 codes::UNKNOWN_CONSTRUCT,
                 format!("unknown construct `{kw}`: the game pack declares no such keyword"),
@@ -78,6 +86,43 @@ impl<'a> Checker<'a> {
             );
             return;
         };
+        // `name object T` of a scope type or `Date`: the name is a value,
+        // evaluated once; an overloaded keyword (`setup BEL` / `setup
+        // State(6)`) takes the schema of the name's type.
+        let mut object = None;
+        if info
+            .schema
+            .name_object()
+            .is_some_and(|t| !self.is_enum_type(t))
+        {
+            let Some((id, ty)) = self.object_value(cx, &info, g) else {
+                return;
+            };
+            if self.is_overloaded(kw) {
+                match self.resolve_named_construct(kw, &ty) {
+                    Some(i) => info = i,
+                    None => {
+                        let takes: Vec<String> = self
+                            .schemas
+                            .named
+                            .keys()
+                            .filter(|(k, _)| k == kw)
+                            .map(|(_, t)| t.clone())
+                            .collect();
+                        self.error(
+                            codes::TYPE_MISMATCH,
+                            format!(
+                                "`{kw}` takes the name of a {}, found a {ty}",
+                                takes.join(" or ")
+                            ),
+                            g.name.as_ref().map_or(g.keyword.span, |n| n.span()),
+                        );
+                        return;
+                    }
+                }
+            }
+            object = Some(id);
+        }
         // Placement.
         let n = match parent.as_deref_mut() {
             None => {
@@ -126,6 +171,15 @@ impl<'a> Checker<'a> {
         // Name.
         let name = match &g.name {
             None => None,
+            Some(DeclName::Object(_)) if object.is_some() => None,
+            Some(DeclName::Object(e)) => {
+                self.error(
+                    codes::NOT_ALLOWED,
+                    format!("`{kw}` is not named by a value; write a name: `{kw} Name …`"),
+                    e.span,
+                );
+                return;
+            }
             Some(DeclName::Ident(i)) => Some((i.text.clone(), i.span)),
             Some(DeclName::Str(s)) => {
                 let saved = cx.enter_mode(Mode::Comptime);
@@ -140,6 +194,7 @@ impl<'a> Checker<'a> {
         let parent_id = parent.as_ref().map(|p| p.decl.generated_id.clone());
         let mut loc = Vec::new();
         let id = match &info.schema.name {
+            NameKind::Object(_) if object.is_some() => object.clone().unwrap_or_default(),
             NameKind::Object(ty) => {
                 let Some((text, nspan)) = &name else {
                     self.error(
@@ -235,6 +290,9 @@ impl<'a> Checker<'a> {
             body_triggers: Vec::new(),
             parent_id,
         };
+        if object.is_some() && parent.is_none() && info.schema.body == BodyCtx::Patch {
+            self.note_patch_target(&info, &acc.decl.generated_id, g);
+        }
         self.note_decl_body(g.span, &info.schema.body, scope_ty.clone());
         let saved = cx.enter_scope(scope_ty, root_ty, Mode::Comptime);
         let saved_from = std::mem::replace(&mut cx.from_ty, from_ty);
@@ -252,7 +310,9 @@ impl<'a> Checker<'a> {
         cx.pop_frame();
         cx.from_ty = saved_from;
         cx.leave(saved);
-        self.fill_defaults(cx, &mut acc, g.keyword.span);
+        if !matches!(info.schema.body, BodyCtx::Patch | BodyCtx::Map) {
+            self.fill_defaults(cx, &mut acc, g.keyword.span);
+        }
         match info.schema.body {
             BodyCtx::Effect => {
                 let effects = std::mem::take(&mut acc.body_effects);
@@ -286,6 +346,374 @@ impl<'a> Checker<'a> {
                 _ => self.out_items.push(march_codegen::Item::Decl { decl, loc }),
             },
         }
+    }
+
+    /// The value naming a `name object T` declaration whose `T` is a scope
+    /// type or `Date` (`setup BEL`, `setup State(6)`, `at 1939.1.1`):
+    /// (game id, its type: `Country`, `State`, `Date`). Reports a missing
+    /// or wrong name.
+    fn object_value(
+        &mut self,
+        cx: &mut Ctx,
+        info: &SchemaInfo<'a>,
+        g: &GenericDecl,
+    ) -> Option<(String, String)> {
+        let kw = &info.schema.keyword;
+        let want = info.schema.name_object().unwrap_or_default().to_owned();
+        let overloaded = self.is_overloaded(kw);
+        let expr = match &g.name {
+            Some(DeclName::Object(e)) => e.clone(),
+            Some(DeclName::Ident(i)) => Expr {
+                kind: ExprKind::Path(vec![i.clone()]),
+                span: i.span,
+            },
+            _ => {
+                let example = if want == "Date" {
+                    format!("`{kw} 1936.1.1 {{ … }}`")
+                } else {
+                    format!("`{kw} <{want}> {{ … }}`")
+                };
+                self.error(
+                    codes::MISSING_FIELD,
+                    format!("a `{kw}` needs the {want} it is for: {example}"),
+                    g.name.as_ref().map_or(g.keyword.span, |n| n.span()),
+                );
+                return None;
+            }
+        };
+        let expect = match want.as_str() {
+            _ if overloaded => None,
+            "Date" => Some(Type::Date),
+            t => Some(Type::Scope(t.to_owned())),
+        };
+        let saved = cx.enter_mode(Mode::Comptime);
+        let v = self.expr(cx, &expr, expect.as_ref());
+        cx.leave(saved);
+        match (&v.kind, &v.ty) {
+            (TKind::Error, _) => None,
+            (TKind::Const(Value::Ident(text)), Type::Date) => Some((text.clone(), "Date".into())),
+            (TKind::Const(Value::Scope(sv)), _) if sv.links.is_empty() => match &sv.base {
+                ScopeBase::Literal(id) => Some((id.clone(), sv.ty.clone().unwrap_or_default())),
+                _ => {
+                    self.error(
+                        codes::TYPE_MISMATCH,
+                        format!("`{kw}` needs a game object such as `BEL` or `State(6)`"),
+                        expr.span,
+                    );
+                    None
+                }
+            },
+            _ => {
+                self.error(
+                    codes::TYPE_MISMATCH,
+                    format!("`{kw}` needs a {want}, found {}", v.ty),
+                    expr.span,
+                );
+                None
+            }
+        }
+    }
+
+    /// One `body: patch` declaration per game object: a second one (in
+    /// the project or a library) is E0612, naming both places.
+    fn note_patch_target(&mut self, info: &SchemaInfo<'a>, id: &str, g: &GenericDecl) {
+        let ty = info.schema.name_object().unwrap_or_default().to_owned();
+        let key = (info.schema.keyword.clone(), ty.clone(), id.to_owned());
+        let span = g.name.as_ref().map_or(g.keyword.span, |n| n.span());
+        if let Some(first) = self.patch_targets.get(&key).copied() {
+            let kw = &info.schema.keyword;
+            self.push(
+                Diagnostic::error(
+                    codes::DUPLICATE_PATCH,
+                    format!("a second `{kw}` for {ty} {id}: one `{kw}` per {ty}"),
+                    span,
+                )
+                .with_label(first, "the first one is here")
+                .with_help(format!(
+                    "both would replace the same game file; merge their entries into one `{kw}`"
+                )),
+            );
+        } else {
+            self.patch_targets.insert(key, span);
+        }
+    }
+
+    /// A `section kw: T` of the parent's construct (`at 1939.1.1 { … }`):
+    /// the same entries as the parent, as a child `IrDecl` whose
+    /// `construct` is the section keyword and whose `generated_id` is the
+    /// section's name.
+    fn section_decl(
+        &mut self,
+        cx: &mut Ctx,
+        attrs: &[Attribute],
+        g: &GenericDecl,
+        parent: &mut BodyAcc<'a>,
+    ) {
+        let _ = attrs;
+        let kw = g.keyword.text.clone();
+        let Some(section) = parent.info.section(&kw).cloned() else {
+            return;
+        };
+        let name_span = g.name.as_ref().map_or(g.keyword.span, |n| n.span());
+        let id = {
+            let expr = match &g.name {
+                Some(DeclName::Object(e)) => Some(e.clone()),
+                Some(DeclName::Ident(i)) => Some(Expr {
+                    kind: ExprKind::Path(vec![i.clone()]),
+                    span: i.span,
+                }),
+                Some(DeclName::Str(s)) => Some(Expr {
+                    kind: ExprKind::Str(s.clone()),
+                    span: s.span,
+                }),
+                None => None,
+            };
+            let Some(expr) = expr else {
+                self.error(
+                    codes::MISSING_FIELD,
+                    format!(
+                        "`{kw}` needs a {}: `{kw} {} {{ … }}`",
+                        section.ty,
+                        if section.ty == Type::Date {
+                            "1939.1.1"
+                        } else {
+                            "\"…\""
+                        }
+                    ),
+                    name_span,
+                );
+                return;
+            };
+            let saved = cx.enter_mode(Mode::Comptime);
+            let v = match (&section.ty, &expr.kind) {
+                (Type::Enum(t), ExprKind::Str(s)) => {
+                    let text = self.string_lit(cx, s);
+                    match &text.kind {
+                        TKind::Const(Value::Str(t2)) => self
+                            .object_name(t, t2, expr.span)
+                            .map(|game| {
+                                TExpr::constant(Value::Ident(game), section.ty.clone(), expr.span)
+                            })
+                            .unwrap_or_else(|| TExpr::error(expr.span)),
+                        _ => TExpr::error(expr.span),
+                    }
+                }
+                _ => self.expr(cx, &expr, Some(&section.ty)),
+            };
+            cx.leave(saved);
+            if !v.is_error() && !self.check_assignable(&v, &section.ty, expr.span) {
+                return;
+            }
+            match &v.kind {
+                TKind::Const(Value::Ident(s) | Value::Str(s)) => s.clone(),
+                TKind::Const(Value::Enum { game, .. }) => game.clone(),
+                _ => return,
+            }
+        };
+        let mut acc = BodyAcc {
+            info: parent.info.clone(),
+            decl: IrDecl {
+                construct: kw.clone(),
+                generated_id: id,
+                for_target: None,
+                for_scope: None,
+                fields: BTreeMap::new(),
+                clauses: BTreeMap::new(),
+                blocks: BTreeMap::new(),
+                children: Vec::new(),
+                layout: None,
+                span: g.span,
+            },
+            loc: Vec::new(),
+            scope_ty: parent.scope_ty.clone(),
+            root_ty: parent.root_ty.clone(),
+            from_ty: parent.from_ty.clone(),
+            child_counts: HashMap::new(),
+            body_effects: Vec::new(),
+            body_triggers: Vec::new(),
+            parent_id: Some(parent.decl.generated_id.clone()),
+        };
+        self.syms
+            .construct_uses
+            .insert(g.keyword.span, g.keyword.text.clone());
+        self.note_decl_body(g.span, &parent.info.schema.body, parent.scope_ty.clone());
+        cx.push_frame();
+        for c in &g.clauses {
+            self.clause(cx, &mut acc, &c.name.text, &c.value, c.span);
+        }
+        for e in g.body.iter().flatten() {
+            self.body_entry(cx, e, Some(&mut acc));
+        }
+        cx.pop_frame();
+        let BodyAcc { decl, loc, .. } = acc;
+        parent.decl.children.push(decl);
+        parent.loc.extend(loc);
+    }
+
+    /// `f += [..]` / `f -= [..]` (also a single item) on a `List` field of
+    /// a `body: patch` construct: entries of the block named after the
+    /// field.
+    fn patch_stmt(&mut self, cx: &mut Ctx, acc: &mut BodyAcc<'a>, s: &Stmt) {
+        let kw = acc.info.schema.keyword.clone();
+        let StmtKind::Assign { target, op, value } = &s.kind else {
+            self.error(
+                codes::NOT_ALLOWED,
+                format!("`{kw}` takes changes: `field = value`, `field += [..]`, `field -= [..]`"),
+                s.span,
+            );
+            return;
+        };
+        let field = match &target.kind {
+            ExprKind::Path(p) if p.len() == 1 => p[0].clone(),
+            _ => {
+                self.error(
+                    codes::NOT_ALLOWED,
+                    format!("`{kw}` takes changes of its fields: `field += [..]`"),
+                    target.span,
+                );
+                return;
+            }
+        };
+        let Some(fs) = acc.info.field(&field.text).cloned() else {
+            self.error(
+                codes::NOT_ALLOWED,
+                format!("`{kw}` has no field `{}`", field.text),
+                field.span,
+            );
+            return;
+        };
+        let eop = match op {
+            AssignOp::AddAssign => EntryOp::Add,
+            AssignOp::SubAssign => EntryOp::Sub,
+            _ => {
+                self.error(
+                    codes::NOT_ALLOWED,
+                    format!("`{}` takes `=`, `+=` or `-=`", field.text),
+                    s.span,
+                );
+                return;
+            }
+        };
+        let Type::List(item_ty) = &fs.ty else {
+            self.error(
+                codes::NOT_ALLOWED,
+                format!(
+                    "`+=` / `-=` add or remove list items; `{}` is a {}: write `{} = …`",
+                    field.text, fs.ty, field.text
+                ),
+                s.span,
+            );
+            return;
+        };
+        let items: Vec<&Expr> = match &value.kind {
+            ExprKind::List(items) => items.iter().collect(),
+            _ => vec![value],
+        };
+        let mut entries = Vec::new();
+        for item in items {
+            let saved = cx.enter_mode(Mode::Comptime);
+            let v = self.expr(cx, item, Some(item_ty));
+            cx.leave(saved);
+            if v.is_error() || !self.check_assignable(&v, item_ty, item.span) {
+                continue;
+            }
+            if let Some(key) = self.const_arg(cx, &v, "a list item") {
+                entries.push(IrEntry {
+                    key,
+                    op: eop,
+                    value: None,
+                    span: item.span,
+                });
+            }
+        }
+        match acc.decl.blocks.get_mut(&fs.name) {
+            Some(IrBlock::Entries(v)) => v.extend(entries),
+            _ => {
+                acc.decl
+                    .blocks
+                    .insert(fs.name.clone(), IrBlock::Entries(entries));
+            }
+        }
+    }
+
+    /// `key = value` (`+=`, `-=`) entries of a `map K -> V` block or body.
+    pub(crate) fn map_entries(
+        &mut self,
+        cx: &mut Ctx,
+        stmts: &[Stmt],
+        map: &MapTypes,
+    ) -> Vec<IrEntry> {
+        let mut out = Vec::new();
+        for s in stmts {
+            if !self.attrs_active(cx, &s.attrs) {
+                continue;
+            }
+            let StmtKind::Assign { target, op, value } = &s.kind else {
+                self.error(
+                    codes::NOT_ALLOWED,
+                    format!(
+                        "expected `key = value` entries (keys: {}, values: {})",
+                        map.key, map.value
+                    ),
+                    s.span,
+                );
+                continue;
+            };
+            let eop = match op {
+                AssignOp::Assign => EntryOp::Set,
+                AssignOp::AddAssign => EntryOp::Add,
+                AssignOp::SubAssign => EntryOp::Sub,
+                _ => {
+                    self.error(
+                        codes::NOT_ALLOWED,
+                        "map entries take `=`, `+=` or `-=`",
+                        s.span,
+                    );
+                    continue;
+                }
+            };
+            let saved = cx.enter_mode(Mode::Comptime);
+            let key = match (&map.key, &target.kind) {
+                // A free name (`neutrality_points`, a variable).
+                (Type::Ident, ExprKind::Path(p)) if p.len() == 1 => {
+                    TExpr::constant(Value::Ident(p[0].text.clone()), Type::Ident, target.span)
+                }
+                // An enum key is the enum's value even where the name is
+                // also a property (`infrastructure`).
+                (Type::Enum(t), ExprKind::Path(p)) if p.len() == 1 => {
+                    match self.enum_value(t, &p[0].text) {
+                        Some((v, ty)) => TExpr::constant(v, ty, target.span),
+                        None => self
+                            .game_enum_value(t, &p[0].text, target.span)
+                            .unwrap_or_else(|| self.expr(cx, target, Some(&map.key))),
+                    }
+                }
+                _ => self.expr(cx, target, Some(&map.key)),
+            };
+            let v = self.expr(cx, value, Some(&map.value));
+            cx.leave(saved);
+            if key.is_error() || v.is_error() {
+                continue;
+            }
+            if !self.check_assignable(&key, &map.key, target.span)
+                || !self.check_assignable(&v, &map.value, value.span)
+            {
+                continue;
+            }
+            let (Some(k), Some(val)) = (
+                self.const_arg(cx, &key, "a key"),
+                self.const_arg(cx, &v, "a value"),
+            ) else {
+                continue;
+            };
+            out.push(IrEntry {
+                key: k,
+                op: eop,
+                value: Some(val),
+                span: s.span,
+            });
+        }
+        out
     }
 
     /// `name object T`: the game name of the value `text` of enum `T` (a
@@ -466,7 +894,7 @@ impl<'a> Checker<'a> {
                 };
                 if let Some(fs) = acc.info.field(&key.text).cloned() {
                     self.set_field(cx, acc, &fs, value, e.span);
-                } else if acc.info.schema.body == BodyCtx::Effect {
+                } else if matches!(acc.info.schema.body, BodyCtx::Effect | BodyCtx::Map) {
                     let s = Stmt {
                         attrs: Vec::new(),
                         kind: StmtKind::Assign {
@@ -672,6 +1100,21 @@ impl<'a> Checker<'a> {
                 let t = self.trigger_block(cx, std::slice::from_ref(s));
                 cx.leave(saved);
                 acc.body_triggers.push(t);
+            }
+            BodyCtx::Patch => self.patch_stmt(cx, acc, s),
+            BodyCtx::Map => {
+                let Some(map) = acc.info.schema.body_map.clone() else {
+                    return;
+                };
+                let entries = self.map_entries(cx, std::slice::from_ref(s), &map);
+                match acc.decl.blocks.get_mut(BODY_BLOCK) {
+                    Some(IrBlock::Entries(v)) => v.extend(entries),
+                    _ => {
+                        acc.decl
+                            .blocks
+                            .insert(BODY_BLOCK.into(), IrBlock::Entries(entries));
+                    }
+                }
             }
             _ => {
                 let kw = acc.info.schema.keyword.clone();
@@ -974,6 +1417,20 @@ impl<'a> Checker<'a> {
                         acc.decl
                             .blocks
                             .insert(name.to_owned(), IrBlock::Modifiers(mods));
+                    }
+                }
+            }
+            BlockCtx::Map => {
+                let Some(map) = acc.info.block(name).and_then(|b| b.map.clone()) else {
+                    return;
+                };
+                let entries = self.map_entries(cx, stmts, &map);
+                match acc.decl.blocks.get_mut(name) {
+                    Some(IrBlock::Entries(v)) => v.extend(entries),
+                    _ => {
+                        acc.decl
+                            .blocks
+                            .insert(name.to_owned(), IrBlock::Entries(entries));
                     }
                 }
             }

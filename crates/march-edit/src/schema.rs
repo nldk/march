@@ -54,11 +54,23 @@ pub(crate) fn load(pack: &dyn GamePack) -> HashMap<String, Schema> {
                         s.clauses.insert(name.text.clone(), refs);
                     }
                     SchemaEntryKind::Block { name, .. } => s.blocks.push(name.text.clone()),
-                    SchemaEntryKind::Body(b) => s.body = Some(*b),
+                    SchemaEntryKind::Body(b) => s.body = Some(b.clone()),
                     _ => {}
                 }
             }
-            out.insert(c.keyword.text.clone(), s);
+            // An overloaded keyword (`setup BEL` / `setup State(6)`): the
+            // entries of every schema.
+            match out.get_mut(&c.keyword.text) {
+                Some(prev) => {
+                    let prev: &mut Schema = prev;
+                    prev.fields.extend(s.fields);
+                    prev.blocks.extend(s.blocks);
+                    prev.clauses.extend(s.clauses);
+                }
+                None => {
+                    out.insert(c.keyword.text.clone(), s);
+                }
+            }
         }
     }
     out

@@ -271,9 +271,12 @@ pub struct EnumDef {
 pub struct DeclaredValues {
     /// Reference kind (a construct's `defines`, `Trait`).
     pub kind: String,
-    /// The declaration's enum field that decides (`kind`).
+    /// The declaration's enum field that decides (`kind`). Empty: every
+    /// declaration of the kind is a value (`declared = { kind = "Idea" }`).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub field: String,
     /// Accepted MARCH names of that field (`countryLeader`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub values: Vec<String>,
 }
 

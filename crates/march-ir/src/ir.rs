@@ -209,6 +209,32 @@ pub enum IrBlock {
     Trigger(IrTrigger),
     /// A `modifier` block: `game_name = value` entries.
     Modifiers(Vec<IrModifier>),
+    /// A `map K -> V` block or body (`buildings { infrastructure = 4 }`),
+    /// or the `+=` / `-=` changes of a `List` field in a `body: patch`
+    /// construct (`spirits += [A]` → key `A`, [`EntryOp::Add`], no value).
+    Entries(Vec<IrEntry>),
+}
+
+/// One `key = value` / `key += value` / `key -= value` entry of a map
+/// block, or one item added to / removed from a list (contract 1 §8.4).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IrEntry {
+    /// Game-side key: an enum's game name, a tag, a province id, a name.
+    pub key: IrArg,
+    pub op: EntryOp,
+    /// `None` for list items.
+    pub value: Option<IrArg>,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum EntryOp {
+    /// `=`
+    Set,
+    /// `+=`
+    Add,
+    /// `-=`
+    Sub,
 }
 
 /// One entry of a modifier block (contract 1 §8.4 `block x: modifier`).
@@ -323,6 +349,50 @@ pub struct LoweringOutput {
     pub files: Vec<OutputFile>,
     /// Extra localisation entries beyond those in `LoweringInput::loc`.
     pub loc: Vec<IrLoc>,
+    /// Changes to the game's own files (Studio part 4 setups): the build
+    /// reads each target file from the install, applies the changes and
+    /// writes the whole file under the same path.
+    #[serde(skip)]
+    pub patches: Vec<FilePatch>,
+}
+
+/// Changes to one of the game's own files (contract 2 §8.1, "Patching a
+/// game file"). The build finds the file with the pack's `StartData`
+/// ([`PatchTarget`]), as it stands after the variant's mods, applies
+/// [`FilePatch::steps`] in order with `march_pdx::patch` and writes the
+/// whole file under its own path.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FilePatch {
+    pub target: PatchTarget,
+    pub steps: Vec<PatchStep>,
+    /// The declaration that makes the change (`setup BEL { … }`).
+    pub span: Span,
+}
+
+/// Which game file a [`FilePatch`] changes.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PatchTarget {
+    /// The file holding a country's start (`StartData::country_file`).
+    Country(String),
+    /// The file holding a state's setup (`StartData::state_file`).
+    State(u32),
+}
+
+/// One change. `within` is the path of the block whose contents `op`
+/// applies to (empty: the top of the file; `["state", "history"]` for a
+/// state's history), created when the file lacks it. After the change,
+/// `march_pdx::patch::drop_later_resets` removes the game's re-sets of
+/// each `carry` path (relative to `within`) in date blocks after
+/// `carry_from` (spec §7: a change carries forward past later re-sets).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PatchStep {
+    pub within: Vec<String>,
+    pub op: march_pdx::patch::PatchOp,
+    pub carry: Vec<Vec<String>>,
+    /// The date the change is made at; `None`: the start (every date
+    /// block is later).
+    pub carry_from: Option<String>,
+    pub span: Span,
 }
 
 /// What a lowering hook receives.

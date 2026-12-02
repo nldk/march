@@ -290,6 +290,8 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E0609 | attribute not valid here (`@file` outside a top-level raw block) | 1 §4 |
 | E0610 | `refs` clause of a child declaration names a child of another parent (a focus of another tree) | 1 §8.4 |
 | E0611 | unknown modifier in a modifier block (`block x: modifier`) | 1 §8.4, 2 §4.8 |
+| E0612 | a second `body: patch` declaration of the same game object (`setup BEL` twice, in the project or a library); labelled at the first | 1 §8.2 |
+| E0613 | date literal out of range (month 1–12, day 1–31) | 1 §2.4 |
 | E0704 | `@id`/`@renamedFrom` argument of the wrong kind (`@id("x")` on a numeric ID, …) | 3 §4–§5 |
 | E0901 | invalid `mod.toml`, `march.lock`, `march.ids.toml` or library manifest | 3 §2–§4 |
 | E0902 | `mod.game` names a game pack this `march` does not have | 3 §2 |

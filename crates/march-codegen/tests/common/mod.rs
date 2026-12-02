@@ -85,6 +85,7 @@ impl LoweringHook for WidgetHook {
                 text: "Extra".into(),
                 span: decl.span,
             }],
+            ..Default::default()
         })
     }
 }

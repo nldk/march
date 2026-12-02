@@ -31,6 +31,8 @@ fn schema(keyword: &str, lowering: Lowering) -> ConstructSchema {
         from_field: None,
         lowering,
         span: sp(0, 0),
+        body_map: None,
+        sections: Vec::new(),
     }
 }
 
@@ -508,6 +510,7 @@ fn comptime_lowered_item() {
                     text: "G".into(),
                     span: sp(0, 1),
                 }],
+                ..Default::default()
             },
             loc: vec![IrLoc {
                 key: "g.name".into(),
@@ -562,6 +565,7 @@ fn lowered(path: &str, nodes: Vec<PdxNode>, span: Span) -> Item {
                 nodes,
             }],
             loc: vec![],
+            ..Default::default()
         },
         loc: vec![],
         span,

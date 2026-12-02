@@ -5,7 +5,7 @@
 use march_edit::{DeclPath, EditOp};
 use march_studio_ui::maplit::{MapLitKind, MapLiteral, Names, ends_line, replace_value};
 use march_studio_ui::{PickKind, PickRequest, Picked};
-use march_syntax::ast::{DeclName, GenericDecl};
+use march_syntax::ast::GenericDecl;
 use std::path::{Path, PathBuf};
 
 /// Where the tree's country is written.
@@ -26,8 +26,7 @@ impl TreeTarget {
     /// (`for Country`); `for Country BEL` has the tag as its target.
     pub fn read(file: &Path, text: &str, decl: &GenericDecl) -> TreeTarget {
         let name_end = match &decl.name {
-            Some(DeclName::Ident(i)) => i.span.end,
-            Some(DeclName::Str(s)) => s.span.end,
+            Some(n) => n.span().end,
             None => decl.keyword.span.end,
         };
         let (range, insert_at) = match &decl.for_clause {

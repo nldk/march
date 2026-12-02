@@ -189,6 +189,11 @@ fn decl(d: &GenericDecl, text: &str, span: Span) -> Symbol {
                 .collect();
             (t, s.span, false)
         }
+        Some(DeclName::Object(e)) => (
+            text[e.span.start as usize..e.span.end as usize].to_owned(),
+            e.span,
+            false,
+        ),
         None => (d.keyword.text.clone(), d.keyword.span, false),
     };
     let mut children = Vec::new();

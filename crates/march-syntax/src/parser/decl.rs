@@ -20,7 +20,22 @@ impl Parser<'_> {
                 {
                     name = Some(DeclName::Ident(self.ident()?));
                 }
+                // `setup State(6)`: a PascalCase name directly followed by
+                // `(` names a game object (a lowercase one is a clause:
+                // `focus requires (X)`).
+                TokenKind::Ident(w) if w.starts_with(|c: char| c.is_ascii_uppercase()) => {
+                    let path = vec![self.ident()?];
+                    name = Some(DeclName::Object(self.call_target(path)?));
+                }
                 TokenKind::Str(_) => name = Some(DeclName::Str(self.str_lit()?)),
+                TokenKind::Date(year, month, day) => {
+                    let (year, month, day) = (*year, *month, *day);
+                    let span = self.bump().span;
+                    name = Some(DeclName::Object(Expr {
+                        kind: ExprKind::Date { year, month, day },
+                        span,
+                    }));
+                }
                 _ => {}
             }
         }
