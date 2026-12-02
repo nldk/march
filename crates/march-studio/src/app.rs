@@ -1145,9 +1145,7 @@ fn current_file(p: &mut ProjectState) -> Option<PathBuf> {
         | Selection::State(_)
         | Selection::States(_)
         | Selection::Province(_)
-        | Selection::Country(_) => {
-            layout::scene_tabs(&p.dock).last().map(|s| s.file.clone())
-        }
+        | Selection::Country(_) => layout::scene_tabs(&p.dock).last().map(|s| s.file.clone()),
     }
 }
 

@@ -475,7 +475,10 @@ fn map_colours_follow_mod_owner() {
     assert_eq!(t.colors[1], fra, "province 1 in France's colour");
     assert_eq!(t.colors[3], ger, "the rest of Germany stays");
     assert_eq!(t.info[1][1], fra_index, "owner border moves");
-    assert!(fra_label(&scene) > before, "France's label covers more land");
+    assert!(
+        fra_label(&scene) > before,
+        "France's label covers more land"
+    );
     let card = march_studio_map::card::hover_card(&scene, MapMode::Political, 2).unwrap();
     assert_eq!(card.owner.unwrap().0, "Country FRA (FRA)");
     assert_eq!(scene.select(2).owner.as_deref(), Some("FRA"));

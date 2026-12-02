@@ -23,7 +23,10 @@ fn map_project() -> tempfile::TempDir {
     );
     project(&[
         ("mod.toml", toml.as_str()),
-        ("src/main.march", "event Hello for Country {\n    title = \"Hi\"\n}\n"),
+        (
+            "src/main.march",
+            "event Hello for Country {\n    title = \"Hi\"\n}\n",
+        ),
         (SETUP_FILE, SETUP_START),
     ])
 }
@@ -73,7 +76,13 @@ fn set_brush(h: &mut Harness<'_, Studio>, tag: Option<&str>) {
 }
 
 fn brush(h: &Harness<'_, Studio>) -> Option<String> {
-    h.state().project().unwrap().map_panel().setup().brush.clone()
+    h.state()
+        .project()
+        .unwrap()
+        .map_panel()
+        .setup()
+        .brush
+        .clone()
 }
 
 fn text(h: &Harness<'_, Studio>) -> String {
@@ -97,19 +106,20 @@ fn province_pos(h: &Harness<'_, Studio>, province: u32) -> Pos2 {
     let (w, h) = ((b.x1 - b.x0) as f32, (b.y1 - b.y0) as f32);
     let label = view.province_on_screen(province).unwrap();
     std::iter::once(label)
-        .chain((1..8).flat_map(|i| {
-            (1..8).map(move |j| (x0 + w * i as f32 / 8.0, y0 + h * j as f32 / 8.0))
-        })
-        .map(|(x, y)| {
-            view.camera()
-                .to_screen(view.view_rect(), egui::pos2(x, y))
-        }))
+        .chain(
+            (1..8)
+                .flat_map(|i| {
+                    (1..8).map(move |j| (x0 + w * i as f32 / 8.0, y0 + h * j as f32 / 8.0))
+                })
+                .map(|(x, y)| view.camera().to_screen(view.view_rect(), egui::pos2(x, y))),
+        )
         .find(|p| {
             rect.contains(*p)
                 && card.is_none_or(|c| !c.contains(*p))
-                && view.camera().to_map(view.view_rect(), *p).is_some_and(|w| {
-                    map.province_at(w.x as u32, w.y as u32) == Some(province)
-                })
+                && view
+                    .camera()
+                    .to_map(view.view_rect(), *p)
+                    .is_some_and(|w| map.province_at(w.x as u32, w.y as u32) == Some(province))
         })
         .expect("a point of the province in view")
 }
@@ -220,7 +230,14 @@ fn map_colours_follow_mod_owner() {
     h.run_steps(3);
     assert_eq!(owner_of(&h, 1).as_deref(), Some("HOL"));
     assert_eq!(owner_of(&h, 3).as_deref(), Some("BEL"));
-    let scene = h.state().project().unwrap().map_panel().view().scene().unwrap();
+    let scene = h
+        .state()
+        .project()
+        .unwrap()
+        .map_panel()
+        .view()
+        .scene()
+        .unwrap();
     let t = scene.tables(MapMode::Political, None);
     assert_eq!(t.colors[1], [230, 120, 30, 255], "Holland's colour");
     // The Inspector's cards too.
@@ -294,9 +311,6 @@ fn toolbar_layers_toggle() {
     assert!(!setup(&h));
     assert!(h.query_by_label_contains("OWNER BRUSH").is_none());
 }
-
-
-
 
 #[test]
 fn shift_drag_box_selects_states() {

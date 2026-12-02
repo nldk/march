@@ -217,8 +217,7 @@ impl MapPanel {
 
     /// Turns the Setup mode on or off (the toolbar's "Setup" button).
     pub fn set_setup_mode(&mut self, on: bool) {
-        self.view
-            .set_layer(on.then_some(map_setup::SETUP_LAYER));
+        self.view.set_layer(on.then_some(map_setup::SETUP_LAYER));
     }
 
     pub fn setup_mode(&self) -> bool {

@@ -148,12 +148,12 @@ impl SetupMode {
             t.stroke.clone()
         };
         // The stroke being painted shows at once, before it is written.
-        let stroke = if self.brush.is_some() { stroke } else { Vec::new() };
-        let key = (
-            Arc::as_ptr(&self.world.effective) as usize,
-            map_ptr,
-            stroke,
-        );
+        let stroke = if self.brush.is_some() {
+            stroke
+        } else {
+            Vec::new()
+        };
+        let key = (Arc::as_ptr(&self.world.effective) as usize, map_ptr, stroke);
         if self.shown.as_ref() != Some(&key) {
             let over = match (&self.brush, view.map()) {
                 (Some(tag), Some(map)) if !key.2.is_empty() => {
@@ -210,7 +210,8 @@ impl SetupMode {
                             &|s| map.as_ref()?.state(s).map(|s| s.name.clone()),
                         );
                         if let Err(e) = cx.ws.apply_all(ops) {
-                            cx.toasts.error(format!("The states could not be written: {e}"));
+                            cx.toasts
+                                .error(format!("The states could not be written: {e}"));
                         }
                         // The new world at once: no frame of the old colours.
                         self.rebuild(cx.ws, view, true);
@@ -286,14 +287,12 @@ impl SetupMode {
             .take(MAX_ROWS)
             .collect();
         let brush = self.brush.clone();
-        let brush_name = brush
-            .as_deref()
-            .map(|t| {
-                countries
-                    .iter()
-                    .find(|(tag, _)| tag == t)
-                    .map_or(t.to_owned(), |(_, n)| n.clone())
-            });
+        let brush_name = brush.as_deref().map(|t| {
+            countries
+                .iter()
+                .find(|(tag, _)| tag == t)
+                .map_or(t.to_owned(), |(_, n)| n.clone())
+        });
         let brush_flag = brush.as_deref().and_then(|t| view.flag(ui.ctx(), t));
         let brush_color = brush.as_deref().and_then(|t| {
             let c = view.map()?.country(t)?.color;
@@ -304,9 +303,10 @@ impl SetupMode {
             .iter()
             .map(|&i| {
                 let (tag, name) = &countries[i];
-                let color = view.map().and_then(|m| m.country(tag)).map(|c| {
-                    Color32::from_rgb(c.color[0], c.color[1], c.color[2])
-                });
+                let color = view
+                    .map()
+                    .and_then(|m| m.country(tag))
+                    .map(|c| Color32::from_rgb(c.color[0], c.color[1], c.color[2]));
                 (tag.clone(), name.clone(), view.flag(ui.ctx(), tag), color)
             })
             .collect();
@@ -333,11 +333,7 @@ impl SetupMode {
                         ui.set_width(236.0);
                         ui.spacing_mut().item_spacing.y = 6.0;
                         ui.horizontal(|ui| {
-                            ui.label(
-                                RichText::new(icons::PAINT_BRUSH)
-                                    .size(14.0)
-                                    .color(p.accent),
-                            );
+                            ui.label(RichText::new(icons::PAINT_BRUSH).size(14.0).color(p.accent));
                             ui.label(
                                 RichText::new("OWNER BRUSH")
                                     .font(theme.strong_font(10.5))
@@ -372,9 +368,9 @@ impl SetupMode {
                                         search.request_focus();
                                     }
                                     ui.add_space(4.0);
-                                    egui::ScrollArea::vertical().max_height(300.0).show(
-                                        ui,
-                                        |ui| {
+                                    egui::ScrollArea::vertical()
+                                        .max_height(300.0)
+                                        .show(ui, |ui| {
                                             if rows.is_empty() {
                                                 ui.label(
                                                     RichText::new("No country matches")
@@ -383,8 +379,15 @@ impl SetupMode {
                                             }
                                             for (tag, name, flag, color) in &rows {
                                                 let on = brush.as_deref() == Some(tag);
-                                                if country_row(ui, name, tag, flag.as_ref(), *color, on)
-                                                    .clicked()
+                                                if country_row(
+                                                    ui,
+                                                    name,
+                                                    tag,
+                                                    flag.as_ref(),
+                                                    *color,
+                                                    on,
+                                                )
+                                                .clicked()
                                                 {
                                                     picked = Some(Some(tag.clone()));
                                                 }
@@ -396,8 +399,7 @@ impl SetupMode {
                                                         .color(p.text_faint),
                                                 );
                                             }
-                                        },
-                                    );
+                                        });
                                     let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
                                     if enter && let Some((tag, ..)) = rows.first() {
                                         picked = Some(Some(tag.clone()));
@@ -417,7 +419,7 @@ impl SetupMode {
                         let hint = if brush.is_some() {
                             "Click or drag over states · Esc stops"
                         } else {
-                            "Alt+click a state for its owner · Shift+click selects"
+                            "Alt+click: its owner · Shift+click: select"
                         };
                         ui.label(RichText::new(hint).size(11.5).color(p.text_weak));
                         if changed > 0 {
@@ -472,7 +474,12 @@ pub fn states_selection(states: Vec<StateId>) -> Selection {
 }
 
 /// A flag (or a colour swatch) in a thin dark frame.
-fn flag_box(ui: &mut Ui, size: egui::Vec2, flag: Option<&egui::TextureHandle>, color: Option<Color32>) {
+fn flag_box(
+    ui: &mut Ui,
+    size: egui::Vec2,
+    flag: Option<&egui::TextureHandle>,
+    color: Option<Color32>,
+) {
     let (r, _) = ui.allocate_exact_size(size, Sense::hover());
     match (flag, color) {
         (Some(t), _) => {
@@ -517,7 +524,11 @@ fn country_button(
         Stroke::new(
             1.0,
             widgets::anim::lerp_color(
-                if name.is_some() { p.accent.gamma_multiply(0.7) } else { p.border },
+                if name.is_some() {
+                    p.accent.gamma_multiply(0.7)
+                } else {
+                    p.border
+                },
                 p.accent,
                 hover,
             ),
@@ -577,6 +588,11 @@ fn country_row(
     flag_box(&mut child, vec2(21.0, 13.0), flag, color);
     child.add_space(4.0);
     child.label(RichText::new(name).size(13.0).color(p.text));
-    child.label(RichText::new(tag).size(11.0).color(p.text_faint).monospace());
+    child.label(
+        RichText::new(tag)
+            .size(11.0)
+            .color(p.text_faint)
+            .monospace(),
+    );
     resp
 }

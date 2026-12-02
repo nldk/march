@@ -310,7 +310,12 @@ pub(crate) fn link_chip(
         .on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-pub(crate) fn country_chip(ui: &mut Ui, env: &mut dyn InspectorEnv, map: Option<&Arc<Map>>, tag: &str) {
+pub(crate) fn country_chip(
+    ui: &mut Ui,
+    env: &mut dyn InspectorEnv,
+    map: Option<&Arc<Map>>,
+    tag: &str,
+) {
     let name = country_name(map, tag);
     let detail = if name == tag { "" } else { tag };
     if link_chip(
@@ -326,7 +331,12 @@ pub(crate) fn country_chip(ui: &mut Ui, env: &mut dyn InspectorEnv, map: Option<
     }
 }
 
-pub(crate) fn state_chip(ui: &mut Ui, env: &mut dyn InspectorEnv, map: Option<&Arc<Map>>, id: StateId) {
+pub(crate) fn state_chip(
+    ui: &mut Ui,
+    env: &mut dyn InspectorEnv,
+    map: Option<&Arc<Map>>,
+    id: StateId,
+) {
     let name = state_name(map, id).unwrap_or_else(|| format!("State {id}"));
     if link_chip(
         ui,
@@ -341,7 +351,12 @@ pub(crate) fn state_chip(ui: &mut Ui, env: &mut dyn InspectorEnv, map: Option<&A
     }
 }
 
-pub(crate) fn province_chip(ui: &mut Ui, env: &mut dyn InspectorEnv, id: ProvinceId, vp: Option<f64>) {
+pub(crate) fn province_chip(
+    ui: &mut Ui,
+    env: &mut dyn InspectorEnv,
+    id: ProvinceId,
+    vp: Option<f64>,
+) {
     let detail = vp.map(|v| format!("{} {}", icon::STAR, number(v)));
     if link_chip(
         ui,

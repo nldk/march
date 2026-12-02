@@ -63,9 +63,14 @@ pub struct ToolState {
 enum Gesture {
     Brush,
     /// Shift held: a click toggles, a drag draws a box from `from`.
-    Select { from: Pos2, to: Pos2 },
+    Select {
+        from: Pos2,
+        to: Pos2,
+    },
     /// Alt held: a click picks the owner.
-    Pick { at: Pos2 },
+    Pick {
+        at: Pos2,
+    },
 }
 
 impl ToolState {
@@ -147,7 +152,12 @@ impl MapOverlay for StateTool {
                 if !visible.contains(c) {
                     continue;
                 }
-                painter.circle(c, 4.2, color, Stroke::new(1.4, Color32::from_rgb(40, 30, 16)));
+                painter.circle(
+                    c,
+                    4.2,
+                    color,
+                    Stroke::new(1.4, Color32::from_rgb(40, 30, 16)),
+                );
             }
         }
         if let Some(b) = st.selection_box() {
@@ -161,10 +171,18 @@ impl MapOverlay for StateTool {
             );
         }
         if st.brush
-            && let Some(p) = painter.ctx().pointer_hover_pos().filter(|p| rect.contains(*p))
+            && let Some(p) = painter
+                .ctx()
+                .pointer_hover_pos()
+                .filter(|p| rect.contains(*p))
         {
             let c = st.brush_color.unwrap_or(color);
-            painter.circle(p, 7.0, c.gamma_multiply(0.85), Stroke::new(1.5, Color32::WHITE));
+            painter.circle(
+                p,
+                7.0,
+                c.gamma_multiply(0.85),
+                Stroke::new(1.5, Color32::WHITE),
+            );
             painter.circle_stroke(p, 8.5, Stroke::new(1.0, Color32::from_black_alpha(160)));
         }
     }
@@ -202,7 +220,10 @@ impl MapOverlay for StateTool {
             }
             return true;
         }
-        if pressed && resp.contains_pointer() && let Some(p) = pos {
+        if pressed
+            && resp.contains_pointer()
+            && let Some(p) = pos
+        {
             st.gesture = Some(if mods.alt {
                 Gesture::Pick { at: p }
             } else if mods.shift && !st.brush {

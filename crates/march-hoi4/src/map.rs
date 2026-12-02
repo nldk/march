@@ -395,11 +395,17 @@ fn all_dlc_limit(limit: &[PdxNode]) -> Option<bool> {
         let v = match (n.key.to_ascii_lowercase().as_str(), &n.value) {
             ("has_dlc", _) => true,
             ("not", PdxValue::Block(b)) => {
-                let inner: Option<Vec<bool>> = b.iter().map(|x| all_dlc_limit(std::slice::from_ref(x))).collect();
+                let inner: Option<Vec<bool>> = b
+                    .iter()
+                    .map(|x| all_dlc_limit(std::slice::from_ref(x)))
+                    .collect();
                 !inner?.into_iter().any(|x| x)
             }
             ("or", PdxValue::Block(b)) => {
-                let inner: Option<Vec<bool>> = b.iter().map(|x| all_dlc_limit(std::slice::from_ref(x))).collect();
+                let inner: Option<Vec<bool>> = b
+                    .iter()
+                    .map(|x| all_dlc_limit(std::slice::from_ref(x)))
+                    .collect();
                 inner?.into_iter().any(|x| x)
             }
             ("and", PdxValue::Block(b)) => all_dlc_limit(b)?,

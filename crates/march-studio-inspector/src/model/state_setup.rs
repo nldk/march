@@ -144,7 +144,9 @@ impl Changes {
 
     /// The owner becomes `tag` (written only when the game's differs).
     pub fn set_owner(&mut self, game: &StateStart, tag: Option<&str>) {
-        self.owner = tag.filter(|t| game.owner.as_deref() != Some(*t)).map(str::to_owned);
+        self.owner = tag
+            .filter(|t| game.owner.as_deref() != Some(*t))
+            .map(str::to_owned);
     }
 
     /// The controller becomes `tag`; `None`: the owner controls it.
@@ -163,19 +165,39 @@ impl Changes {
     }
 
     pub fn add_core(&mut self, game: &StateStart, tag: &str) {
-        add_item(&mut self.cores_add, &mut self.cores_remove, &game.cores, tag);
+        add_item(
+            &mut self.cores_add,
+            &mut self.cores_remove,
+            &game.cores,
+            tag,
+        );
     }
 
     pub fn remove_core(&mut self, game: &StateStart, tag: &str) {
-        remove_item(&mut self.cores_add, &mut self.cores_remove, &game.cores, tag);
+        remove_item(
+            &mut self.cores_add,
+            &mut self.cores_remove,
+            &game.cores,
+            tag,
+        );
     }
 
     pub fn add_claim(&mut self, game: &StateStart, tag: &str) {
-        add_item(&mut self.claims_add, &mut self.claims_remove, &game.claims, tag);
+        add_item(
+            &mut self.claims_add,
+            &mut self.claims_remove,
+            &game.claims,
+            tag,
+        );
     }
 
     pub fn remove_claim(&mut self, game: &StateStart, tag: &str) {
-        remove_item(&mut self.claims_add, &mut self.claims_remove, &game.claims, tag);
+        remove_item(
+            &mut self.claims_add,
+            &mut self.claims_remove,
+            &game.claims,
+            tag,
+        );
     }
 
     /// The cores become exactly `tags`.
@@ -201,8 +223,7 @@ impl Changes {
     }
 
     pub fn set_category(&mut self, game: &StateStart, category: &str) {
-        self.category =
-            (game.category.as_deref() != Some(category)).then(|| category.to_owned());
+        self.category = (game.category.as_deref() != Some(category)).then(|| category.to_owned());
     }
 
     pub fn set_manpower(&mut self, game: &StateStart, manpower: u64) {
@@ -428,7 +449,10 @@ pub struct StateSetup {
 impl StateSetup {
     /// The line the declaration starts on (1-based), for "show in code".
     pub fn line(&self, text: &str) -> usize {
-        text[..self.span.start.min(text.len())].matches('\n').count() + 1
+        text[..self.span.start.min(text.len())]
+            .matches('\n')
+            .count()
+            + 1
     }
 }
 
@@ -446,10 +470,11 @@ impl Setups {
         let mut out = Setups::default();
         for (path, text) in docs {
             for s in read_file(path, text) {
-                if out.states.contains_key(&s.state) {
-                    out.duplicates.push(s);
-                } else {
-                    out.states.insert(s.state, s);
+                match out.states.entry(s.state) {
+                    std::collections::btree_map::Entry::Occupied(_) => out.duplicates.push(s),
+                    std::collections::btree_map::Entry::Vacant(v) => {
+                        v.insert(s);
+                    }
                 }
             }
         }
@@ -574,10 +599,7 @@ fn read_file(path: &Path, text: &str) -> Vec<StateSetup> {
             let body = open + 1..close;
             let entries = entries(&m, text, body.clone());
             let changes = changes_of(text, &entries);
-            let kept = entries
-                .iter()
-                .filter(|e| !is_known(e))
-                .count();
+            let kept = entries.iter().filter(|e| !is_known(e)).count();
             out.push(StateSetup {
                 state,
                 file: path.to_owned(),
@@ -907,7 +929,9 @@ fn one_line(text: &str, body: &Range<usize>) -> bool {
 /// on it, else the entry and a `;` next to it.
 fn delete_range(text: &str, m: &[u8], span: &Range<usize>) -> Range<usize> {
     let ls = text[..span.start].rfind('\n').map_or(0, |i| i + 1);
-    let le = text[span.end..].find('\n').map_or(text.len(), |i| span.end + i);
+    let le = text[span.end..]
+        .find('\n')
+        .map_or(text.len(), |i| span.end + i);
     let before_blank = m[ls..span.start].iter().all(|c| c.is_ascii_whitespace());
     let after_blank = m[span.end..le].iter().all(|c| c.is_ascii_whitespace());
     if before_blank && after_blank && le < text.len() {
@@ -1059,7 +1083,10 @@ fn reconcile(
         .map(|e| text[..e.span.start].rfind('\n').map_or(0, |i| i + 1))
         .unwrap_or_else(|| {
             let close_line = text[..body.end].rfind('\n').map_or(0, |i| i + 1);
-            if m[close_line..body.end].iter().all(|c| c.is_ascii_whitespace()) {
+            if m[close_line..body.end]
+                .iter()
+                .all(|c| c.is_ascii_whitespace())
+            {
                 close_line
             } else {
                 body.end
@@ -1164,12 +1191,17 @@ fn apply_edits(text: &str, mut edits: Vec<(Range<usize>, String)>) -> String {
 /// line around it so no double blank line is left.
 fn decl_delete_range(text: &str, span: &Range<usize>) -> Range<usize> {
     let ls = text[..span.start].rfind('\n').map_or(0, |i| i + 1);
-    let mut le = text[span.end..].find('\n').map_or(text.len(), |i| span.end + i + 1);
+    let mut le = text[span.end..]
+        .find('\n')
+        .map_or(text.len(), |i| span.end + i + 1);
     let before_blank = text[ls..span.start].trim().is_empty();
     let start = if before_blank { ls } else { span.start };
     // A blank line after it goes too (else the one before).
     let rest = &text[le..];
-    let blank_after = rest.split_inclusive('\n').next().is_some_and(|l| l.trim().is_empty() && l.ends_with('\n'));
+    let blank_after = rest
+        .split_inclusive('\n')
+        .next()
+        .is_some_and(|l| l.trim().is_empty() && l.ends_with('\n'));
     if blank_after {
         le += rest.find('\n').map_or(0, |i| i + 1);
         return start..le;
@@ -1198,7 +1230,15 @@ fn rewrite_file(text: &str, path: &Path, edits_for: &BTreeMap<u32, Option<Change
                     .map(|e| indent_at(text, e.span.start).to_owned())
                     .filter(|_| !one_line(text, &s.body))
                     .unwrap_or_else(|| format!("{}    ", indent_at(text, s.span.start)));
-                reconcile(text, &m, &s.body, &s.entries, &wanted(ch), &indent, &mut edits);
+                reconcile(
+                    text,
+                    &m,
+                    &s.body,
+                    &s.entries,
+                    &wanted(ch),
+                    &indent,
+                    &mut edits,
+                );
             }
             _ => edits.push((decl_delete_range(text, &s.span), String::new())),
         }
@@ -1399,9 +1439,12 @@ mod tests {
             cores: vec!["BEL".into()],
             category: Some("city".into()),
             manpower: Some(100_000),
-            buildings: [("infrastructure".to_string(), 3), ("arms_factory".into(), 2)]
-                .into_iter()
-                .collect(),
+            buildings: [
+                ("infrastructure".to_string(), 3),
+                ("arms_factory".into(), 2),
+            ]
+            .into_iter()
+            .collect(),
             victory_points: [(6446, 30.0)].into_iter().collect(),
             resources: [("steel".to_string(), 4.0)].into_iter().collect(),
             ..StateStart::default()
@@ -1458,7 +1501,10 @@ mod tests {
         assert_eq!(ch.buildings.get("arms_factory"), Some(&4));
         assert_eq!(ch.resources.get("oil"), Some(&2.0));
         assert_eq!(ch.victory_points.get(&6446), Some(&10.0));
-        assert_eq!(st.kept, 3, "province buildings, the DLC and the dated block");
+        assert_eq!(
+            st.kept, 3,
+            "province buildings, the DLC and the dated block"
+        );
         assert_eq!(st.line(text), 5);
         let e = apply(&game(), ch);
         assert_eq!(e.owner.as_deref(), Some("HOL"));
@@ -1555,7 +1601,8 @@ mod tests {
 
     #[test]
     fn neighbouring_setups_reset_together() {
-        let text = "setup State(34) {\n    owner = GER\n}\n\nsetup State(6) {\n    owner = HOL\n}\n";
+        let text =
+            "setup State(34) {\n    owner = GER\n}\n\nsetup State(6) {\n    owner = HOL\n}\n";
         let setups = read(text);
         let mut w = Write::default();
         w.reset(34);
@@ -1563,7 +1610,10 @@ mod tests {
         let ops = w.ops(&setups, &|_| Some(text.to_owned()), &|_| None);
         let mut out = text.to_owned();
         for op in ops {
-            if let EditOp::ReplaceText { start, end, text, .. } = op {
+            if let EditOp::ReplaceText {
+                start, end, text, ..
+            } = op
+            {
                 out.replace_range(start as usize..end as usize, &text);
             }
         }
@@ -1579,11 +1629,17 @@ mod tests {
             "event A for BEL {\n}\n\nsetup State(7) {\n    owner = HOL\n}\n"
         );
         let out = write(text, 7, None);
-        assert_eq!(out, "event A for BEL {\n}\n\nsetup State(6) {\n    owner = HOL\n}\n");
+        assert_eq!(
+            out,
+            "event A for BEL {\n}\n\nsetup State(6) {\n    owner = HOL\n}\n"
+        );
         // A setup with entries kept as written stays, emptied of the rest.
         let text = "setup State(6) {\n    owner = HOL\n    at 1939.1.1 { owner = GER }\n}\n";
         let out = write(text, 6, Some(Changes::default()));
-        assert_eq!(out, "setup State(6) {\n    at 1939.1.1 { owner = GER }\n}\n");
+        assert_eq!(
+            out,
+            "setup State(6) {\n    at 1939.1.1 { owner = GER }\n}\n"
+        );
     }
 
     #[test]
@@ -1630,7 +1686,11 @@ mod tests {
         ch.set_controller(&g, Some("GER"));
         assert_eq!(ch.controller, None);
         ch.set_controller(&g, None);
-        assert_eq!(ch.controller.as_deref(), Some("BEL"), "the owner takes it back");
+        assert_eq!(
+            ch.controller.as_deref(),
+            Some("BEL"),
+            "the owner takes it back"
+        );
     }
 
     #[test]
@@ -1656,6 +1716,8 @@ mod tests {
         assert!(t.contains("setup State(7) { // S7") && t.contains("setup State(8)"));
         // Without any setup file: a new file.
         let ops = w.ops(&Setups::default(), &|_| None, &|_| None);
-        assert!(matches!(&ops[..], [EditOp::AddDecl { file, .. }] if file == Path::new(DEFAULT_FILE)));
+        assert!(
+            matches!(&ops[..], [EditOp::AddDecl { file, .. }] if file == Path::new(DEFAULT_FILE))
+        );
     }
 }

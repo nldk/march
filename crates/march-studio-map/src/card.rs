@@ -50,7 +50,9 @@ pub fn hover_card(scene: &Scene, mode: MapMode, province: ProvinceId) -> Option<
         prov_line.push_str(" · coastal");
     }
     let mut rows = Vec::new();
-    let state = map.state_of(province).and_then(|s| scene.layered().state(s));
+    let state = map
+        .state_of(province)
+        .and_then(|s| scene.layered().state(s));
     let title = match state {
         Some(s) => format!("State {} · {}", s.id, s.name),
         None => format!("{kind} province {province}"),

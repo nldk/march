@@ -69,27 +69,27 @@ country cards following the mod's owners live.
 
 ## Tasks
 
-- [ ] **F1 — DLC branches in the HOI4 map loader.** Test `state_history_takes_dlc_branches`
+- [x] **F1 — DLC branches in the HOI4 map loader.** Test `state_history_takes_dlc_branches`
   (fixture state with an `IF has_dlc` `transfer_state_to` in a `1936.1.1` block, a
   `NOT = { has_dlc }` branch not taken, a non-DLC `if` ignored). Bump `march-map` cache FORMAT.
-- [ ] **F2 — `march_map::Layered`.** `state`, `states`, `owner_of`, `country_states`;
+- [x] **F2 — `march_map::Layered`.** `state`, `states`, `owner_of`, `country_states`;
   unit tests.
-- [ ] **F3 — State override in `march-studio-map`.** Scene: `set_state_override`,
+- [x] **F3 — State override in `march-studio-map`.** Scene: `set_state_override`,
   effective lookups in `tables`, `modes::colors/legend/overlay/detail`, `hover_card`,
   `labels` (countries rebuilt; moments cached). View: `set_state_override`
   (rebuilds tables), hover flag, `flag()` accessor, toolbar `set_layers`/`layer`.
   Tests: `map_colours_follow_mod_owner` (scene level: colours, owner index, label,
   hover card, legend), `toolbar_layers_toggle` (kittest).
-- [ ] **F4 — `Workspace::apply_all`.** Test: three ops → one undo restores all; a
+- [x] **F4 — `Workspace::apply_all`.** Test: three ops → one undo restores all; a
   failing op applies nothing; a new file is created.
-- [ ] **F5 — Text model.** `read_setups`, `Changes`, `apply`, edit functions
+- [x] **F5 — Text model.** `read_setups`, `Changes`, `apply`, edit functions
   (`set_owner`, `set_controller`, `add_core`/`remove_core`, claims, `set_category`,
   `set_manpower`, `set_building`, `set_resource`, `set_victory_points`, `reset_field`,
   `reset_state`, `paint_owner`) producing new text → `ReplaceText` ops. Tests:
   round trips, minimal edits (unrelated bytes untouched), unknown entries kept,
   reset-to-game removes the field, empty setup removed, `+=`/`-=` bookkeeping
   against the game's cores.
-- [ ] **F6 — Setup world + Map panel wiring.** `SetupWorld` built from the
+- [x] **F6 — Setup world + Map panel wiring.** `SetupWorld` built from the
   documents when they change; override pushed to the map; `Selection::States`;
   Setup layer; brush card (country search with flags, "also add a core", hint,
   Esc), live preview during a stroke; stroke → `apply_all`.
@@ -97,18 +97,18 @@ country cards following the mod's owners live.
   `brush_drag_is_one_undo_step`, `map_colours_follow_mod_owner` (shell: a project
   with `setup State(10) { owner = HOL }` colours the map), `alt_click_picks_brush_country`,
   `esc_stops_the_brush`, `shift_click_multi_selects_states`.
-- [ ] **F7 — Editable state card.** Setup mode: owner/controller (map picker),
+- [x] **F7 — Editable state card.** Setup mode: owner/controller (map picker),
   cores/claims (place chips + picker), category (combo), manpower (drag value),
   buildings (− n +), resources, victory points; gold dot + "game: X" tooltip +
   per-field reset; "↺ Reset <state> to game". Multi-state card. Country card
   states/manpower from the effective world. Tests (inspector, fake env):
   `card_edits_write_state_setup`, `reset_state_removes_setup`,
   `changed_fields_show_game_value`, `multi_select_edits_shared_fields`.
-- [ ] **F8 — Screenshots** (`crates/march-studio/tests/map_setup_screens.rs`, ignored,
+- [x] **F8 — Screenshots** (`crates/march-studio/tests/map_setup_screens.rs`, ignored,
   real install + GPU): Setup mode with the brush card, a changed Flanders (●), the
   editable card; multi-select card; both themes → `target/studio-screens/map-setup/`.
   Look at each, fix.
-- [ ] **F9 — Docs:** docs/guide/07-studio.md (Setup mode), CHANGELOG. fmt, clippy,
+- [x] **F9 — Docs:** docs/guide/07-studio.md (Setup mode), CHANGELOG. fmt, clippy,
   full tests.
 
 ## Limits (known)

@@ -280,7 +280,10 @@ fn resource_color(name: &str) -> [u8; 4] {
 /// in the province itself.
 fn building_level(scene: &Scene, building: &str, province: ProvinceId) -> f64 {
     let map = &*scene.map;
-    let Some(state) = map.state_of(province).and_then(|s| scene.layered().state(s)) else {
+    let Some(state) = map
+        .state_of(province)
+        .and_then(|s| scene.layered().state(s))
+    else {
         return 0.0;
     };
     let own = state
@@ -698,7 +701,11 @@ pub fn legend(scene: &Scene, mode: MapMode) -> Legend {
             }
         }
         MapMode::VictoryPoints => {
-            let n: usize = scene.layered().states().map(|s| s.victory_points.len()).sum();
+            let n: usize = scene
+                .layered()
+                .states()
+                .map(|s| s.victory_points.len())
+                .sum();
             Legend {
                 title,
                 entries: Vec::new(),
@@ -750,7 +757,9 @@ fn capitalise(s: &str) -> String {
 /// What the mode adds to the hover card for a province.
 pub fn detail(scene: &Scene, mode: MapMode, province: ProvinceId) -> Option<String> {
     let map = &*scene.map;
-    let state = map.state_of(province).and_then(|s| scene.layered().state(s));
+    let state = map
+        .state_of(province)
+        .and_then(|s| scene.layered().state(s));
     match mode {
         MapMode::Political | MapMode::States => None,
         MapMode::Terrain => map

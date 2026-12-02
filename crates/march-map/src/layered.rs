@@ -68,8 +68,8 @@ impl<'a> Layered<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::input::{MapInput, ProvinceDef, ProvinceKind};
     use crate::RgbImage;
+    use crate::input::{MapInput, ProvinceDef, ProvinceKind};
 
     fn map() -> Map {
         let def = |id: u32, c: [u8; 3]| ProvinceDef {

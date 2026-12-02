@@ -1615,14 +1615,16 @@ fn layer_button(ui: &mut Ui, icon: &str, name: &str, on: bool, tip: &str) -> egu
     let lerp = widgets::anim::lerp_color;
     let fill = lerp(lerp(Color32::TRANSPARENT, p.bg_raised, t), p.accent_soft, s);
     let stroke = lerp(Color32::TRANSPARENT, p.accent.gamma_multiply(0.7), s);
-    ui.painter()
-        .rect(rect, theme.radius(), fill, Stroke::new(1.0, stroke), StrokeKind::Inside);
-    let color = lerp(lerp(p.text_weak, p.text, t), p.accent, s);
-    ui.painter().galley_with_override_text_color(
-        rect.center() - text.size() / 2.0,
-        text,
-        color,
+    ui.painter().rect(
+        rect,
+        theme.radius(),
+        fill,
+        Stroke::new(1.0, stroke),
+        StrokeKind::Inside,
     );
+    let color = lerp(lerp(p.text_weak, p.text, t), p.accent, s);
+    ui.painter()
+        .galley_with_override_text_color(rect.center() - text.size() / 2.0, text, color);
     resp.on_hover_text(tip)
 }
 

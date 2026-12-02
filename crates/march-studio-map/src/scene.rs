@@ -154,7 +154,8 @@ impl Scene {
         for s in over.iter().flat_map(|o| o.values()) {
             for tag in s.owner.iter().chain(&s.controller) {
                 if !self.owner_index.contains_key(tag) {
-                    self.owner_index.insert(tag.clone(), self.owners.len() as u32);
+                    self.owner_index
+                        .insert(tag.clone(), self.owners.len() as u32);
                     self.owners.push(tag.clone());
                 }
             }

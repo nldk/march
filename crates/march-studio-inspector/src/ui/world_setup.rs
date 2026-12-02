@@ -10,8 +10,8 @@
 use super::style::Palette;
 use super::widgets::{LABEL_WIDTH, section};
 use super::world::{
-    Header, color_of, country_name, header, no_map_banner, none, number,
-    province_chip, readable, state_chip, thousands, used_in_section, value, wrap,
+    Header, color_of, country_name, header, no_map_banner, none, number, province_chip, readable,
+    state_chip, thousands, used_in_section, value, wrap,
 };
 use crate::env::InspectorEnv;
 use crate::model::state_card::{CardEdit, CardState, Shared, card_write, common};
@@ -39,8 +39,10 @@ pub fn card(
     world: &Arc<SetupWorld>,
     ids: &[StateId],
 ) {
+    let mut seen = BTreeSet::new();
     let states: Vec<CardState> = ids
         .iter()
+        .filter(|s| seen.insert(**s))
         .filter_map(|s| CardState::of(world, map, *s))
         .collect();
     if states.is_empty() {
@@ -76,11 +78,9 @@ pub fn card(
                 };
                 let edit = what.edit(tag.clone());
                 let w = card_write(&world, &map, &ids, &edit);
-                w.ops(
-                    &world.setups,
-                    &|p| texts.get(p).cloned(),
-                    &|s| map.state(s).map(|s| s.name.clone()),
-                )
+                w.ops(&world.setups, &|p| texts.get(p).cloned(), &|s| {
+                    map.state(s).map(|s| s.name.clone())
+                })
             }),
         });
     }
@@ -309,7 +309,9 @@ fn stepper(ui: &mut Ui, label: &str, shown: &str) -> Option<i32> {
 fn drag_number(ui: &mut Ui, salt: &str, current: f64, speed: f64, whole: bool) -> Option<f64> {
     let id = ui.make_persistent_id(("setup-number", salt));
     let mut v = ui.data(|d| d.get_temp::<f64>(id)).unwrap_or(current);
-    let mut drag = egui::DragValue::new(&mut v).speed(speed).range(0.0..=f64::MAX);
+    let mut drag = egui::DragValue::new(&mut v)
+        .speed(speed)
+        .range(0.0..=f64::MAX);
     drag = if whole {
         drag.max_decimals(0)
             .custom_formatter(|n, _| thousands(n.round() as i64))
@@ -392,7 +394,11 @@ fn country_menu(
         );
         x += lead;
     }
-    let text_color = if current.is_some() { pal.text } else { pal.weak };
+    let text_color = if current.is_some() {
+        pal.text
+    } else {
+        pal.weak
+    };
     ui.painter().galley(
         egui::pos2(x, rect.center().y - galley.size().y / 2.0),
         galley,
@@ -440,30 +446,32 @@ fn country_menu(
             let more = rows.len() > MENU_ROWS;
             rows.truncate(MENU_ROWS);
             ui.add_space(4.0);
-            egui::ScrollArea::vertical().max_height(280.0).show(ui, |ui| {
-                if let Some(n) = none_option
-                    && menu_row(ui, None, n, "", current.is_none()).clicked()
-                {
-                    picked = Some(None);
-                }
-                for (tag, name, c) in &rows {
-                    let swatch = Color32::from_rgb(c[0], c[1], c[2]);
-                    let name = if name.is_empty() { tag } else { name };
-                    if menu_row(ui, Some(swatch), name, tag, current == Some(*tag)).clicked() {
-                        picked = Some(Some((*tag).to_owned()));
+            egui::ScrollArea::vertical()
+                .max_height(280.0)
+                .show(ui, |ui| {
+                    if let Some(n) = none_option
+                        && menu_row(ui, None, n, "", current.is_none()).clicked()
+                    {
+                        picked = Some(None);
                     }
-                }
-                if rows.is_empty() {
-                    ui.label(RichText::new("No country matches").color(pal.weak));
-                }
-                if more {
-                    ui.label(
-                        RichText::new("Type to find more…")
-                            .size(11.5)
-                            .color(pal.weak),
-                    );
-                }
-            });
+                    for (tag, name, c) in &rows {
+                        let swatch = Color32::from_rgb(c[0], c[1], c[2]);
+                        let name = if name.is_empty() { tag } else { name };
+                        if menu_row(ui, Some(swatch), name, tag, current == Some(*tag)).clicked() {
+                            picked = Some(Some((*tag).to_owned()));
+                        }
+                    }
+                    if rows.is_empty() {
+                        ui.label(RichText::new("No country matches").color(pal.weak));
+                    }
+                    if more {
+                        ui.label(
+                            RichText::new("Type to find more…")
+                                .size(11.5)
+                                .color(pal.weak),
+                        );
+                    }
+                });
             if ui.input(|i| i.key_pressed(egui::Key::Enter))
                 && let Some((tag, ..)) = rows.first()
             {
@@ -536,10 +544,7 @@ fn country_list(
     let items: Vec<PickedItem> = tags.iter().cloned().map(PickedItem::Country).collect();
     let mut flags: HashMap<String, egui::TextureHandle> = HashMap::new();
     for t in tags {
-        if let Some(tex) = env
-            .flag_sprite(t)
-            .and_then(|s| env.sprite(ui.ctx(), &s))
-        {
+        if let Some(tex) = env.flag_sprite(t).and_then(|s| env.sprite(ui.ctx(), &s)) {
             flags.insert(t.clone(), tex);
         }
     }
@@ -599,7 +604,10 @@ fn combo(ui: &mut Ui, salt: &str, shown: &str, options: &[String]) -> Option<Str
         .width(170.0)
         .show_ui(ui, |ui| {
             for o in options {
-                if ui.selectable_label(readable(o) == shown, readable(o)).clicked() {
+                if ui
+                    .selectable_label(readable(o) == shown, readable(o))
+                    .clicked()
+                {
                     out = Some(o.clone());
                 }
             }
@@ -727,7 +735,13 @@ fn one_state(ui: &mut Ui, env: &mut dyn InspectorEnv, cx: &mut Cx<'_>) {
             }
             for (field, label, what, list, game) in [
                 (Field::Cores, "Cores", "core", &start.cores, &s.game.cores),
-                (Field::Claims, "Claims", "claim", &start.claims, &s.game.claims),
+                (
+                    Field::Claims,
+                    "Claims",
+                    "claim",
+                    &start.claims,
+                    &s.game.claims,
+                ),
             ] {
                 let m = mark(field.clone(), list_text(map, game));
                 if setup_row(ui, label, &m, |ui| {
@@ -755,10 +769,7 @@ fn one_state(ui: &mut Ui, env: &mut dyn InspectorEnv, cx: &mut Cx<'_>) {
             let cat = start.category.as_deref().map(readable);
             let m = mark(
                 Field::Category,
-                s.game
-                    .category
-                    .as_deref()
-                    .map_or("none".into(), readable),
+                s.game.category.as_deref().map_or("none".into(), readable),
             );
             if setup_row(ui, "Category", &m, |ui| {
                 let shown = cat.clone().unwrap_or_else(|| "none".into());
@@ -796,7 +807,12 @@ fn one_state(ui: &mut Ui, env: &mut dyn InspectorEnv, cx: &mut Cx<'_>) {
     let start = &s.start;
     let ch = &s.changes;
     let mut keys: Vec<&String> = start.resources.keys().collect();
-    keys.extend(s.game.resources.keys().filter(|k| !start.resources.contains_key(*k)));
+    keys.extend(
+        s.game
+            .resources
+            .keys()
+            .filter(|k| !start.resources.contains_key(*k)),
+    );
     if !keys.is_empty() {
         section(
             ui,
@@ -826,11 +842,7 @@ fn one_state(ui: &mut Ui, env: &mut dyn InspectorEnv, cx: &mut Cx<'_>) {
             },
         );
     }
-    let vps: Vec<(u32, f64)> = start
-        .victory_points
-        .iter()
-        .map(|(p, v)| (*p, *v))
-        .collect();
+    let vps: Vec<(u32, f64)> = start.victory_points.iter().map(|(p, v)| (*p, *v)).collect();
     if !vps.is_empty() {
         section(
             ui,
@@ -843,7 +855,9 @@ fn one_state(ui: &mut Ui, env: &mut dyn InspectorEnv, cx: &mut Cx<'_>) {
                 for (p, v) in vps {
                     let f = Field::VictoryPoints(p);
                     let m = if ch.changes(&f) {
-                        Mark::Changed(number(s.game.victory_points.get(&p).copied().unwrap_or(0.0)))
+                        Mark::Changed(number(
+                            s.game.victory_points.get(&p).copied().unwrap_or(0.0),
+                        ))
                     } else {
                         Mark::Game
                     };
@@ -921,7 +935,9 @@ fn buildings_section(ui: &mut Ui, cx: &mut Cx<'_>, salt: &str) {
                     (Some(s), 1) => {
                         Mark::Changed(s.game.buildings.get(k).copied().unwrap_or(0).to_string())
                     }
-                    (Some(_), n) => Mark::Changed(format!("changed in {} of {n} states", changed.len())),
+                    (Some(_), n) => {
+                        Mark::Changed(format!("changed in {} of {n} states", changed.len()))
+                    }
                 };
                 let shown = match &level {
                     Shared::Same(n) => n.to_string(),
@@ -1026,8 +1042,8 @@ fn several_states(ui: &mut Ui, env: &mut dyn InspectorEnv, cx: &mut Cx<'_>) {
             }) {
                 cx.edits.push(CardEdit::Reset(Field::Owner));
             }
-            let controller =
-                Shared::of(states.iter().map(|s| s.controller().map(str::to_owned))).expect("states");
+            let controller = Shared::of(states.iter().map(|s| s.controller().map(str::to_owned)))
+                .expect("states");
             if setup_row(ui, "Controller", &mark(&Field::Controller), |ui| {
                 let current = controller.same().and_then(|o| o.as_deref());
                 let shown = match &controller {
