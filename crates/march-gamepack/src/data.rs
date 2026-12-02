@@ -263,6 +263,10 @@ pub struct EnumDef {
     /// their generated ID.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub declared: Option<DeclaredValues>,
+    /// Whole numbers are values too, written as they are (a map whose
+    /// entries take either a number or one of the enum's names).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ints: bool,
 }
 
 /// [`EnumDef::declared`]: which of the mod's declarations an enum takes.

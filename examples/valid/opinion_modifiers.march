@@ -1,0 +1,37 @@
+// Opinion modifiers of the mod's own, used next to the game's
+// (`large_increase`) in the opinion effects and triggers.
+opinionModifier DutchRivalry {
+    name = "Old Rivalry"
+    value = -20
+    decay = 1
+    months = 12
+    min = -50
+    max = 0
+}
+
+opinionModifier BeneluxTrade {
+    name = "Benelux Trade"
+    value = 15
+    years = 2
+    trade = true
+}
+
+event BeneluxTalks for Country BEL {
+    title = "Benelux Talks"
+    desc  = "The Dutch come to Brussels."
+
+    option "Sign the trade treaty" {
+        addOpinionModifier(target: HOL, modifier: BeneluxTrade)
+        reverseAddOpinionModifier(target: HOL, modifier: large_increase)
+        removeOpinionModifier(target: HOL, modifier: DutchRivalry)
+    }
+    option "Remember the old quarrels" {
+        addOpinionModifier(target: HOL, modifier: DutchRivalry)
+    }
+}
+
+spirit BeneluxPartnership for BEL {
+    name = "Benelux Partnership"
+    available (hasOpinionModifier(BeneluxTrade))
+    modifiers { stability = 2% }
+}

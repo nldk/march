@@ -15,8 +15,9 @@
 //! `recruit_character` / `promote_character`, `add_ideas`,
 //! `set_technology`, `set_country_flag`, `set_variable`, `give_guarantee`,
 //! `set_autonomy`, `create_faction_from_template` / `add_to_faction`,
-//! `add_opinion_modifier` (with a static modifier in
-//! `common/opinion_modifiers/<mod>_setup_opinions.txt`). Links where the
+//! `add_opinion_modifier` (a number: with a static modifier in
+//! `common/opinion_modifiers/<mod>_setup_opinions.txt`; an opinion
+//! modifier: that one, or `remove_opinion_modifier` for `-=`). Links where the
 //! country is the junior side are effects of the other country in this
 //! country's file (`FRA = { add_to_faction = BEL }`).
 //!
@@ -651,6 +652,24 @@ impl Lowering<'_> {
         for e in self.entries(d, "opinion").to_vec() {
             let target = text_of(&value(&e.key));
             let mut v = e.value.as_ref().map(value).unwrap_or(PdxValue::Int(0));
+            // An opinion modifier (the mod's or the game's): added, or
+            // removed with `-=`.
+            if let PdxValue::Ident(modifier) = &v {
+                let effect = if e.op == EntryOp::Sub {
+                    "remove_opinion_modifier"
+                } else {
+                    "add_opinion_modifier"
+                };
+                let effect = block(
+                    effect,
+                    vec![
+                        kv("target", ident(target)),
+                        kv("modifier", ident(modifier.clone())),
+                    ],
+                );
+                self.raw(emit, In::History, vec![effect], e.span);
+                continue;
+            }
             if e.op == EntryOp::Sub {
                 v = match v {
                     PdxValue::Int(i) => PdxValue::Int(-i),

@@ -247,3 +247,52 @@ fn add_and_remove_roles() {
     assert_eq!(v.field("skill"), Some("2"));
     march_studio_inspector::model::source::Doc::parse(&env.text("src/c.march")).unwrap();
 }
+
+/// `opinionModifier` (language gaps 2, track E): its fields show and edit
+/// through the generic field editing, typed from the schema.
+#[test]
+fn opinion_modifier_fields_show_and_edit() {
+    let mut env = WsEnv::new("o.march", &example("opinion_modifiers.march"));
+    let m = path("src/o.march", &[("opinionModifier", "DutchRivalry")]);
+    let (_, v) = actions::load(&env, &m).unwrap();
+    assert_eq!(v.field("name"), Some("\"Old Rivalry\""));
+    assert_eq!(v.field("value"), Some("-20"));
+    assert_eq!(v.field("months"), Some("12"));
+    assert_eq!(v.field("min"), Some("-50"));
+    let schemas = schemas();
+    let kind = |name: &str| {
+        let ty = &schemas["opinionModifier"]
+            .fields
+            .iter()
+            .find(|f| f.name == name)
+            .unwrap_or_else(|| panic!("no field {name}"))
+            .ty;
+        kind_of_type(ty)
+    };
+    assert!(matches!(kind("value"), ValueKind::Int(_)));
+    assert!(matches!(kind("decay"), ValueKind::Fixed(_)));
+    assert!(matches!(kind("trade"), ValueKind::Bool));
+    assert!(matches!(kind("name"), ValueKind::Text));
+
+    assert!(actions::set_field(
+        &mut env,
+        &m,
+        "value",
+        Some("-30".into())
+    ));
+    assert!(actions::set_field(&mut env, &m, "months", None));
+    assert!(actions::set_field(&mut env, &m, "years", Some("1".into())));
+    assert!(actions::set_field(
+        &mut env,
+        &m,
+        "trade",
+        Some("true".into())
+    ));
+    assert!(env.errors.is_empty(), "{:?}", env.errors);
+    let (_, v) = actions::load(&env, &m).unwrap();
+    assert_eq!(v.field("value"), Some("-30"));
+    assert_eq!(v.field("months"), None);
+    assert_eq!(v.field("years"), Some("1"));
+    assert_eq!(v.field("trade"), Some("true"));
+    march_studio_inspector::model::source::Doc::parse(&env.text("src/o.march")).unwrap();
+}

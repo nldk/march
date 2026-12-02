@@ -1701,6 +1701,13 @@ impl<'a> Checker<'a> {
         if v.is_error() || (v.is_opaque() && v.ty == Type::Unit) || assignable(&v.ty, ty) {
             return true;
         }
+        // A whole number where an enum that takes them is expected
+        // (`[[enum]] ints`).
+        if let (Type::Int(UnitKind::None), Type::Enum(e)) = (&v.ty, ty)
+            && self.data.enums.iter().any(|d| d.name == *e && d.ints)
+        {
+            return true;
+        }
         if is_numeric(&v.ty) && is_numeric(ty) && unit_of(&v.ty) != unit_of(ty) {
             let mut d = Diagnostic::error(
                 codes::UNIT_MISMATCH,

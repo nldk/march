@@ -5,6 +5,15 @@
 # checked against the 1.20 effects/triggers documentation and vanilla usage
 # (crates/march-hoi4/tests/overlay.rs, ignored tests with an installed game).
 
+# Opinion modifiers: `opinion_modifiers` of common/opinion_modifiers/*.txt
+# (`large_increase`, …; `GameData::objects`, crates/march-hoi4/src/
+# game_enums.rs; any name with W0301 without the game) and the mod's
+# `opinionModifier`s (packs/hoi4/lib/opinion.march).
+[[enum]]
+name = "OpinionModifier"
+objects = "OpinionModifier"
+declared = { kind = "OpinionModifier" }
+
 # ---- effects ---------------------------------------------------------------
 
 [[effect]]
@@ -12,7 +21,7 @@ game_name = "add_opinion_modifier"
 scopes = ["Country"]
 params = [
     { name = "target", ty = { scope = "Country" }, label = "Target country" },
-    { name = "modifier", ty = "ident", label = "Opinion modifier" },
+    { name = "modifier", ty = { enum = "OpinionModifier" }, label = "Opinion modifier" },
 ]
 description = "Give this country an opinion modifier towards the target."
 label = "Add opinion modifier"
@@ -23,7 +32,7 @@ game_name = "reverse_add_opinion_modifier"
 scopes = ["Country"]
 params = [
     { name = "target", ty = { scope = "Country" }, label = "Target country" },
-    { name = "modifier", ty = "ident", label = "Opinion modifier" },
+    { name = "modifier", ty = { enum = "OpinionModifier" }, label = "Opinion modifier" },
 ]
 description = "Give the target an opinion modifier towards this country."
 label = "Add opinion modifier (reverse)"
@@ -34,7 +43,7 @@ game_name = "remove_opinion_modifier"
 scopes = ["Country"]
 params = [
     { name = "target", ty = { scope = "Country" }, label = "Target country" },
-    { name = "modifier", ty = "ident", label = "Opinion modifier" },
+    { name = "modifier", ty = { enum = "OpinionModifier" }, label = "Opinion modifier" },
 ]
 description = "Remove an opinion modifier towards the target."
 label = "Remove opinion modifier"
@@ -178,6 +187,14 @@ label = "Give state to"
 group = "Diplomacy"
 
 # ---- triggers --------------------------------------------------------------
+
+[[trigger]]
+game_name = "has_opinion_modifier"
+scopes = ["Country"]
+params = [{ name = "value", ty = { enum = "OpinionModifier" }, label = "Opinion modifier" }]
+description = "Does the country have this opinion modifier (towards any country)."
+label = "Has opinion modifier"
+group = "Diplomacy"
 
 [[trigger]]
 game_name = "is_in_faction"

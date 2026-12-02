@@ -1,0 +1,7 @@
+// expect: E1380 an opinion modifier lasts `months` or `years`, not both
+opinionModifier Rivalry {
+    name = "Old Rivalry"
+    value = -20
+    months = 12
+    years = 1
+}
