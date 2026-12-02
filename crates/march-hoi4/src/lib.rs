@@ -4,6 +4,7 @@
 //! provides; this crate is the Rust part of the HOI4 pack whose data and
 //! MARCH code live in `packs/hoi4/`.
 
+mod army_catalog;
 mod assets;
 mod bonus;
 mod character;

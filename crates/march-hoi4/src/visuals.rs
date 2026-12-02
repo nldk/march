@@ -368,6 +368,13 @@ impl Visuals for Hoi4Visuals {
         Some(T.get_or_init(character_card))
     }
 
+    fn army_catalog(
+        &self,
+        install: Option<&Path>,
+    ) -> Option<std::sync::Arc<march_gamepack::army::ArmyCatalog>> {
+        Some(crate::army_catalog::cached(install?))
+    }
+
     fn sprite_name(&self, construct: &str, field: &str, value: &str) -> String {
         match sprite_prefix(construct, field) {
             Some(prefix) if !value.is_empty() && !value.starts_with("GFX_") => {

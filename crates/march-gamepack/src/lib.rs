@@ -1,6 +1,7 @@
 //! Game pack interface: data format and the traits a game pack implements.
 //! Contract 2: `docs/contracts/02-game-pack.md`.
 
+pub mod army;
 pub mod checks;
 pub mod data;
 pub mod platform;

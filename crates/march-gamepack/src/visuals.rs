@@ -430,6 +430,17 @@ pub trait Visuals: Send + Sync {
         let _ = (tag, install);
         None
     }
+
+    /// The game's land sub-units, equipment and which technology unlocks
+    /// which equipment, read from `install` (Studio part 4, the template
+    /// designer). Default: none (the designer shows generic glyphs).
+    fn army_catalog(
+        &self,
+        install: Option<&Path>,
+    ) -> Option<std::sync::Arc<crate::army::ArmyCatalog>> {
+        let _ = install;
+        None
+    }
 }
 
 #[cfg(test)]
@@ -450,6 +461,7 @@ mod tests {
         assert!(Nothing.game_decisions("political_actions", None).is_empty());
         assert!(Nothing.game_category("political_actions", None).is_none());
         assert!(Nothing.country_flag("ABC", None).is_none());
+        assert!(Nothing.army_catalog(None).is_none());
         let r = Rect::new(1.0, 2.0, 3.0, 4.0);
         assert_eq!((r.right(), r.bottom()), (4.0, 6.0));
     }
