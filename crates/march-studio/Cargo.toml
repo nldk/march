@@ -22,6 +22,7 @@ march-studio-inspector.workspace = true
 march-studio-focus.workspace = true
 march-studio-event.workspace = true
 march-studio-map.workspace = true
+march-map.workspace = true
 march-gamepack.workspace = true
 march-hoi4.workspace = true
 march-build.workspace = true
@@ -43,6 +44,7 @@ tempfile.workspace = true
 
 [dev-dependencies]
 egui_kittest.workspace = true
+egui-wgpu = "0.37"
 
 [lints]
 workspace = true

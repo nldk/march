@@ -34,6 +34,28 @@ pub trait InspectorEnv {
     fn error(&mut self, msg: String);
     /// Diagnostics of the last check in `file` with spans in its text.
     fn diagnostics(&self, file: &Path) -> Vec<Diagnostic>;
+
+    /// The whole selection, map selections included (Studio part 2).
+    /// Default: the selected declaration.
+    fn selected(&self) -> Selection {
+        self.selection().map_or(Selection::None, Selection::Decl)
+    }
+    /// Selects anything (a state from a country's card…). Default: only
+    /// declarations.
+    fn select_any(&mut self, selection: Selection) {
+        if let Selection::Decl(d) = selection {
+            self.select(d);
+        }
+    }
+    /// The latest check's output ("Used in"). Default: none.
+    fn check_output(&self) -> Option<Arc<march_sema::CheckOutput>> {
+        None
+    }
+    /// The sprite of a country's flag (the pack's `Visuals`). Default: none.
+    fn flag_sprite(&self, tag: &str) -> Option<String> {
+        let _ = tag;
+        None
+    }
     /// Opens the map picker (the Studio's `cx.picker`). Default: no
     /// picker, the request is dropped.
     fn pick(&mut self, req: PickRequest) {
@@ -108,6 +130,15 @@ impl InspectorEnv for Capture<'_> {
     }
     fn diagnostics(&self, file: &Path) -> Vec<Diagnostic> {
         self.inner.diagnostics(file)
+    }
+    fn selected(&self) -> Selection {
+        self.inner.selected()
+    }
+    fn check_output(&self) -> Option<Arc<march_sema::CheckOutput>> {
+        self.inner.check_output()
+    }
+    fn flag_sprite(&self, tag: &str) -> Option<String> {
+        self.inner.flag_sprite(tag)
     }
     fn pick_names(&self) -> Arc<PickNames> {
         self.inner.pick_names()
@@ -270,6 +301,19 @@ impl InspectorEnv for StudioEnv<'_, '_> {
     }
     fn error(&mut self, msg: String) {
         self.cx.toasts.error(msg);
+    }
+    fn selected(&self) -> Selection {
+        self.cx.selection.clone()
+    }
+    fn select_any(&mut self, selection: Selection) {
+        *self.cx.selection = selection;
+    }
+    fn check_output(&self) -> Option<Arc<march_sema::CheckOutput>> {
+        self.cx.ws.latest_check().and_then(|c| c.output.clone())
+    }
+    fn flag_sprite(&self, tag: &str) -> Option<String> {
+        let install = self.cx.sprites.game_dir();
+        self.cx.ws.pack().visuals()?.country_flag(tag, install)
     }
     fn pick(&mut self, req: PickRequest) {
         self.cx.picker.request(req);

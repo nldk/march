@@ -51,10 +51,6 @@ fn main() -> eframe::Result {
         "MARCH Studio",
         options,
         Box::new(move |cc| {
-            // The map's GPU pipeline (Map tab and map picker); idempotent.
-            if let Some(rs) = cc.wgpu_render_state.as_ref() {
-                march_studio_map::init(rs);
-            }
             let storage = cc.storage;
             let settings: Settings = storage
                 .and_then(|s| eframe::get_value(s, SETTINGS_KEY))
@@ -68,6 +64,14 @@ fn main() -> eframe::Result {
                 launcher: Arc::new(SystemLauncher),
             };
             let mut studio = Studio::new(settings, recent, toolchain);
+            // The map's GPU pipeline (Map tab and map picker); idempotent.
+            match cc.wgpu_render_state.as_ref() {
+                Some(render_state) => march_studio_map::init(render_state),
+                None => studio.toasts.error(
+                    "The GPU map renderer is not available (no wgpu render state): the Map \
+                     tab and the map picker cannot draw the map. Everything else works.",
+                ),
+            }
             if let Some(dir) = dir
                 && let Err(e) = studio.open_project(&dir)
             {

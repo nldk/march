@@ -11,6 +11,7 @@ pub mod icons;
 pub mod map_highlight;
 pub mod maplit;
 pub mod pick;
+pub mod shared;
 pub mod sprites;
 mod theme;
 mod toasts;

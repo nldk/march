@@ -36,6 +36,13 @@ pub trait MapSource: Send + Sync {
     fn look(&self, _install: &Path) -> MapLook {
         MapLook::default()
     }
+    /// Images of country `tag`'s flag that exist in the install, best
+    /// first (the one the game shows at the start, then plainer ones);
+    /// TGA, PNG or DDS, read at runtime by the viewer and never cached or
+    /// copied. None by default.
+    fn flag(&self, _install: &Path, _tag: &str) -> Vec<PathBuf> {
+        Vec::new()
+    }
 }
 
 /// The game's own map pictures ([`MapSource::look`]); every one optional.
@@ -65,7 +72,7 @@ pub enum CacheStatus {
 
 const MAGIC: &[u8; 8] = b"MARCHMAP";
 /// Bump when the encoding or `Parts` change.
-const FORMAT: u32 = 2;
+const FORMAT: u32 = 3;
 
 /// The game version as a folder name: characters outside `[A-Za-z0-9._-]`
 /// become `_`.
@@ -270,7 +277,12 @@ record!(State {
     resources,
 });
 record!(Railway { level, provinces });
-record!(Country { tag, name, color });
+record!(Country {
+    tag,
+    name,
+    color,
+    capital
+});
 record!(Region {
     id,
     key,
