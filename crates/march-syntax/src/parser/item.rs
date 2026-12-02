@@ -407,8 +407,11 @@ impl Parser<'_> {
                     SchemaName::Text
                 } else if self.is_word("none") {
                     SchemaName::None
+                } else if self.is_word("object") {
+                    self.bump();
+                    return Ok(SchemaEntryKind::Name(SchemaName::Object(self.ident()?)));
                 } else {
-                    self.expected("`id`, `text` or `none`");
+                    self.expected("`id`, `text`, `none` or `object`");
                     return Err(());
                 };
                 self.bump();

@@ -139,7 +139,21 @@ impl<'a> Checker<'a> {
         };
         let parent_id = parent.as_ref().map(|p| p.decl.generated_id.clone());
         let mut loc = Vec::new();
-        let id = match info.schema.name {
+        let id = match &info.schema.name {
+            NameKind::Object(ty) => {
+                let Some((text, nspan)) = &name else {
+                    self.error(
+                        codes::MISSING_FIELD,
+                        format!("a `{kw}` needs the name of a {ty}: `{kw} name …`"),
+                        g.keyword.span,
+                    );
+                    return;
+                };
+                match self.object_name(ty, text, *nspan) {
+                    Some(id) => id,
+                    None => return,
+                }
+            }
             NameKind::IdNumeric | NameKind::IdPrefixed => {
                 let Some((text, nspan)) = &name else {
                     self.error(
@@ -271,6 +285,33 @@ impl<'a> Checker<'a> {
                 }
                 _ => self.out_items.push(march_codegen::Item::Decl { decl, loc }),
             },
+        }
+    }
+
+    /// `name object T`: the game name of the value `text` of enum `T` (a
+    /// game object, checked against the installed game; W0301 without it).
+    fn object_name(&mut self, ty: &str, text: &str, span: Span) -> Option<String> {
+        let v = match self.enum_value(ty, text) {
+            Some((v, _)) => v,
+            None => match self.game_enum_value(ty, text, span) {
+                Some(TExpr {
+                    kind: TKind::Const(v),
+                    ..
+                }) => v,
+                Some(_) => return None,
+                None => {
+                    self.error(
+                        codes::UNKNOWN_NAME,
+                        format!("enum `{ty}` has no value `{text}`"),
+                        span,
+                    );
+                    return None;
+                }
+            },
+        };
+        match v {
+            Value::Enum { game, .. } => Some(game),
+            _ => None,
         }
     }
 

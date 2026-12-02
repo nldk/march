@@ -1,0 +1,7 @@
+// expect: E0605 `extendCategory` needs the name of one of the game's categories
+extendCategory for BEL {
+    decision Reform {
+        name = "Reform"
+        complete { stability += 5% }
+    }
+}

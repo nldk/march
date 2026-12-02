@@ -727,6 +727,26 @@ decisionCategory Works for BEL {
   decision is an error. A targeting field without `target`, or of the
   other kind (`targetStates` on a country target), is error E1319.
 
+To add decisions to one of the **game's categories** (Political Actions,
+Economy, …) instead of a category of your own, name it with
+`extendCategory`:
+
+```march
+extendCategory political_actions for BEL {
+    decision MobiliseUnions {
+        name = "Mobilise the Unions"
+        cost = 75
+        complete { stability += 5% }
+    }
+}
+```
+
+The category's name is the game's (`political_actions`,
+`economy_decisions`, `foreign_politics`, … from
+`common/decisions/categories`), checked against your installed game. Only
+your decisions are written; the game's category and its own decisions
+stay as they are. `for BEL` makes the decisions Belgium's only.
+
 Effects: `activateDecision(D)`, `activateMission(D)`, `removeMission(D)`;
 conditions: `hasDecision(D)`, `hasActiveMission(D)`.
 

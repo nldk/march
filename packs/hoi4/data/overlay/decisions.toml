@@ -59,3 +59,10 @@ values = [
     ["mapAndDecisions", "map_and_decisions_view"],
     ["mapOnly", "map_only"],
 ]
+
+# The installed game's decision categories (top-level keys of common/
+# decisions/categories/*.txt, `political_actions`): `extendCategory` adds
+# decisions to them. Any name with W0301 without the game.
+[[enum]]
+name = "GameDecisionCategory"
+objects = "GameDecisionCategory"

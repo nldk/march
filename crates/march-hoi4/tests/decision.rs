@@ -357,6 +357,150 @@ fn state_target_modes() {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Decisions in the game's categories. Vanilla lists the decisions of one
+// category in many files (`political_actions = { … }` is in 44 files of
+// 1.20 common/decisions); the category itself is defined once, in
+// common/decisions/categories. A mod adds decisions the same way.
+// ---------------------------------------------------------------------------
+
+fn game_categories(ids: &[&str]) -> march_gamepack::GameData {
+    let mut game = march_gamepack::GameData::default();
+    game.objects.insert(
+        "GameDecisionCategory".into(),
+        ids.iter()
+            .map(|id| march_gamepack::GameObject {
+                id: (*id).into(),
+                name: (*id).into(),
+                props: Default::default(),
+            })
+            .collect(),
+    );
+    game
+}
+
+const EXTEND: &str = r#"extendCategory political_actions for BEL {
+    decision Reform {
+        name = "Reform"
+        cost = 50
+        allowed (stability > 10%)
+        complete { stability += 5% }
+    }
+    decision Rally {
+        name = "Rally"
+        complete { warSupport += 5% }
+    }
+}
+
+extendCategory economy_decisions {
+    decision Loans {
+        name = "Loans"
+        complete { politicalPower += 10 }
+    }
+}
+"#;
+
+/// Only the decisions file: the category is the game's, never redefined.
+#[test]
+fn extends_a_game_category_without_redefining_it() {
+    let out = compile_with(
+        EXTEND,
+        game_categories(&["political_actions", "economy_decisions"]),
+        Vec::new(),
+    );
+    out.assert_clean();
+    assert!(
+        !out.files
+            .keys()
+            .any(|p| p.starts_with("common/decisions/categories/")),
+        "{:?}",
+        out.files.keys()
+    );
+    assert_eq!(
+        out.file("common/decisions/m_decisions.txt"),
+        "political_actions = {\n\
+         \tm__Reform = {\n\
+         \t\ticon = generic_decision\n\
+         \t\tcost = 50\n\
+         \t\tallowed = {\n\
+         \t\t\toriginal_tag = BEL\n\
+         \t\t\thas_stability > 0.1\n\
+         \t\t}\n\
+         \t\tcomplete_effect = {\n\
+         \t\t\tadd_stability = 0.05\n\
+         \t\t}\n\
+         \t\tai_will_do = {\n\
+         \t\t\tfactor = 1\n\
+         \t\t}\n\
+         \t}\n\
+         \tm__Rally = {\n\
+         \t\ticon = generic_decision\n\
+         \t\tcost = 0\n\
+         \t\tallowed = {\n\
+         \t\t\toriginal_tag = BEL\n\
+         \t\t}\n\
+         \t\tcomplete_effect = {\n\
+         \t\t\tadd_war_support = 0.05\n\
+         \t\t}\n\
+         \t\tai_will_do = {\n\
+         \t\t\tfactor = 1\n\
+         \t\t}\n\
+         \t}\n\
+         }\n\
+         economy_decisions = {\n\
+         \tm__Loans = {\n\
+         \t\ticon = generic_decision\n\
+         \t\tcost = 0\n\
+         \t\tcomplete_effect = {\n\
+         \t\t\tadd_political_power = 10\n\
+         \t\t}\n\
+         \t\tai_will_do = {\n\
+         \t\t\tfactor = 1\n\
+         \t\t}\n\
+         \t}\n\
+         }\n"
+    );
+    let loc = out.file("localisation/english/m_l_english.yml");
+    assert!(loc.contains(" m__Reform:0 \"Reform\"\n"), "{loc}");
+    assert!(!loc.contains("political_actions"), "{loc}");
+}
+
+/// The category must be one of the installed game's.
+#[test]
+fn unknown_game_category_is_an_error() {
+    let out = compile_with(
+        "extendCategory politcal_actions {\n decision D {\n  name = \"D\"\n }\n}\n",
+        game_categories(&["political_actions"]),
+        Vec::new(),
+    );
+    assert!(out.codes().contains(&"E0201"), "{:?}", out.codes());
+}
+
+/// Without the game any category name is accepted, with W0301.
+#[test]
+fn degraded_mode_accepts_any_category() {
+    let out = compile("extendCategory political_actions {\n decision D {\n  name = \"D\"\n }\n}\n");
+    out.assert_clean();
+    assert!(out.codes().contains(&"W0301"), "{:?}", out.codes());
+    assert!(
+        out.file("common/decisions/m_decisions.txt")
+            .starts_with("political_actions = {\n\tm__D = {")
+    );
+}
+
+/// Decisions of a game category are references like any other.
+#[test]
+fn decisions_in_game_categories_are_references() {
+    let out = compile(&format!(
+        "{EXTEND}\nevent E for Country {{\n title = \"E\"\n option \"ok\" {{ activateDecision(Reform) }}\n}}\n"
+    ));
+    out.assert_clean();
+    assert!(
+        out.file("events/m_events.txt")
+            .contains("activate_decision = m__Reform")
+    );
+}
+
 /// Every `.txt` file of an install folder, joined, whitespace collapsed.
 fn vanilla_text(dir: &std::path::Path) -> String {
     let mut text = String::new();

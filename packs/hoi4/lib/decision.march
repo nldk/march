@@ -45,6 +45,26 @@ construct decisionCategory for Country {
     lower with hook "decisionCategory"
 }
 
+// Decisions added to one of the game's categories (`political_actions`,
+// `economy_decisions`, … of common/decisions/categories): only the
+// decisions are written, under the category's name in
+// common/decisions/<mod>_decisions.txt, as the game's own files add
+// decisions to a category; the category itself stays the game's.
+//
+//     extendCategory political_actions for BEL {
+//         decision Reform { name = "Reform"  cost = 50 }
+//     }
+//
+// A `for` tag adds `original_tag = TAG` to each decision's `allowed`.
+construct extendCategory for Country {
+    name object GameDecisionCategory
+
+    body: decls
+    child decision many
+
+    lower with hook "extendCategory"
+}
+
 // One decision (or mission, with `missionDays`). Lowered by its category's
 // hook (the "decision" hook itself produces nothing).
 construct decision {

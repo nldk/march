@@ -47,7 +47,7 @@ pub(crate) fn load(pack: &dyn GamePack) -> HashMap<String, Schema> {
             };
             for e in &c.entries {
                 match &e.kind {
-                    SchemaEntryKind::Name(n) => s.name = *n,
+                    SchemaEntryKind::Name(n) => s.name = n.clone(),
                     SchemaEntryKind::Field { name, .. } => s.fields.push(name.text.clone()),
                     SchemaEntryKind::Clause { name, kind } => {
                         let refs = !matches!(kind, ClauseSchemaKind::Trigger);

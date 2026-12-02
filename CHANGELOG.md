@@ -132,6 +132,10 @@ stop with E0906.
   `mapMode` (`on_map_mode`), `targetIf` (`target_trigger`),
   `targetRootIf` (`target_root_trigger`); E1319 for targeting fields that
   do not fit the target.
+- Decisions in the game's own categories: `extendCategory political_actions
+  for BEL { decision … }` writes only the decisions, under the game's
+  category (checked against the installed game's categories; construct
+  schema name kind `name object <Enum>`).
 - Characters (`character`) with `countryLeader`, `advisor`,
   `corpsCommander`, `fieldMarshal` and `navyLeader` roles; ideologies and
   traits checked against the installed game; `recruitAtStart` /

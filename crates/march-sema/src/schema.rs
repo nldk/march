@@ -147,6 +147,16 @@ impl<'a> Checker<'a> {
                         SchemaName::IdPrefixed => NameKind::IdPrefixed,
                         SchemaName::Text => NameKind::Text,
                         SchemaName::None => NameKind::None,
+                        SchemaName::Object(t) => {
+                            if !self.is_enum_type(&t.text) {
+                                self.error(
+                                    codes::UNKNOWN_NAME,
+                                    format!("`name object` needs an enum, `{}` is none", t.text),
+                                    t.span,
+                                );
+                            }
+                            NameKind::Object(t.text.clone())
+                        }
                     }
                 }
                 SchemaEntryKind::Defines(k) => schema.defines = Some(k.text.clone()),
