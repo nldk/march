@@ -50,6 +50,16 @@ fn manifest_defaults() {
     assert!(m.libraries.is_empty());
     assert!(m.variants.is_empty());
     assert!(m.localisation.languages.is_empty());
+    assert!(m.r#mod.requires_dlc.is_empty());
+}
+
+#[test]
+fn manifest_requires_dlc() {
+    let m = Manifest::parse(
+        "[mod]\nname = \"X\"\nid = \"x\"\nversion = \"1.0.0\"\ngame = \"g\"\ngame_version = \"1.*\"\nrequires_dlc = [\"By Blood Alone\", \"No Step Back\"]\n",
+    )
+    .unwrap();
+    assert_eq!(m.r#mod.requires_dlc, vec!["By Blood Alone", "No Step Back"]);
 }
 
 #[test]

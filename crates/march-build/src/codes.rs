@@ -16,6 +16,17 @@ pub const COMPILER_UNAVAILABLE: &str = "E0906";
 pub const CHECKSUM_MISMATCH: &str = "E0907";
 /// A generated output path is absolute, leaves the mod folder or is duplicated.
 pub const INVALID_OUTPUT_PATH: &str = "E0908";
+/// A change on top of a game file (a `setup`) without a game install to
+/// read the file from.
+pub const SETUP_WITHOUT_INSTALL: &str = "E0909";
+/// The game file a `setup` changes does not exist (in the game or the
+/// variant's mods).
+pub const SETUP_TARGET_MISSING: &str = "E0910";
+/// A `setup` removes something (`-=`) the game file does not have.
+pub const SETUP_REMOVES_NOTHING: &str = "W0904";
+/// A state setup gives the state to a country without a core on it while
+/// it was a core of the previous owner.
+pub const SETUP_OWNER_WITHOUT_CORE: &str = "W0905";
 /// A `[mods]` dependency is not installed.
 pub const MOD_NOT_INSTALLED: &str = "W0901";
 /// The installed game's version is not covered by `mod.game_version`.

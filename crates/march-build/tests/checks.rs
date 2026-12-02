@@ -342,6 +342,7 @@ fn missing_icon_lint_knows_the_built_icon_sprites() {
     // report every sprite of the game, so the lint is skipped.
     let env = CheckEnv {
         sprite_roots: vec![game.clone()],
+        ..CheckEnv::default()
     };
     let report = build_checked(&p, &v, &pack, &c, BuildMode::Check, &env).unwrap();
     assert!(report.diagnostics.is_empty(), "{:?}", report.diagnostics);

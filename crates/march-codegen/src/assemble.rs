@@ -34,6 +34,7 @@ pub fn generate(
 
     let mut files: BTreeMap<String, FileAcc> = BTreeMap::new();
     let mut loc = LocAcc::default();
+    let mut patches = Vec::new();
 
     // First, so lowerings writing the same startup blocks (a pack's
     // start-of-game on-action) merge into it (`GamePack::merge_depth`).
@@ -50,7 +51,7 @@ pub fn generate(
                 decl,
                 loc: decl_loc,
             } => {
-                let Some((output, replaces_loc)) =
+                let Some((mut output, replaces_loc)) =
                     lower_decl(decl, decl_loc, input, constructs, pack, &plan, &mut diags)
                         .map_err(|d| diags.extend(d))
                         .ok()
@@ -60,6 +61,7 @@ pub fn generate(
                 if !replaces_loc {
                     loc.extend(decl_loc, &mut diags);
                 }
+                patches.append(&mut output.patches);
                 add_output(&mut files, output, decl.span, pack, &mut loc, &mut diags);
             }
             Item::Lowered {
@@ -180,6 +182,7 @@ pub fn generate(
         source_map,
         functions: plan.decisions().clone(),
         loc: default_loc,
+        patches,
         diagnostics: diags,
     }
 }
