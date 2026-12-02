@@ -2560,6 +2560,7 @@ dependencies = [
  "march-gamepack",
  "march-hoi4",
  "march-map",
+ "march-sema",
  "march-studio-ui",
  "pollster",
  "tempfile",
