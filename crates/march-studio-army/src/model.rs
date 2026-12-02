@@ -127,6 +127,9 @@ pub struct ArmyModel {
     /// `false`: the setup is not written yet (the setup editor writes it on
     /// the first change); "Edit the army" writes it with its army.
     pub written: bool,
+    /// The armies inside `withDlc "X" { … }` sections (nested sections:
+    /// every DLC of the chain), for players with those DLC. Edited in code.
+    pub dlc_armies: Vec<Vec<String>>,
 }
 
 impl ArmyModel {
@@ -157,6 +160,7 @@ impl ArmyModel {
             },
             army: None,
             written: false,
+            dlc_armies: Vec::new(),
         })
     }
 
@@ -207,12 +211,37 @@ impl ArmyModel {
             .iter()
             .flatten()
             .find_map(|e| army_block(text, e));
+        let mut dlc_armies = Vec::new();
+        dlc_sections(text, setup, &mut Vec::new(), &mut dlc_armies);
         Ok(ArmyModel {
             path: path.clone(),
             setup: info,
             army,
             written: true,
+            dlc_armies,
         })
+    }
+}
+
+/// The DLC chains of `withDlc` sections below `d` that hold an army.
+fn dlc_sections(text: &str, d: &GenericDecl, chain: &mut Vec<String>, out: &mut Vec<Vec<String>>) {
+    for e in d.body.iter().flatten() {
+        let BodyEntryKind::Nested(n) = &e.kind else {
+            continue;
+        };
+        if n.keyword.text != kw::WITH_DLC {
+            continue;
+        }
+        chain.push(decl_name(text, n));
+        if n.body
+            .iter()
+            .flatten()
+            .any(|e| matches!(&e.kind, BodyEntryKind::Block { name, .. } if name.text == kw::ARMY))
+        {
+            out.push(chain.clone());
+        }
+        dlc_sections(text, n, chain, out);
+        chain.pop();
     }
 }
 

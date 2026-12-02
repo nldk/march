@@ -282,6 +282,10 @@ pub struct FakeHost {
     pub diagnostics: Vec<march_diagnostics::Diagnostic>,
     /// The game's own import ("Edit the army"), when the install is used.
     pub import: Option<String>,
+    /// DLC "Require these DLC" added to mod.toml.
+    pub required: Vec<String>,
+    /// The DLC "Also keep an army for players without them" asked to leave out.
+    pub without: Option<Vec<String>>,
     pub tmp: tempfile::TempDir,
 }
 
@@ -303,6 +307,8 @@ impl FakeHost {
             imported: 0,
             diagnostics: Vec::new(),
             import: None,
+            required: Vec::new(),
+            without: None,
             tmp: tempfile::tempdir().unwrap(),
         }
     }
@@ -386,6 +392,17 @@ impl ArmyHost for FakeHost {
     }
     fn diagnostics(&self, _file: &Path) -> Vec<march_diagnostics::Diagnostic> {
         self.diagnostics.clone()
+    }
+    fn require_dlc(&mut self, dlcs: &[String]) {
+        self.required.extend(dlcs.iter().cloned());
+    }
+    fn import_army_without(&mut self, _tag: &str, without: &[String]) -> Option<String> {
+        self.without = Some(without.to_vec());
+        Some(
+            "army {\n    template Infanterie { regiments = [[infantry, infantry]] }\n    \
+             division \"1e Infanterie\" { template = Infanterie; at = Province(6446) }\n}\n"
+                .into(),
+        )
     }
 }
 

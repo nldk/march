@@ -244,9 +244,39 @@ fn setup_army_tab_screenshots() {
         );
         edit.unwrap().click();
         h.run_steps(10);
+        let checked = |s: &Studio| {
+            let p = s.project().unwrap();
+            p.ws.latest_check()
+                .is_some_and(|c| c.output.is_some() && p.ws.check_is_current())
+        };
+        step_until(&mut h, 120, checked);
         shot(&mut h, &format!("setup-army-owned-{t}"));
         let p = h.state().project().unwrap();
         let text: String = p.ws.documents().map(|d| d.text.clone()).collect();
         assert!(text.contains("army {"), "the army was written");
+        // The all-DLC army needs DLC the project doesn't require: one
+        // notice, then "Also keep an army for players without them".
+        assert!(
+            h.query_by_label_contains("This army uses units from")
+                .is_some()
+        );
+        h.get_by_label_contains("Also keep an army for players without them")
+            .click();
+        h.run_steps(10);
+        step_until(&mut h, 120, checked);
+        shot(&mut h, &format!("setup-army-kept-{t}"));
+        let errors: Vec<String> = h
+            .state()
+            .project()
+            .unwrap()
+            .ws
+            .latest_check()
+            .unwrap()
+            .diagnostics
+            .iter()
+            .filter(|(_, d)| d.severity == march_diagnostics::Severity::Error)
+            .map(|(_, d)| format!("{} {}", d.code, d.message))
+            .collect();
+        assert_eq!(errors, Vec::<String>::new());
     }
 }

@@ -32,6 +32,12 @@ use march_studio_inspector::model::text::quote;
 pub const SETUP: &str = "setup";
 /// The block inside a country setup.
 pub const ARMY: &str = "army";
+/// The setup section for players with a DLC (`withDlc "X" { … }`).
+pub const WITH_DLC: &str = "withDlc";
+/// The finding for a sub-unit or equipment only a DLC unlocks, and how
+/// its message names the DLC (`… needs the DLC "By Blood Alone"`).
+pub const DLC_FINDING: &str = "E1342";
+pub const DLC_FINDING_MARK: &str = "needs the DLC \"";
 pub const TEMPLATE: &str = "template";
 pub const DIVISION: &str = "division";
 pub const AIR_WING: &str = "airWing";

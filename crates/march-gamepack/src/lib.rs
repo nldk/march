@@ -289,6 +289,40 @@ pub trait GamePack: Send + Sync {
         None
     }
 
+    /// [`GamePack::army_start`] for a player who owns exactly the DLC in
+    /// `dlc` (e.g. every DLC but the two an army needs). `None` → none, or
+    /// this game can't read armies per DLC.
+    fn army_start_for(
+        &self,
+        install: &Path,
+        tag: &str,
+        at: start::Date,
+        dlc: &start::DlcSet,
+    ) -> Option<start::ArmyStart> {
+        let _ = (install, tag, at, dlc);
+        None
+    }
+
+    /// [`GamePack::import_army`] for a player who owns exactly the DLC in
+    /// `dlc`. `None` → none, or this game can't import armies per DLC.
+    fn import_army_for(
+        &self,
+        install: &Path,
+        tag: &str,
+        at: start::Date,
+        dlc: &start::DlcSet,
+    ) -> Option<String> {
+        let _ = (install, tag, at, dlc);
+        None
+    }
+
+    /// The DLC `army` needs (its sub-units' and equipment's, as `game`
+    /// knows them), sorted, each once. Default: none.
+    fn army_dlc(&self, game: &GameData, army: &start::ArmyStart) -> Vec<String> {
+        let _ = (game, army);
+        Vec::new()
+    }
+
     /// How to read the game's map (province bitmap, provinces, states,
     /// countries) for the Studio's map view: `march_map::load_cached(source,
     /// install, cache)`. `None` → this game has no map support.

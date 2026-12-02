@@ -2312,6 +2312,7 @@ dependencies = [
  "march-driver",
  "march-gamepack",
  "march-hoi4",
+ "march-project",
  "march-sema",
  "march-syntax",
  "notify",
