@@ -20,6 +20,8 @@ pub struct StudioPackInfo {
     pub focus_tree_keyword: &'static str,
     /// Construct keyword opened in the event editor.
     pub event_keyword: &'static str,
+    /// Construct keyword opened in the spirit editor.
+    pub spirit_keyword: &'static str,
     /// Construct keyword opened in the character editor.
     pub character_keyword: &'static str,
     /// Hierarchy groups shown first, in this order.
@@ -46,6 +48,7 @@ impl StudioPackInfo {
         game_name: "the game",
         focus_tree_keyword: "",
         event_keyword: "",
+        spirit_keyword: "",
         character_keyword: "",
         groups: &[],
     };
@@ -105,6 +108,7 @@ static INFO: &[StudioPackInfo] = &[StudioPackInfo {
     game_name: "Hearts of Iron IV",
     focus_tree_keyword: "focusTree",
     event_keyword: "event",
+    spirit_keyword: "spirit",
     character_keyword: "character",
     groups: &[
         GroupInfo {

@@ -279,6 +279,30 @@ pub struct ModifierDef {
     pub group: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
+    /// Which values the game shows as good (green) in tooltips; `None`
+    /// reads as [`GoodWhen::Higher`]. Editors colour previews with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub good_when: Option<GoodWhen>,
+}
+
+/// How the game colours a modifier's value in tooltips (its built-in
+/// colour type; scripted modifiers write `color_type = good/bad/neutral`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum GoodWhen {
+    /// Positive values are good (stability, factory output).
+    Higher,
+    /// Positive values are bad (consumer goods, training time).
+    Lower,
+    /// Neither: the value is shown in the neutral colour.
+    Neutral,
+}
+
+impl ModifierDef {
+    /// [`ModifierDef::good_when`] with its default.
+    pub fn good_when(&self) -> GoodWhen {
+        self.good_when.unwrap_or(GoodWhen::Higher)
+    }
 }
 
 /// Editor text for an entry defined elsewhere (contract 2 §4.9): `[[label]]`.

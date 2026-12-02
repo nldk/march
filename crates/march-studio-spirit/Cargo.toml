@@ -17,3 +17,14 @@ march-gamepack.workspace = true
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+march-hoi4.workspace = true
+march-driver.workspace = true
+march-build.workspace = true
+tempfile.workspace = true
+march-pdx.workspace = true
+ddsfile.workspace = true
+egui_kittest = { version = "0.37", features = ["wgpu"] }
+image.workspace = true
+egui = { workspace = true, features = ["default_fonts"] }

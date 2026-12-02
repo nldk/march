@@ -264,3 +264,98 @@ fn hoi4_portrait_catalog_lists_large_leader_portraits() {
         ["portrait_BEL_a", "portrait_unknown"]
     );
 }
+
+/// Fields, clauses and blocks of the bundled construct `keyword` in `file`.
+fn construct_items(file: &str, keyword: &str) -> Vec<String> {
+    let path = Hoi4Pack::bundled_root().join(file);
+    let text = fs::read_to_string(path).unwrap();
+    let (parsed, diags) = march_syntax::parse(FileId(0), &text);
+    assert!(diags.is_empty(), "{diags:?}");
+    let mut out = Vec::new();
+    for item in parsed.items {
+        let ItemKind::Construct(c) = item.kind else {
+            continue;
+        };
+        if c.keyword.text != keyword {
+            continue;
+        }
+        for e in c.entries {
+            match e.kind {
+                SchemaEntryKind::Field { name, .. }
+                | SchemaEntryKind::Clause { name, .. }
+                | SchemaEntryKind::Block { name, .. } => out.push(name.text),
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
+/// The spirit tooltip: the game's tooltip text colours (1.20
+/// `interface/core.gfx` `textcolors`: G 0,159,3; R 255,50,50; Y 255,189,0)
+/// and idea icons of 60 × 68 (`gfx/interface/ideas/*.dds`).
+#[test]
+fn hoi4_spirit_tooltip_is_sane() {
+    let pack = Hoi4Pack::bundled().unwrap();
+    let v = pack.visuals().unwrap();
+    let t = v.spirit_tooltip().expect("spirit tooltip template");
+    assert_eq!(t.construct, "spirit");
+    assert_eq!(t.good, [0, 159, 3, 255]);
+    assert_eq!(t.bad, [255, 50, 50, 255]);
+    assert_eq!(t.neutral, [255, 189, 0, 255]);
+    assert_eq!(t.icon_size, [60.0, 68.0]);
+    assert_eq!(t.icon_prefix, "GFX_idea_");
+    assert_eq!(t.icon_dir.as_deref(), Some("ideas"));
+    assert!(t.width > t.icon_size[0] * 3.0);
+    assert!(t.title_size > t.body_size);
+    let items = construct_items("lib/spirit.march", "spirit");
+    for name in [
+        &t.name_field,
+        &t.desc_field,
+        &t.icon_field,
+        &t.modifiers_block,
+    ] {
+        assert!(items.contains(name), "`{name}` not in {items:?}");
+    }
+    // Spirit pictures are `GFX_idea_<picture>`, as the game looks them up.
+    assert_eq!(
+        v.sprite_name("spirit", "picture", "generic_production_bonus"),
+        "GFX_idea_generic_production_bonus"
+    );
+    assert_eq!(v.sprite_name("spirit", "picture", "GFX_x"), "GFX_x");
+}
+
+#[test]
+fn hoi4_idea_catalog_reads_gfx_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    let interface = tmp.path().join("interface");
+    fs::create_dir_all(&interface).unwrap();
+    fs::write(
+        interface.join("ideas.gfx"),
+        r#"spriteTypes = {
+    spriteType = {
+        name = "GFX_idea_generic_production_bonus"
+        texturefile = "gfx/interface/ideas/generic_production_bonus.dds"
+    }
+    spriteType = {
+        name = "GFX_idea_FRA_strikes"
+        texturefile = "gfx/interface/ideas/FRA_factory_strikes.dds"
+    }
+    spriteType = {
+        name = "GFX_idea_slot_bg"
+        texturefile = "gfx/interface/idea_slot.dds"
+    }
+}
+"#,
+    )
+    .unwrap();
+    let pack = Hoi4Pack::bundled().unwrap();
+    let v = pack.visuals().unwrap();
+    assert_eq!(
+        v.sprite_catalog("spirit", "picture", Some(tmp.path())),
+        vec![
+            "FRA_strikes".to_owned(),
+            "generic_production_bonus".to_owned()
+        ]
+    );
+}

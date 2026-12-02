@@ -21,6 +21,7 @@ march-studio-ui.workspace = true
 march-studio-inspector.workspace = true
 march-studio-focus.workspace = true
 march-studio-event.workspace = true
+march-studio-spirit.workspace = true
 march-studio-character.workspace = true
 march-studio-map.workspace = true
 march-map.workspace = true

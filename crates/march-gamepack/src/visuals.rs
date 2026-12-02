@@ -66,13 +66,53 @@ pub struct SpritePiece {
     pub rect: Rect,
 }
 
-/// A national spirit tooltip, in game UI pixels (Studio part 3, track 1
-/// extends this additively).
+/// A national spirit tooltip, in game UI pixels: the icon beside the name,
+/// the description, then one line per modifier (`Label: value`, the value
+/// coloured `good` / `bad` / `neutral` by the modifier's `good_when`,
+/// contract 2 §4.8), then the lines of `extra_blocks` the construct has.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct TooltipTemplate {
     pub width: f32,
     /// Optional background/frame sprite.
     pub frame: Option<String>,
+    /// Construct keyword this template draws (`spirit`).
+    pub construct: String,
+    /// Field shown as the name.
+    pub name_field: String,
+    /// Field shown as the description.
+    pub desc_field: String,
+    /// Field naming the icon sprite (see `icon_prefix`).
+    pub icon_field: String,
+    /// Modifier block shown as the tooltip's lines.
+    pub modifiers_block: String,
+    /// Further blocks listed after the modifiers when the construct has
+    /// them (bonuses), each line as `Label: value`.
+    pub extra_blocks: Vec<String>,
+    /// Sprite names of icons start with this (`GFX_idea_`); the value
+    /// written is the rest. [`Visuals::sprite_name`] maps a value back.
+    pub icon_prefix: String,
+    /// Sub-folder of the project's `icons/` with the mod's own icons for
+    /// `icon_field` (`icons/<dir>/x.png` is written `x`).
+    pub icon_dir: Option<String>,
+    /// Size of an icon.
+    pub icon_size: [f32; 2],
+    /// Space between the frame and the content.
+    pub padding: f32,
+    /// Text sizes of the name and the other lines.
+    pub title_size: f32,
+    pub body_size: f32,
+    /// Small text under the name (`National spirit`).
+    pub kind_label: String,
+    /// Background, border, name, text and description colours.
+    pub fill: [u8; 4],
+    pub border: [u8; 4],
+    pub title_color: [u8; 4],
+    pub text_color: [u8; 4],
+    pub desc_color: [u8; 4],
+    /// Value colours.
+    pub good: [u8; 4],
+    pub bad: [u8; 4],
+    pub neutral: [u8; 4],
 }
 
 /// A decision category panel, in game UI pixels (Studio part 3, track 2

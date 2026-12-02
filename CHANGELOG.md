@@ -249,6 +249,15 @@ stop with E0906.
 
 ### Studio
 
+- Spirit editor (`march-studio-spirit`): double-click a national spirit to
+  see it drawn like the game's tooltip, with click-to-edit name,
+  description and modifier values, modifier values coloured good/bad the
+  way the game does (`[[modifier]] good_when` in pack data: consumer goods,
+  costs and times are bad when higher), remove on hover, the Inspector's
+  grouped modifier picker, an icon picker over the game's `GFX_idea_`
+  icons and the mod's `icons/ideas/`, conditions, on add/on remove effects
+  and a "Used by" list (adds / removes / checks, with links). HOI4's look
+  comes from the pack's `Visuals::spirit_tooltip()`.
 - Map scene (`march-studio-map`): the installed game's map drawn on the
   GPU (wgpu shader over the province id raster; repainting a mode uploads
   a small per-province table), wrapping east–west, with eased pan and zoom

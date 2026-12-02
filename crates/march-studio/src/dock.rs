@@ -78,6 +78,7 @@ impl egui_dock::TabViewer for Viewer<'_> {
                 let icon = match s.kind {
                     SceneKind::FocusTree => icons::TREE_STRUCTURE,
                     SceneKind::Event => icons::NEWSPAPER,
+                    SceneKind::Spirit => icons::FLAG_BANNER,
                     SceneKind::Code => icons::FILE_CODE,
                     SceneKind::Character => icons::USER,
                 };

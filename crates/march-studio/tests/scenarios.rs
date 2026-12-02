@@ -567,6 +567,76 @@ fn spirit_add_modifier_save_build() {
     assert_eq!(trimmed(added), ["stability_factor = 0.05"]);
 }
 
+/// The spirit editor (opened like from the Hierarchy): rename in the
+/// preview, change a modifier's value in place, remove another; save,
+/// build: the ideas file and the localisation change, nothing else.
+#[test]
+fn spirit_editor_name_value_save_build() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = examples_project(tmp.path());
+    let before = build(&root);
+    let original = std::fs::read_to_string(root.join("src/spirits.march")).unwrap();
+    let spirit = decl("src/spirits.march", &[("spirit", "WarEconomy")]);
+    let mut h = open(&root);
+    h.state_mut().queue(Action::OpenDecl(spirit.clone()));
+    h.run_steps(6);
+    assert_eq!(project(&h).selection, Selection::Decl(spirit));
+    h.get_by_label("War Economy").click();
+    h.run_steps(3);
+    h.event(Event::Text("Total War".into()));
+    h.step();
+    h.key_press(Key::Enter);
+    h.run_steps(3);
+    // The value as the game shows it; the editor shows the source.
+    h.get_by_label("+10%").click();
+    h.run_steps(3);
+    h.event(Event::Text("15%".into()));
+    h.step();
+    h.key_press(Key::Enter);
+    h.run_steps(3);
+    h.get_by_label("Remove Daily political power").click();
+    h.run_steps(3);
+    let edited = text_of(&h, "src/spirits.march");
+    let expected = original
+        .replacen("name = \"War Economy\"", "name = \"Total War\"", 1)
+        .replacen(
+            "        productionSpeedIndustrialComplex = 10%\n        politicalPowerGain = 0.1\n",
+            "        productionSpeedIndustrialComplex = 15%\n",
+            1,
+        );
+    assert_eq!(edited, expected, "only the edited parts change");
+    save(&mut h);
+    let after = build(&root);
+    let diff = output_diff(&before, &after);
+    let files: Vec<&String> = diff.keys().collect();
+    assert_eq!(files.len(), 2, "{files:#?}");
+    let ideas = diff
+        .iter()
+        .find(|(f, _)| f.starts_with("common/ideas/"))
+        .unwrap()
+        .1;
+    assert_eq!(
+        trimmed(&ideas.0),
+        [
+            "production_speed_industrial_complex_factor = 0.1",
+            "political_power_gain = 0.1"
+        ]
+    );
+    assert_eq!(
+        trimmed(&ideas.1),
+        ["production_speed_industrial_complex_factor = 0.15"]
+    );
+    let loc = diff
+        .iter()
+        .find(|(f, _)| f.starts_with("localisation/"))
+        .unwrap()
+        .1;
+    assert!(
+        trimmed(&loc.1).iter().any(|l| l.contains("Total War")),
+        "{loc:#?}"
+    );
+}
+
 /// Changes `time` of Industry to 35 days through the Inspector.
 fn edit_industry_time(h: &mut Harness<'_, Studio>) {
     let industry = decl(

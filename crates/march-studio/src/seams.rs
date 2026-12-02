@@ -59,6 +59,7 @@ pub struct Views {
     inspector: Inspector,
     trees: HashMap<DeclPath, march_studio_focus::FocusTreeView>,
     events: HashMap<DeclPath, march_studio_event::EventView>,
+    spirits: HashMap<DeclPath, march_studio_spirit::SpiritView>,
     characters: HashMap<DeclPath, march_studio_character::CharacterView>,
     /// Views that panicked, with the message (see `guarded`).
     failed: HashMap<DeclPath, String>,
@@ -126,7 +127,12 @@ impl Views {
             failed_ui(ui, cx.ws, Some(decl), error);
             return;
         }
-        let (trees, events, characters) = (&mut self.trees, &mut self.events, &mut self.characters);
+        let (trees, events, spirits, characters) = (
+            &mut self.trees,
+            &mut self.events,
+            &mut self.spirits,
+            &mut self.characters,
+        );
         let result = guarded(ui, |ui| {
             let mut sc = cx.studio_ctx();
             match kind {
@@ -137,6 +143,10 @@ impl Views {
                 SceneKind::Event => events
                     .entry(decl.clone())
                     .or_insert_with(|| march_studio_event::EventView::new(decl.clone()))
+                    .ui(ui, &mut sc),
+                SceneKind::Spirit => spirits
+                    .entry(decl.clone())
+                    .or_insert_with(|| march_studio_spirit::SpiritView::new(decl.clone()))
                     .ui(ui, &mut sc),
                 SceneKind::Character => characters
                     .entry(decl.clone())
@@ -173,6 +183,7 @@ impl Views {
     pub fn forget(&mut self, decl: &DeclPath) {
         self.trees.remove(decl);
         self.events.remove(decl);
+        self.spirits.remove(decl);
         self.characters.remove(decl);
         self.failed.remove(decl);
     }

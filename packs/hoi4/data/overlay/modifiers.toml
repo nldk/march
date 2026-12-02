@@ -6,6 +6,11 @@
 # modifier without it exists); an ignored test checks that they agree.
 # `_factor` modifiers are fractions shown as percentages (unit percent), as
 # are the few others marked below.
+# `good_when` says which values the game's tooltips show as good (green):
+# "higher" (the default), "lower" (red when positive: costs, times,
+# consumer goods) or "neutral". The game's own colour types are built in;
+# the ones below follow its tooltips (1.20). Modifiers added by sync get it
+# from their name (march-hoi4 `modifier_good_when`).
 
 # Politics
 [[modifier]]
@@ -57,6 +62,7 @@ group = "Politics"
 
 [[modifier]]
 game_name = "political_power_cost"
+good_when = "lower"
 march_name = "politicalPowerCost"
 categories = ["country"]
 label = "Daily political power cost"
@@ -100,6 +106,7 @@ group = "Politics"
 
 [[modifier]]
 game_name = "justify_war_goal_time"
+good_when = "lower"
 march_name = "justifyWarGoalTime"
 unit = "percent"
 categories = ["aggressive"]
@@ -117,6 +124,7 @@ group = "Politics"
 # Industry
 [[modifier]]
 game_name = "consumer_goods_factor"
+good_when = "lower"
 march_name = "consumerGoods"
 unit = "percent"
 categories = ["country"]
@@ -262,6 +270,7 @@ group = "Manpower"
 
 [[modifier]]
 game_name = "training_time_factor"
+good_when = "lower"
 march_name = "trainingTime"
 unit = "percent"
 categories = ["army"]
@@ -327,6 +336,7 @@ group = "Army"
 
 [[modifier]]
 game_name = "supply_consumption_factor"
+good_when = "lower"
 march_name = "supplyConsumption"
 unit = "percent"
 categories = ["army"]
@@ -373,6 +383,7 @@ group = "Army"
 
 [[modifier]]
 game_name = "disable_strategic_redeployment"
+good_when = "lower"
 march_name = "disableStrategicRedeployment"
 ty = "bool"
 categories = ["army"]
