@@ -3,7 +3,9 @@
 
 use crate::camera::MapCamera;
 use crate::card::{HoverCard, hover_card};
-use crate::gpu::{self, FLAG_HAS_RIVERS, FLAG_LOOK, FLAG_WRAPS, MapPaint, Uniforms};
+use crate::gpu::{
+    self, FLAG_HAS_RIVERS, FLAG_HIGHLIGHT_ON, FLAG_LOOK, FLAG_WRAPS, MapPaint, Uniforms,
+};
 use crate::labels::{self, LabelKind, Placed};
 use crate::load::{Loaded, Loading, MapSpec, Unavailable};
 use crate::look::LookImages;
@@ -17,7 +19,7 @@ use egui::{
     StrokeKind, Ui, UiBuilder, Vec2, pos2, vec2,
 };
 use march_map::{Map, ProvinceId, StateId};
-use march_studio_ui::{StudioCtx, Theme, icons, widgets};
+use march_studio_ui::{Highlight, MapHighlight, StudioCtx, Theme, icons, widgets};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -60,6 +62,17 @@ pub struct MapView {
     building: usize,
     /// Markers and lines of the current mode.
     overlay: Option<(MapMode, Arc<Overlay>)>,
+    /// Objects highlighted by a filter preview, with their provinces.
+    highlight: Option<(Highlight, Vec<ProvinceId>)>,
+    /// Bumped when `highlight` changes; `tables_highlight` is the value
+    /// the tables were marked with.
+    highlight_version: u64,
+    tables_highlight: u64,
+    /// Generation of the Studio's request last followed.
+    highlight_seen: Option<u64>,
+    fit_pending: bool,
+    /// The user closed the badge: the Studio's request is cleared.
+    dismissed: bool,
 }
 
 impl Default for MapView {
@@ -94,6 +107,12 @@ impl MapView {
             show_legend: true,
             building: 0,
             overlay: None,
+            highlight: None,
+            highlight_version: 0,
+            tables_highlight: 0,
+            highlight_seen: None,
+            fit_pending: false,
+            dismissed: false,
         }
     }
 
@@ -135,6 +154,10 @@ impl MapView {
         self.overlay = None;
         self.building = 0;
         self.selection = None;
+        // Recompute the highlight's provinces for the new map.
+        if let Some((h, _)) = self.highlight.take() {
+            self.set_highlight(Some(h));
+        }
         self.hovered = None;
         self.measured.clear();
         self.status = Status::Ready;
@@ -148,6 +171,7 @@ impl MapView {
                 Err(reason) => self.status = Status::Unavailable(reason),
             }
         }
+        self.sync_highlight(cx.highlight);
         self.show(ui);
     }
 
@@ -266,6 +290,91 @@ impl MapView {
         r
     }
 
+    // ---- highlight (filter preview) -----------------------------------------
+
+    /// Highlights `highlight`'s objects (tinted, outlined, with a count
+    /// badge); `None` clears.
+    pub fn set_highlight(&mut self, highlight: Option<Highlight>) {
+        if self.highlight.as_ref().map(|(h, _)| h) == highlight.as_ref() && self.scene.is_some() {
+            return;
+        }
+        self.highlight = highlight.map(|h| {
+            let provinces = self
+                .scene
+                .as_ref()
+                .map(|s| s.highlight_provinces(&h.objects))
+                .unwrap_or_default();
+            (h, provinces)
+        });
+        self.highlight_version += 1;
+    }
+
+    pub fn highlight(&self) -> Option<&Highlight> {
+        self.highlight.as_ref().map(|(h, _)| h)
+    }
+
+    /// The provinces the highlight covers.
+    pub fn highlight_provinces(&self) -> &[ProvinceId] {
+        self.highlight.as_ref().map_or(&[], |(_, p)| p)
+    }
+
+    /// Follows the Studio's request: takes over a changed highlight, fits
+    /// the camera on "Show on map", clears the request when the user
+    /// closed the badge. [`MapView::ui`] calls it every frame.
+    pub fn sync_highlight(&mut self, req: &mut MapHighlight) {
+        if std::mem::take(&mut self.dismissed) {
+            req.clear();
+        }
+        if self.highlight_seen != Some(req.generation()) {
+            self.highlight_seen = Some(req.generation());
+            self.set_highlight(req.get().cloned());
+        }
+        if req.take_fit() {
+            self.fit_pending = true;
+        }
+    }
+
+    /// Clears the highlight (the badge's close button); the Studio's
+    /// request is cleared on the next [`MapView::sync_highlight`].
+    pub fn dismiss_highlight(&mut self) {
+        self.set_highlight(None);
+        self.dismissed = true;
+    }
+
+    /// A fit to the highlight is waiting for the next frame.
+    pub fn fit_pending(&self) -> bool {
+        self.fit_pending
+    }
+
+    /// Eases to the highlighted objects (next frame if the view has no
+    /// size yet).
+    pub fn fit_highlight(&mut self) {
+        let Some(scene) = &self.scene else {
+            self.fit_pending = true;
+            return;
+        };
+        let mut r: Option<Rect> = None;
+        for &p in self.highlight_provinces() {
+            let Some(p) = scene.map.province(p) else {
+                continue;
+            };
+            let b = Rect::from_min_max(
+                pos2(p.bbox.x0 as f32, p.bbox.y0 as f32),
+                pos2(p.bbox.x1 as f32, p.bbox.y1 as f32),
+            );
+            r = Some(r.map_or(b, |r| r.union(b)));
+        }
+        if !self.view.is_positive() || !self.framed {
+            self.fit_pending = true;
+            return;
+        }
+        self.fit_pending = false;
+        if let Some(b) = r {
+            let b = b.expand(b.size().max_elem() * 0.25 + 12.0);
+            self.camera.fit(self.view, b, false);
+        }
+    }
+
     /// Eases to the selection.
     pub fn fit_selection(&mut self) {
         if let Some(b) = self.selection_box()
@@ -302,21 +411,35 @@ impl MapView {
     pub fn refresh_tables(&mut self) -> Option<Duration> {
         let scene = self.scene.as_ref()?;
         let start = std::time::Instant::now();
+        let highlight = self.highlight.as_ref().map_or(&[][..], |(_, p)| p);
         if self.tables.is_none() || self.tables_mode != Some(self.mode) {
-            self.tables = Some(Arc::new(scene.tables(self.mode, self.selection.as_ref())));
+            let mut t = scene.tables(self.mode, self.selection.as_ref());
+            if !highlight.is_empty() {
+                scene.mark_highlight(&mut t, highlight);
+            }
+            self.tables = Some(Arc::new(t));
             self.tables_mode = Some(self.mode);
             self.tables_selection = self.selection.clone();
+            self.tables_highlight = self.highlight_version;
             self.tables_version += 1;
             return Some(start.elapsed());
         }
-        if self.tables_selection != self.selection {
+        let selection_changed = self.tables_selection != self.selection;
+        let highlight_changed = self.tables_highlight != self.highlight_version;
+        if selection_changed || highlight_changed {
             let mut t = Tables::clone(self.tables.as_ref().expect("tables"));
-            match &self.selection {
-                Some(sel) => scene.mark_selected(&mut t, sel),
-                None => Scene::clear_selected(&mut t),
+            if selection_changed {
+                match &self.selection {
+                    Some(sel) => scene.mark_selected(&mut t, sel),
+                    None => Scene::clear_selected(&mut t),
+                }
+            }
+            if highlight_changed {
+                scene.mark_highlight(&mut t, highlight);
             }
             self.tables = Some(Arc::new(t));
             self.tables_selection = self.selection.clone();
+            self.tables_highlight = self.highlight_version;
             self.tables_version += 1;
             return Some(start.elapsed());
         }
@@ -369,6 +492,9 @@ impl MapView {
         if !self.framed {
             self.camera.fit_map(rect, true);
             self.framed = true;
+        }
+        if self.fit_pending {
+            self.fit_highlight();
         }
         if resp.clicked() || resp.drag_started() {
             resp.request_focus();
@@ -450,6 +576,9 @@ impl MapView {
 
         // ---- overlays -----------------------------------------------------
         self.toolbar(ui, rect, &theme, &style);
+        if self.highlight.is_some() {
+            self.highlight_badge(ui, rect, &theme, &style);
+        }
         if self.show_legend {
             self.legend_ui(ui, rect, &theme, &style);
         }
@@ -528,6 +657,9 @@ impl MapView {
         };
         let look = self.look.as_ref().filter(|_| self.game_look);
         let mut flags = 0;
+        if self.highlight.is_some() {
+            flags |= FLAG_HIGHLIGHT_ON;
+        }
         if map.wraps_x() {
             flags |= FLAG_WRAPS;
         }
@@ -570,7 +702,10 @@ impl MapView {
                 (1.1 + zoom * 0.15).clamp(1.2, 2.0) * ppp,
             ],
             shading: [0.85, smooth(0.9, 2.0, zoom), 1.0, self.mode.sea_tint()],
-            extra: [look.map_or(0.37, |l| l.sea_level), 0.0, 0.0, 0.0],
+            extra: {
+                let h = vec4(style.highlight);
+                [look.map_or(0.37, |l| l.sea_level), h[0], h[1], h[2]]
+            },
         }
     }
 
@@ -877,6 +1012,61 @@ impl MapView {
                 });
             });
         });
+    }
+
+    /// The filter preview's count badge, top centre under the toolbar.
+    fn highlight_badge(&mut self, ui: &mut Ui, rect: Rect, theme: &Theme, style: &MapStyle) {
+        let Some((h, _)) = &self.highlight else {
+            return;
+        };
+        let (label, note) = (h.label.clone(), h.note.clone());
+        let p = &theme.palette;
+        let mut fit = false;
+        let mut close = false;
+        // In the toolbar row when there is room between its two cards,
+        // else under it.
+        let below = if rect.width() >= 1100.0 { 12.0 } else { 60.0 };
+        egui::Area::new(ui.scope_id().with(("march_map_highlight", self.id)))
+            .order(egui::Order::Middle)
+            .movable(false)
+            .fixed_pos(rect.center_top() + vec2(0.0, below))
+            .pivot(Align2::CENTER_TOP)
+            .constrain_to(rect)
+            .show(ui.ctx(), |ui| {
+                Self::card_frame(theme, style).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        let (r, _) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
+                        ui.painter().rect(
+                            r.shrink(1.0),
+                            CornerRadius::same(3),
+                            style.highlight.gamma_multiply(0.55),
+                            Stroke::new(1.5, style.highlight),
+                            StrokeKind::Inside,
+                        );
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 1.0;
+                            ui.label(
+                                RichText::new(&label)
+                                    .font(theme.strong_font(13.0))
+                                    .color(p.text),
+                            );
+                            if let Some(n) = &note {
+                                ui.label(RichText::new(n).color(p.text_weak).size(11.5));
+                            }
+                        });
+                        ui.add_space(6.0);
+                        fit =
+                            widgets::icon_button(ui, icons::CROSSHAIR, "Fit the matches").clicked();
+                        close = widgets::icon_button(ui, icons::X, "Clear the highlight").clicked();
+                    });
+                });
+            });
+        if fit {
+            self.fit_highlight();
+        }
+        if close {
+            self.dismiss_highlight();
+        }
     }
 
     fn legend_ui(&mut self, ui: &mut Ui, rect: Rect, theme: &Theme, style: &MapStyle) {

@@ -17,6 +17,8 @@ pub const FLAG_WATER: u32 = 1;
 pub const FLAG_SELECTED: u32 = 2;
 /// [`Tables::info`] flag: no province (id without a definition).
 pub const FLAG_NONE: u32 = 4;
+/// [`Tables::info`] flag: part of the highlight (filter preview).
+pub const FLAG_HIGHLIGHT: u32 = 8;
 
 /// Size of the lookup textures for ids `0..id_bound`.
 pub fn table_dims(id_bound: usize) -> (u32, u32) {
@@ -172,6 +174,56 @@ impl Scene {
         for p in self.highlighted(sel) {
             if let Some(info) = t.info.get_mut(p as usize) {
                 info[3] |= FLAG_SELECTED;
+            }
+        }
+    }
+
+    /// The provinces a highlight covers, sorted: the provinces of its
+    /// states, the provinces themselves, or the provinces of the states
+    /// its countries own. Unknown ids are skipped.
+    pub fn highlight_provinces(&self, objects: &march_studio_ui::Picked) -> Vec<ProvinceId> {
+        use march_studio_ui::Picked;
+        let map = &*self.map;
+        let states = |ids: &[u32]| -> Vec<ProvinceId> {
+            ids.iter()
+                .filter_map(|&s| map.state(s))
+                .flat_map(|s| s.provinces.iter().copied())
+                .collect()
+        };
+        let provinces = |ids: &[u32]| -> Vec<ProvinceId> {
+            ids.iter()
+                .copied()
+                .filter(|&p| map.province(p).is_some())
+                .collect()
+        };
+        let countries = |tags: &[String]| -> Vec<ProvinceId> {
+            map.states()
+                .filter(|s| s.owner.as_ref().is_some_and(|o| tags.contains(o)))
+                .flat_map(|s| s.provinces.iter().copied())
+                .collect()
+        };
+        let mut out = match objects {
+            Picked::State(s) => states(&[*s]),
+            Picked::States(v) => states(v),
+            Picked::Province(p) => provinces(&[*p]),
+            Picked::Provinces(v) => provinces(v),
+            Picked::Country(c) => countries(std::slice::from_ref(c)),
+            Picked::Countries(v) => countries(v),
+        };
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+
+    /// Sets [`FLAG_HIGHLIGHT`] on exactly `provinces` (clearing it
+    /// elsewhere); colours and the selection are left alone.
+    pub fn mark_highlight(&self, t: &mut Tables, provinces: &[ProvinceId]) {
+        for info in &mut t.info {
+            info[3] &= !FLAG_HIGHLIGHT;
+        }
+        for &p in provinces {
+            if let Some(info) = t.info.get_mut(p as usize) {
+                info[3] |= FLAG_HIGHLIGHT;
             }
         }
     }
