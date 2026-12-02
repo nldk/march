@@ -1,0 +1,18 @@
+# Research and equipment bonuses of spirits and traits (packs/hoi4/lib/
+# bonus.march). Values read from the installed game (`GameData::objects`,
+# crates/march-hoi4/src/game_enums.rs), named as in the game files; any
+# name with W0301 without the game.
+
+# Research categories: `technology_categories` of
+# common/technology_tags/*.txt (`industry`, `electronics`).
+[[enum]]
+name = "ResearchCategory"
+objects = "ResearchCategory"
+
+# Equipment types and archetypes (keys of `equipments` in
+# common/units/equipment/*.txt) and equipment groups (common/
+# equipment_groups, `mio_cat_eq_all_small_plane`): the keys vanilla's
+# `equipment_bonus` blocks use.
+[[enum]]
+name = "EquipmentType"
+objects = "EquipmentType"

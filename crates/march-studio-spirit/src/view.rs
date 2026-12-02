@@ -2,7 +2,7 @@
 //! pack's template (click the name or description to edit it, the icon to
 //! pick another, a modifier's value to change it, hover a modifier to
 //! remove it), and a side panel with the rest of the spirit (country,
-//! modifiers as the Inspector's rows, conditions, effects, used by).
+//! modifier rows with their game colours, conditions, effects, used by).
 //!
 //! Every frame reads the spirit from the document text; every gesture
 //! becomes an `EditOp` (see `ops`), applied through the host after drawing.
@@ -293,6 +293,7 @@ impl SpiritView {
                                 ui,
                                 host,
                                 &model,
+                                &text,
                                 &template,
                                 schema.as_ref(),
                                 &check,
@@ -1116,6 +1117,7 @@ impl SpiritView {
         ui: &mut Ui,
         host: &mut dyn SpiritHost,
         model: &SpiritModel,
+        text: &str,
         t: &TooltipTemplate,
         schema: Option<&ConstructSchema>,
         check: &Option<Arc<CheckOutput>>,
@@ -1164,14 +1166,9 @@ impl SpiritView {
             );
         });
 
-        // Modifiers, as the Inspector's rows.
+        // Modifiers: a row per `name = value` line, code for the rest.
         style::section(ui, icon::CHART_LINE_UP, "Modifiers", |ui| {
-            host.effect_list(
-                ui,
-                &decl,
-                &t.modifiers_block,
-                &block_src(&t.modifiers_block),
-            );
+            self.modifier_rows(ui, host, model, text, t, out);
         });
         if let Some(s) = schema {
             for name in &t.extra_blocks {
@@ -1291,6 +1288,91 @@ impl SpiritView {
         });
     }
 
+    /// The modifier block as rows: the game's name, the value as written
+    /// (coloured good / bad like the game would), a remove button; a line
+    /// that is not a plain modifier (a loop, an `if`) shows as code. Ends
+    /// with the grouped modifier picker.
+    fn modifier_rows(
+        &mut self,
+        ui: &mut Ui,
+        host: &mut dyn SpiritHost,
+        model: &SpiritModel,
+        text: &str,
+        t: &TooltipTemplate,
+        out: &mut Out,
+    ) {
+        let block = t.modifiers_block.as_str();
+        let palette = march_studio_ui::Theme::current(ui.ctx()).palette.clone();
+        let (lines, statements) = model
+            .blocks
+            .get(block)
+            .map(|b| (b.lines.clone(), b.statements.clone()))
+            .unwrap_or_default();
+        if lines.is_empty() {
+            style::hint(ui, "No modifiers yet.");
+        }
+        let empty = PackData::default();
+        for (i, (line, stmt)) in lines.iter().zip(&statements).enumerate() {
+            let Some(entry) = line else {
+                style::code_box(ui, &dedent(stmt));
+                continue;
+            };
+            let data = host.pack().map_or(&empty, |p| p.data());
+            let shown = modifier_line(data, &entry.name, &entry.value);
+            let tone = match shown.tone {
+                Tone::Good => palette.success,
+                Tone::Bad => palette.error,
+                Tone::Neutral => palette.text_weak,
+            };
+            ui.horizontal(|ui| {
+                let (dot, _) = ui.allocate_exact_size(vec2(8.0, 18.0), Sense::hover());
+                ui.painter().circle_filled(dot.center(), 3.0, tone);
+                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                    let what = format!("Remove modifier {}", shown.label);
+                    let x = ui
+                        .add(
+                            egui::Button::new(RichText::new(icon::X).color(style::weak(ui)))
+                                .frame_when_inactive(false)
+                                .min_size(vec2(22.0, 22.0)),
+                        )
+                        .on_hover_text(&what);
+                    x.widget_info(|| WidgetInfo::labeled(Role::Button, true, &what));
+                    if x.clicked()
+                        && let Some(op) = ops::remove_line(model, text, block, i)
+                    {
+                        out.ops.push(op);
+                    }
+                    if let Some(v) = self.text_input_colored(
+                        ui,
+                        &format!("modifier-{i}"),
+                        &entry.value,
+                        "value",
+                        76.0,
+                        Some(tone),
+                    ) && let Some(op) = ops::set_line_value(model, block, i, &v)
+                    {
+                        out.ops.push(op);
+                    }
+                    ui.with_layout(egui::Layout::left_to_right(Align::Center), |ui| {
+                        ui.add(egui::Label::new(RichText::new(&shown.label)).truncate())
+                            .on_hover_text(format!(
+                                "{} = {}  ({})",
+                                entry.name, entry.value, shown.value
+                            ));
+                    });
+                });
+            });
+        }
+        ui.add_space(2.0);
+        // The Inspector draws a label without "+ " as its full-width add button.
+        let label = "Add modifier";
+        if let Some(stmt) = host.modifier_menu(ui, self.id().with("side-add-modifier"), label)
+            && let Some(op) = ops::add_modifier(model, text, block, &stmt)
+        {
+            out.ops.push(op);
+        }
+    }
+
     /// One schema field as a control (bools as toggles, the rest as text).
     fn field_row(&mut self, ui: &mut Ui, model: &SpiritModel, f: &FieldSchema) -> Option<EditOp> {
         let default = f.default.clone();
@@ -1334,17 +1416,32 @@ impl SpiritView {
         hint: &str,
         width: f32,
     ) -> Option<String> {
+        self.text_input_colored(ui, key, current, hint, width, None)
+    }
+
+    /// [`Self::text_input`] with its text in `color`.
+    fn text_input_colored(
+        &mut self,
+        ui: &mut Ui,
+        key: &str,
+        current: &str,
+        hint: &str,
+        width: f32,
+        color: Option<Color32>,
+    ) -> Option<String> {
         let id = self.id().with(("spirit-input", key));
         let buf = self
             .buffers
             .entry(key.to_owned())
             .or_insert_with(|| current.to_owned());
-        let r = ui.add(
-            egui::TextEdit::singleline(buf)
-                .id(id)
-                .hint_text(hint)
-                .desired_width(width),
-        );
+        let mut edit = egui::TextEdit::singleline(buf)
+            .id(id)
+            .hint_text(hint)
+            .desired_width(width);
+        if let Some(c) = color {
+            edit = edit.text_color(c);
+        }
+        let r = ui.add(edit);
         if r.lost_focus() {
             let v = self.buffers.remove(key).unwrap_or_default();
             return (v != current).then_some(v);
@@ -1354,6 +1451,11 @@ impl SpiritView {
         }
         None
     }
+}
+
+/// Statements one per line without their indentation.
+fn dedent(source: &str) -> String {
+    source.lines().map(str::trim).collect::<Vec<_>>().join("\n")
 }
 
 /// What a text slot committed.

@@ -93,7 +93,7 @@ fn mod_traits_come_first_for_their_kind_and_roles() {
         },
         ModTrait {
             name: "brave_heart".into(),
-            kind: "UnitLeaderTrait".into(),
+            kind: "NavyLeaderTrait".into(),
             roles: vec![],
         },
     ];
@@ -120,7 +120,7 @@ fn names_and_kinds() {
     );
     assert_eq!(
         trait_kind(&schemas["navyLeader"], "traits").as_deref(),
-        Some("UnitLeaderTrait")
+        Some("NavyLeaderTrait")
     );
     assert_eq!(trait_kind(&schemas["navyLeader"], "skill"), None);
     assert_eq!(humanize_id("captain_of_industry"), "Captain of industry");
@@ -136,4 +136,57 @@ fn names_and_kinds() {
     assert_eq!(trait_name(&opts, "unknown_one"), "Unknown one");
     // Without the game: nothing to offer (the picker takes typed names).
     assert!(trait_options("navyLeader", "UnitLeaderTrait", pack.data(), None, &[]).is_empty());
+}
+
+/// The mod's `trait` declarations become options of the role enums their
+/// `kind` fits (packs/hoi4/data/overlay/characters.toml `declared`).
+#[test]
+fn mod_traits_follow_their_kind() {
+    let pack = march_hoi4::Hoi4Pack::bundled().unwrap();
+    let schemas = schemas();
+    let decl = |name: &str| march_edit::DeclInfo {
+        path: march_edit::DeclPath {
+            file: "src/traits.march".into(),
+            segments: vec![("trait".into(), name.into())],
+        },
+        keyword: "trait".into(),
+        name: name.into(),
+        span: march_diagnostics::Span {
+            file: march_diagnostics::FileId(0),
+            start: 0,
+            end: 0,
+        },
+        generated_id: None,
+        read_only: false,
+    };
+    let decls = [decl("IronWill"), decl("Steady"), decl("Salt")];
+    let kinds = |name: &str| match name {
+        "IronWill" => "countryLeader",
+        "Steady" => "land",
+        _ => "navy",
+    };
+    let mods = march_studio_character::view::mod_traits(&decls, &schemas, pack.data(), |d, f| {
+        (f == "kind").then(|| kinds(&d.name).to_owned())
+    });
+    let of = |name: &str| -> Vec<String> {
+        mods.iter()
+            .filter(|m| m.name == name)
+            .map(|m| m.kind.clone())
+            .collect()
+    };
+    assert_eq!(of("IronWill"), ["LeaderTrait"]);
+    assert_eq!(
+        of("Steady"),
+        [
+            "UnitLeaderTrait",
+            "CorpsCommanderTrait",
+            "FieldMarshalTrait"
+        ]
+    );
+    assert_eq!(of("Salt"), ["UnitLeaderTrait", "NavyLeaderTrait"]);
+    // Offered to the roles they fit only.
+    assert!(offered("corpsCommander", &mods).contains(&"Steady".to_owned()));
+    assert!(!offered("navyLeader", &mods).contains(&"Steady".to_owned()));
+    assert!(offered("navyLeader", &mods).contains(&"Salt".to_owned()));
+    assert!(!offered("corpsCommander", &mods).contains(&"IronWill".to_owned()));
 }

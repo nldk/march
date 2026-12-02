@@ -553,8 +553,17 @@ fn spirit_add_modifier_save_build() {
     h.get_by_label("ArmedNeutrality").click();
     h.run_steps(3);
     assert_eq!(project(&h).selection, Selection::Decl(spirit));
-    h.get_by_label("Add modifier").click_accesskit();
-    h.run_steps(2);
+    // A check finishing in between can close the picker: retry opening it
+    // until the frame shows the entry.
+    for _ in 0..5 {
+        h.get_by_label("Add modifier").click_accesskit();
+        h.run_steps(2);
+        if h.query_by(|n| n.label().as_deref() == Some("Stability"))
+            .is_some()
+        {
+            break;
+        }
+    }
     h.get_by(|n| n.label().as_deref() == Some("Stability"))
         .click_accesskit();
     h.run_steps(3);

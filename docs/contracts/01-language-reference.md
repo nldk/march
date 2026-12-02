@@ -397,7 +397,7 @@ The parser never consults schemas. It always produces:
 | Source | AST | Reinterpreted by the checker when |
 |---|---|---|
 | `ident = expr` | `BodyEntryKind::Field` | body context is effect and `ident` is not a schema field → assignment statement |
-| `ident { … }` | `BodyEntryKind::Block` | the schema has a child construct `ident` with `name none` → nested declaration |
+| `ident { … }` | `BodyEntryKind::Block` | the schema has a child construct `ident` with `name none` → nested declaration; inside such a child's `{ }` (read as statements) a header-less `ident { … }` naming one of the child's blocks is that block (`advisor { onAdd { … } }`) |
 | `ident ident …` / `ident "str" …` | `Nested` (keyword + name) | — |
 | `ident (args)` | `ClauseOrCall` | see §8.3 |
 | `kw (args) {` in a header (`focus requires (X) {`) | no name; `requires` is a clause | — (a declaration name is never directly followed by `(`) |
