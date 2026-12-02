@@ -274,3 +274,49 @@ fn not_a_project_stays_on_welcome() {
     assert!(err.contains("mod.toml"), "{err}");
     assert_eq!(s.screen(), Screen::Welcome);
 }
+
+#[test]
+fn map_picker_request_opens_and_writes_the_pick() {
+    use march_studio_ui::{PickKind, PickRequest, Picked};
+    // The fake game has no map: the picker is a list of what the project uses.
+    let src = "// home: X\nconst HOME = State(6) // Flanders\n";
+    let p = project(&[("src/main.march", src)]);
+    let mut s = studio(Settings::default(), RecentProjects::default());
+    s.open_project(p.path()).unwrap();
+    let mut h = harness(s);
+    h.run_steps(3);
+    let file = std::path::PathBuf::from("src/main.march");
+    let target = file.clone();
+    h.state_mut()
+        .project_mut()
+        .unwrap()
+        .picker
+        .request(PickRequest {
+            kind: PickKind::State,
+            current: None,
+            constraint: None,
+            on_pick: Box::new(move |picked: &Picked| {
+                vec![EditOp::ReplaceText {
+                    file: target.clone(),
+                    start: 9,
+                    end: 10,
+                    text: picked.to_march(true),
+                }]
+            }),
+        });
+    h.run_steps(3);
+    assert!(h.state().project().unwrap().map_picker.is_open());
+    h.get_by_label_contains("No map for this game");
+    h.get_by_role_and_label(egui::accesskit::Role::ListItem, "Flanders")
+        .click();
+    h.run_steps(2);
+    h.get_by_label("Use Flanders").click();
+    h.run_steps(2);
+    let p = h.state().project().unwrap();
+    assert!(!p.map_picker.is_open());
+    let text = &p.ws.document(&file).unwrap().text;
+    assert!(
+        text.starts_with("// home: State(6) // Flanders\n"),
+        "{text}"
+    );
+}

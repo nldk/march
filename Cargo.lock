@@ -2472,6 +2472,7 @@ dependencies = [
  "march-studio-event",
  "march-studio-focus",
  "march-studio-inspector",
+ "march-studio-map",
  "march-studio-ui",
  "march-syntax",
  "semver",
