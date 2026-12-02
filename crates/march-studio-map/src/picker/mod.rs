@@ -19,7 +19,7 @@ mod host;
 
 pub use catalog::{Base, Catalog, Entry, is_multi, is_tag, typed_item};
 pub use constraint::{Constraint, ConstraintEval, Op};
-pub use host::PickerHost;
+pub use host::{PickerHost, query_constraint};
 
 use crate::load::Unavailable;
 use crate::view::MapView;
@@ -31,7 +31,7 @@ use march_edit::EditOp;
 use march_map::{Map, ProvinceId};
 use march_studio_ui::widgets::{self, DropdownItem, SearchDropdown, Tone};
 use march_studio_ui::{OnPick, PickKind, PickRequest, Picked, PickedItem, Theme, icons, pick};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 /// How the picker ended.
@@ -66,6 +66,9 @@ pub struct MapPicker {
     constraint_src: Option<String>,
     constraint: Option<Result<Constraint, String>>,
     eval: Option<ConstraintEval>,
+    /// What the checker says matches the constraint (`Ok`), or why it
+    /// cannot say at compile time (`Err`: shown, not enforced).
+    matching: Option<Result<HashSet<PickedItem>, String>>,
     on_pick: Option<OnPick>,
     query: String,
     /// "Show only <tag>".
@@ -117,6 +120,7 @@ impl MapPicker {
             constraint_src: req.constraint.filter(|c| !c.trim().is_empty()),
             constraint,
             eval: None,
+            matching: None,
             on_pick: Some(req.on_pick),
             query: String::new(),
             only,
@@ -140,6 +144,16 @@ impl MapPicker {
     /// Reuses a map view (camera, loaded scene) from an earlier picker.
     pub fn with_view(mut self, view: MapView) -> MapPicker {
         self.view = Some(view);
+        self
+    }
+
+    /// The checker's answer for the constraint (see
+    /// `march_sema::filter::GameQuery::matching`): the items that match, or
+    /// why it can't be evaluated at compile time (then the constraint is
+    /// only a hint). Takes precedence over the built-in evaluator.
+    pub fn with_matching(mut self, matching: Result<Vec<PickedItem>, String>) -> MapPicker {
+        self.matching = Some(matching.map(|v| v.into_iter().collect()));
+        self.dim_key = None;
         self
     }
 
@@ -197,10 +211,29 @@ impl MapPicker {
     /// The constraint as written, and whether the picker enforces it.
     pub fn constraint(&self) -> Option<(&str, bool)> {
         let src = self.constraint_src.as_deref()?;
-        Some((
-            src,
-            self.eval.is_some() || matches!(self.constraint, Some(Ok(_))),
-        ))
+        Some((src, self.enforces()))
+    }
+
+    /// Whether the constraint is checked here (else it is only a hint).
+    fn enforces(&self) -> bool {
+        if self.constraint_src.is_none() {
+            return false;
+        }
+        match &self.matching {
+            Some(m) => m.is_ok(),
+            None => self.eval.is_some() || matches!(self.constraint, Some(Ok(_))),
+        }
+    }
+
+    /// Why the constraint is only a hint, if it is.
+    pub fn constraint_note(&self) -> Option<&str> {
+        match &self.matching {
+            Some(Err(why)) => Some(why),
+            _ => match &self.constraint {
+                Some(Err(why)) if self.eval.is_none() => Some(why),
+                _ => None,
+            },
+        }
     }
 
     fn catalog(&self) -> &Catalog {
@@ -209,16 +242,20 @@ impl MapPicker {
 
     /// `None`: allowed; `Some(reason)`: the field's constraint refuses it.
     fn refusal(&self, map: Option<&Map>, item: &PickedItem) -> Option<String> {
-        let map = map?;
         let src = self.constraint_src.as_deref()?;
-        let ok =
-            self.eval
-                .as_ref()
-                .and_then(|e| e(map, item))
-                .or_else(|| match &self.constraint {
-                    Some(Ok(c)) => Some(c.eval(map, item)),
-                    _ => None,
-                })?;
+        let ok = match &self.matching {
+            Some(Ok(set)) => set.contains(item),
+            Some(Err(_)) => return None,
+            None => {
+                let map = map?;
+                self.eval.as_ref().and_then(|e| e(map, item)).or_else(|| {
+                    match &self.constraint {
+                        Some(Ok(c)) => Some(c.eval(map, item)),
+                        _ => None,
+                    }
+                })?
+            }
+        };
         if ok {
             return None;
         }
@@ -388,8 +425,7 @@ impl MapPicker {
 
     /// Land outside the "show only" country or refused by the constraint.
     fn dimmed(&self, map: &Map) -> Option<Vec<bool>> {
-        let enforce = self.constraint_src.is_some()
-            && (self.eval.is_some() || matches!(self.constraint, Some(Ok(_))));
+        let enforce = self.enforces();
         if self.only.is_none() && !enforce {
             return None;
         }
@@ -527,14 +563,19 @@ impl MapPicker {
                         } else {
                             Tone::Neutral
                         };
-                        widgets::badge(ui, &format!("where {src}"), tone).on_hover_text(
-                            if enforced {
-                                "Only what matches can be picked; the rest is dimmed."
-                            } else {
-                                "The picker can't check this condition; the checker will \
-                                 after the value is written."
-                            },
-                        );
+                        let tip = if enforced {
+                            "Only what matches can be picked; the rest is dimmed.".to_owned()
+                        } else {
+                            let why = self
+                                .constraint_note()
+                                .map(|n| format!(" ({n})"))
+                                .unwrap_or_default();
+                            format!(
+                                "The picker can't check this condition{why}; the checker \
+                                 will after the value is written."
+                            )
+                        };
+                        widgets::badge(ui, &format!("where {src}"), tone).on_hover_text(tip);
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if widgets::icon_button(ui, icons::X, "Cancel (Esc)").clicked() {
@@ -768,6 +809,9 @@ impl MapPicker {
         };
         let results_h = (rest - CAPTION_H - chosen_block).max(60.0);
         caption(ui, theme, "Results", (!list_query).then_some(hits.len()));
+        // Applied after the lists are drawn: this frame's layout stays
+        // the one its heights were computed for.
+        let mut clicked: Option<Entry> = None;
         egui::ScrollArea::vertical()
             .id_salt("march_picker_results")
             .max_height(results_h)
@@ -806,7 +850,7 @@ impl MapPicker {
                     let pos = self.chosen.iter().position(|c| *c == e.item);
                     let refused = self.refusal(ready.map(|m| &**m), &e.item).is_some();
                     if result_row(ui, theme, &e, pos, self.multi, refused, &self.colors).clicked() {
-                        self.pick_entry(ready, e);
+                        clicked = Some(e);
                     }
                 }
             });
@@ -854,6 +898,9 @@ impl MapPicker {
             if let Some(item) = fly {
                 self.fly(&item);
             }
+        }
+        if let Some(e) = clicked {
+            self.pick_entry(ready, e);
         }
     }
 
@@ -1010,7 +1057,7 @@ fn result_row(
     // A stable id per item: the list changes as the user types.
     let resp = ui.interact(
         rect,
-        ui.id().with(("march_pick_result", &e.item)),
+        ui.scope_id().with(("march_pick_result", &e.item)),
         Sense::click(),
     );
     let title = e.title();
@@ -1106,14 +1153,14 @@ fn chosen_row(
     let p = &theme.palette;
     let (rect, _) =
         ui.allocate_exact_size(vec2(ui.available_width(), CHOSEN_ROW_H), Sense::hover());
-    let id = ui.id().with(("march_pick_chosen", &e.item));
+    let id = ui.scope_id().with(("march_pick_chosen", &e.item));
     let x_rect =
         egui::Rect::from_center_size(rect.right_center() - vec2(13.0, 0.0), vec2(22.0, 22.0));
     let row = ui
         .interact(rect, id, Sense::click())
         .on_hover_text("Show on the map");
     let title = e.title();
-    row.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &title));
+    row.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &title));
     let t = widgets::anim::hover_t(ui, row.id, row.hovered());
     ui.painter().rect_filled(
         rect,
@@ -1158,7 +1205,7 @@ fn chosen_row(
     if multi {
         let r = ui.interact(x_rect, id.with("remove"), Sense::click());
         let label = format!("Remove {title}");
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
         let c = if r.hovered() { p.error } else { p.text_weak };
         ui.painter().text(
             x_rect.center(),

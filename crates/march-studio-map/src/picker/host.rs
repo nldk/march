@@ -1,11 +1,12 @@
 //! The shell's side of the picker: takes a view's pending request, loads
 //! the map once, shows the modal and applies the chosen edits.
 
-use super::{Catalog, MapPicker, PickOutcome, PickerMap};
+use super::{Base, Catalog, MapPicker, PickOutcome, PickerMap};
 use crate::load::{Loading, MapSpec, Unavailable};
 use crate::view::MapView;
 use march_edit::Workspace;
 use march_map::Map;
+use march_studio_ui::PickedItem;
 use march_studio_ui::{Picker, Toasts};
 use std::sync::Arc;
 
@@ -114,7 +115,14 @@ impl PickerHost {
                 };
             }
             let fallback = Catalog::from_sources(ws.documents().map(|d| d.text.as_str()));
+            let matching = req
+                .constraint
+                .as_deref()
+                .and_then(|c| query_constraint(ws, Base::of(req.kind), c));
             let mut p = MapPicker::open(req).with_fallback(fallback);
+            if let Some(m) = matching {
+                p = p.with_matching(m);
+            }
             if let Some(v) = self.spare_view.take() {
                 p = p.with_view(v);
             }
@@ -143,4 +151,41 @@ impl PickerHost {
             }
         }
     }
+}
+
+/// The checker's answer for a picker constraint, over the game data of the
+/// latest check: the matching items, or why the constraint can't be
+/// evaluated at compile time. `None` without a check or game data (the
+/// picker then evaluates what it can on the map).
+pub fn query_constraint(
+    ws: &Workspace,
+    base: Base,
+    constraint: &str,
+) -> Option<Result<Vec<PickedItem>, String>> {
+    let snapshot = ws.latest_check()?;
+    let game = snapshot.game.as_ref()?;
+    let pack = snapshot.pack.as_deref()?;
+    if game.objects.is_empty() {
+        return None;
+    }
+    let kind = match base {
+        Base::State => "State",
+        Base::Province => "Province",
+        Base::Country => "Country",
+    };
+    let q = march_sema::filter::GameQuery::new(game, pack);
+    Some(match q.matching(kind, constraint) {
+        Ok(ids) => Ok(ids
+            .into_iter()
+            .filter_map(|id| match base {
+                Base::State => id.parse().ok().map(PickedItem::State),
+                Base::Province => id.parse().ok().map(PickedItem::Province),
+                Base::Country => Some(PickedItem::Country(id)),
+            })
+            .collect()),
+        Err(diags) => Err(diags
+            .first()
+            .map(|d| d.message.clone())
+            .unwrap_or_else(|| "not a compile-time condition".to_owned())),
+    })
 }

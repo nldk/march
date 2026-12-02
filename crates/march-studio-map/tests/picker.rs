@@ -399,3 +399,167 @@ fn unsupported_constraint_is_shown_not_enforced() {
         &[march_studio_ui::PickedItem::State(10)]
     );
 }
+
+#[test]
+fn checker_matching_decides_over_builtin() {
+    use march_studio_ui::PickedItem::State;
+    let ran = Rc::new(Cell::new(false));
+    let mut req = request(PickKind::State, None, ran.clone());
+    req.constraint = Some("owner == FRA".into());
+    // The checker says only state 11 matches (it knows more than the map).
+    let p = MapPicker::open(req).with_matching(Ok(vec![State(11)]));
+    let mut h = harness(p, Some(common::map()));
+    click_province(&mut h, 4);
+    assert!(h.state().picker.chosen().is_empty());
+    click_province(&mut h, 3);
+    assert_eq!(h.state().picker.chosen(), &[State(11)]);
+
+    // A constraint the checker can't evaluate at compile time is a hint.
+    let mut req = request(PickKind::State, None, ran);
+    req.constraint = Some("has_war_with(GER)".into());
+    let p = MapPicker::open(req).with_matching(Err("only known at run time".into()));
+    let mut h = harness(p, Some(common::map()));
+    assert_eq!(
+        h.state().picker.constraint(),
+        Some(("has_war_with(GER)", false))
+    );
+    assert_eq!(
+        h.state().picker.constraint_note(),
+        Some("only known at run time")
+    );
+    click_province(&mut h, 1);
+    assert_eq!(h.state().picker.chosen(), &[State(10)]);
+}
+
+mod host {
+    use super::*;
+    use march_studio_map::PickerHost;
+    use march_studio_ui::{Picker, Toasts};
+    use std::path::Path;
+
+    const MOD_TOML: &str = "[mod]\nname = \"Widgets\"\nid = \"widgets\"\nversion = \"1.0.0\"\ngame = \"hoi4\"\ngame_version = \"1.20.*\"\n";
+    const FILE: &str = "src/a.march";
+    const TEXT: &str = "// target: X\n";
+
+    fn workspace(root: &Path) -> march_edit::Workspace {
+        std::fs::write(root.join("mod.toml"), MOD_TOML).unwrap();
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::write(root.join(FILE), TEXT).unwrap();
+        march_edit::Workspace::open(root, Arc::new(march_hoi4::Hoi4Pack::bundled().unwrap()))
+            .unwrap()
+    }
+
+    struct Shell {
+        host: PickerHost,
+        picker: Picker,
+        ws: march_edit::Workspace,
+        toasts: Toasts,
+    }
+
+    /// Writes the pick over one character of `TEXT` (`at` 11 is the `X`).
+    fn request(kind: PickKind, at: u32) -> PickRequest {
+        PickRequest {
+            kind,
+            current: None,
+            constraint: None,
+            on_pick: Box::new(move |p| {
+                vec![EditOp::ReplaceText {
+                    file: PathBuf::from(FILE),
+                    start: at,
+                    end: at + 1,
+                    text: p.to_march(true),
+                }]
+            }),
+        }
+    }
+
+    fn shell(tmp: &Path) -> Harness<'static, Shell> {
+        let shell = Shell {
+            host: PickerHost::with_map(common::map()),
+            picker: Picker::default(),
+            ws: workspace(tmp),
+            toasts: Toasts::default(),
+        };
+        Harness::builder()
+            .with_size(egui::vec2(1200.0, 800.0))
+            .with_context_setup(|ctx| {
+                march_studio_ui::install_fonts(ctx);
+                Theme::get(ThemeKind::Slate).apply(ctx);
+            })
+            .build_ui_state(
+                |ui, s: &mut Shell| {
+                    let ctx = ui.ctx().clone();
+                    s.host.frame(&ctx, &mut s.picker, &mut s.ws, &mut s.toasts);
+                },
+                shell,
+            )
+    }
+
+    fn text(h: &Harness<'static, Shell>) -> String {
+        h.state().ws.document(Path::new(FILE)).unwrap().text.clone()
+    }
+
+    fn choose_country(h: &mut Harness<'static, Shell>, tag: &str) {
+        h.state_mut().host.picker_mut().unwrap().set_query(tag);
+        h.run_steps(2);
+        let label = format!("Country {tag}");
+        h.get_by_role_and_label(egui::accesskit::Role::ListItem, &label)
+            .click();
+        h.run_steps(2);
+        h.get_by_label(&format!("Use {label}")).click();
+        h.run_steps(2);
+    }
+
+    #[test]
+    fn chosen_edits_are_applied_and_errors_toast() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut h = shell(tmp.path());
+        h.state_mut().picker.request(request(PickKind::Country, 11));
+        h.run_steps(3);
+        assert!(h.state().host.is_open());
+        assert!(!h.state().picker.has_pending());
+        choose_country(&mut h, "GER");
+        assert!(!h.state().host.is_open());
+        assert_eq!(text(&h), "// target: GER // Country GER\n");
+        assert!(h.state().toasts.is_empty());
+
+        // An edit the workspace rejects leaves the text alone and says so.
+        h.state_mut()
+            .picker
+            .request(request(PickKind::Country, 999));
+        h.run_steps(3);
+        choose_country(&mut h, "FRA");
+        assert!(!h.state().host.is_open());
+        assert_eq!(text(&h), "// target: GER // Country GER\n");
+        assert_eq!(h.state().toasts.len(), 1, "a toast explains the failure");
+    }
+
+    #[test]
+    fn cancel_in_shell_changes_nothing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut h = shell(tmp.path());
+        h.state_mut().picker.request(request(PickKind::State, 11));
+        h.run_steps(3);
+        let at = h
+            .state_mut()
+            .host
+            .picker_mut()
+            .and_then(|p| p.view().and_then(|v| v.province_on_screen(4)))
+            .expect("on screen");
+        h.hover_at(at);
+        h.run_steps(1);
+        for pressed in [true, false] {
+            h.event(egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            });
+            h.run_steps(1);
+        }
+        h.key_press(egui::Key::Escape);
+        h.run_steps(2);
+        assert!(!h.state().host.is_open());
+        assert_eq!(text(&h), TEXT);
+    }
+}

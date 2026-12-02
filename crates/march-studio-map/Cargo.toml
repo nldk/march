@@ -12,6 +12,7 @@ egui-wgpu = { version = "0.37", default-features = false }
 march-gamepack.workspace = true
 march-edit.workspace = true
 march-map.workspace = true
+march-sema.workspace = true
 march-studio-ui.workspace = true
 
 [dev-dependencies]
