@@ -42,8 +42,9 @@ Track 1 in `docs/superpowers/plans/2026-12-02-march-studio-part3.md`.
 | name / desc text | `SetField { field, value: Some(quoted) }`; empty desc → `None` |
 | icon picked | `SetField { field: "picture", value: Some(ident) }`; the default → `None` |
 | modifier value edited in the preview | `ReplaceText` over the value's span |
-| modifier removed (preview ×) | `SetBlock { block: "modifiers", body }` without that line (`None` when empty) |
-| modifier added (preview "+", Inspector picker) | `SetBlock` with the statement appended |
+| modifier removed (preview ×) | `ReplaceText` removing its line; the last one: `SetBlock { body: None }` |
+| modifier added (preview "+") | `ReplaceText` inserting a line after the last statement (same indent); no block yet: `SetBlock` |
+| modifier rows in the side panel | the Inspector's list (its own ops) |
 | conditions / effects | Inspector lists (their own ops) |
 
 Tone: value > 0 and `good_when = higher` → good; < 0 → bad; `lower` inverts;
