@@ -907,7 +907,7 @@ impl Studio {
                     Some(SceneKind::FocusTree)
                 } else if top_keyword == p.info.event_keyword {
                     Some(SceneKind::Event)
-                } else if top_keyword == p.info.decision_category_keyword {
+                } else if p.info.decision_category_keywords.contains(&top_keyword) {
                     Some(SceneKind::DecisionCategory)
                 } else {
                     None

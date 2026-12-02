@@ -388,13 +388,21 @@ fn group_ui(
         if let (Some(new), Some((noun, _))) = (new, &group.new)
             && st.filter.trim().is_empty()
         {
-            ui.horizontal(|ui| {
+            // Wraps in narrow panels; each part keeps to one line, cut
+            // with an ellipsis when even that does not fit.
+            ui.horizontal_wrapped(|ui| {
                 ui.add_space(30.0);
-                ui.label(
-                    RichText::new(format!("No {} yet", group.label.to_lowercase()))
-                        .color(kit::weak(ui)),
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(format!("No {} yet", group.label.to_lowercase()))
+                            .color(kit::weak(ui)),
+                    )
+                    .truncate(),
                 );
-                if ui.link(format!("{} New {noun}", icons::PLUS)).clicked() {
+                let link = ui
+                    .add(egui::Link::new(format!("{} New {noun}", icons::PLUS)))
+                    .on_hover_text(format!("New {noun}"));
+                if link.clicked() {
                     actions.push(new);
                 }
             });

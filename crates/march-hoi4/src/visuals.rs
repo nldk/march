@@ -17,8 +17,8 @@
 use crate::game::{child, files, read_text, scalar, script};
 use march_diagnostics::FileId;
 use march_gamepack::visuals::{
-    DecisionPanelTemplate, EventWindowTemplate, FocusBoxHints, FontRole, GameDecision, Rect,
-    SpritePiece, TextAlign, TextStyle, Visuals,
+    DecisionPanelTemplate, EventWindowTemplate, FocusBoxHints, FontRole, GameCategory,
+    GameDecision, Rect, SpritePiece, TextAlign, TextStyle, Visuals,
 };
 use march_pdx::{PdxNode, PdxValue};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -108,6 +108,22 @@ fn decision_panel() -> DecisionPanelTemplate {
         content: Rect::new(14.0, 45.0, 530.0, 14.0),
         category_construct: "decisionCategory".into(),
         decision_construct: "decision".into(),
+        extend_construct: Some("extendCategory".into()),
+        target_field: Some("target".into()),
+        target_items: [
+            ("targetStates", Some("State")),
+            ("stateTarget", Some("State")),
+            ("targetCountries", Some("Country")),
+            ("targetNonExisting", Some("Country")),
+            ("targetArray", None),
+            ("targetsDynamic", None),
+            ("mapMode", None),
+            ("targetRootIf", None),
+            ("targetIf", None),
+        ]
+        .into_iter()
+        .map(|(n, k)| (n.to_owned(), k.map(str::to_owned)))
+        .collect(),
         name_field: "name".into(),
         desc_field: "desc".into(),
         icon_field: "icon".into(),
@@ -239,6 +255,10 @@ impl Visuals for Hoi4Visuals {
 
     fn game_decisions(&self, category: &str, install: Option<&Path>) -> Vec<GameDecision> {
         install.map_or_else(Vec::new, |i| game_decisions(i, category))
+    }
+
+    fn game_category(&self, id: &str, install: Option<&Path>) -> Option<GameCategory> {
+        game_category(install?, id)
     }
 
     fn sprite_name(&self, construct: &str, field: &str, value: &str) -> String {
@@ -401,6 +421,36 @@ fn game_decisions(install: &Path, category: &str) -> Vec<GameDecision> {
     out
 }
 
+/// The game's category `id` from `common/decisions/categories/*.txt`.
+fn game_category(install: &Path, id: &str) -> Option<GameCategory> {
+    let body = files(&install.join("common/decisions/categories"), "txt")
+        .into_iter()
+        .flat_map(|p| script(&p))
+        .find(|n| n.key == id)
+        .and_then(|n| match n.value {
+            PdxValue::Block(b) => Some(b),
+            _ => None,
+        })?;
+    let icon = child(&body, "icon")
+        .and_then(scalar)
+        .unwrap_or_else(|| "generic".to_owned());
+    let icon = if icon.starts_with("GFX_") {
+        icon
+    } else {
+        format!("GFX_decision_category_{icon}")
+    };
+    let desc_key = format!("{id}_desc");
+    let keys: HashSet<&str> = [id, desc_key.as_str()].into_iter().collect();
+    let loc = loc_keys(install, &keys);
+    Some(GameCategory {
+        id: id.to_owned(),
+        name: loc.get(id).cloned().unwrap_or_else(|| id.to_owned()),
+        icon,
+        desc: loc.get(&desc_key).cloned().unwrap_or_default(),
+        picture: child(&body, "picture").and_then(scalar),
+    })
+}
+
 /// The English localisation of `keys` only: lines `key:0 "text"` of the
 /// install's `localisation/english` files (`replace/` wins), without
 /// keeping the whole localisation in memory.
@@ -428,7 +478,7 @@ fn loc_keys(install: &Path, keys: &HashSet<&str>) -> HashMap<String, String> {
             if let (Some(a), Some(b)) = (rest.find('"'), rest.rfind('"'))
                 && b > a
             {
-                out.insert(key.to_owned(), rest[a + 1..b].to_owned());
+                out.insert(key.to_owned(), plain_text(&rest[a + 1..b]));
             }
         }
     }
@@ -463,4 +513,18 @@ fn ruling_party(install: &Path, tag: &str) -> Option<String> {
             PdxValue::Ident(s) | PdxValue::Str(s) => Some(s.clone()),
             _ => None,
         })
+}
+
+/// Localised text without the game's colour codes (`§Y…§!`).
+fn plain_text(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars();
+    while let Some(c) = chars.next() {
+        if c == '§' {
+            chars.next();
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }

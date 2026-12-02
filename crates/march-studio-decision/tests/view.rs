@@ -3,9 +3,7 @@
 
 mod common;
 
-use common::{
-    EXAMPLE, FILE, FakeHost, category_id, category_path, decision_path, fake_install, setup,
-};
+use common::{EXAMPLE, FILE, FakeHost, category_path, decision_path, fake_install, setup};
 use egui::Key;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -287,23 +285,59 @@ fn category_settings_write_fields_and_the_target() {
     assert!(text.starts_with("HOL"), "{text}");
 }
 
+/// Decisions a mod adds to the game's Political Actions (track 4, gap 2).
+const GAME_SRC: &str = "extendCategory political_actions for BEL {
+    decision ReformCabinet {
+        name = \"Reform the Cabinet\"
+        cost = 50
+    }
+
+    decision GovernmentCrisis {
+        name = \"Government Crisis\"
+        cost = 25
+    }
+}
+";
+
+fn game_path(decision: Option<&str>) -> march_edit::DeclPath {
+    let mut p = march_edit::DeclPath {
+        file: PathBuf::from(FILE),
+        segments: vec![("extendCategory".into(), "political_actions".into())],
+    };
+    if let Some(d) = decision {
+        p.segments.push(("decision".into(), d.into()));
+    }
+    p
+}
+
+fn harness_at(host: FakeHost, decl: march_edit::DeclPath) -> Harness<'static, State> {
+    let state = State {
+        view: DecisionView::new(decl),
+        host,
+    };
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1400.0, 1000.0))
+        .with_context_setup(|ctx| setup(ctx, ThemeKind::Wartime))
+        .allow_missing_glyphs()
+        .build_ui_state(|ui, s: &mut State| s.view.ui_with(ui, &mut s.host), state);
+    h.run_steps(3);
+    h
+}
+
 /// Review focus 2: a mod's decisions in a category the game also fills —
 /// the game's decisions are listed, but cannot be edited, moved or removed,
 /// and moving the mod's own never touches them.
 #[test]
 fn vanilla_decisions_are_read_only() {
-    let mut host = FakeHost::checked(EXAMPLE);
-    let id = category_id(host.check.as_ref().unwrap(), "BelgianPolitics");
-    let tmp = fake_install(&id);
+    let tmp = fake_install("political_actions");
+    let mut host = FakeHost::checked(GAME_SRC);
     host.install = Some(tmp.path().to_owned());
-    let mut h = harness(host);
+    let mut h = harness_at(host, game_path(None));
     h.run_steps(2);
-    // Listed, with the badge in the header.
+    // The game's category: its name in the header, the badge, its decisions.
+    h.get_by_role_and_label(egui::Role::Button, "Political Actions");
+    assert!(h.query_by_label("EXTENDS A GAME CATEGORY").is_some());
     let game = h.get_by_role_and_label(egui::Role::Button, "Boost Popularity");
-    assert!(
-        h.query_by_label_contains("EXTENDS A GAME CATEGORY")
-            .is_some()
-    );
     // No move/remove/rename/icon controls, even when hovered.
     game.hover();
     h.run_steps(2);
@@ -315,7 +349,18 @@ fn vanilla_decisions_are_read_only() {
     ] {
         assert!(h.query_by_label(label).is_none(), "{label}");
     }
-    // Selecting it shows it read-only; clicking it again edits nothing.
+    // The category itself cannot be renamed or re-iconed.
+    h.get_by_role_and_label(egui::Role::Button, "Political Actions")
+        .click();
+    h.run_steps(2);
+    h.get_by_role_and_label(egui::Role::Button, "Political Actions")
+        .click();
+    h.run_steps(2);
+    assert!(h.query_by_label("New name").is_none());
+    assert!(h.query_by_label("Change category icon").is_none());
+    assert!(h.query_by_label("GAME CATEGORY").is_some());
+    // Selecting the game's decision shows it read-only; clicking it again
+    // edits nothing.
     h.get_by_role_and_label(egui::Role::Button, "Boost Popularity")
         .click();
     h.run_steps(2);
@@ -346,18 +391,62 @@ fn vanilla_decisions_are_read_only() {
     h.get_by_role_and_label(egui::Role::Button, "Reform the Cabinet")
         .hover();
     h.run_steps(2);
-    let up = h.get_by_label("Move “Reform the Cabinet” up");
-    up.click();
+    h.get_by_label("Move “Reform the Cabinet” up").click();
     h.run_steps(2);
     assert!(h.state().host.ops.is_empty(), "{:?}", h.state().host.ops);
-    // Moving the mod's own rewrites only the mod's file text.
+    // Moving the mod's own rewrites only the mod's text.
     h.get_all_by_label("Move “Reform the Cabinet” down")
         .next()
         .unwrap()
         .click();
     h.run_steps(3);
-    assert_eq!(names_after(&h), ["GovernmentCrisis", "ReformCabinet"]);
-    assert!(!h.state().host.text_after().contains("boost_popularity"));
+    let text = h.state().host.text_after();
+    let m = CategoryModel::read(&text, &game_path(None), "decision").unwrap();
+    let names: Vec<&str> = m.decisions.iter().map(|d| d.name()).collect();
+    assert_eq!(names, ["GovernmentCrisis", "ReformCabinet"]);
+    assert!(!text.contains("boost_popularity"));
+    assert!(text.starts_with("extendCategory political_actions for BEL {"));
+}
+
+/// Targeted decisions (track 4, gap 1): the target settings, and states
+/// picked on the map.
+#[test]
+fn targeted_decision_fields_use_the_map_picker() {
+    let src = include_str!("../../../examples/valid/decisions_targeted.march");
+    let host = FakeHost::checked(src);
+    let mut h = harness_at(host, category_path("PublicWorks"));
+    h.get_by_role_and_label(egui::Role::Button, "Flood Defences")
+        .click();
+    h.run_steps(3);
+    assert!(h.query_by_label("Target").is_some());
+    assert!(h.query_by_label("Target countries").is_none(), "state only");
+    h.get_by_label("Pick target states on the map")
+        .scroll_to_me();
+    h.run_steps(3);
+    h.get_by_label("Pick target states on the map").click();
+    h.run_steps(2);
+    let req = h.state_mut().host.picks.remove(0);
+    assert_eq!(req.kind, march_studio_ui::PickKind::States);
+    assert_eq!(
+        req.current,
+        Some(march_studio_ui::Picked::States(vec![6, 7]))
+    );
+    let ops = (req.on_pick)(&march_studio_ui::Picked::States(vec![6, 9]));
+    let EditOp::ReplaceText {
+        start, end, text, ..
+    } = &ops[0]
+    else {
+        panic!("{ops:?}")
+    };
+    assert_eq!(&src[*start as usize..*end as usize], "[State(6), State(7)]");
+    assert!(text.contains("State(9)"), "{text}");
+    // The country-targeted one offers the country settings instead.
+    h.get_by_role_and_label(egui::Role::Button, "Support an Ally")
+        .click();
+    h.run_steps(3);
+    assert!(h.query_by_label("Target countries").is_some());
+    assert!(h.query_by_label("Target states").is_none());
+    assert!(h.state().host.ops.is_empty(), "{:?}", h.state().host.ops);
 }
 
 #[test]

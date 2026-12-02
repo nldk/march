@@ -199,7 +199,11 @@ pub fn setup(ctx: &Context, kind: ThemeKind) {
 pub fn fake_install(category: &str) -> tempfile::TempDir {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
-    for dir in ["interface", "common/decisions", "localisation/english"] {
+    for dir in [
+        "interface",
+        "common/decisions/categories",
+        "localisation/english",
+    ] {
         fs::create_dir_all(root.join(dir)).unwrap();
     }
     fs::write(
@@ -219,7 +223,12 @@ pub fn fake_install(category: &str) -> tempfile::TempDir {
     .unwrap();
     fs::write(
         root.join("localisation/english/game_l_english.yml"),
-        "l_english:\n boost_popularity:0 \"Boost Popularity\"\n",
+        format!("l_english:\n boost_popularity:0 \"Boost Popularity\"\n {category}:0 \"Political Actions\"\n {category}_desc:0 \"What the government can do.\"\n"),
+    )
+    .unwrap();
+    fs::write(
+        root.join("common/decisions/categories/cats.txt"),
+        format!("{category} = {{\n\ticon = generic_political_actions\n}}\n"),
     )
     .unwrap();
     tmp

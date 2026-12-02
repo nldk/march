@@ -101,6 +101,15 @@ pub struct DecisionPanelTemplate {
     /// Construct keyword of the category, and of its decisions (children).
     pub category_construct: String,
     pub decision_construct: String,
+    /// Construct adding decisions to one of the game's categories (its name
+    /// is the game category's id), if the game has one.
+    pub extend_construct: Option<String>,
+    /// Decision field choosing a target kind (targeted decisions; its enum's
+    /// first value is "no target"), if the game has them.
+    pub target_field: Option<String>,
+    /// The other target settings (fields and clauses), each with the
+    /// target kind it is for (`None`: any target).
+    pub target_items: Vec<(String, Option<String>)>,
     /// Fields: shown name, description, icon (both constructs), category
     /// picture.
     pub name_field: String,
@@ -162,6 +171,21 @@ pub struct DecisionPanelTemplate {
     pub ink: [u8; 4],
     pub border: [u8; 4],
     pub header_fill: [u8; 4],
+}
+
+/// One of the game's own decision categories (Studio part 3: the header of
+/// a mod's decisions added to it).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct GameCategory {
+    pub id: String,
+    /// Display name (localised, or the id).
+    pub name: String,
+    /// Sprite name of the icon (`GFX_…`).
+    pub icon: String,
+    /// Description (localised), if any.
+    pub desc: String,
+    /// Sprite name of the picture, if any.
+    pub picture: Option<String>,
 }
 
 /// One of the game's own decisions in a game category, as the decisions
@@ -282,6 +306,12 @@ pub trait Visuals: Send + Sync {
         None
     }
 
+    /// The game's own category `id`, read from `install`. Default: none.
+    fn game_category(&self, id: &str, install: Option<&Path>) -> Option<GameCategory> {
+        let _ = (id, install);
+        None
+    }
+
     /// The game's own decisions in the game's category `category` (an id
     /// of the game, not of a mod), in panel order, read from `install`.
     /// Default: none.
@@ -329,6 +359,7 @@ mod tests {
         assert!(Nothing.sprite_catalog("event", "picture", None).is_empty());
         assert!(Nothing.decision_panel().is_none());
         assert!(Nothing.game_decisions("political_actions", None).is_empty());
+        assert!(Nothing.game_category("political_actions", None).is_none());
         assert!(Nothing.country_flag("ABC", None).is_none());
         let r = Rect::new(1.0, 2.0, 3.0, 4.0);
         assert_eq!((r.right(), r.bottom()), (4.0, 6.0));

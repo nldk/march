@@ -6,9 +6,10 @@
 
 mod common;
 
-use common::{FakeHost, category_id, category_path, fake_install, game_install, setup};
+use common::{FILE, FakeHost, category_path, fake_install, game_install, setup};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
+use march_edit::DeclPath;
 use march_studio_decision::DecisionView;
 use march_studio_ui::ThemeKind;
 use std::path::PathBuf;
@@ -60,6 +61,9 @@ const SRC: &str = r#"decisionCategory Preparations for BEL {
 }
 "#;
 
+const GAME_SRC: &str = include_str!("../../../examples/valid/decisions_game_category.march");
+const TARGETED_SRC: &str = include_str!("../../../examples/valid/decisions_targeted.march");
+
 struct State {
     view: DecisionView,
     host: FakeHost,
@@ -77,33 +81,40 @@ struct Shot<'a> {
     size: Option<egui::Vec2>,
     /// Accessible labels to click before the shot.
     clicks: &'a [&'a str],
-    /// The game's decisions in the same category (fake install).
+    /// Decisions added to the game's Political Actions (the game's own
+    /// listed read-only).
     vanilla: bool,
+    /// Targeted decisions.
+    targeted: bool,
     /// Hover this label at the end.
     hover: Option<&'a str>,
 }
 
 fn shoot(kind: ThemeKind, name: &str, shot: Shot) {
-    let mut host = FakeHost::checked(SRC);
-    let _tmp;
-    if shot.vanilla {
-        let id = category_id(host.check.as_ref().unwrap(), "Preparations");
-        let tmp = fake_install(&id);
-        host.install = Some(tmp.path().to_owned());
-        _tmp = tmp;
-    }
+    let (src, decl) = if shot.vanilla {
+        (
+            GAME_SRC,
+            DeclPath {
+                file: FILE.into(),
+                segments: vec![("extendCategory".into(), "political_actions".into())],
+            },
+        )
+    } else if shot.targeted {
+        (TARGETED_SRC, category_path("PublicWorks"))
+    } else {
+        (SRC, category_path("Preparations"))
+    };
+    let mut host = FakeHost::checked(src);
+    // Without the game, a stand-in lists "the game's" decisions.
+    let tmp = fake_install("political_actions");
+    host.install = Some(tmp.path().to_owned());
     if shot.art
         && let Some(install) = game_install()
     {
-        let install_for_game = host.install.clone();
         host = host.with_art(&install);
-        // The fake install still lists the game's decisions.
-        if shot.vanilla {
-            host.install = install_for_game;
-        }
     }
     let state = State {
-        view: DecisionView::new(category_path("Preparations")),
+        view: DecisionView::new(decl),
         host,
     };
     let size = shot.size.unwrap_or(egui::vec2(1440.0, 900.0));
@@ -187,7 +198,19 @@ fn decision_editor_screens() {
             Shot {
                 art: true,
                 vanilla: true,
-                clicks: &["Boost Popularity"],
+                clicks: &["Mobilise the Unions"],
+                ..Default::default()
+            },
+        );
+    }
+    for (kind, theme) in [(ThemeKind::Wartime, "wartime"), (ThemeKind::Slate, "slate")] {
+        shoot(
+            kind,
+            &format!("decision_targeted_{theme}"),
+            Shot {
+                art: true,
+                targeted: true,
+                clicks: &["Flood Defences"],
                 ..Default::default()
             },
         );

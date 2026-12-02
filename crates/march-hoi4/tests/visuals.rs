@@ -283,6 +283,10 @@ fn hoi4_decision_panel_follows_the_game_layout() {
             "`{n}` is no clause or block of decisions"
         );
     }
+    let extend = t.extend_construct.as_deref().expect("extendCategory");
+    assert!(lib.contains(&format!("construct {extend} ")));
+    let target = t.target_field.as_ref().expect("targeted decisions");
+    assert!(decision.contains(target), "`{target}` not in {decision:?}");
 }
 
 #[test]
@@ -313,6 +317,7 @@ fn decision_install() -> tempfile::TempDir {
         "interface",
         "common/decisions",
         "localisation/english/replace",
+        "common/decisions/categories",
     ] {
         fs::create_dir_all(root.join(dir)).unwrap();
     }
@@ -348,7 +353,7 @@ fn decision_install() -> tempfile::TempDir {
     .unwrap();
     fs::write(
         root.join("localisation/english/replace/fix_l_english.yml"),
-        "l_english:\n lobby:0 \"Lobby the Generals\"\n",
+        "l_english:\n lobby:0 \"Lobby the §YGenerals§!\"\n",
     )
     .unwrap();
     tmp
@@ -373,6 +378,40 @@ fn hoi4_decision_catalogs_strip_their_prefix() {
         ["harbour"]
     );
     assert!(v.sprite_catalog("decision", "icon", None).is_empty());
+}
+
+#[test]
+fn hoi4_game_category_header() {
+    let tmp = decision_install();
+    fs::write(
+        tmp.path().join("common/decisions/categories/00_cats.txt"),
+        "political_actions = {\n\ticon = generic_political_actions\n\tpicture = GFX_decision_cat_picture_x\n}\n\
+         economy_decisions = { }\n",
+    )
+    .unwrap();
+    fs::write(
+        tmp.path().join("localisation/english/cats_l_english.yml"),
+        "l_english:\n political_actions:0 \"Political Actions\"\n political_actions_desc:0 \"Do politics.\"\n",
+    )
+    .unwrap();
+    let pack = Hoi4Pack::bundled().unwrap();
+    let v = pack.visuals().unwrap();
+    let c = v
+        .game_category("political_actions", Some(tmp.path()))
+        .unwrap();
+    assert_eq!(c.name, "Political Actions");
+    assert_eq!(c.desc, "Do politics.");
+    assert_eq!(c.icon, "GFX_decision_category_generic_political_actions");
+    assert_eq!(c.picture.as_deref(), Some("GFX_decision_cat_picture_x"));
+    let e = v
+        .game_category("economy_decisions", Some(tmp.path()))
+        .unwrap();
+    assert_eq!(
+        (e.name.as_str(), e.icon.as_str(), e.picture),
+        ("economy_decisions", "GFX_decision_category_generic", None)
+    );
+    assert!(v.game_category("nope", Some(tmp.path())).is_none());
+    assert!(v.game_category("political_actions", None).is_none());
 }
 
 #[test]

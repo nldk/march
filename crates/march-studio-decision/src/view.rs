@@ -25,7 +25,8 @@ use egui::{
 };
 use march_edit::{DeclPath, EditOp};
 use march_gamepack::visuals::{
-    DecisionPanelTemplate, FontRole, GameDecision, Rect as TRect, TextAlign, TextStyle, Visuals,
+    DecisionPanelTemplate, FontRole, GameCategory, GameDecision, Rect as TRect, TextAlign,
+    TextStyle, Visuals,
 };
 use march_ir::construct::{BlockCtx, ConstructSchema, FieldSchema, ForKind};
 use march_ir::types::{Type, UnitKind};
@@ -114,8 +115,13 @@ pub struct DecisionView {
     buffers: HashMap<String, String>,
     /// The model of the last text seen.
     cache: Option<(String, Arc<CategoryModel>)>,
-    /// The game's decisions of the category's game id.
-    game: Option<(String, Arc<Vec<GameDecision>>)>,
+    /// The game's category and its decisions (decisions added to a game
+    /// category), by the category's id.
+    game: Option<(String, Arc<GameSide>)>,
+    /// This view is over decisions added to a game category.
+    extend: bool,
+    /// Values of the pack's enums (MARCH names), by enum name.
+    enums: HashMap<String, Vec<String>>,
     /// The host's selection last frame (the view follows changes).
     last_host: Option<DeclPath>,
 }
@@ -137,6 +143,9 @@ pub fn generic_template() -> DecisionPanelTemplate {
         content: TRect::new(14.0, 44.0, 508.0, 14.0),
         category_construct: "decisionCategory".into(),
         decision_construct: "decision".into(),
+        extend_construct: None,
+        target_field: None,
+        target_items: Vec::new(),
         name_field: "name".into(),
         desc_field: "desc".into(),
         icon_field: "icon".into(),
@@ -246,6 +255,13 @@ fn block_title(name: &str) -> String {
     }
 }
 
+/// The game's own part of a game category a mod adds decisions to.
+#[derive(Debug, Default)]
+struct GameSide {
+    category: Option<GameCategory>,
+    decisions: Vec<GameDecision>,
+}
+
 /// What one row of the panel shows.
 struct RowLook {
     title: String,
@@ -260,6 +276,8 @@ struct RowLook {
     /// any).
     greyed: bool,
     game: bool,
+    /// Targeted: the target kind ("State", "Country").
+    targeted: Option<String>,
 }
 
 /// Where the panel is on screen.
@@ -361,6 +379,8 @@ impl DecisionView {
             buffers: HashMap::new(),
             cache: None,
             game: None,
+            extend: false,
+            enums: HashMap::new(),
             last_host: None,
         }
     }
@@ -389,28 +409,28 @@ impl DecisionView {
     }
 
     /// The game's own decisions in the category's id (read once per id).
-    fn game_decisions(
-        &mut self,
-        host: &dyn DecisionHost,
-        check: Option<&CheckOutput>,
-    ) -> Arc<Vec<GameDecision>> {
-        let Some(id) = check.and_then(|c| generated_id(c, &self.decl)) else {
+    /// The game's category (its name is the declaration's) and decisions,
+    /// for decisions added to a game category; read once per id.
+    fn game_side(&mut self, host: &dyn DecisionHost, m: &CategoryModel) -> Arc<GameSide> {
+        if !self.extend {
             return Arc::default();
-        };
-        if let Some((cached, list)) = &self.game
+        }
+        let id = m.category.name.clone();
+        if let Some((cached, side)) = &self.game
             && *cached == id
         {
-            return list.clone();
+            return side.clone();
         }
         let install = host.install();
-        let list = host
-            .pack()
-            .and_then(|p| p.visuals())
-            .map(|v| v.game_decisions(&id, install.as_deref()))
-            .unwrap_or_default();
-        let list = Arc::new(list);
-        self.game = Some((id, list.clone()));
-        list
+        let visuals = host.pack().and_then(|p| p.visuals());
+        let side = Arc::new(GameSide {
+            category: visuals.and_then(|v| v.game_category(&id, install.as_deref())),
+            decisions: visuals
+                .map(|v| v.game_decisions(&id, install.as_deref()))
+                .unwrap_or_default(),
+        });
+        self.game = Some((id, side.clone()));
+        side
     }
 
     /// Draws the editor against any host (the Studio, or a test fake).
@@ -424,9 +444,12 @@ impl DecisionView {
             .unwrap_or_default();
         let t = visuals
             .and_then(|v| v.decision_panel())
-            .filter(|t| t.category_construct == keyword)
+            .filter(|t| {
+                t.category_construct == keyword || t.extend_construct.as_deref() == Some(&keyword)
+            })
             .cloned()
             .unwrap_or_else(generic_template);
+        self.extend = t.extend_construct.as_deref() == Some(&keyword);
         let Some(text) = host.source(&self.decl.file).map(str::to_owned) else {
             widgets::empty_state(
                 ui,
@@ -448,7 +471,23 @@ impl DecisionView {
             return;
         };
         let check = host.check();
-        let game = self.game_decisions(host, check.as_deref());
+        if self.enums.is_empty()
+            && let Some(p) = host.pack()
+        {
+            self.enums = p
+                .data()
+                .enums
+                .iter()
+                .map(|e| {
+                    (
+                        e.name.clone(),
+                        e.values.iter().map(|v| v.0.clone()).collect(),
+                    )
+                })
+                .collect();
+        }
+        let side = self.game_side(host, &m);
+        let game = &side.decisions;
         self.follow_host(host, &m);
         // A selection that no longer exists falls back to the category.
         match &self.selected {
@@ -490,7 +529,7 @@ impl DecisionView {
                         &m,
                         &text,
                         &t,
-                        &game,
+                        &side,
                         cat_schema.as_ref(),
                         dec_schema.as_ref(),
                         check.as_deref(),
@@ -512,7 +551,7 @@ impl DecisionView {
                                 &m,
                                 &text,
                                 &t,
-                                &game,
+                                &side,
                                 cat_schema.as_ref(),
                                 dec_schema.as_ref(),
                                 &mut out,
@@ -608,6 +647,12 @@ impl DecisionView {
             conditions: (!lines.is_empty()).then(|| lines.join("\n")),
             greyed,
             game: false,
+            targeted: t
+                .target_field
+                .as_ref()
+                .map(|f| (field(f), field_default(schema, f).unwrap_or_default()))
+                .filter(|(v, none)| !v.is_empty() && v.trim() != none.trim())
+                .map(|(v, _)| v.trim().to_owned()),
         }
     }
 
@@ -619,15 +664,16 @@ impl DecisionView {
         m: &CategoryModel,
         text: &str,
         t: &DecisionPanelTemplate,
-        game: &[GameDecision],
+        side: &GameSide,
         cat_schema: Option<&ConstructSchema>,
         dec_schema: Option<&ConstructSchema>,
         check: Option<&CheckOutput>,
         out: &mut Out,
     ) {
+        let game = &side.decisions;
         let theme = Theme::current(ui.ctx());
         let heading = theme.heading_font(16.0);
-        self.header(ui, m, check, !game.is_empty());
+        self.header(ui, m, check);
         ui.add_space(8.0);
         let avail_w = ui.available_width();
         let pw = t.content.w;
@@ -641,14 +687,20 @@ impl DecisionView {
         };
 
         // Description box height (panel units).
-        let desc = match m.category.field_text(&t.desc_field) {
-            TextValue::Literal(s) => s,
-            TextValue::Code(c) => c,
-            TextValue::Missing => String::new(),
+        // A game category shows the game's own text and picture.
+        let game_cat = side.category.as_ref().filter(|_| self.extend);
+        let desc = match (game_cat, m.category.field_text(&t.desc_field)) {
+            (Some(c), _) => c.desc.clone(),
+            (None, TextValue::Literal(s)) => s,
+            (None, TextValue::Code(c)) => c,
+            (None, TextValue::Missing) => String::new(),
         };
         let picture_value = category_field(&t.picture_field);
         let picture_default = field_default(cat_schema, &t.picture_field).unwrap_or_default();
-        let has_picture = !picture_value.is_empty() && picture_value != picture_default;
+        let has_picture = match game_cat {
+            Some(c) => c.picture.is_some(),
+            None => !picture_value.is_empty() && picture_value != picture_default,
+        };
         let text_rect = if has_picture {
             &t.desc_text_beside_picture
         } else {
@@ -698,7 +750,7 @@ impl DecisionView {
 
         // Category header.
         let (cx, cy) = (t.content.x, t.content.y);
-        self.category_header(ui, host, m, t, &g, cat_schema, &heading, out);
+        self.category_header(ui, host, m, t, &g, cat_schema, game_cat, &heading, out);
 
         // Description and picture.
         if desc_h > 0.0 {
@@ -722,7 +774,17 @@ impl DecisionView {
                     );
                 }
             }
-            if has_picture {
+            if let Some(sprite) = game_cat.and_then(|c| c.picture.as_ref()) {
+                let r = g.rect(cx, cy + t.header_height, &t.desc_picture);
+                if let Some(tex) = host.sprite(ui.ctx(), sprite) {
+                    ui.painter().image(
+                        tex.id(),
+                        r,
+                        Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)),
+                        Color32::WHITE,
+                    );
+                }
+            } else if has_picture {
                 let r = g.rect(cx, cy + t.header_height, &t.desc_picture);
                 let sprite = sprite_name(
                     host,
@@ -776,6 +838,7 @@ impl DecisionView {
                     .then(|| "Has conditions in the game's files".to_owned()),
                 greyed: true,
                 game: true,
+                targeted: None,
             };
             let rect = Rect::from_min_size(g.at(x, y), vec2(t.width, step) * scale);
             let selected = selected_game.as_deref() == Some(gd.id.as_str());
@@ -1019,7 +1082,8 @@ impl DecisionView {
         self.select(Selected::Decision(path), out);
     }
 
-    fn header(&self, ui: &mut Ui, m: &CategoryModel, check: Option<&CheckOutput>, vanilla: bool) {
+    fn header(&self, ui: &mut Ui, m: &CategoryModel, check: Option<&CheckOutput>) {
+        let vanilla = self.extend;
         let theme = Theme::current(ui.ctx());
         let id = check.and_then(|c| generated_id(c, &self.decl));
         ui.horizontal(|ui| {
@@ -1111,6 +1175,7 @@ impl DecisionView {
         t: &DecisionPanelTemplate,
         g: &Geo,
         schema: Option<&ConstructSchema>,
+        game_cat: Option<&GameCategory>,
         heading: &FontId,
         out: &mut Out,
     ) {
@@ -1158,9 +1223,10 @@ impl DecisionView {
         }
         let selected = self.selected == Selected::Category;
         let resp = ui.interact(header, self.id().with("category-header"), Sense::click());
-        let name = match m.category.field_text(&t.name_field) {
-            TextValue::Literal(s) if !s.is_empty() => s,
-            TextValue::Code(c) => c,
+        let name = match (game_cat, m.category.field_text(&t.name_field)) {
+            (Some(c), _) => c.name.clone(),
+            (None, TextValue::Literal(s)) if !s.is_empty() => s,
+            (None, TextValue::Code(c)) => c,
             _ => m.category.name.clone(),
         };
         resp.widget_info(|| WidgetInfo::labeled(Role::Button, true, &name));
@@ -1172,7 +1238,14 @@ impl DecisionView {
                 StrokeKind::Outside,
             );
         }
-        // Icon.
+        // Icon: the game's (read-only), or the mod's (click to change).
+        let icon_rect = g.rect(x, y, &t.category_icon);
+        if self.extend {
+            let sprite = game_cat.map_or("GFX_decision_category_generic", |c| c.icon.as_str());
+            if let Some(tex) = host.sprite(ui.ctx(), sprite) {
+                fit_image(ui, &tex, icon_rect, 2.0, Color32::WHITE);
+            }
+        }
         let icon_value = m
             .category
             .field_source(&t.icon_field)
@@ -1180,25 +1253,26 @@ impl DecisionView {
             .or_else(|| field_default(schema, &t.icon_field))
             .unwrap_or_default();
         let sprite = sprite_name(host, &t.category_construct, &t.icon_field, &icon_value);
-        let icon_rect = g.rect(x, y, &t.category_icon);
         let tex = host.sprite(ui.ctx(), &sprite);
-        self.sprite_slot(
-            ui,
-            icon_rect,
-            tex.as_ref(),
-            "Change category icon",
-            &icon_value,
-            t,
-            true,
-            || Picker {
-                decl: m.path().clone(),
-                construct: t.category_construct.clone(),
-                field: t.icon_field.clone(),
-                current: icon_value.clone(),
-                search: String::new(),
-                custom: String::new(),
-            },
-        );
+        if !self.extend {
+            self.sprite_slot(
+                ui,
+                icon_rect,
+                tex.as_ref(),
+                "Change category icon",
+                &icon_value,
+                t,
+                true,
+                || Picker {
+                    decl: m.path().clone(),
+                    construct: t.category_construct.clone(),
+                    field: t.icon_field.clone(),
+                    current: icon_value.clone(),
+                    search: String::new(),
+                    custom: String::new(),
+                },
+            );
+        }
         // Name.
         let name_rect = g.rect(x, y, &t.category_name);
         let editing = self
@@ -1229,7 +1303,7 @@ impl DecisionView {
                 let on_name = resp
                     .interact_pointer_pos()
                     .is_some_and(|p| name_rect.contains(p));
-                if selected && on_name {
+                if selected && on_name && !self.extend {
                     self.start_edit(Target::Category, &m.category, &t.name_field);
                 } else {
                     self.select(Selected::Category, out);
@@ -1386,50 +1460,6 @@ impl DecisionView {
                 );
             }
         }
-        // Name.
-        let ink = color(t.name_style.color);
-        let ink = if look.greyed { alpha(ink, 150) } else { ink };
-        let name_rect = at(&t.name);
-        let name_font = font(&t.name_style, g.scale, heading);
-        let mut job =
-            egui::text::LayoutJob::simple(look.title.clone(), name_font, ink, name_rect.width());
-        job.wrap.max_rows = 2;
-        let gal = ui.painter().layout_job(job);
-        let name_end = name_rect.left() + gal.size().x;
-        ui.painter_at(name_rect).galley(
-            pos2(name_rect.left(), name_rect.center().y - gal.size().y / 2.0),
-            gal,
-            ink,
-        );
-        // Under or after the name: "vanilla" (the game's) or "conditional".
-        let tag = if look.game {
-            Some((icon::LOCK_SIMPLE, "vanilla", theme.palette.info))
-        } else if look.conditions.is_some() {
-            Some((icon::FUNNEL, "conditional", theme.palette.warning))
-        } else {
-            None
-        };
-        if let Some((glyph, word, tone)) = tag {
-            let f = FontId::proportional(10.5 * g.scale.max(0.85));
-            let gw = ui
-                .painter()
-                .layout_no_wrap(format!("{glyph} {word}"), f, tone);
-            let pill = Rect::from_min_size(
-                pos2(
-                    (name_end + 8.0 * g.scale).min(name_rect.right() - gw.size().x - 8.0),
-                    name_rect.center().y - gw.size().y / 2.0 - 1.0,
-                ),
-                gw.size() + vec2(8.0, 2.0),
-            );
-            ui.painter().rect(
-                pill,
-                CornerRadius::same(3),
-                Color32::from_black_alpha(150),
-                Stroke::new(1.0, alpha(tone, 120)),
-                StrokeKind::Inside,
-            );
-            ui.painter().galley(pill.min + vec2(4.0, 1.0), gw, tone);
-        }
         // Cost and timer, right-aligned: [⧗ 30 days]  [PP] 50.
         let cost_rect = at(&t.cost);
         let cost_font = font(&t.cost_style, g.scale, heading);
@@ -1439,6 +1469,7 @@ impl DecisionView {
             color(t.cost_style.color)
         };
         let mut right = cost_rect.right();
+        let mut cluster_left = right;
         let cy = cost_rect.center().y;
         let painter = ui.painter_at(cost_rect.expand(2.0));
         if look.cost != 0 || look.mission == 0 {
@@ -1469,6 +1500,7 @@ impl DecisionView {
                 }
             }
             right = pp.left() - 10.0 * g.scale;
+            cluster_left = pp.left();
         }
         let days = if look.mission > 0 {
             look.mission
@@ -1488,7 +1520,7 @@ impl DecisionView {
                 FontId::proportional(13.0 * g.scale),
                 alpha(cost_ink, 220),
             );
-            painter.text(
+            let glyph = painter.text(
                 pos2(r.left() - 3.0 * g.scale, cy),
                 Align2::RIGHT_CENTER,
                 if look.mission > 0 {
@@ -1499,6 +1531,73 @@ impl DecisionView {
                 FontId::proportional(13.0 * g.scale),
                 alpha(cost_ink, 200),
             );
+            cluster_left = glyph.left();
+        }
+        // Name.
+        let ink = color(t.name_style.color);
+        let ink = if look.greyed { alpha(ink, 150) } else { ink };
+        let mut tags = Vec::new();
+        if look.game {
+            tags.push((icon::LOCK_SIMPLE, "vanilla".to_owned(), theme.palette.info));
+        }
+        if let Some(kind) = &look.targeted {
+            let word = format!("per {}", kind.to_lowercase());
+            tags.push((icon::CROSSHAIR, word, theme.palette.accent));
+        }
+        if look.conditions.is_some() && !look.game {
+            tags.push((
+                icon::FUNNEL,
+                "conditional".to_owned(),
+                theme.palette.warning,
+            ));
+        }
+        // The name stops before the tags and the cost; long names wrap to
+        // two lines, then end with an ellipsis.
+        let f = FontId::proportional(10.5 * g.scale.max(0.85));
+        let pills: Vec<_> = tags
+            .into_iter()
+            .map(|(glyph, word, tone)| {
+                let gw = ui
+                    .painter()
+                    .layout_no_wrap(format!("{glyph} {word}"), f.clone(), tone);
+                (gw, tone)
+            })
+            .collect();
+        let gap = 5.0 * g.scale;
+        let tags_w: f32 = pills.iter().map(|(gw, _)| gw.size().x + 8.0 + gap).sum();
+        let name_rect =
+            at(&t.name).with_max_x(at(&t.name).right().min(cluster_left - 8.0 * g.scale));
+        let name_w = (name_rect.width() - tags_w).max(40.0);
+        let mut job = egui::text::LayoutJob::simple(
+            look.title.clone(),
+            font(&t.name_style, g.scale, heading),
+            ink,
+            name_w,
+        );
+        job.wrap.max_rows = 2;
+        job.wrap.overflow_character = Some('…');
+        let gal = ui.painter().layout_job(job);
+        let name_end = name_rect.left() + gal.size().x;
+        ui.painter_at(name_rect).galley(
+            pos2(name_rect.left(), name_rect.center().y - gal.size().y / 2.0),
+            gal,
+            ink,
+        );
+        let mut tag_x = name_end + 8.0 * g.scale;
+        for (gw, tone) in pills {
+            let pill = Rect::from_min_size(
+                pos2(tag_x, name_rect.center().y - gw.size().y / 2.0 - 1.0),
+                gw.size() + vec2(8.0, 2.0),
+            );
+            tag_x = pill.right() + gap;
+            ui.painter().rect(
+                pill,
+                CornerRadius::same(3),
+                Color32::from_black_alpha(150),
+                Stroke::new(1.0, alpha(tone, 120)),
+                StrokeKind::Inside,
+            );
+            ui.painter().galley(pill.min + vec2(4.0, 1.0), gw, tone);
         }
         // Select button / mission timer.
         let (sprite, r) = if look.mission > 0 {
@@ -1767,11 +1866,12 @@ impl DecisionView {
         m: &CategoryModel,
         text: &str,
         t: &DecisionPanelTemplate,
-        game: &[GameDecision],
+        side: &GameSide,
         cat_schema: Option<&ConstructSchema>,
         dec_schema: Option<&ConstructSchema>,
         out: &mut Out,
     ) {
+        let game = &side.decisions;
         ui.spacing_mut().item_spacing.y = 6.0;
         // Tabs.
         ui.horizontal(|ui| {
@@ -1791,7 +1891,16 @@ impl DecisionView {
         });
         ui.add_space(4.0);
         match self.tab {
-            Tab::Category => self.category_panel(ui, host, m, text, t, cat_schema, out),
+            Tab::Category => self.category_panel(
+                ui,
+                host,
+                m,
+                text,
+                t,
+                side.category.as_ref(),
+                cat_schema,
+                out,
+            ),
             Tab::Decision => match self.selected.clone() {
                 Selected::Decision(p) => match m.index_of(&p) {
                     Some(i) => self.decision_panel(ui, host, m, text, t, i, dec_schema, out),
@@ -1941,10 +2050,61 @@ impl DecisionView {
                 }
             });
 
-        // Cost and time.
         let mission_days = d.field(&t.mission_field).and_then(parse_days).unwrap_or(0);
         let fields: Vec<FieldSchema> = schema.map(|s| s.fields.clone()).unwrap_or_default();
         let field_of = |name: &str| fields.iter().find(|f| f.name == name).cloned();
+        let clauses: Vec<String> = schema
+            .map(|s| s.clauses.iter().map(|c| c.name.clone()).collect())
+            .unwrap_or_else(|| model.clauses.keys().cloned().collect());
+        let blocks: Vec<(String, BlockCtx)> = schema
+            .map(|s| s.blocks.iter().map(|b| (b.name.clone(), b.ctx)).collect())
+            .unwrap_or_default();
+
+        // Targets (targeted decisions), and other typed fields.
+        let target = t.target_field.as_ref().and_then(|n| field_of(n));
+        let typed: Vec<&FieldSchema> = fields
+            .iter()
+            .filter(|f| {
+                matches!(f.ty, Type::Scope(_) | Type::List(_)) && !is_target_item(t, &f.name)
+            })
+            .collect();
+        if target.is_some() || !typed.is_empty() {
+            widgets::Section::new("Targets")
+                .icon(icon::CROSSHAIR)
+                .id_salt(("decision-targets", &self.decl))
+                .show(ui, |ui| {
+                    if let Some(f) = &target {
+                        self.field_row(ui, model, f, text, &key(&f.name), out);
+                        let kind = d
+                            .field(&f.name)
+                            .map(str::to_owned)
+                            .or_else(|| f.default.clone())
+                            .unwrap_or_default();
+                        let none = f.default.clone().unwrap_or_default();
+                        if kind.trim() == none.trim() {
+                            hint(ui, "No target: one entry for the country. With a target, one entry per target state or country, and `from` is the target.");
+                        } else {
+                            for (item, for_kind) in &t.target_items {
+                                if for_kind.as_ref().is_some_and(|k| k != kind.trim()) {
+                                    continue;
+                                }
+                                if let Some(f) = field_of(item) {
+                                    self.field_row(ui, model, &f, text, &key(&f.name), out);
+                                } else if clauses.contains(item) {
+                                    sub_title(ui, &clause_title(item));
+                                    let src = model.clauses.get(item).cloned().unwrap_or_default();
+                                    host.condition_list(ui, &path, item, &src);
+                                }
+                            }
+                        }
+                    }
+                    for f in typed {
+                        self.field_row(ui, model, f, text, &key(&f.name), out);
+                    }
+                });
+        }
+
+        // Cost and time.
         widgets::Section::new("Cost and time")
             .icon(icon::COIN)
             .id_salt(("decision-cost", &self.decl))
@@ -1969,6 +2129,7 @@ impl DecisionView {
                                 &t.ai_field,
                             ]
                             .contains(&&f.name)
+                            && !is_target_item(t, &f.name)
                             && !matches!(f.ty, Type::Scope(_) | Type::List(_))
                     })
                     .collect();
@@ -1978,12 +2139,6 @@ impl DecisionView {
             });
 
         // Mission.
-        let clauses: Vec<String> = schema
-            .map(|s| s.clauses.iter().map(|c| c.name.clone()).collect())
-            .unwrap_or_else(|| model.clauses.keys().cloned().collect());
-        let blocks: Vec<(String, BlockCtx)> = schema
-            .map(|s| s.blocks.iter().map(|b| (b.name.clone(), b.ctx)).collect())
-            .unwrap_or_default();
         if field_of(&t.mission_field).is_some() {
             widgets::Section::new("Mission")
                 .icon(icon::TIMER)
@@ -2023,7 +2178,10 @@ impl DecisionView {
             .icon(icon::FUNNEL)
             .id_salt(("decision-conds", &self.decl))
             .show(ui, |ui| {
-                for c in clauses.iter().filter(|c| !t.mission_only.contains(c)) {
+                for c in clauses
+                    .iter()
+                    .filter(|c| !t.mission_only.contains(c) && !is_target_item(t, c))
+                {
                     sub_title(ui, &clause_title(c));
                     let src = model.clauses.get(c).cloned().unwrap_or_default();
                     host.condition_list(ui, &path, c, &src);
@@ -2062,22 +2220,6 @@ impl DecisionView {
                 });
         }
 
-        // Targets and other typed fields (targeted decisions).
-        let typed: Vec<&FieldSchema> = fields
-            .iter()
-            .filter(|f| matches!(f.ty, Type::Scope(_) | Type::List(_)))
-            .collect();
-        if !typed.is_empty() {
-            widgets::Section::new("Targets")
-                .icon(icon::CROSSHAIR)
-                .id_salt(("decision-targets", &self.decl))
-                .show(ui, |ui| {
-                    for f in typed {
-                        self.field_row(ui, model, f, text, &key(&f.name), out);
-                    }
-                });
-        }
-
         // AI.
         if let Some(f) = field_of(&t.ai_field) {
             widgets::Section::new("AI")
@@ -2098,18 +2240,35 @@ impl DecisionView {
         m: &CategoryModel,
         text: &str,
         t: &DecisionPanelTemplate,
+        game_cat: Option<&GameCategory>,
         schema: Option<&ConstructSchema>,
         out: &mut Out,
     ) {
         let theme = Theme::current(ui.ctx());
         let model = &m.category;
         let path = m.path().clone();
+        let extend = self.extend;
+        let has_field = |f: &str| schema.is_some_and(|s| s.fields.iter().any(|x| x.name == f));
         ui.horizontal(|ui| {
+            if extend {
+                let (r, _) = ui.allocate_exact_size(vec2(52.0, 44.0), Sense::hover());
+                ui.painter().rect(
+                    r,
+                    theme.radius(),
+                    theme.palette.bg_input,
+                    Stroke::new(1.0, theme.palette.border),
+                    StrokeKind::Inside,
+                );
+                let sprite = game_cat.map_or("GFX_decision_category_generic", |c| c.icon.as_str());
+                if let Some(tex) = host.sprite(ui.ctx(), sprite) {
+                    fit_image(ui, &tex, r.shrink(3.0), 2.0, Color32::WHITE);
+                }
+            }
             for (field, label) in [
                 (&t.icon_field, "Change category icon"),
                 (&t.picture_field, "Change picture"),
             ] {
-                if schema.is_some_and(|s| !s.fields.iter().any(|f| &f.name == field)) {
+                if extend || schema.is_some_and(|s| !s.fields.iter().any(|f| &f.name == field)) {
                     continue;
                 }
                 let value = model
@@ -2170,8 +2329,9 @@ impl DecisionView {
                 }
             }
             ui.vertical(|ui| {
-                let name = match model.field_text(&t.name_field) {
-                    TextValue::Literal(s) if !s.is_empty() => s,
+                let name = match (game_cat, model.field_text(&t.name_field)) {
+                    (Some(c), _) => c.name.clone(),
+                    (None, TextValue::Literal(s)) if !s.is_empty() => s,
                     _ => model.name.clone(),
                 };
                 ui.label(
@@ -2188,27 +2348,38 @@ impl DecisionView {
         });
         ui.add_space(2.0);
         let key = |f: &str| format!("#category/{f}");
-
-        widgets::Section::new("Text")
-            .icon(icon::TEXT_T)
-            .id_salt(("category-text", &self.decl))
-            .show(ui, |ui| {
-                for f in [&t.name_field, &t.desc_field] {
-                    let current = match model.field_text(f) {
-                        TextValue::Literal(s) => s,
-                        TextValue::Code(c) => c,
-                        TextValue::Missing => String::new(),
-                    };
-                    let multiline = f == &t.desc_field;
-                    widgets::field_row(ui, &humanize(f), |ui| {
-                        if let Some(v) =
-                            self.text_input(ui, &key(f), &humanize(f), &current, multiline)
-                        {
-                            out.ops.push(eops::set_text(model, f, &v));
-                        }
-                    });
-                }
+        if extend {
+            ui.horizontal(|ui| {
+                labeled_badge(ui, "GAME CATEGORY", Tone::Info);
             });
+            hint(
+                ui,
+                "The game's own category: its name, icon, picture and conditions stay the game's. Only your decisions are written, added to it.",
+            );
+        }
+
+        if has_field(&t.name_field) || (schema.is_none() && !extend) {
+            widgets::Section::new("Text")
+                .icon(icon::TEXT_T)
+                .id_salt(("category-text", &self.decl))
+                .show(ui, |ui| {
+                    for f in [&t.name_field, &t.desc_field] {
+                        let current = match model.field_text(f) {
+                            TextValue::Literal(s) => s,
+                            TextValue::Code(c) => c,
+                            TextValue::Missing => String::new(),
+                        };
+                        let multiline = f == &t.desc_field;
+                        widgets::field_row(ui, &humanize(f), |ui| {
+                            if let Some(v) =
+                                self.text_input(ui, &key(f), &humanize(f), &current, multiline)
+                            {
+                                out.ops.push(eops::set_text(model, f, &v));
+                            }
+                        });
+                    }
+                });
+        }
 
         // Who has it: the `for` target country.
         let target_kind = schema.and_then(|s| match &s.for_kind {
@@ -2251,37 +2422,52 @@ impl DecisionView {
                 });
         }
 
-        widgets::Section::new("Settings")
-            .icon(icon::SLIDERS_HORIZONTAL)
-            .id_salt(("category-settings", &self.decl))
-            .show(ui, |ui| match schema {
-                Some(s) => {
-                    let skip = [
-                        &t.name_field,
-                        &t.desc_field,
-                        &t.icon_field,
-                        &t.picture_field,
-                    ];
-                    for f in s.fields.iter().filter(|f| !skip.contains(&&f.name)) {
-                        self.field_row(ui, model, f, text, &key(&f.name), out);
+        let settings = schema.is_none_or(|s| {
+            s.fields.iter().any(|f| {
+                ![
+                    &t.name_field,
+                    &t.desc_field,
+                    &t.icon_field,
+                    &t.picture_field,
+                ]
+                .contains(&&f.name)
+            })
+        });
+        if settings {
+            widgets::Section::new("Settings")
+                .icon(icon::SLIDERS_HORIZONTAL)
+                .id_salt(("category-settings", &self.decl))
+                .show(ui, |ui| match schema {
+                    Some(s) => {
+                        let skip = [
+                            &t.name_field,
+                            &t.desc_field,
+                            &t.icon_field,
+                            &t.picture_field,
+                        ];
+                        for f in s.fields.iter().filter(|f| !skip.contains(&&f.name)) {
+                            self.field_row(ui, model, f, text, &key(&f.name), out);
+                        }
                     }
-                }
-                None => checking(ui),
-            });
+                    None => checking(ui),
+                });
+        }
 
         let clauses: Vec<String> = schema
             .map(|s| s.clauses.iter().map(|c| c.name.clone()).collect())
             .unwrap_or_else(|| model.clauses.keys().cloned().collect());
-        widgets::Section::new("Conditions")
-            .icon(icon::FUNNEL)
-            .id_salt(("category-conds", &self.decl))
-            .show(ui, |ui| {
-                for c in &clauses {
-                    sub_title(ui, &clause_title(c));
-                    let src = model.clauses.get(c).cloned().unwrap_or_default();
-                    host.condition_list(ui, &path, c, &src);
-                }
-            });
+        if !clauses.is_empty() {
+            widgets::Section::new("Conditions")
+                .icon(icon::FUNNEL)
+                .id_salt(("category-conds", &self.decl))
+                .show(ui, |ui| {
+                    for c in &clauses {
+                        sub_title(ui, &clause_title(c));
+                        let src = model.clauses.get(c).cloned().unwrap_or_default();
+                        host.condition_list(ui, &path, c, &src);
+                    }
+                });
+        }
 
         widgets::Section::new("Decisions")
             .icon(icon::LIST_BULLETS)
@@ -2372,8 +2558,26 @@ impl DecisionView {
             }
             return;
         }
+        let enum_values: Vec<String> = match &f.ty {
+            Type::Enum(name) => self.enums.get(name).cloned().unwrap_or_default(),
+            _ => Vec::new(),
+        };
         widgets::field_row(ui, &label, |ui| {
             let op = match &f.ty {
+                Type::Enum(_) if !enum_values.is_empty() => {
+                    let mut chosen = value.trim().to_owned();
+                    let r = egui::ComboBox::from_id_salt(self.id().with(("enum", key)))
+                        .selected_text(humanize(&chosen))
+                        .width(ui.available_width().min(200.0))
+                        .show_ui(ui, |ui| {
+                            for v in &enum_values {
+                                ui.selectable_value(&mut chosen, v.clone(), humanize(v));
+                            }
+                        });
+                    name_widget(ui, &r.response, &label);
+                    (chosen != value.trim())
+                        .then(|| eops::set_value(model, &f.name, &chosen, default.as_deref()))
+                }
                 Type::Int(UnitKind::Days) => parse_days(&value).and_then(|days| {
                     self.int_input(ui, key, days, "days", &label).map(|v| {
                         eops::set_value(model, &f.name, &format!("{v} days"), default.as_deref())
@@ -2754,6 +2958,11 @@ fn game_panel(ui: &mut Ui, host: &mut dyn DecisionHost, g: &GameDecision) {
                 "The game defines this decision: it cannot be edited or moved here. Your own decisions are listed after the game's.",
             );
         });
+}
+
+/// A field or clause shown with the target settings.
+fn is_target_item(t: &DecisionPanelTemplate, name: &str) -> bool {
+    t.target_field.as_deref() == Some(name) || t.target_items.iter().any(|(n, _)| n == name)
 }
 
 /// The sprite to look up for `value` of `construct.field` (the pack's
