@@ -562,6 +562,7 @@ impl<'a> Formatter<'a> {
                 SchemaName::IdPrefixed => "name id prefixed".into(),
                 SchemaName::Text => "name text".into(),
                 SchemaName::None => "name none".into(),
+                SchemaName::Object(t) => format!("name object {}", t.text),
             },
             SchemaEntryKind::Defines(i) => format!("defines {}", i.text),
             SchemaEntryKind::Field { name, ty, default } => {

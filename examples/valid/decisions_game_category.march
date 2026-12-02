@@ -1,0 +1,9 @@
+// Decisions added to the game's own Political Actions category.
+extendCategory political_actions for BEL {
+    decision MobiliseUnions {
+        name = "Mobilise the Unions"
+        cost = 75
+        available (stability > 30%)
+        complete { stability += 5% }
+    }
+}

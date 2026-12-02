@@ -67,6 +67,14 @@ fn fixture(name: &str) -> std::path::PathBuf {
                 "@cost = 5\nleader_traits = {\n\twise = { stability_factor = 0.1 }\n\tsilent_type = { sprite = 1 }\n}\n",
             ),
             (
+                "common/decisions/categories/00_decision_categories.txt",
+                "political_actions = {\n\ticon = generic_political_actions\n}\n@x = 1\neconomy_decisions = { }\n",
+            ),
+            (
+                "common/decisions/categories/BEL_decision_categories.txt",
+                "BEL_politics = { icon = generic }\npolitical_actions = { }\n",
+            ),
+            (
                 "common/unit_leader/00_traits.txt",
                 "leader_traits = {\n\tbold = { type = land }\n\tsea_dog = { type = navy }\n}\n",
             ),
@@ -190,6 +198,19 @@ fn reads_sub_ideologies_and_traits() {
     assert_eq!(ids(&data, "UnitLeaderTrait"), ["bold", "sea_dog"]);
 }
 
+/// The game's decision categories (`extendCategory`, `name object`).
+#[test]
+fn reads_decision_categories() {
+    let data = Hoi4Pack::bundled()
+        .unwrap()
+        .load_game(Some(&fixture("game-categories")))
+        .unwrap();
+    assert_eq!(
+        ids(&data, "GameDecisionCategory"),
+        ["political_actions", "economy_decisions", "BEL_politics"]
+    );
+}
+
 #[test]
 fn missing_folders_give_empty_lists() {
     let dir = common::temp_dir("game-empty");
@@ -200,7 +221,12 @@ fn missing_folders_give_empty_lists() {
     let data = Hoi4Pack::bundled().unwrap().load_game(Some(&dir)).unwrap();
     assert!(data.objects["Country"].is_empty());
     assert!(data.objects["State"].is_empty());
-    for kind in ["SubIdeology", "LeaderTrait", "UnitLeaderTrait"] {
+    for kind in [
+        "SubIdeology",
+        "LeaderTrait",
+        "UnitLeaderTrait",
+        "GameDecisionCategory",
+    ] {
         assert!(data.objects[kind].is_empty(), "{kind}");
     }
 }
@@ -232,6 +258,9 @@ fn real_install_game_data() {
     assert!(ids(&data, "LeaderTrait").contains(&"captain_of_industry".to_string()));
     assert!(ids(&data, "UnitLeaderTrait").contains(&"career_officer".to_string()));
     assert!(data.objects["LeaderTrait"].len() > 500);
+    for cat in ["political_actions", "economy_decisions", "foreign_politics"] {
+        assert!(ids(&data, "GameDecisionCategory").contains(&cat.to_string()));
+    }
     // Provinces: land only; Brussels (vanilla 6-Belgium.txt
     // lists 516) is in Europe, in state 6.
     assert!(data.objects["Province"].len() > 9000);

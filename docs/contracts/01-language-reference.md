@@ -422,7 +422,7 @@ declare constructs in v1).
 
 ```
 construct_decl  = "construct" ident [ "for" ( "scope" | type ) ] "{" { schema_entry } "}" ;
-schema_entry    = "name" ( "id" ( "numeric" | "prefixed" ) | "text" | "none" )
+schema_entry    = "name" ( "id" ( "numeric" | "prefixed" ) | "text" | "none" | "object" type )
                 | "defines" ident                       (reference kind, e.g. Focus)
                 | "field" ident ":" type [ "=" expr ]   (no default → required)
                 | "clause" ident ":" ( "trigger" | "refs" [ "any" ] type )
@@ -437,6 +437,12 @@ schema_entry    = "name" ( "id" ( "numeric" | "prefixed" ) | "text" | "none" )
 - `name id numeric` — gets a numeric ID `<mod_id>.<n>` (events).
 - `name id prefixed` — gets a prefixed name `<mod_id>__<Name>` (focuses).
 - `name text` — the name is display text (option `"Good"`).
+- `name object T` — the name is a value of the enum `T`, usually backed by
+  game data (contract 2 §4.6 `objects`): HOI4 `extendCategory
+  political_actions { … }` names one of the game's decision categories.
+  It is checked like an enum value (unknown with game data: E0201; any
+  name with W0301 without it) and its game name is the generated ID, so
+  the declaration adds to the game's object instead of defining one.
 - `for scope` — the declaration's `for` clause chooses the scope type
   (`event … for Country`); `for Country` — the target must be a Country.
 - `refs Focus` — the clause takes a boolean combination of references:

@@ -16,12 +16,15 @@ pub enum ForKind {
     Target(Type),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum NameKind {
     IdNumeric,
     IdPrefixed,
     Text,
     None,
+    /// `name object T`: the name is a value of enum `T` (an object of the
+    /// installed game); its game name is the generated ID.
+    Object(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

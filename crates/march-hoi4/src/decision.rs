@@ -7,7 +7,7 @@
 use crate::util::*;
 use march_diagnostics::Diagnostic;
 use march_gamepack::LoweringHook;
-use march_ir::ir::{IrArg, IrDecl};
+use march_ir::ir::{IrArg, IrDecl, IrScopeRef};
 use march_ir::{LoweringInput, LoweringOutput, OutputFile};
 use march_pdx::{PdxNode, PdxValue};
 
@@ -138,7 +138,9 @@ fn targeting(d: &IrDecl) -> Result<Vec<PdxNode>, Diagnostic> {
     Ok(out)
 }
 
-fn decision(d: &IrDecl) -> Result<PdxNode, Diagnostic> {
+/// One decision; `tag` (a game category extended `for` a country) goes
+/// into its `allowed` as `original_tag`.
+fn decision(d: &IrDecl, tag: Option<&IrScopeRef>) -> Result<PdxNode, Diagnostic> {
     let mission_days = field_int(d, "missionDays", 0);
     if mission_days <= 0 {
         let stray = [
@@ -186,8 +188,15 @@ fn decision(d: &IrDecl) -> Result<PdxNode, Diagnostic> {
     if mission_days > 0 && !field_bool(d, "isGood", true) {
         body.push(kv("is_good", ident("no")));
     }
+    let mut allowed = Vec::new();
+    if let Some(IrScopeRef::Literal(tag)) = tag {
+        allowed.push(kv("original_tag", ident(tag.clone())));
+    }
+    allowed.extend(trigger_clause(d, "allowed").unwrap_or_default());
+    if !allowed.is_empty() {
+        body.push(block("allowed", allowed));
+    }
     for (clause, key) in [
-        ("allowed", "allowed"),
         ("visible", "visible"),
         ("available", "available"),
         ("activation", "activation"),
@@ -242,7 +251,7 @@ impl LoweringHook for DecisionCategoryHook {
         let mut decisions = Vec::new();
         let mut errors = Vec::new();
         for d in cat.children.iter().filter(|c| c.construct == "decision") {
-            match decision(d) {
+            match decision(d, None) {
                 Ok(node) => decisions.push(node),
                 Err(e) => errors.push(e),
             }
@@ -265,6 +274,45 @@ impl LoweringHook for DecisionCategoryHook {
                 nodes: vec![block(id, decisions)],
             });
         }
+        Ok(LoweringOutput { files, loc })
+    }
+}
+
+/// Hook "extendCategory": decisions added to a game category, written
+/// under its name in common/decisions/<mod_id>_decisions.txt (merged with
+/// the mod's other decisions of that category). The category file is not
+/// written: the category stays the game's.
+pub(crate) struct ExtendCategoryHook;
+
+impl LoweringHook for ExtendCategoryHook {
+    /// Only each decision's `<id>` / `<id>_desc` reach the files.
+    fn replaces_loc(&self) -> bool {
+        true
+    }
+
+    fn lower(&self, input: &LoweringInput) -> Result<LoweringOutput, Vec<Diagnostic>> {
+        let cat = &input.decl;
+        let mut loc = Vec::new();
+        let mut decisions = Vec::new();
+        let mut errors = Vec::new();
+        for d in cat.children.iter().filter(|c| c.construct == "decision") {
+            match decision(d, cat.for_target.as_ref()) {
+                Ok(node) => decisions.push(node),
+                Err(e) => errors.push(e),
+            }
+            loc.extend(name_and_desc(input, d));
+        }
+        if !errors.is_empty() {
+            return Err(errors);
+        }
+        let files = if decisions.is_empty() {
+            Vec::new()
+        } else {
+            vec![OutputFile {
+                path: format!("common/decisions/{}_decisions.txt", input.mod_id),
+                nodes: vec![block(&cat.generated_id, decisions)],
+            }]
+        };
         Ok(LoweringOutput { files, loc })
     }
 }

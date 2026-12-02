@@ -479,8 +479,10 @@ names map to `GameData::objects` kinds through `GamePack::comptime_lists()`
 | — | `SubIdeology` | each key of an ideology's `types` in `common/ideologies/*.txt` (`conservatism`) | the id | — |
 | — | `LeaderTrait` | each key of `leader_traits` in `common/country_leader/*.txt` (country leader and advisor traits) | the id | — |
 | — | `UnitLeaderTrait` | each key of `leader_traits` in `common/unit_leader/*.txt` (army and navy leader traits; `leader_skills` files are not traits) | the id | — |
+| — | `GameDecisionCategory` | each top-level key of `common/decisions/categories/*.txt` (`political_actions`) | the id | — |
 
-The last three back the enums of the same names (§4.6 `objects`).
+The kinds after `provinces` back the enums of the same names (§4.6
+`objects`).
 
 In MARCH, `state.id`, `state.name` and `state.<prop>` read these; `owner` has
 type `Country` and resolves through the `Country` objects. English
@@ -767,7 +769,8 @@ national spirits use most, with units (`industrial_capacity_factory` and
 other non-`_factor` percentages included), labels and groups (Politics,
 Industry, Research, Manpower, Army); an ignored test checks their names
 against the generated rule. Enums (`decisions.toml`): `DecisionTarget`, `StateTarget`,
-`TargetArray`, `DecisionMapMode`. Enums (`characters.toml`): `AdvisorSlot`
+`TargetArray`, `DecisionMapMode`, and `GameDecisionCategory` backed by
+game data (§5). Enums (`characters.toml`): `AdvisorSlot`
 (`politicalAdvisor` … `highCommand` → the `character_slot`s of
 `common/idea_tags/00_idea.txt`), `Gender`, and `SubIdeology`,
 `LeaderTrait`, `UnitLeaderTrait` backed by game data (§5). Every name is checked against the 1.20 documentation by an ignored
@@ -883,6 +886,14 @@ body entry, which the checker reinterprets as the `name none` child
   field on a decision without `target`, or one of the other kind (state
   list or `stateTarget` on a Country target, country list or
   `targetNonExisting` on a State target, an array of the other kind).
+- `extendCategory` (for Country, `name object GameDecisionCategory`, child
+  `decision` many) → only `common/decisions/<mod_id>_decisions.txt`
+  (merge depth 1): `<game category> = { <decision id> = { … } }`, the same
+  decision shape. The category itself is not written: vanilla lists the
+  decisions of one category in many files (1.20: `political_actions` in
+  44 files of common/decisions) and defines the category once in
+  common/decisions/categories, so the mod's decisions join the game's. A
+  `for` tag adds `original_tag = TAG` to each decision's `allowed`.
 - `character` → `common/characters/<mod_id>_<TAG>.txt`
   (`<mod_id>_characters.txt` without a `for` tag; merge depth 1):
   `characters = { <id> = { name = <id> portraits = { civilian|army|navy =
