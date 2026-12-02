@@ -60,6 +60,8 @@ march-studio-focus = { path = "crates/march-studio-focus" }
 march-studio-event = { path = "crates/march-studio-event" }
 march-studio-map = { path = "crates/march-studio-map" }
 march-studio-spirit = { path = "crates/march-studio-spirit" }
+march-studio-setup = { path = "crates/march-studio-setup" }
+march-studio-army = { path = "crates/march-studio-army" }
 march-studio-decision = { path = "crates/march-studio-decision" }
 march-studio-character = { path = "crates/march-studio-character" }
 

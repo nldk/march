@@ -62,6 +62,7 @@ pub struct Views {
     decisions: HashMap<DeclPath, march_studio_decision::DecisionView>,
     spirits: HashMap<DeclPath, march_studio_spirit::SpiritView>,
     characters: HashMap<DeclPath, march_studio_character::CharacterView>,
+    setups: HashMap<DeclPath, march_studio_setup::CountrySetupView>,
     /// Views that panicked, with the message (see `guarded`).
     failed: HashMap<DeclPath, String>,
     inspector_failed: Option<String>,
@@ -128,12 +129,13 @@ impl Views {
             failed_ui(ui, cx.ws, Some(decl), error);
             return;
         }
-        let (trees, events, decisions, spirits, characters) = (
+        let (trees, events, decisions, spirits, characters, setups) = (
             &mut self.trees,
             &mut self.events,
             &mut self.decisions,
             &mut self.spirits,
             &mut self.characters,
+            &mut self.setups,
         );
         let result = guarded(ui, |ui| {
             let mut sc = cx.studio_ctx();
@@ -157,6 +159,10 @@ impl Views {
                 SceneKind::Character => characters
                     .entry(decl.clone())
                     .or_insert_with(|| march_studio_character::CharacterView::new(decl.clone()))
+                    .ui(ui, &mut sc),
+                SceneKind::CountrySetup => setups
+                    .entry(decl.clone())
+                    .or_insert_with(|| march_studio_setup::CountrySetupView::new(decl.clone()))
                     .ui(ui, &mut sc),
                 SceneKind::Code => {}
             }
@@ -200,6 +206,7 @@ impl Views {
         self.decisions.remove(decl);
         self.spirits.remove(decl);
         self.characters.remove(decl);
+        self.setups.remove(decl);
         self.failed.remove(decl);
     }
 }

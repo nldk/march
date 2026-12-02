@@ -87,6 +87,29 @@ pub struct MapView {
     dismissed: bool,
     /// Country flags for the hover card and the legend.
     flags: Flags,
+    /// Drawn over the map and given the pointer first (Studio part 4: the
+    /// Army counters, the Setup mode's owner brush).
+    map_overlay: Option<Box<dyn MapOverlay>>,
+}
+
+/// Something drawn over the map that can take the pointer (Studio part 4).
+/// Set with [`MapView::set_overlay`].
+pub trait MapOverlay {
+    /// Draws on top of the map and its labels. `rect` is the map's screen
+    /// rectangle; `camera.to_screen` / `camera.to_map` convert positions.
+    fn paint(&mut self, painter: &egui::Painter, rect: Rect, camera: &MapCamera, map: &Map);
+    /// Called each frame before the map handles the pointer, with the
+    /// province under the pointer last frame. Return `true` when the overlay
+    /// used this frame's click or drag: the map then neither pans nor
+    /// selects.
+    fn input(
+        &mut self,
+        resp: &egui::Response,
+        rect: Rect,
+        camera: &MapCamera,
+        map: &Map,
+        hovered: Option<ProvinceId>,
+    ) -> bool;
 }
 
 impl Drop for MapView {
@@ -140,6 +163,7 @@ impl MapView {
             fit_pending: false,
             dismissed: false,
             flags: Flags::default(),
+            map_overlay: None,
         }
     }
 
@@ -201,6 +225,17 @@ impl MapView {
         }
         self.sync_highlight(cx.highlight);
         self.show(ui);
+    }
+
+    /// Draws `overlay` over the map and gives it the pointer first; `None`
+    /// removes it.
+    pub fn set_overlay(&mut self, overlay: Option<Box<dyn MapOverlay>>) {
+        self.map_overlay = overlay;
+    }
+
+    /// The overlay set with [`MapView::set_overlay`].
+    pub fn overlay_mut(&mut self) -> Option<&mut (dyn MapOverlay + 'static)> {
+        self.map_overlay.as_deref_mut()
     }
 
     /// Where country flags come from (set by [`MapView::load`]; views made
@@ -622,7 +657,11 @@ impl MapView {
         if resp.clicked() || resp.drag_started() {
             resp.request_focus();
         }
-        if resp.dragged() {
+        let overlay_took = match (&mut self.map_overlay, &self.scene) {
+            (Some(o), Some(scene)) => o.input(&resp, rect, &self.camera, &scene.map, self.hovered),
+            _ => false,
+        };
+        if resp.dragged() && !overlay_took {
             self.camera.pan_by(resp.drag_delta());
         }
         let pointer = ui
@@ -656,14 +695,14 @@ impl MapView {
             .filter(|_| !resp.dragged())
             .and_then(|p| self.camera.to_map(rect, p))
             .and_then(|w| pick_drawn(&scene.map, [w.x, w.y], self.camera.zoom, ppp));
-        if resp.clicked() {
+        if resp.clicked() && !overlay_took {
             if self.pick_mode {
                 self.clicked = self.hovered;
             } else {
                 self.selection = self.hovered.map(|p| scene.select(p));
             }
         }
-        if resp.double_clicked() && !self.pick_mode {
+        if resp.double_clicked() && !self.pick_mode && !overlay_took {
             self.fit_selection();
         }
         self.refresh_tables();
@@ -686,6 +725,9 @@ impl MapView {
         let painter = ui.painter_at(rect);
         self.draw_overlay(&painter, rect);
         self.draw_labels(&painter, &theme, &style, rect);
+        if let (Some(o), Some(scene)) = (&mut self.map_overlay, &self.scene) {
+            o.paint(&painter, rect, &self.camera, &scene.map);
+        }
         if !gpu::renderer_ready() {
             let r =
                 Rect::from_center_size(rect.center_bottom() - vec2(0.0, 40.0), vec2(520.0, 24.0));

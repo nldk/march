@@ -1,6 +1,7 @@
 //! Paradox script output: a key/value tree plus writers for script and
 //! localisation files. Shared by code generation (track C) and game packs.
 
+pub mod patch;
 pub mod reader;
 
 use serde::{Deserialize, Serialize};

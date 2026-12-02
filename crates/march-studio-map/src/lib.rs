@@ -24,4 +24,4 @@ pub use load::{Loaded, MapSpec, Unavailable};
 pub use modes::{Legend, MapMode};
 pub use picker::{MapPicker, PickOutcome, PickerHost, PickerMap};
 pub use scene::{MapSelection, Scene, Tables};
-pub use view::MapView;
+pub use view::{MapOverlay, MapView};

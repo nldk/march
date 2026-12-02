@@ -82,6 +82,7 @@ impl egui_dock::TabViewer for Viewer<'_> {
                     SceneKind::Spirit => icons::FLAG_BANNER,
                     SceneKind::Code => icons::FILE_CODE,
                     SceneKind::Character => icons::USER,
+                    SceneKind::CountrySetup => icons::FLAG_BANNER,
                 };
                 let text = s
                     .segments

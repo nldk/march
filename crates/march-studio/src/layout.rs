@@ -23,6 +23,8 @@ pub enum SceneKind {
     Code,
     /// The character editor (Studio part 3).
     Character,
+    /// A country's starting position (Studio part 4).
+    CountrySetup,
 }
 
 /// One open editor. `segments` is the declaration path inside `file`

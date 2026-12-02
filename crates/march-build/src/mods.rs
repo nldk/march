@@ -118,3 +118,12 @@ pub fn check_mods(project: &Project, search: &ModSearch) -> (Vec<ModStatus>, Vec
     }
     (status, diags)
 }
+
+/// The game file `rel` (e.g. `history/countries/BEL - Belgium.txt`) as it
+/// stands after the included mods: the last of `variant_mods` (in order)
+/// that has it, else the game's own (Studio part 4: a variant built with
+/// another mod patches that mod's file). `None`: nobody has it.
+pub fn game_file_layers(install: &Path, variant_mods: &[PathBuf], rel: &Path) -> Option<PathBuf> {
+    let _ = (install, variant_mods, rel);
+    todo!("part 4 track A")
+}

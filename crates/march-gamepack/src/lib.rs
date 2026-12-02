@@ -4,6 +4,7 @@
 pub mod checks;
 pub mod data;
 pub mod platform;
+pub mod start;
 pub mod visuals;
 
 use checks::CheckRules;
@@ -244,6 +245,14 @@ pub trait GamePack: Send + Sync {
     /// sprite names; [`visuals`]). Default: nothing; editors use a generic
     /// look.
     fn visuals(&self) -> Option<&dyn visuals::Visuals> {
+        None
+    }
+
+    /// How the game starts (Studio part 4): countries' starting positions,
+    /// states' setup and starting armies read from the install's history
+    /// files ([`start::StartData`]). `None` → this game has no setup support.
+    fn start_data(&self, install: &Path) -> Option<Box<dyn start::StartData>> {
+        let _ = install;
         None
     }
 
