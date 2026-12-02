@@ -139,3 +139,53 @@ fn requires_dlc_reads() {
     let m = Manifest::parse(&format!("{base}requires_dlc = [\"Expansion A\"]\n")).unwrap();
     assert_eq!(m.r#mod.requires_dlc, ["Expansion A"]);
 }
+
+const SMALL: &str = "# my mod\n[mod]\nname = \"B\"\nid = \"b\"\nversion = \"0.1.0\"\ngame = \"g\"\ngame_version = \"1.20.*\"\n\n[variants]\n";
+
+#[test]
+fn required_dlc_line_is_added_to_mod() {
+    let out = with_required_dlc(SMALL, &["Expansion, A".into(), "Expansion B".into()]).unwrap();
+    assert_eq!(
+        out,
+        "# my mod\n[mod]\nname = \"B\"\nid = \"b\"\nversion = \"0.1.0\"\ngame = \"g\"\ngame_version = \"1.20.*\"\n\
+         requires_dlc = [\"Expansion, A\", \"Expansion B\"]\n\n[variants]\n"
+    );
+    // At the end of the file, without a final newline.
+    let bare =
+        "[mod]\nname = \"B\"\nid = \"b\"\nversion = \"0.1.0\"\ngame = \"g\"\ngame_version = \"1\"";
+    let out = with_required_dlc(bare, &["X".into()]).unwrap();
+    assert!(
+        out.ends_with("game_version = \"1\"\nrequires_dlc = [\"X\"]\n"),
+        "{out}"
+    );
+}
+
+#[test]
+fn required_dlc_items_are_appended() {
+    let text = SMALL.replace(
+        "game_version = \"1.20.*\"\n",
+        "game_version = \"1.20.*\"\nrequires_dlc = [\"Expansion A\"] # why\n",
+    );
+    let out = with_required_dlc(&text, &["Expansion A".into(), "Expansion B".into()]).unwrap();
+    assert!(
+        out.contains("requires_dlc = [\"Expansion A\", \"Expansion B\"] # why\n"),
+        "{out}"
+    );
+    let multi = SMALL.replace(
+        "game_version = \"1.20.*\"\n",
+        "game_version = \"1.20.*\"\nrequires_dlc = [\n    \"A\",\n]\n",
+    );
+    let out = with_required_dlc(&multi, &["B".into()]).unwrap();
+    assert!(
+        out.contains("requires_dlc = [\n    \"A\", \"B\"\n]\n"),
+        "{out}"
+    );
+    let empty = SMALL.replace(
+        "game_version = \"1.20.*\"\n",
+        "game_version = \"1.20.*\"\nrequires_dlc = []\n",
+    );
+    let out = with_required_dlc(&empty, &["B".into()]).unwrap();
+    assert!(out.contains("requires_dlc = [\"B\"]\n"), "{out}");
+    // Nothing new: unchanged.
+    assert_eq!(with_required_dlc(&out, &["B".into()]).unwrap(), out);
+}

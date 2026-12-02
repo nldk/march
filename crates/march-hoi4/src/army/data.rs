@@ -313,3 +313,43 @@ pub(crate) fn load(install: &Path, objects: &mut BTreeMap<String, Vec<GameObject
         }
     }
 }
+
+/// The DLC `army` needs as `game` knows them (prop `dlc` of its sub-units,
+/// air-wing and production equipment), sorted, each once — what the
+/// army's E1342 checks would name outside `withDlc`.
+pub fn army_dlc(
+    game: &march_gamepack::GameData,
+    army: &march_gamepack::start::ArmyStart,
+) -> Vec<String> {
+    let dlc_of = |kind: &str, id: &str| -> Option<String> {
+        game.objects
+            .get(kind)?
+            .iter()
+            .find(|o| o.id == id)?
+            .props
+            .get("dlc")
+            .cloned()
+    };
+    let mut out = BTreeSet::new();
+    let mut add = |kind: &str, id: &str| {
+        if let Some(d) = dlc_of(kind, id) {
+            out.extend(
+                d.split(DLC_SEPARATOR)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned),
+            );
+        }
+    };
+    for t in &army.templates {
+        for id in t.regiments.iter().flatten().chain(&t.support) {
+            add("SubUnit", id);
+        }
+    }
+    for w in &army.air_wings {
+        add("EquipmentType", &w.equipment);
+    }
+    for p in &army.production {
+        add("EquipmentType", &p.equipment);
+    }
+    out.into_iter().collect()
+}

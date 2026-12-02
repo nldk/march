@@ -147,12 +147,16 @@ pub fn list_row(
         painter.galley(badge_rect.center() - galley.size() / 2.0, galley, weak(ui));
         right -= w + 6.0;
     }
-    let galley = painter.layout(
+    // One line, cut with "…" when the panel is narrow (the full text on
+    // hover): a wrapped second line would not fit the row's height.
+    let mut job = egui::text::LayoutJob::simple_singleline(
         text.to_owned(),
         egui::FontId::proportional(13.5),
         text_colour,
-        (right - x).max(10.0),
     );
+    job.wrap = egui::text::TextWrapping::truncate_at_width((right - x).max(10.0));
+    let galley = painter.layout_job(job);
+    let elided = galley.elided;
     let clip =
         egui::Rect::from_min_max(egui::pos2(x, rect.top()), egui::pos2(right, rect.bottom()));
     painter.with_clip_rect(clip).galley(
@@ -160,6 +164,9 @@ pub fn list_row(
         galley,
         text_colour,
     );
+    if elided {
+        return response.on_hover_text(text);
+    }
     response
 }
 
@@ -168,4 +175,46 @@ pub fn field_row(ui: &mut Ui, label: &str, value: impl FnOnce(&mut Ui)) {
     ui.label(RichText::new(label).color(weak(ui)));
     value(ui);
     ui.end_row();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
+
+    const LONG: &str = "Decisions in game categories";
+
+    fn rows(width: f32) -> Harness<'static> {
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(width, 80.0))
+            .build_ui(|ui| {
+                list_row(ui, 0.0, false, "*", LONG, Some("0"), false);
+                list_row(ui, 0.0, false, "*", "Next", None, false);
+            });
+        h.run();
+        h
+    }
+
+    /// A row narrower than its text stays one line tall: the text is cut
+    /// with "…" and shown whole on hover.
+    #[test]
+    fn narrow_row_truncates_with_tooltip() {
+        let mut h = rows(170.0);
+        let row = h.get_by_label(LONG).rect();
+        assert_eq!(row.height(), 24.0);
+        assert!(h.get_by_label("Next").rect().top() >= row.bottom());
+        assert_eq!(h.query_all_by_label(LONG).count(), 1);
+        h.get_by_label(LONG).hover();
+        h.run_steps(30);
+        assert!(
+            h.query_all_by_label(LONG).count() >= 2,
+            "the full text in a tooltip"
+        );
+        // Wide enough: no tooltip.
+        let mut h = rows(400.0);
+        h.get_by_label(LONG).hover();
+        h.run_steps(30);
+        assert_eq!(h.query_all_by_label(LONG).count(), 1);
+    }
 }

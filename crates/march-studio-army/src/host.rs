@@ -57,6 +57,59 @@ pub trait ArmyHost {
         let _ = file;
         Vec::new()
     }
+    /// Whether [`ArmyHost::diagnostics`] are for the current texts (and
+    /// project settings). Default: yes.
+    fn findings_current(&self) -> bool {
+        true
+    }
+    /// "Require these DLC": adds `dlcs` to the project's `requires_dlc`
+    /// (mod.toml) and checks again. Default: not possible here.
+    fn require_dlc(&mut self, dlcs: &[String]) {
+        let _ = dlcs;
+        self.error("The project's mod.toml can't be changed from here.".into());
+    }
+    /// "Also keep an army for players without them": MARCH text
+    /// (`army { … }`) of the game's army of `tag` for a player who has
+    /// none of `without` (nor any other DLC that army would need and the
+    /// project doesn't require). Default: none.
+    fn import_army_without(&mut self, tag: &str, without: &[String]) -> Option<String> {
+        let _ = (tag, without);
+        None
+    }
+}
+
+/// The game's army of `tag` for a player without `without`: every DLC the
+/// pack knows except those, and except any further DLC that army needs
+/// beyond `required` (tried again without them, a few times at most).
+/// `None` when the pack can't read armies per DLC.
+pub fn army_without(
+    pack: &dyn march_gamepack::GamePack,
+    install: &Path,
+    game: Option<&GameData>,
+    tag: &str,
+    without: &[String],
+    required: &[String],
+) -> Option<String> {
+    let all = pack
+        .start_data(install)
+        .map(|s| s.dlcs())
+        .unwrap_or_default();
+    let mut owned: Vec<String> = all.into_iter().filter(|d| !without.contains(d)).collect();
+    for _ in 0..4 {
+        let set = DlcSet::all(&owned);
+        let Some(game) = game else { break };
+        let army = pack.army_start_for(install, tag, START, &set)?;
+        let more: Vec<String> = pack
+            .army_dlc(game, &army)
+            .into_iter()
+            .filter(|d| !required.contains(d) && owned.contains(d))
+            .collect();
+        if more.is_empty() {
+            break;
+        }
+        owned.retain(|d| !more.contains(d));
+    }
+    pack.import_army_for(install, tag, START, &DlcSet::all(&owned))
 }
 
 /// Names of places: the loaded map and the game data.
@@ -206,5 +259,40 @@ impl ArmyHost for StudioCtx<'_> {
             .filter(|(p, _)| p == file || self.ws.root().join(p) == file)
             .map(|(_, d)| d.clone())
             .collect()
+    }
+
+    fn findings_current(&self) -> bool {
+        self.ws.check_is_current()
+    }
+
+    fn require_dlc(&mut self, dlcs: &[String]) {
+        match self.ws.require_dlc(dlcs) {
+            Ok(true) => self.toasts.info(format!(
+                "Added {} to requires_dlc in mod.toml. Undo doesn't cover mod.toml: \
+                 remove {} there to go back.",
+                crate::view::and_list(dlcs),
+                if dlcs.len() == 1 { "it" } else { "them" }
+            )),
+            Ok(false) => self
+                .toasts
+                .info("mod.toml already requires these DLC.".to_owned()),
+            Err(e) => self.toasts.error(format!("mod.toml was not changed: {e}")),
+        }
+    }
+
+    fn import_army_without(&mut self, tag: &str, without: &[String]) -> Option<String> {
+        let install = install_of(self)?;
+        let snap = self.ws.latest_check();
+        let game = snap.as_ref().and_then(|s| s.game.clone());
+        let required = self.ws.required_dlc();
+        let pack = self.ws.pack().clone();
+        army_without(
+            pack.as_ref(),
+            &install,
+            game.as_deref(),
+            tag,
+            without,
+            &required,
+        )
     }
 }

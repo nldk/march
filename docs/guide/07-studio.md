@@ -208,8 +208,10 @@ Click **✎ Setup** in the map's toolbar to edit the map:
   editable: owner and controller (a country list, or 🗺 to pick on the
   map), cores and claims as chips (× removes, **+ Add** picks on the map),
   category, manpower, buildings with − and +, resources and victory
-  points. A field your mod changed has a gold dot: hover its name for the
-  game's value, ↺ puts it back. **Reset <state> to game** removes the
+  points. Victory points are listed by their name in the game (*Ghent*;
+  hover for the province id); **+ Add victory point** picks a province of
+  the state on the map, then you set its value. A field your mod changed
+  has a gold dot: hover its name for the game's value, ↺ puts it back. **Reset <state> to game** removes the
   state's setup.
 - Changed states have a small gold ● on the map.
 
@@ -314,9 +316,24 @@ yet, the button writes `setup BEL { army { … } }` at the end of the file.
   (designer, progress, …).
 
 The live check's findings about the army are listed at the top of the
-tab: a template bigger than 5 × 5 (E1340), a division naming an unknown
-template (E1341), or a sub-unit or plane only a DLC unlocks (E1342; add
-the DLC to `requires_dlc`, or put that army in `withDlc "…"`). A finding repeated in several places is shown once, with a count. Paradox
+tab: a template bigger than 5 × 5 (E1340) or a division naming an unknown
+template (E1341). A finding repeated in several places is shown once,
+with a count.
+
+The game's army is the one a player with **every** DLC gets, so after
+**Edit the army** it usually uses units only some DLC unlock (E1342). The
+tab then shows one notice — *This army uses units from No Compromise, No
+Surrender and By Blood Alone.* — with the units counted, and two ways out:
+
+- **Require these DLC** adds them to `requires_dlc` in `mod.toml`: the
+  mod is then for players who own them. `mod.toml` is not part of undo;
+  remove them there to go back.
+- **Also keep an army for players without them** puts the game's army
+  for a player *without* those DLC in your setup's `army { }` (the army
+  for everyone), and moves the imported army, unchanged, into
+  `withDlc "No Compromise, No Surrender" { withDlc "By Blood Alone" {
+  army { … } } }` — players with both get it. One undo step. The tab then
+  edits the army for everyone and says that the other one is in the code. Paradox
 text the game had that has no field (`paradox { … }`) is kept as written
 and shown read-only.
 

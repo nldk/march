@@ -214,6 +214,10 @@ stop with E0906.
   or the army is in `withDlc`. The game's armies import as this text
   without losing anything (all 1.20 countries at 1936 and 1939
   round-trip). Diagnostics E1340–E1344, W1340.
+- A name the game doesn't have where a list also takes the mod's own
+  declarations (`spirits += [RecoveryPlanSpirit]` with the spirit in
+  another file) says where it is declared and how to import it; the
+  language server offers the import as a quick fix.
 - `name text optional` for constructs: a declaration with or without a
   name (`division "1e Infanterie" { … }` and `division { … }`).
 - Lowering hooks get facts about the build (`LoweringInput::build`: the
@@ -446,6 +450,23 @@ stop with E0906.
   `march_studio_map::MapOverlay`.
 - The segmented control (`widgets::segmented`) gives each option an
   accessible name.
+- "Edit the army" no longer leaves the user with a list of E1342s: when
+  the game's all-DLC army needs DLC the project doesn't require, the Army
+  tab shows one notice naming the DLC (units counted) with **Require these
+  DLC** (adds them to `requires_dlc` in `mod.toml`: a minimal text edit,
+  written atomically, re-checked at once; not an undo step, the toast says
+  so) and **Also keep an army for players without them** (the game's army
+  for a player without those DLC becomes the setup's army, the imported
+  one moves into nested `withDlc` sections; one undo step). New additive
+  pack hooks `GamePack::army_start_for` / `import_army_for` (an army per
+  `DlcSet`) and `army_dlc`; `Workspace::require_dlc`.
+- Victory points on the state cards are named as in the game
+  (`VICTORY_POINTS_<id>`: *Ghent*), the id on hover; province chips and
+  the province card use the name too. The editable card has **+ Add
+  victory point** (a province of the state, picked on the map).
+- Hierarchy and other list rows cut text that doesn't fit with "…" (full
+  text on hover) instead of wrapping it over the next row ("Decisions in
+  game categories" in a narrow panel).
 
 ### Showcase
 

@@ -8,7 +8,7 @@
 //! game's value, ↺ puts it back. "Reset … to game" removes the setup.
 
 use super::style::Palette;
-use super::widgets::{LABEL_WIDTH, section};
+use super::widgets::{LABEL_WIDTH, add_button, section};
 use super::world::{
     Header, color_of, country_name, header, no_map_banner, none, number, province_chip, readable,
     state_chip, thousands, used_in_section, value, wrap,
@@ -71,12 +71,11 @@ pub fn card(
         env.pick(PickRequest {
             kind,
             current,
-            constraint: None,
+            constraint: what.constraint(),
             on_pick: Box::new(move |picked| {
-                let Picked::Country(tag) = picked else {
+                let Some(edit) = what.edit(picked) else {
                     return Vec::new();
                 };
-                let edit = what.edit(tag.clone());
                 let w = card_write(&world, &map, &ids, &edit);
                 w.ops(&world.setups, &|p| texts.get(p).cloned(), &|s| {
                     map.state(s).map(|s| s.name.clone())
@@ -126,15 +125,32 @@ enum PickFor {
     Controller,
     Core,
     Claim,
+    /// A new victory point in this state (a province of it).
+    VictoryPoint(StateId),
 }
 
+/// The value a new victory point starts with (the user then sets it).
+const NEW_VICTORY_POINTS: f64 = 1.0;
+
 impl PickFor {
-    fn edit(self, tag: String) -> CardEdit {
+    fn edit(self, picked: &Picked) -> Option<CardEdit> {
+        Some(match (self, picked) {
+            (PickFor::Owner, Picked::Country(tag)) => CardEdit::Owner(Some(tag.clone())),
+            (PickFor::Controller, Picked::Country(tag)) => CardEdit::Controller(Some(tag.clone())),
+            (PickFor::Core, Picked::Country(tag)) => CardEdit::AddCore(tag.clone()),
+            (PickFor::Claim, Picked::Country(tag)) => CardEdit::AddClaim(tag.clone()),
+            (PickFor::VictoryPoint(_), Picked::Province(p)) => {
+                CardEdit::VictoryPoints(*p, NEW_VICTORY_POINTS)
+            }
+            _ => return None,
+        })
+    }
+
+    /// The picker's restriction (only the state's own provinces).
+    fn constraint(self) -> Option<String> {
         match self {
-            PickFor::Owner => CardEdit::Owner(Some(tag)),
-            PickFor::Controller => CardEdit::Controller(Some(tag)),
-            PickFor::Core => CardEdit::AddCore(tag),
-            PickFor::Claim => CardEdit::AddClaim(tag),
+            PickFor::VictoryPoint(state) => Some(format!("state == {state}")),
+            _ => None,
         }
     }
 }
@@ -197,6 +213,18 @@ enum Mark {
 /// A field row: gold dot, name (hover: the game's value), content, and
 /// ↺ when changed; `true` when ↺ was clicked.
 fn setup_row(ui: &mut Ui, label: &str, mark: &Mark, add: impl FnOnce(&mut Ui)) -> bool {
+    setup_row_with(ui, label, None, mark, add)
+}
+
+/// [`setup_row`] whose name shows `tip` on hover (with the game's value
+/// when changed).
+fn setup_row_with(
+    ui: &mut Ui,
+    label: &str,
+    tip: Option<&str>,
+    mark: &Mark,
+    add: impl FnOnce(&mut Ui),
+) -> bool {
     let pal = Palette::of(ui.visuals());
     let mut reset = false;
     ui.horizontal(|ui| {
@@ -219,8 +247,14 @@ fn setup_row(ui: &mut Ui, label: &str, mark: &Mark, add: impl FnOnce(&mut Ui)) -
             Mark::Game => label.to_owned(),
         };
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &name));
-        if let Mark::Changed(game) = mark {
-            resp.on_hover_text(format!("game: {game}"));
+        let hover = match (tip, mark) {
+            (Some(t), Mark::Changed(game)) => Some(format!("{t} · game: {game}")),
+            (None, Mark::Changed(game)) => Some(format!("game: {game}")),
+            (Some(t), Mark::Game) => Some(t.to_owned()),
+            (None, Mark::Game) => None,
+        };
+        if let Some(h) = hover {
+            resp.on_hover_text(h);
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if changed {
@@ -843,35 +877,45 @@ fn one_state(ui: &mut Ui, env: &mut dyn InspectorEnv, cx: &mut Cx<'_>) {
         );
     }
     let vps: Vec<(u32, f64)> = start.victory_points.iter().map(|(p, v)| (*p, *v)).collect();
-    if !vps.is_empty() {
-        section(
-            ui,
-            Id::unique(("world-setup-state", "victory-points")),
-            icon::STAR,
-            "Victory points",
-            Some(vps.len()),
-            true,
-            |ui| {
-                for (p, v) in vps {
-                    let f = Field::VictoryPoints(p);
-                    let m = if ch.changes(&f) {
-                        Mark::Changed(number(
-                            s.game.victory_points.get(&p).copied().unwrap_or(0.0),
-                        ))
-                    } else {
-                        Mark::Game
-                    };
-                    if setup_row(ui, &format!("Province {p}"), &m, |ui| {
-                        if let Some(n) = drag_number(ui, &format!("vp-{id}-{p}"), v, 0.5, false) {
-                            cx.edits.push(CardEdit::VictoryPoints(p, n));
-                        }
-                    }) {
-                        cx.edits.push(CardEdit::Reset(f));
+    section(
+        ui,
+        Id::unique(("world-setup-state", "victory-points")),
+        icon::STAR,
+        "Victory points",
+        Some(vps.len()),
+        true,
+        |ui| {
+            for (p, v) in vps {
+                let f = Field::VictoryPoints(p);
+                let m = if ch.changes(&f) {
+                    Mark::Changed(number(
+                        s.game.victory_points.get(&p).copied().unwrap_or(0.0),
+                    ))
+                } else {
+                    Mark::Game
+                };
+                // The victory point's name (`Ghent`), the id on hover.
+                let (label, tip) = match env.province_name(p) {
+                    Some(name) => (name, Some(format!("Province {p}"))),
+                    None => (format!("Province {p}"), None),
+                };
+                if setup_row_with(ui, &label, tip.as_deref(), &m, |ui| {
+                    if let Some(n) = drag_number(ui, &format!("vp-{id}-{p}"), v, 0.5, false) {
+                        cx.edits.push(CardEdit::VictoryPoints(p, n));
                     }
+                }) {
+                    cx.edits.push(CardEdit::Reset(f));
                 }
-            },
-        );
-    }
+            }
+            if add_button(ui, "Add victory point")
+                .on_hover_text("Pick a province of this state on the map, then set its value")
+                .clicked()
+            {
+                cx.picks
+                    .push((PickKind::Province, None, PickFor::VictoryPoint(id)));
+            }
+        },
+    );
     if let Some(base) = map.state(id) {
         section(
             ui,

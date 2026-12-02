@@ -104,6 +104,9 @@ impl Analysis {
         if d.code == "E0201"
             && let Some(name) = quoted_after(&d.message, "unknown name")
                 .or_else(|| quoted_after(&d.message, "unknown function"))
+                // A game-object list that also takes the mod's own
+                // declarations (`spirits += [Recovery]`).
+                .or_else(|| quoted_after(&d.message, "the game has no"))
         {
             let name = name.to_owned();
             for module in self.modules_exporting(id, &name) {

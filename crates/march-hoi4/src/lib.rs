@@ -354,6 +354,37 @@ impl GamePack for Hoi4Pack {
         army::import::import_army_from_install(install, tag, at)
     }
 
+    fn army_start_for(
+        &self,
+        install: &Path,
+        tag: &str,
+        at: march_gamepack::start::Date,
+        dlc: &march_gamepack::start::DlcSet,
+    ) -> Option<march_gamepack::start::ArmyStart> {
+        let path = army::read::country_file(install, tag)?;
+        let text = game::read_text(&path)?;
+        let nodes = march_pdx::reader::read_script(&text, march_diagnostics::FileId(0)).0;
+        army::read::read_army_start(install, tag, &nodes, at, dlc)
+    }
+
+    fn import_army_for(
+        &self,
+        install: &Path,
+        tag: &str,
+        at: march_gamepack::start::Date,
+        dlc: &march_gamepack::start::DlcSet,
+    ) -> Option<String> {
+        army::import::import_army_for(install, tag, at, dlc)
+    }
+
+    fn army_dlc(
+        &self,
+        game: &march_gamepack::GameData,
+        army: &march_gamepack::start::ArmyStart,
+    ) -> Vec<String> {
+        army::data::army_dlc(game, army)
+    }
+
     fn visuals(&self) -> Option<&dyn march_gamepack::visuals::Visuals> {
         Some(&visuals::Hoi4Visuals)
     }

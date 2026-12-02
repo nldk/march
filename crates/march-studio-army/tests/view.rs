@@ -366,3 +366,112 @@ fn edit_the_army_writes_a_new_setup() {
     assert_eq!(army(&h).data, common::game_army());
     assert!(has(&h, "Your setup owns this army"));
 }
+
+/// E1342 findings in the army as the live check reports them after "Edit
+/// the army": `unit` (in `text`) needs `dlc`, once per occurrence.
+fn dlc_findings(text: &str, found: &[(&str, &str)]) -> Vec<march_diagnostics::Diagnostic> {
+    let mut out = Vec::new();
+    for (unit, dlc) in found {
+        for (at, _) in text.match_indices(unit) {
+            let span = march_diagnostics::Span::new(
+                march_diagnostics::FileId(0),
+                at as u32,
+                (at + unit.len()) as u32,
+            );
+            out.push(march_diagnostics::Diagnostic::error(
+                "E1342",
+                format!("sub-unit `{unit}` needs the DLC \"{dlc}\""),
+                span,
+            ));
+        }
+    }
+    out
+}
+
+#[test]
+fn edit_the_army_offers_dlc_choice() {
+    let mut h = harness(FakeHost::new(KEEPS));
+    h.query_by_label_contains("Edit the army").unwrap().click();
+    h.run_steps(3);
+    let text = h.state().host.text().to_owned();
+    // The import's infantry sits in several places, the cavalry
+    // in one template.
+    h.state_mut().host.diagnostics = dlc_findings(
+        &text,
+        &[
+            ("infantry", "No Compromise, No Surrender"),
+            ("cavalry", "By Blood Alone"),
+        ],
+    );
+    h.run_steps(3);
+    // One notice for every finding, the DLC named once each.
+    assert!(has(
+        &h,
+        "This army uses units from No Compromise, No Surrender and By Blood Alone."
+    ));
+    let n = text.matches("infantry").count();
+    assert!(n > 1);
+    assert!(has(&h, &format!("infantry ×{n}")), "repeats are counted");
+    assert!(
+        h.query_by_label_contains("needs the DLC").is_none(),
+        "no line per unit"
+    );
+    assert!(has(&h, "Require these DLC"));
+    // Also keep an army for players without them: one edit; the imported
+    // army moves into withDlc as it was, the game's army for players
+    // without them takes its place.
+    h.query_by_label_contains("Also keep an army for players without them")
+        .unwrap()
+        .click();
+    h.run_steps(3);
+    assert_eq!(
+        h.state().host.without.as_deref(),
+        Some(
+            &[
+                "No Compromise, No Surrender".to_string(),
+                "By Blood Alone".into()
+            ][..]
+        )
+    );
+    assert_eq!(h.state().host.ops.len(), 2, "import, then one edit");
+    let out = h.state().host.text().to_owned();
+    let army_at = text.find("    army {").unwrap();
+    let own = &text[army_at..text.rfind("    }\n").unwrap() + 6];
+    let nested: String = own
+        .lines()
+        .map(|l| {
+            if l.is_empty() {
+                "\n".to_owned()
+            } else {
+                format!("        {l}\n")
+            }
+        })
+        .collect();
+    let expected = format!(
+        "{}    army {{\n        template Infanterie {{ regiments = [[infantry, infantry]] }}\n        \
+         division \"1e Infanterie\" {{ template = Infanterie; at = Province(6446) }}\n    }}\n    \
+         withDlc \"No Compromise, No Surrender\" {{\n        withDlc \"By Blood Alone\" {{\n{nested}        }}\n    }}\n}}\n",
+        &text[..army_at]
+    );
+    assert_eq!(out, expected);
+    // The tab now edits the army for everyone else, and says so.
+    assert_eq!(army(&h).data.templates.len(), 1);
+    assert!(has(
+        &h,
+        "Players with No Compromise, No Surrender and By Blood Alone start with another army"
+    ));
+}
+
+#[test]
+fn require_dlc_from_the_notice() {
+    let mut host = FakeHost::new(OWNED);
+    host.diagnostics = dlc_findings(OWNED, &[("artillery_brigade", "La Resistance")]);
+    let mut h = harness(host);
+    assert!(has(&h, "This army uses units from La Resistance."));
+    h.query_by_label_contains("Require this DLC")
+        .unwrap()
+        .click();
+    h.run_steps(3);
+    assert_eq!(h.state().host.required, ["La Resistance"]);
+    assert!(h.state().host.ops.is_empty(), "the setup is not touched");
+}

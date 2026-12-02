@@ -87,6 +87,11 @@ impl Toasts {
         self.items.is_empty()
     }
 
+    /// The messages of the toasts not yet expired, oldest first.
+    pub fn messages(&self) -> impl Iterator<Item = &str> {
+        self.items.iter().map(|t| t.message.as_str())
+    }
+
     fn ttl(kind: ToastKind) -> f64 {
         if kind == ToastKind::Error {
             ERROR_TOAST_SECONDS

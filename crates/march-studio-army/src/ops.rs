@@ -168,25 +168,7 @@ pub fn own_army(text: &str, file: &Path, m: &ArmyModel, army: &str) -> Option<Ed
     if m.army.is_some() {
         return None;
     }
-    let indent = format!("{}    ", m.setup.indent);
-    let lines: Vec<&str> = army.trim_matches('\n').lines().collect();
-    let base = lines
-        .iter()
-        .filter(|l| !l.trim().is_empty())
-        .map(|l| l.len() - l.trim_start().len())
-        .min()
-        .unwrap_or(0);
-    let body: Vec<String> = lines
-        .iter()
-        .map(|l| {
-            if l.trim().is_empty() {
-                String::new()
-            } else {
-                format!("{indent}{}", l.get(base..).unwrap_or(l.trim_start()))
-            }
-        })
-        .collect();
-    let block = body.join("\n");
+    let block = reindent(army, &format!("{}    ", m.setup.indent));
     if !m.written {
         // The setup itself, at the end of the file.
         let end = text.len();
@@ -213,6 +195,65 @@ pub fn own_army(text: &str, file: &Path, m: &ArmyModel, army: &str) -> Option<Ed
             format!("\n{block}\n{}", m.setup.indent),
         ))
     }
+}
+
+/// `text`'s lines with their common indentation replaced by `indent`
+/// (blank lines empty; leading and trailing blank lines dropped).
+fn reindent(text: &str, indent: &str) -> String {
+    let lines: Vec<&str> = text.trim_matches('\n').lines().collect();
+    let base = lines
+        .iter()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| l.len() - l.trim_start().len())
+        .min()
+        .unwrap_or(0);
+    lines
+        .iter()
+        .map(|l| {
+            if l.trim().is_empty() {
+                String::new()
+            } else {
+                format!("{indent}{}", l.get(base..).unwrap_or(l.trim_start()))
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// "Also keep an army for players without them": the setup's army (which
+/// needs `dlcs`) moves into `withDlc "A" { withDlc "B" { army { … } } }`
+/// as it is, and `base` (the game's army for a player without them) takes
+/// its place as the army for everyone else. One edit. `None` without an
+/// army or without DLC.
+pub fn keep_army_without(
+    text: &str,
+    file: &Path,
+    m: &ArmyModel,
+    base: &str,
+    dlcs: &[String],
+) -> Option<EditOp> {
+    let b = m.army.as_ref()?;
+    if dlcs.is_empty() {
+        return None;
+    }
+    let ls = line_start(text, b.span.start);
+    let indent = line_indent(text, b.span.start);
+    let own = text.get(ls..b.span.end)?;
+    let mut out = reindent(base, &indent);
+    out.push('\n');
+    let mut open = indent.clone();
+    for d in dlcs {
+        out.push_str(&format!("{open}{} {} {{\n", kw::WITH_DLC, quote(d)));
+        open.push_str("    ");
+    }
+    out.push_str(&reindent(own, &open));
+    out.push('\n');
+    for _ in dlcs {
+        open.truncate(open.len() - 4);
+        out.push_str(&format!("{open}}}\n"));
+    }
+    out.pop();
+    Some(replace(file, ls..b.span.end, out))
 }
 
 /// The entries of the army in source order (kinds: 0 template, 1 division,

@@ -35,6 +35,50 @@ pub struct ArmyView {
     /// The "Name in game" field being typed.
     game_name: Option<(usize, String)>,
     new_line: Option<usize>,
+    /// A DLC notice action was taken: the notice waits for the next check.
+    dlc_acted: bool,
+}
+
+/// What the army's "needs the DLC" findings (E1342) say: the DLC (first
+/// seen first) and the units needing them, counted.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct DlcNeeds {
+    pub dlcs: Vec<String>,
+    pub units: Vec<(String, usize)>,
+}
+
+impl DlcNeeds {
+    pub fn of(diags: &[march_diagnostics::Diagnostic]) -> DlcNeeds {
+        let mut out = DlcNeeds::default();
+        for d in diags.iter().filter(|d| d.code == kw::DLC_FINDING) {
+            let Some(dlc) = d
+                .message
+                .find(kw::DLC_FINDING_MARK)
+                .map(|i| &d.message[i + kw::DLC_FINDING_MARK.len()..])
+                .and_then(|rest| rest.find('"').map(|j| &rest[..j]))
+            else {
+                continue;
+            };
+            if !out.dlcs.iter().any(|x| x == dlc) {
+                out.dlcs.push(dlc.to_owned());
+            }
+            let unit = d.message.split('`').nth(1).unwrap_or_default().to_owned();
+            match out.units.iter_mut().find(|(u, _)| *u == unit) {
+                Some((_, n)) => *n += 1,
+                None => out.units.push((unit, 1)),
+            }
+        }
+        out
+    }
+}
+
+/// `A`, `A and B`, `A, B and C`.
+pub fn and_list(items: &[String]) -> String {
+    match items {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
 }
 
 impl ArmyView {
@@ -48,7 +92,127 @@ impl ArmyView {
             rename: None,
             game_name: None,
             new_line: None,
+            dlc_acted: false,
         }
+    }
+
+    /// "This army uses units from …": one notice for every E1342 in the
+    /// army, with the two ways out (spec §2, one setup for every player).
+    #[allow(clippy::too_many_arguments)]
+    fn dlc_notice(
+        &mut self,
+        ui: &mut Ui,
+        host: &mut dyn ArmyHost,
+        model: &ArmyModel,
+        text: &str,
+        needs: &DlcNeeds,
+        edits: &mut Vec<EditOp>,
+    ) {
+        let theme = Theme::current(ui.ctx());
+        let p = &theme.palette;
+        let one = needs.dlcs.len() == 1;
+        ui.add_space(6.0);
+        egui::Frame::new()
+            .fill(mix(p.bg_surface, p.warning, 0.10))
+            .stroke(Stroke::new(1.0, mix(p.border, p.warning, 0.55)))
+            .corner_radius(theme.radius())
+            .inner_margin(egui::Margin::symmetric(12, 10))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new(icons::PUZZLE_PIECE)
+                            .color(p.warning)
+                            .size(15.0),
+                    );
+                    ui.label(
+                        RichText::new(format!(
+                            "This army uses units from {}.",
+                            and_list(&needs.dlcs)
+                        ))
+                        .strong(),
+                    );
+                    ui.label(
+                        RichText::new(format!(
+                            "Players without {} can't start with it, so the build stops here.",
+                            if one { "that DLC" } else { "them" }
+                        ))
+                        .color(p.text_weak),
+                    );
+                });
+                let units: Vec<String> = needs
+                    .units
+                    .iter()
+                    .map(|(u, n)| {
+                        if *n > 1 {
+                            format!("{u} ×{n}")
+                        } else {
+                            u.clone()
+                        }
+                    })
+                    .collect();
+                ui.label(
+                    RichText::new(units.join(" · "))
+                        .font(theme.code_font())
+                        .color(p.text_faint)
+                        .size(12.0),
+                );
+                ui.add_space(6.0);
+                ui.horizontal_wrapped(|ui| {
+                    let require = if one {
+                        "Require this DLC"
+                    } else {
+                        "Require these DLC"
+                    };
+                    if widgets::primary_button(ui, Some(icons::PACKAGE), require)
+                        .on_hover_text(
+                            "Adds them to requires_dlc in mod.toml: the mod is then only for \
+                             players who own them.",
+                        )
+                        .clicked()
+                    {
+                        host.require_dlc(&needs.dlcs);
+                        self.dlc_acted = true;
+                    }
+                    let keep = "Also keep an army for players without them";
+                    if widgets::secondary_button(ui, Some(icons::USERS), keep)
+                        .on_hover_text(format!(
+                            "This army moves into withDlc {}, and the game's army for a \
+                             player without {} becomes the army for everyone else.",
+                            needs
+                                .dlcs
+                                .iter()
+                                .map(|d| format!("\"{d}\""))
+                                .collect::<Vec<_>>()
+                                .join(" + "),
+                            if one { "it" } else { "them" }
+                        ))
+                        .clicked()
+                    {
+                        match host.import_army_without(&model.setup.name, &needs.dlcs) {
+                            Some(base) => {
+                                match ops::keep_army_without(
+                                    text,
+                                    &self.decl.file,
+                                    model,
+                                    &base,
+                                    &needs.dlcs,
+                                ) {
+                                    Some(op) => {
+                                        edits.push(op);
+                                        self.dlc_acted = true;
+                                    }
+                                    None => host.error("The army could not be split.".into()),
+                                }
+                            }
+                            None => host.error(format!(
+                                "The game's army for a player without {} can't be read.",
+                                and_list(&needs.dlcs)
+                            )),
+                        }
+                    }
+                });
+            });
     }
 
     /// The tab, with any host (the Studio, or a fake in tests).
@@ -120,7 +284,21 @@ impl ArmyView {
                 ),
                 Some(b) => {
                     owned_note(ui, &theme);
-                    checks_ui(ui, &theme, &host.diagnostics(&self.decl.file), b);
+                    dlc_armies_note(ui, &theme, &model.dlc_armies);
+                    let diags = inside(&host.diagnostics(&self.decl.file), b);
+                    if self.dlc_acted && host.findings_current() {
+                        self.dlc_acted = false;
+                    }
+                    let needs = DlcNeeds::of(&diags);
+                    let shown = !needs.dlcs.is_empty() && !self.dlc_acted;
+                    if shown {
+                        self.dlc_notice(ui, host, &model, &text, &needs, &mut edits);
+                    }
+                    let rest: Vec<_> = diags
+                        .into_iter()
+                        .filter(|d| !(shown && d.code == kw::DLC_FINDING))
+                        .collect();
+                    checks_ui(ui, &theme, &rest);
                 }
             }
             ui.add_space(8.0);
@@ -1012,6 +1190,30 @@ fn owned_note(ui: &mut Ui, theme: &Theme) {
     });
 }
 
+/// "Players with X and Y start with another army": the setup's armies in
+/// `withDlc` sections (edited in code).
+fn dlc_armies_note(ui: &mut Ui, theme: &Theme, chains: &[Vec<String>]) {
+    let p = &theme.palette;
+    for chain in chains {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new(icons::PUZZLE_PIECE)
+                    .color(p.accent)
+                    .size(14.0),
+            );
+            ui.label(
+                RichText::new(format!(
+                    "Players with {} start with another army (withDlc in the code); this \
+                     tab edits the army for everyone else.",
+                    and_list(chain)
+                ))
+                .color(p.text_weak)
+                .size(12.5),
+            );
+        });
+    }
+}
+
 fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
     let f = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t).round() as u8;
     Color32::from_rgb(f(a.r(), b.r()), f(a.g(), b.g()), f(a.b(), b.b()))
@@ -1210,25 +1412,32 @@ fn stats_ui(
     });
 }
 
-/// An equipment id as a person reads it.
-/// The live check's findings inside the army (most 6), as rows like the
-/// Inspector's: a template over 5 × 5 (E1340), an unknown template
-/// (E1341), a sub-unit only a DLC unlocks (E1342), …
-fn checks_ui(ui: &mut Ui, theme: &Theme, diags: &[march_diagnostics::Diagnostic], b: &ArmyBlock) {
-    let p = &theme.palette;
-    let inside: Vec<&march_diagnostics::Diagnostic> = diags
+/// The findings whose span is inside the army block.
+fn inside(
+    diags: &[march_diagnostics::Diagnostic],
+    b: &ArmyBlock,
+) -> Vec<march_diagnostics::Diagnostic> {
+    diags
         .iter()
         .filter(|d| {
             let s = &d.primary.span;
             s.start as usize >= b.span.start && s.end as usize <= b.span.end
         })
-        .collect();
+        .cloned()
+        .collect()
+}
+
+/// The live check's findings inside the army (most 6), as rows like the
+/// Inspector's: a template over 5 × 5 (E1340), an unknown template
+/// (E1341), a sub-unit only a DLC unlocks (E1342), …
+fn checks_ui(ui: &mut Ui, theme: &Theme, inside: &[march_diagnostics::Diagnostic]) {
+    let p = &theme.palette;
     if inside.is_empty() {
         return;
     }
     // One row per finding, repeats counted (one DLC unit in four templates).
     let mut rows: Vec<(&march_diagnostics::Diagnostic, usize)> = Vec::new();
-    for d in &inside {
+    for d in inside {
         match rows
             .iter_mut()
             .find(|(r, _)| r.code == d.code && r.message == d.message)

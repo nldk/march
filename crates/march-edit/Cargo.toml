@@ -10,6 +10,7 @@ march-syntax.workspace = true
 march-sema.workspace = true
 march-gamepack.workspace = true
 march-build.workspace = true
+march-project.workspace = true
 march-driver.workspace = true
 notify.workspace = true
 

@@ -22,11 +22,17 @@ pub fn import_army(start: &dyn StartData, country: &[PdxNode], at: Date) -> Opti
 /// [`import_army`] straight from an install: country `tag`'s history file
 /// and OOB files, every DLC of `dlc_metadata`.
 pub fn import_army_from_install(install: &Path, tag: &str, at: Date) -> Option<String> {
+    let all = DlcSet::all(&super::read::known_dlcs(install));
+    import_army_for(install, tag, at, &all)
+}
+
+/// [`import_army_from_install`] for a player who owns exactly the DLC in
+/// `dlc` ("also keep an army for players without them").
+pub fn import_army_for(install: &Path, tag: &str, at: Date, dlc: &DlcSet) -> Option<String> {
     let path = super::read::country_file(install, tag)?;
     let text = crate::game::read_text(&path)?;
     let nodes = march_pdx::reader::read_script(&text, march_diagnostics::FileId(0)).0;
-    let all = DlcSet::all(&super::read::known_dlcs(install));
-    let army = super::read::read_army_start(install, tag, &nodes, at, &all)?;
+    let army = super::read::read_army_start(install, tag, &nodes, at, dlc)?;
     Some(render_army(&army))
 }
 

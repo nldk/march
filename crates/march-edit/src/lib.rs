@@ -581,6 +581,42 @@ impl Workspace {
             .collect();
         self.checker.request(self.generation, texts);
     }
+    /// `[mod] requires_dlc` of the project's `mod.toml` as it is on disk
+    /// (empty when it can't be read).
+    pub fn required_dlc(&self) -> Vec<String> {
+        std::fs::read_to_string(self.root.join(march_build::project::MANIFEST_FILE))
+            .ok()
+            .and_then(|t| march_project::Manifest::parse(&t).ok())
+            .map(|m| m.r#mod.requires_dlc)
+            .unwrap_or_default()
+    }
+
+    /// Adds `dlcs` to `[mod] requires_dlc` in the project's `mod.toml` (a
+    /// minimal text edit, written atomically; `mod.toml` is not a document,
+    /// so this is not an undo step) and checks again. `Ok(false)`: all
+    /// were listed already.
+    pub fn require_dlc(&mut self, dlcs: &[String]) -> Result<bool, EditError> {
+        let path = self.root.join(march_build::project::MANIFEST_FILE);
+        let text = std::fs::read_to_string(&path)
+            .map_err(|e| EditError::Io(format!("{}: {e}", path.display())))?;
+        let new = march_project::manifest::with_required_dlc(&text, dlcs)
+            .map_err(|e| EditError::Invalid(format!("mod.toml: {e}")))?;
+        if new == text {
+            return Ok(false);
+        }
+        disk::write_atomic(&path, &new)
+            .map_err(|e| EditError::Io(format!("{}: {e}", path.display())))?;
+        self.config_changed();
+        Ok(true)
+    }
+
+    /// Something the check reads besides the documents changed (e.g.
+    /// `mod.toml` was written): the current check result goes stale and a
+    /// new check starts at once.
+    pub fn config_changed(&mut self) {
+        self.generation += 1;
+        self.request_check();
+    }
     pub fn latest_check(&self) -> Option<Arc<CheckSnapshot>> {
         self.checker.latest()
     }
