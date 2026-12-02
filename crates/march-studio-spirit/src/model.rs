@@ -48,6 +48,10 @@ pub struct BlockModel {
     /// statement is something else (a loop, an `if`), which the preview
     /// then lists as code.
     pub modifiers: Option<Vec<ModifierEntry>>,
+    /// Per statement: the modifier it is, `None` for other code (a loop,
+    /// an `if`). Lets the side panel show plain lines as rows even when the
+    /// block mixes in code.
+    pub lines: Vec<Option<ModifierEntry>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -170,7 +174,7 @@ fn block_model(stmts: &[march_syntax::ast::Stmt], text: &str) -> BlockModel {
         .iter()
         .map(|s| slice(text, s.span.start, s.span.end).to_owned())
         .collect();
-    let modifiers = stmts
+    let lines: Vec<Option<ModifierEntry>> = stmts
         .iter()
         .map(|s| match &s.kind {
             StmtKind::Assign {
@@ -189,10 +193,12 @@ fn block_model(stmts: &[march_syntax::ast::Stmt], text: &str) -> BlockModel {
             _ => None,
         })
         .collect();
+    let modifiers = lines.iter().cloned().collect();
     BlockModel {
         source,
         statements,
         modifiers,
+        lines,
     }
 }
 
@@ -420,6 +426,13 @@ mod tests {
         let m = SpiritModel::read(text, &path("A")).unwrap();
         assert!(m.modifiers("modifiers").is_empty());
         assert_eq!(m.blocks["modifiers"].statements.len(), 2);
+        // The side panel still gets the plain line.
+        let lines = &m.blocks["modifiers"].lines;
+        assert_eq!(
+            lines[0].as_ref().map(|e| e.name.as_str()),
+            Some("stability")
+        );
+        assert!(lines[1].is_none());
     }
 
     #[test]

@@ -3,7 +3,7 @@
 //! spans in `ReplaceText` always match the document. Modifier edits replace
 //! only the text they touch, so comments and layout in the block survive.
 
-use crate::model::{SpiritModel, quote};
+use crate::model::{ModifierEntry, SpiritModel, quote};
 use march_edit::EditOp;
 
 /// The text of a string field (name, description) was edited. Empty text
@@ -71,7 +71,17 @@ pub fn set_modifier_value(
     index: usize,
     value: &str,
 ) -> Option<EditOp> {
-    let e = m.modifiers(block).get(index)?;
+    set_entry_value(m, m.modifiers(block).get(index)?, value)
+}
+
+/// Like [`set_modifier_value`], for statement `line` of `block` (counting
+/// every statement, code ones too). `None` when that line is not a modifier.
+pub fn set_line_value(m: &SpiritModel, block: &str, line: usize, value: &str) -> Option<EditOp> {
+    let e = m.blocks.get(block)?.lines.get(line)?.as_ref()?;
+    set_entry_value(m, e, value)
+}
+
+fn set_entry_value(m: &SpiritModel, e: &ModifierEntry, value: &str) -> Option<EditOp> {
     let value = value.trim();
     if value.is_empty() || value == e.value {
         return None;
@@ -88,9 +98,18 @@ pub fn set_modifier_value(
 /// when it was the last one). `text` is the document the model was read
 /// from.
 pub fn remove_modifier(m: &SpiritModel, text: &str, block: &str, index: usize) -> Option<EditOp> {
-    let list = m.modifiers(block);
-    let e = list.get(index)?;
-    if list.len() == 1 && m.blocks.get(block).is_some_and(|b| b.statements.len() == 1) {
+    remove_entry(m, text, block, m.modifiers(block).get(index)?)
+}
+
+/// Like [`remove_modifier`], for statement `line` of `block` (counting
+/// every statement, code ones too). `None` when that line is not a modifier.
+pub fn remove_line(m: &SpiritModel, text: &str, block: &str, line: usize) -> Option<EditOp> {
+    let e = m.blocks.get(block)?.lines.get(line)?.as_ref()?;
+    remove_entry(m, text, block, e)
+}
+
+fn remove_entry(m: &SpiritModel, text: &str, block: &str, e: &ModifierEntry) -> Option<EditOp> {
+    if m.blocks.get(block).is_some_and(|b| b.statements.len() == 1) {
         return Some(EditOp::SetBlock {
             decl: m.path.clone(),
             block: block.to_owned(),
@@ -279,6 +298,24 @@ mod tests {
         assert!(!after.contains("stability = -5%"), "{after}");
         let m2 = SpiritModel::read(&after, &spirit_path("WarEconomy")).unwrap();
         assert_eq!(m2.modifiers("modifiers").len(), 2);
+    }
+
+    #[test]
+    fn plain_lines_of_a_block_mixing_in_code_edit_and_remove() {
+        let text = "spirit A {\n    name = \"A\"\n    modifiers {\n        stability = 1%\n        if (atWar) { warSupport = 1% }\n        warSupport = 2%\n    }\n}\n";
+        let m = model(text, "A");
+        // Statement 1 is code: neither op touches it.
+        assert!(set_line_value(&m, "modifiers", 1, "3%").is_none());
+        assert!(remove_line(&m, text, "modifiers", 1).is_none());
+        let after = replace(text, &set_line_value(&m, "modifiers", 2, "3%").unwrap());
+        assert!(after.contains("        warSupport = 3%\n    }"), "{after}");
+        let after = replace(text, &remove_line(&m, text, "modifiers", 0).unwrap());
+        assert!(
+            after.contains(
+                "    modifiers {\n        if (atWar) { warSupport = 1% }\n        warSupport = 2%\n"
+            ),
+            "{after}"
+        );
     }
 
     #[test]

@@ -144,7 +144,14 @@ impl SpiritHost for FakeHost {
         code_box(ui, source);
     }
     fn modifier_menu(&mut self, ui: &mut egui::Ui, _: egui::Id, label: &str) -> Option<String> {
-        let clicked = ui.add(egui::Button::new(label).frame(false)).clicked();
+        // Like the Inspector: "+ Label" is a link, "Label" an add button.
+        let shown = match label.strip_prefix("+ ") {
+            Some(_) => label.to_owned(),
+            None => format!("{}  {label}", march_studio_ui::icons::PLUS),
+        };
+        let r = ui.add(egui::Button::new(shown).frame(false));
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+        let clicked = r.clicked();
         if clicked {
             self.next_modifier.take()
         } else {
