@@ -290,16 +290,59 @@ fn conditional(node: &PdxNode) -> bool {
     !key_is(node, "else")
 }
 
+/// The members of a chain: its `if` / `else_if` / `else` nodes, and the
+/// `else_if` / `else` written inside a member's block (the game's files
+/// write both `if = { … } else = { … }` and `if = { … else = { … } }`,
+/// e.g. 1.20 `history/countries/BEL - Belgium.txt`).
+fn members(chain: &[PdxNode]) -> Vec<&PdxNode> {
+    fn push<'a>(node: &'a PdxNode, out: &mut Vec<&'a PdxNode>) {
+        out.push(node);
+        if let PdxValue::Block(body) = &node.value {
+            for i in orphans(body) {
+                push(&body[i], out);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for node in chain {
+        push(node, &mut out);
+    }
+    out
+}
+
+/// Indices of the `else_if` / `else` blocks of `nodes` that follow no `if`
+/// of the same level: the continuation of the chain whose member holds them.
+fn orphans(nodes: &[PdxNode]) -> Vec<usize> {
+    let ranges = chains(nodes);
+    (0..nodes.len())
+        .filter(|&i| {
+            (is_block(&nodes[i], "else_if") || is_block(&nodes[i], "else"))
+                && !ranges.iter().any(|r| r.contains(&i))
+        })
+        .collect()
+}
+
+/// A member's own content: its body without `limit` and without the
+/// members nested in it ([`members`]).
+fn member_body(body: &[PdxNode]) -> Vec<PdxNode> {
+    let nested = orphans(body);
+    body.iter()
+        .enumerate()
+        .filter(|(i, n)| !is_block(n, "limit") && !nested.contains(i))
+        .map(|(_, n)| n.clone())
+        .collect()
+}
+
 fn chain_any_dlc(chain: &[PdxNode], cond: &dyn CondEval) -> bool {
-    chain
-        .iter()
+    members(chain)
+        .into_iter()
         .filter(|n| conditional(n))
         .any(|n| limit(n).is_some_and(|l| cond.is_dlc_branch(l)))
 }
 
 fn chain_all_dlc(chain: &[PdxNode], cond: &dyn CondEval) -> bool {
-    chain
-        .iter()
+    members(chain)
+        .into_iter()
         .filter(|n| conditional(n))
         .all(|n| limit(n).is_some_and(|l| cond.is_dlc_branch(l)))
 }
@@ -319,8 +362,23 @@ fn visit_scopes(
         }
         for node in &mut nodes[range] {
             if let PdxValue::Block(body) = &mut node.value {
-                visit_scopes(body, cond, f);
+                visit_member(body, cond, f);
             }
+        }
+    }
+}
+
+/// [`visit_scopes`] on a chain member's body and on the members nested in
+/// it ([`members`]).
+fn visit_member(
+    body: &mut Vec<PdxNode>,
+    cond: Option<&dyn CondEval>,
+    f: &mut dyn FnMut(&mut Vec<PdxNode>),
+) {
+    visit_scopes(body, cond, f);
+    for i in orphans(body) {
+        if let PdxValue::Block(inner) = &mut body[i].value {
+            visit_member(inner, cond, f);
         }
     }
 }
@@ -575,20 +633,15 @@ fn resolve(nodes: &[PdxNode], cond: &dyn CondEval, out: &mut Vec<PdxNode>, top: 
             let end = chain_end(nodes, i);
             let chain = &nodes[i..end];
             if chain_all_dlc(chain, cond) {
-                let taken = chain
-                    .iter()
+                let taken = members(chain)
+                    .into_iter()
                     .find(|n| !conditional(n) || limit(n).is_some_and(|l| cond.takes(l)));
                 if let Some(PdxNode {
                     value: PdxValue::Block(body),
                     ..
                 }) = taken
                 {
-                    let body: Vec<PdxNode> = body
-                        .iter()
-                        .filter(|n| !is_block(n, "limit"))
-                        .cloned()
-                        .collect();
-                    resolve(&body, cond, out, false);
+                    resolve(&member_body(body), cond, out, false);
                 }
             } else {
                 out.extend(chain.iter().cloned());

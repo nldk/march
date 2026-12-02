@@ -894,3 +894,88 @@ fn random_ops_keep_every_node_outside_the_touched_key() {
         assert_eq!(strip(&nodes, key), strip(&after, key), "case {case}");
     }
 }
+
+// ------------------------------------------- else written inside the if
+
+/// The game's files also write `else_if` / `else` inside the `if` block
+/// (1.20 `history/countries/BEL - Belgium.txt`: a 5-way `set_oob` chain).
+const NESTED: &str = r#"IF = {
+	limit = { has_dlc = "Arms" has_dlc = "Lead" }
+	set_oob = "A"
+	ELSE_IF = {
+		limit = { has_dlc = "Arms" }
+		set_oob = "B"
+	}
+	ELSE_IF = {
+		limit = { NOT = { has_dlc = "Arms" } }
+		set_oob = "C"
+	}
+}
+if = {
+	limit = { has_dlc = "Ships" }
+	set_air_oob = "D"
+	else = {
+		set_air_oob = "E"
+	}
+}
+1939.1.1 = {
+	if = {
+		limit = { has_dlc = "Arms" }
+		set_oob = "F"
+		else = { set_oob = "G" }
+	}
+}
+"#;
+
+#[test]
+fn nested_else_members_are_reached() {
+    let (text, _) = patched(
+        NESTED,
+        &[
+            PatchOp::Remove {
+                path: path(&["set_oob"]),
+            },
+            PatchOp::Set {
+                path: path(&["set_air_oob"]),
+                value: PdxValue::Str("M".into()),
+            },
+        ],
+    );
+    assert!(!text.contains("set_oob = \"A\""), "{text}");
+    assert!(!text.contains("set_oob = \"B\""), "{text}");
+    assert!(!text.contains("set_oob = \"C\""), "{text}");
+    assert!(!text.contains("\"D\"") && !text.contains("\"E\""), "{text}");
+    assert_eq!(text.matches("set_air_oob = \"M\"").count(), 2, "{text}");
+    assert!(
+        text.contains("set_oob = \"F\""),
+        "date blocks are not scopes: {text}"
+    );
+
+    let mut nodes = read(NESTED);
+    let notes = drop_later_resets(&mut nodes, &path(&["set_oob"]), "1936.1.1");
+    assert_eq!(notes.len(), 2, "{notes:?}");
+}
+
+#[test]
+fn view_takes_nested_else_members() {
+    let nodes = read(NESTED);
+    let oob = |dlc: Dlc, at: &str| -> Vec<String> {
+        view(&nodes, at, &dlc)
+            .iter()
+            .filter(|n| n.key.contains("oob"))
+            .map(|n| write_script(std::slice::from_ref(n)).trim().to_string())
+            .collect()
+    };
+    assert_eq!(
+        oob(Dlc::all(), "1936.1.1"),
+        ["set_oob = \"A\"", "set_air_oob = \"D\""]
+    );
+    assert_eq!(
+        oob(Dlc(vec!["Arms"]), "1936.1.1"),
+        ["set_oob = \"B\"", "set_air_oob = \"E\""]
+    );
+    assert_eq!(
+        oob(Dlc::none(), "1939.1.1"),
+        ["set_oob = \"C\"", "set_air_oob = \"E\"", "set_oob = \"G\""]
+    );
+}

@@ -401,4 +401,30 @@ pub struct LoweringInput {
     pub decl: IrDecl,
     pub loc: Vec<IrLoc>,
     pub mod_id: String,
+    /// Facts about the build beyond the declaration.
+    #[serde(default)]
+    pub build: BuildContext,
+}
+
+/// What a hook may need to know about the build besides its declaration
+/// (contract 2 §6). Empty in tests and tools that lower without a project.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct BuildContext {
+    /// `mod.toml` `requires_dlc`: DLC the mod declares it needs.
+    pub requires_dlc: Vec<String>,
+    /// Game objects that need a DLC (`GameObject` prop `dlc`), keyed
+    /// `<Kind>:<id>` (`SubUnit:armored_car`) → the DLC's name.
+    pub dlc_objects: BTreeMap<String, String>,
+    /// Whether game data was loaded; `false` (degraded mode): what needs a
+    /// DLC is unknown.
+    pub game_data: bool,
+}
+
+impl BuildContext {
+    /// The DLC object `id` of `kind` needs, if any.
+    pub fn dlc_of(&self, kind: &str, id: &str) -> Option<&str> {
+        self.dlc_objects
+            .get(&format!("{kind}:{id}"))
+            .map(String::as_str)
+    }
 }
