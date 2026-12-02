@@ -31,8 +31,53 @@ thread_local! {
     static PARSED: RefCell<Parsed> = const { RefCell::new(Vec::new()) };
 }
 
-/// Construct schemas by keyword.
+/// Construct schemas by keyword ([`schema_key`]).
 pub type Schemas = HashMap<String, ConstructSchema>;
+
+/// The key of a schema in [`Schemas`]: its keyword, or `extend <keyword>`
+/// for a `form extend` schema (`extend technology infantry_weapons1 { … }`),
+/// so it never stands in for the keyword's plain schema.
+pub fn schema_key(s: &ConstructSchema) -> String {
+    match s.form {
+        march_ir::ir::DeclForm::Plain => s.keyword.clone(),
+        march_ir::ir::DeclForm::Extend => format!("extend {}", s.keyword),
+    }
+}
+
+#[cfg(test)]
+mod schema_key_tests {
+    use super::*;
+    use march_ir::construct::{BodyCtx, ForKind, Lowering, NameKind};
+    use march_ir::ir::DeclForm;
+
+    fn schema(form: DeclForm) -> ConstructSchema {
+        ConstructSchema {
+            namespace: "game".into(),
+            keyword: "gadget".into(),
+            form,
+            for_kind: ForKind::None,
+            name: NameKind::Object("Gadget".into()),
+            defines: None,
+            fields: Vec::new(),
+            clauses: Vec::new(),
+            blocks: Vec::new(),
+            body: BodyCtx::Patch,
+            body_map: None,
+            children: Vec::new(),
+            sections: Vec::new(),
+            layout: false,
+            from_field: None,
+            lowering: Lowering::Hook("gadget".into()),
+            span: Span::new(FileId(0), 0, 1),
+        }
+    }
+
+    #[test]
+    fn a_form_extend_schema_has_its_own_key() {
+        assert_eq!(schema_key(&schema(DeclForm::Plain)), "gadget");
+        assert_eq!(schema_key(&schema(DeclForm::Extend)), "extend gadget");
+    }
+}
 
 /// A parsed document: the original text and its canonical form.
 pub struct Doc {

@@ -204,6 +204,7 @@ pub fn test_runner(
     let runner_id = rules.runner_id(mod_id);
     let runner = |run: &str| {
         let mut decl = IrDecl {
+            form: Default::default(),
             construct: rules.runner_hook.clone(),
             generated_id: runner_id.clone(),
             for_target: None,

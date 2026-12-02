@@ -127,6 +127,56 @@ fn completion_inside_event_offers_schema_entries() {
 }
 
 #[test]
+fn completion_after_extend_offers_extendable_constructs_and_types() {
+    let tmp = tempfile::tempdir().unwrap();
+    let uri = uri(&tmp.path().join("a.march"));
+    let mut c = Client::start(HOI4_EXTEND);
+    c.open(
+        &uri,
+        "extend ga\n\nevent E for Country BEL {\n    title = \"x\"\n    \n}\n",
+    );
+    let labels = completion_labels(&mut c, &uri, 0, 9);
+    assert!(labels.iter().any(|l| l == "gadget"), "{labels:?}");
+    assert!(labels.iter().any(|l| l == "Country"), "{labels:?}");
+    assert!(
+        !labels.iter().any(|l| l == "event"),
+        "not extendable: {labels:?}"
+    );
+    assert!(!labels.iter().any(|l| l == "politicalPower"), "{labels:?}");
+    // Elsewhere completion is unchanged.
+    let inside = completion_labels(&mut c, &uri, 4, 4);
+    assert!(inside.iter().any(|l| l == "politicalPower"), "{inside:?}");
+    c.shutdown();
+}
+
+#[test]
+fn hover_on_an_extend_shows_the_form_extend_schema() {
+    use lsp_types::{HoverContents, TextDocumentPositionParams};
+    let tmp = tempfile::tempdir().unwrap();
+    let uri = uri(&tmp.path().join("a.march"));
+    let mut c = Client::start(HOI4_EXTEND);
+    c.open(&uri, "extend gadget infantry_weapons1 { cost = 0.8 }\n");
+    let hover = c
+        .request::<HoverRequest>(HoverParams {
+            text_document_position_params: TextDocumentPositionParams {
+                text_document: text_doc(&uri),
+                position: pos(0, 9),
+            },
+            work_done_progress_params: Default::default(),
+        })
+        .expect("hover");
+    let HoverContents::Markup(m) = hover.contents else {
+        panic!("{hover:?}")
+    };
+    assert!(
+        m.value.contains("extend gadget <Technology>"),
+        "{}",
+        m.value
+    );
+    c.shutdown();
+}
+
+#[test]
 fn completion_after_at_lists_attributes_only() {
     let tmp = tempfile::tempdir().unwrap();
     let uri = uri(&tmp.path().join("a.march"));

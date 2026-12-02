@@ -35,6 +35,8 @@ pub struct ConstructInfo {
     pub name_object: Option<String>,
     /// `section kw: T`: (kw, T).
     pub sections: Vec<(String, String)>,
+    /// `form extend`: the schema of `extend <keyword> <game object>`.
+    pub extend: bool,
 }
 
 impl PackInfo {
@@ -63,8 +65,23 @@ impl PackInfo {
         self.pack.data()
     }
 
+    /// The plain construct of `keyword` (not its `form extend` one).
     pub fn construct(&self, keyword: &str) -> Option<&ConstructInfo> {
-        self.constructs.iter().find(|c| c.keyword == keyword)
+        self.constructs
+            .iter()
+            .find(|c| c.keyword == keyword && !c.extend)
+    }
+
+    /// The `form extend` construct of `keyword`.
+    pub fn extend_construct(&self, keyword: &str) -> Option<&ConstructInfo> {
+        self.constructs
+            .iter()
+            .find(|c| c.keyword == keyword && c.extend)
+    }
+
+    /// Constructs that can be extended (`extend <keyword> <object>`).
+    pub fn extendable(&self) -> impl Iterator<Item = &ConstructInfo> {
+        self.constructs.iter().filter(|c| c.extend)
     }
 
     /// The construct of `keyword` whose `name object` type is
@@ -72,7 +89,9 @@ impl PackInfo {
     pub fn construct_named(&self, keyword: &str, name_type: &str) -> Option<&ConstructInfo> {
         self.constructs
             .iter()
-            .find(|c| c.keyword == keyword && c.name_object.as_deref() == Some(name_type))
+            .find(|c| {
+                c.keyword == keyword && !c.extend && c.name_object.as_deref() == Some(name_type)
+            })
             .or_else(|| self.construct(keyword))
     }
 
@@ -81,7 +100,15 @@ impl PackInfo {
     /// `setup Brabant` → `State`; `setup BEL` → `Country`).
     pub fn construct_of(&self, d: &ast::GenericDecl) -> Option<&ConstructInfo> {
         let kw = d.keyword.text.as_str();
-        let overloaded = self.constructs.iter().filter(|c| c.keyword == kw).count() > 1;
+        if d.extend {
+            return self.extend_construct(kw);
+        }
+        let overloaded = self
+            .constructs
+            .iter()
+            .filter(|c| c.keyword == kw && !c.extend)
+            .count()
+            > 1;
         if !overloaded {
             return self.construct(kw);
         }
@@ -158,6 +185,7 @@ fn construct_info(c: &ast::ConstructDecl, doc: String) -> ConstructInfo {
         defines: None,
         name_object: None,
         sections: Vec::new(),
+        extend: false,
     };
     for e in &c.entries {
         match &e.kind {
@@ -207,6 +235,7 @@ fn construct_info(c: &ast::ConstructDecl, doc: String) -> ConstructInfo {
             SchemaEntryKind::Section { keyword, ty } => {
                 info.sections.push((keyword.text.clone(), type_text(ty)));
             }
+            SchemaEntryKind::FormExtend => info.extend = true,
             SchemaEntryKind::Name(_)
             | SchemaEntryKind::Layout
             | SchemaEntryKind::Lower(_)
@@ -219,7 +248,11 @@ fn construct_info(c: &ast::ConstructDecl, doc: String) -> ConstructInfo {
 impl ConstructInfo {
     /// Markdown summary for hover and completion docs.
     pub fn markdown(&self) -> String {
-        let mut head = format!("construct {}", self.keyword);
+        let mut head = if self.extend {
+            format!("extend {}", self.keyword)
+        } else {
+            format!("construct {}", self.keyword)
+        };
         if let Some(t) = &self.name_object {
             head.push_str(&format!(" <{t}>"));
         }

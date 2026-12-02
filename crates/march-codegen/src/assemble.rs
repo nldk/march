@@ -274,7 +274,7 @@ fn lower_decl(
     warnings: &mut Vec<Diagnostic>,
 ) -> Result<(LoweringOutput, bool), Vec<Diagnostic>> {
     let fail = |msg: String| vec![Diagnostic::error("E1203", msg, decl.span)];
-    let Some(schema) = constructs.resolve(&[pack.id()], &decl.construct) else {
+    let Some(schema) = constructs.resolve_form(&[pack.id()], &decl.construct, decl.form) else {
         return Err(fail(format!("unknown construct `{}`", decl.construct)));
     };
     let hook_name = match &schema.lowering {

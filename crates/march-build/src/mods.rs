@@ -142,6 +142,47 @@ pub fn game_file_layers(install: &Path, variant_mods: &[PathBuf], rel: &Path) ->
     path.is_file().then_some(path)
 }
 
+/// The script files (`.txt`) of game folder `dir` (`common/technologies`)
+/// as the game loads them after the included mods: (path relative to the
+/// game folder with `/` separators, file to read), by file name. A mod's
+/// file replaces the game's (or an earlier mod's) file of the same name; a
+/// mod whose `descriptor.mod` has `replace_path` equal to `dir` hides the
+/// folder's files of the game and the mods before it. Subfolders are not
+/// included.
+pub fn game_folder_layers(
+    install: &Path,
+    variant_mods: &[PathBuf],
+    dir: &str,
+) -> Vec<(String, PathBuf)> {
+    let dir = slashed(Path::new(dir));
+    let mut files: std::collections::BTreeMap<String, PathBuf> = Default::default();
+    let add = |root: &Path, files: &mut std::collections::BTreeMap<String, PathBuf>| {
+        let Ok(entries) = fs::read_dir(root.join(&dir)) else {
+            return;
+        };
+        for e in entries.flatten() {
+            let path = e.path();
+            let script = path
+                .extension()
+                .is_some_and(|x| x.eq_ignore_ascii_case("txt"));
+            if script && path.is_file() {
+                files.insert(e.file_name().to_string_lossy().into_owned(), path);
+            }
+        }
+    };
+    add(install, &mut files);
+    for m in variant_mods {
+        if replace_paths(m).contains(&dir) {
+            files.clear();
+        }
+        add(m, &mut files);
+    }
+    files
+        .into_iter()
+        .map(|(name, path)| (format!("{dir}/{name}"), path))
+        .collect()
+}
+
 /// A relative path with `/` separators and no trailing `/`.
 fn slashed(path: &Path) -> String {
     let text = path.to_string_lossy().replace('\\', "/");

@@ -99,7 +99,7 @@ fn classify(
     project: &HashMap<String, SymKind>,
 ) -> Option<SemanticTokenType> {
     if let Some(pack) = pack
-        && pack.construct(name).is_some()
+        && (pack.construct(name).is_some() || pack.extend_construct(name).is_some())
     {
         return Some(SemanticTokenType::KEYWORD);
     }

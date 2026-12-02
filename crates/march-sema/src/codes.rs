@@ -50,6 +50,10 @@ pub const UNKNOWN_MODIFIER: &str = "E0611";
 pub const DUPLICATE_PATCH: &str = "E0612";
 /// A date literal that is no date (`1936.13.1`).
 pub const BAD_DATE: &str = "E0613";
+/// `extend keyword …` where the keyword has no `form extend` schema.
+pub const NOT_EXTENDABLE: &str = "E0614";
+/// A `form extend` schema without `name object T` or `body: patch`.
+pub const BAD_FORM_EXTEND: &str = "E0615";
 
 pub const BAD_ID_ATTR: &str = "E0704";
 

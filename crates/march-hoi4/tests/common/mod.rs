@@ -64,6 +64,7 @@ pub mod ir {
 
     pub fn decl(construct: &str, id: &str) -> IrDecl {
         IrDecl {
+            form: Default::default(),
             construct: construct.into(),
             generated_id: id.into(),
             for_target: None,

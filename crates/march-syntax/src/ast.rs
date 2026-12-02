@@ -319,6 +319,9 @@ pub enum SchemaEntryKind {
     /// `from target`: the value of field `target` (an enum value named like
     /// a scope type) is the scope type of `from` in the declaration.
     From(Ident),
+    /// `form extend`: the schema of `extend <keyword> <game object> { … }`
+    /// (contract 2 §8).
+    FormExtend,
 }
 
 // ---------------------------------------------------------------------------
@@ -334,6 +337,10 @@ pub struct GenericDecl {
     /// Top-level declarations carry it on their [`Item`].
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub public: bool,
+    /// `extend keyword <game object> { … }` (contract 1 §9.2): a change to
+    /// an object of the game, through the keyword's `form extend` schema.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub extend: bool,
     pub keyword: Ident,
     pub name: Option<DeclName>,
     pub for_clause: Option<ForClause>,

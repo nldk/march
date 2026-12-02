@@ -255,6 +255,11 @@ pub enum IrModifier {
 pub struct IrDecl {
     /// Construct keyword, e.g. the pack's `focus`.
     pub construct: String,
+    /// A new object (`technology X { … }`) or a change to one of the
+    /// game's (`extend technology infantry_weapons1 { … }`); one hook
+    /// lowers both forms of a keyword.
+    #[serde(default, skip_serializing_if = "DeclForm::is_plain")]
+    pub form: DeclForm,
     /// Final generated ID (`<mod_id>__Name` or `<mod_id>.<n>`).
     pub generated_id: String,
     /// The `for` target/scope, when the construct has one.
@@ -269,6 +274,24 @@ pub struct IrDecl {
     /// `@layout(...)` arguments, when the construct enables layout.
     pub layout: Option<LayoutHint>,
     pub span: Span,
+}
+
+/// Which form of a construct a declaration (or a schema) is: contract 1
+/// §9.2, "`extend` of a construct".
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum DeclForm {
+    /// `keyword Name { … }`: a new object.
+    #[default]
+    Plain,
+    /// `extend keyword <game object> { … }`: changes to an object of the
+    /// game (a `form extend` schema: `name object T`, `body: patch`).
+    Extend,
+}
+
+impl DeclForm {
+    pub fn is_plain(&self) -> bool {
+        *self == DeclForm::Plain
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -357,10 +380,12 @@ pub struct LoweringOutput {
 }
 
 /// Changes to one of the game's own files (contract 2 §8.1, "Patching a
-/// game file"). The build finds the file with the pack's `StartData`
-/// ([`PatchTarget`]), as it stands after the variant's mods, applies
-/// [`FilePatch::steps`] in order with `march_pdx::patch` and writes the
-/// whole file under its own path.
+/// game file"). The build finds the file ([`PatchTarget`]: with the pack's
+/// `StartData`, by key in a game folder, or by path), as it stands after
+/// the variant's mods, applies [`FilePatch::steps`] in order with
+/// `march_pdx::patch` and writes the whole file under its own path. All
+/// patches that resolve to one file are applied, in declaration order, to
+/// one parse of it, and the file is written once.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FilePatch {
     pub target: PatchTarget,
@@ -376,6 +401,16 @@ pub enum PatchTarget {
     Country(String),
     /// The file holding a state's setup (`StartData::state_file`).
     State(u32),
+    /// The file in game folder `dir` (`common/technologies`) whose top
+    /// level holds the block at `path` (`["technologies",
+    /// "infantry_weapons1"]`): the folder's files as they stand after the
+    /// variant's mods, in the game's load order (by file name), the first
+    /// that has it.
+    Holder { dir: String, path: Vec<String> },
+    /// An exact file, relative to the game folder
+    /// (`common/ideologies/00_ideologies.txt`), as it stands after the
+    /// variant's mods.
+    File(String),
 }
 
 /// One change. `within` is the path of the block whose contents `op`

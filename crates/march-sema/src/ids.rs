@@ -181,7 +181,7 @@ impl<'a> Checker<'a> {
         if !self.attrs_active(cx, attrs) {
             return;
         }
-        let Some(info) = self.resolve_construct(&g.keyword.text) else {
+        let Some(info) = self.resolve_decl_construct(g) else {
             return;
         };
         // `pub focus X` inside a tree: public even when the tree is not.

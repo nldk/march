@@ -1216,6 +1216,27 @@ option "Lift the ban" when (rexBanned) {   // check_variable = { m__rexBanned > 
 }
 ```
 
+### Changing the game's own objects: `extend <construct>`
+
+`extend` followed by a construct keyword and the name of one of the
+game's objects changes that object instead of declaring a new one:
+
+```march
+extend technology infantry_weapons1 {
+    cost = 0.8                       // replaces the game's value
+    enables += [infantry_equipment_0]  // list fields take += and -=
+}
+```
+
+The game object goes by its game name. MARCH finds the game file that
+defines it (after the build variant's `[mods]`), applies the changes and
+writes the whole file under its own name; everything you don't mention
+stays as the game has it, and several changes to objects of one file end
+up in that one file. Only constructs the game pack marks as extendable
+take `extend` (E0614 lists them); one `extend` per object (E0612). The
+editor completes them after `extend`. `extend Country { … }` — a type
+followed by `{` — is still the type extension above.
+
 ## Compile-time code
 
 ### `const`

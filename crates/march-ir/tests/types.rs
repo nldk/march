@@ -37,6 +37,7 @@ fn type_display() {
 
 fn schema(namespace: &str, keyword: &str) -> ConstructSchema {
     ConstructSchema {
+        form: Default::default(),
         namespace: namespace.into(),
         keyword: keyword.into(),
         for_kind: ForKind::None,
@@ -77,6 +78,40 @@ fn registry_resolve() {
         reg.resolve(&["other", "game"], "widget").unwrap().namespace,
         "other"
     );
+}
+
+#[test]
+fn registry_keeps_a_plain_and_a_form_extend_schema_apart() {
+    use march_ir::ir::DeclForm;
+    let mut reg = ConstructRegistry::default();
+    let mut ext = schema("game", "widget");
+    ext.form = DeclForm::Extend;
+    ext.name = NameKind::Object("Technology".into());
+    ext.lowering = Lowering::Hook("widget_extend".into());
+    // Declared before the plain one: lookups by keyword still find the plain.
+    reg.register(ext.clone()).unwrap();
+    reg.register(schema("game", "widget")).unwrap();
+    assert_eq!(
+        reg.resolve(&["game"], "widget").unwrap().form,
+        DeclForm::Plain
+    );
+    assert_eq!(reg.iter().next().unwrap().form, DeclForm::Plain);
+    let found = reg.resolve_extend(&["game"], "widget").unwrap();
+    assert_eq!(found.lowering, Lowering::Hook("widget_extend".into()));
+    assert_eq!(
+        reg.resolve_form(&["game"], "widget", DeclForm::Extend)
+            .unwrap()
+            .form,
+        DeclForm::Extend
+    );
+    // A second `form extend` of the keyword is a duplicate.
+    assert_eq!(reg.register(ext).unwrap_err().code, "E0801");
+    // A keyword with only a `form extend` schema has no plain one.
+    let mut only = schema("game", "gizmo");
+    only.form = DeclForm::Extend;
+    reg.register(only).unwrap();
+    assert!(reg.resolve(&["game"], "gizmo").is_none());
+    assert!(reg.resolve_extend(&["game"], "gizmo").is_some());
 }
 
 #[test]

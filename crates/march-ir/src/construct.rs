@@ -1,6 +1,7 @@
 //! Construct schemas: what a generic declaration keyword means. Declared in
 //! game pack MARCH code (`construct …`), registered here by namespace.
 
+use crate::ir::DeclForm;
 use crate::types::Type;
 use march_diagnostics::{Diagnostic, Span};
 use serde::{Deserialize, Serialize};
@@ -129,6 +130,11 @@ pub struct ConstructSchema {
     /// Game pack id in v1 (spec §15: future library namespaces).
     pub namespace: String,
     pub keyword: String,
+    /// `form extend`: the schema of `extend <keyword> <game object> { … }`
+    /// (needs `name object T` and `body: patch`). A keyword has at most one
+    /// schema of each form besides `name object` overloads.
+    #[serde(default, skip_serializing_if = "DeclForm::is_plain")]
+    pub form: DeclForm,
     pub for_kind: ForKind,
     pub name: NameKind,
     /// Reference kind this construct defines (`Focus`), usable as a type.
@@ -167,7 +173,10 @@ impl ConstructSchema {
 /// Construct keywords by `(namespace, keyword)`. One keyword may have
 /// several schemas when each is `name object T` with a different `T`
 /// (`setup BEL` and `setup State(6)`): a declaration takes the one whose
-/// `T` is the type of its name.
+/// `T` is the type of its name. A keyword may also have one `form extend`
+/// schema besides its plain one(s) (`technology X { … }` and `extend
+/// technology infantry_weapons1 { … }`); lookups other than
+/// [`ConstructRegistry::resolve_extend`] see only plain schemas.
 #[derive(Debug, Default)]
 pub struct ConstructRegistry {
     schemas: HashMap<(String, String), Vec<ConstructSchema>>,
@@ -178,9 +187,10 @@ impl ConstructRegistry {
         let key = (schema.namespace.clone(), schema.keyword.clone());
         let existing = self.schemas.entry(key.clone()).or_default();
         let clash = existing.iter().find(|e| {
-            !(e.name_object().is_some()
-                && schema.name_object().is_some()
-                && e.name_object() != schema.name_object())
+            e.form == schema.form
+                && !(e.name_object().is_some()
+                    && schema.name_object().is_some()
+                    && e.name_object() != schema.name_object())
         });
         if let Some(first) = clash {
             return Err(Diagnostic::error(
@@ -191,15 +201,24 @@ impl ConstructRegistry {
             .with_label(first.span, "first declared here")
             .with_help(
                 "one keyword has several constructs only when each is \
-                 `name object T` with a different `T`",
+                 `name object T` with a different `T`, or one is `form extend`",
             ));
         }
-        existing.push(schema);
+        // Plain schemas first, so a lookup of the keyword finds one.
+        let at = match schema.form {
+            DeclForm::Plain => existing
+                .iter()
+                .position(|e| e.form != DeclForm::Plain)
+                .unwrap_or(existing.len()),
+            DeclForm::Extend => existing.len(),
+        };
+        existing.insert(at, schema);
         Ok(())
     }
 
     /// All schemas, ordered by (namespace, keyword); an overloaded
-    /// keyword's schemas in declaration order.
+    /// keyword's schemas in declaration order, a `form extend` schema
+    /// after its keyword's plain ones.
     pub fn iter(&self) -> impl Iterator<Item = &ConstructSchema> {
         let mut all: Vec<_> = self.schemas.iter().collect();
         all.sort_by(|a, b| a.0.cmp(b.0));
@@ -207,13 +226,39 @@ impl ConstructRegistry {
     }
 
     /// Looks the keyword up in each namespace of the search path, in order
-    /// (an overloaded keyword: its first schema).
+    /// (an overloaded keyword: its first schema; plain schemas only).
     pub fn resolve(&self, namespace_path: &[&str], keyword: &str) -> Option<&ConstructSchema> {
         namespace_path.iter().find_map(|ns| {
             self.schemas
                 .get(&(ns.to_string(), keyword.to_string()))
-                .and_then(|v| v.first())
+                .and_then(|v| v.iter().find(|s| s.form == DeclForm::Plain))
         })
+    }
+
+    /// The `form extend` schema of `keyword` (`extend keyword <object>`).
+    pub fn resolve_extend(
+        &self,
+        namespace_path: &[&str],
+        keyword: &str,
+    ) -> Option<&ConstructSchema> {
+        namespace_path.iter().find_map(|ns| {
+            self.schemas
+                .get(&(ns.to_string(), keyword.to_string()))
+                .and_then(|v| v.iter().find(|s| s.form == DeclForm::Extend))
+        })
+    }
+
+    /// The schema a declaration of `form` uses.
+    pub fn resolve_form(
+        &self,
+        namespace_path: &[&str],
+        keyword: &str,
+        form: DeclForm,
+    ) -> Option<&ConstructSchema> {
+        match form {
+            DeclForm::Plain => self.resolve(namespace_path, keyword),
+            DeclForm::Extend => self.resolve_extend(namespace_path, keyword),
+        }
     }
 
     /// The schema of `keyword` whose `name object` type is `name_type`,
@@ -226,9 +271,11 @@ impl ConstructRegistry {
     ) -> Option<&ConstructSchema> {
         namespace_path.iter().find_map(|ns| {
             let all = self.schemas.get(&(ns.to_string(), keyword.to_string()))?;
-            all.iter()
+            let mut plain = all.iter().filter(|s| s.form == DeclForm::Plain);
+            plain
+                .clone()
                 .find(|s| s.name_object() == Some(name_type))
-                .or_else(|| all.first())
+                .or_else(|| plain.next())
         })
     }
 }

@@ -11,6 +11,7 @@ mod common;
 
 fn schema(keyword: &str, hook: &str) -> ConstructSchema {
     ConstructSchema {
+        form: Default::default(),
         namespace: "hoi4".into(),
         keyword: keyword.into(),
         for_kind: ForKind::AnyScope,

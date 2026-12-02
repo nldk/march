@@ -13,6 +13,9 @@ pub struct Word {
     pub text: String,
     /// Written directly after `@`.
     pub attribute: bool,
+    /// Written after `extend` (`extend technology …`): a construct keyword
+    /// here means its `form extend` schema.
+    pub after_extend: bool,
 }
 
 /// The identifier/keyword token containing `offset` (or ending at it).
@@ -31,11 +34,17 @@ pub fn word_at(text: &str, offset: u32) -> Option<Word> {
     };
     let attribute =
         i > 0 && tokens[i - 1].kind == TokenKind::At && tokens[i - 1].span.end == t.span.start;
+    let after_extend = tokens[..i]
+        .iter()
+        .rev()
+        .find(|t| !t.kind.is_trivia())
+        .is_some_and(|t| matches!(&t.kind, TokenKind::Kw(k) if k.as_str() == "extend"));
     Some(Word {
         start: t.span.start,
         end: t.span.end,
         text,
         attribute,
+        after_extend,
     })
 }
 
@@ -47,6 +56,11 @@ pub fn describe(word: &Word, pack: Option<&PackInfo>) -> Option<String> {
     }
     let pack = pack?;
     let name = word.text.as_str();
+    if word.after_extend
+        && let Some(c) = pack.extend_construct(name)
+    {
+        return Some(c.markdown());
+    }
     if let Some(c) = pack.construct(name) {
         return Some(c.markdown());
     }

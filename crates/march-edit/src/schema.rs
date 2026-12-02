@@ -29,7 +29,7 @@ impl Schema {
     }
 }
 
-/// Construct keyword → schema.
+/// Construct keyword → schema (a `form extend` schema: `extend <keyword>`).
 pub(crate) fn load(pack: &dyn GamePack) -> HashMap<String, Schema> {
     let (lib, _) = march_sema::load_pack_lib(pack, FileId(u32::MAX / 2));
     let mut out = HashMap::new();
@@ -58,9 +58,19 @@ pub(crate) fn load(pack: &dyn GamePack) -> HashMap<String, Schema> {
                     _ => {}
                 }
             }
+            // A `form extend` schema has its own key, `extend <keyword>`.
+            let key = if c
+                .entries
+                .iter()
+                .any(|e| matches!(e.kind, SchemaEntryKind::FormExtend))
+            {
+                format!("extend {}", c.keyword.text)
+            } else {
+                c.keyword.text.clone()
+            };
             // An overloaded keyword (`setup BEL` / `setup State(6)`): the
             // entries of every schema.
-            match out.get_mut(&c.keyword.text) {
+            match out.get_mut(&key) {
                 Some(prev) => {
                     let prev: &mut Schema = prev;
                     prev.fields.extend(s.fields);
@@ -68,7 +78,7 @@ pub(crate) fn load(pack: &dyn GamePack) -> HashMap<String, Schema> {
                     prev.clauses.extend(s.clauses);
                 }
                 None => {
-                    out.insert(c.keyword.text.clone(), s);
+                    out.insert(key, s);
                 }
             }
         }

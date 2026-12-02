@@ -359,6 +359,7 @@ pub fn new_focus(
     }
     let id = format!("{}{name}", model.id_prefix());
     model.ir.children.push(IrDecl {
+        form: Default::default(),
         construct: keyword.clone(),
         generated_id: id.clone(),
         for_target: None,
