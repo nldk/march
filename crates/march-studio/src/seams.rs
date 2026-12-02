@@ -198,6 +198,11 @@ impl Views {
         self.characters.get(character)
     }
 
+    /// The country setup editor of an open tab.
+    pub fn setup_view(&self, setup: &DeclPath) -> Option<&march_studio_setup::CountrySetupView> {
+        self.setups.get(setup)
+    }
+
     /// Drops the view state of a closed tab (a failed view gets another
     /// try when reopened).
     pub fn forget(&mut self, decl: &DeclPath) {
