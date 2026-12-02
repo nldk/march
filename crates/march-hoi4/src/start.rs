@@ -191,6 +191,20 @@ impl StartData for Hoi4Start {
         read_state(nodes, at, dlc)
     }
 
+    /// With the starting army of the OOB files the country file names
+    /// (`crate::army::read_army_start`).
+    fn read_country_start(
+        &self,
+        tag: &str,
+        nodes: &[PdxNode],
+        at: Date,
+        dlc: &DlcSet,
+    ) -> CountryStart {
+        let mut c = read_country(nodes, at, dlc);
+        c.army = crate::army::read_army_start(&self.install, tag, nodes, at, dlc);
+        c
+    }
+
     fn conditions<'a>(&'a self, dlc: Option<&'a DlcSet>) -> Box<dyn CondEval + 'a> {
         Box::new(Hoi4Cond { dlc })
     }

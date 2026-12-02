@@ -244,6 +244,8 @@ pub struct TemplateStart {
     /// Support company ids (at most 5).
     pub support: Vec<String>,
     pub names_group: Option<String>,
+    /// Other entries of `division_template` as Paradox text (`priority = 2`).
+    pub verbatim: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -257,6 +259,9 @@ pub struct DivisionStart {
     pub experience: Option<f64>,
     pub equipment: Option<f64>,
     pub manpower: Option<f64>,
+    /// Other entries of `division` as Paradox text
+    /// (`force_equipment_variants = { … }`).
+    pub verbatim: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -266,13 +271,35 @@ pub struct AirWingStart {
     pub equipment: String,
     pub amount: u32,
     pub name: Option<String>,
+    /// The country that designed the planes (`creator`), if given.
+    pub creator: Option<String>,
+    /// The creator's design (`version_name`), if given.
+    pub design: Option<String>,
+    /// `owner`, when not the country itself.
+    pub owner: Option<String>,
+    /// The body of `ace = { … }` after the wing, as Paradox text.
+    pub ace: Option<String>,
+    /// Other entries of the wing's block as Paradox text.
+    pub verbatim: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ProductionStart {
     pub equipment: String,
     pub factories: u32,
+    /// The design (`version_name`).
     pub variant: Option<String>,
+    /// Share of the first unit already built (`progress`), 0.0–1.0.
+    pub progress: Option<f64>,
+    pub efficiency: Option<u32>,
+    /// `creator`, when not the country itself.
+    pub creator: Option<String>,
+    /// Military industrial organisation (`industrial_manufacturer = mio:<id>`).
+    pub manufacturer: Option<String>,
+    pub amount: Option<u32>,
+    pub name: Option<String>,
+    /// Other entries of `add_equipment_production` as Paradox text.
+    pub verbatim: Vec<String>,
 }
 
 /// What a game pack can read about the start of a game. A pack implements it
@@ -294,6 +321,19 @@ pub trait StartData: Send + Sync {
     fn read_country(&self, nodes: &[PdxNode], at: Date, dlc: &DlcSet) -> CountryStart;
     /// A state's setup at `at` for a player with `dlc`.
     fn read_state(&self, nodes: &[PdxNode], at: Date, dlc: &DlcSet) -> StateStart;
+    /// [`StartData::read_country`] of country `tag`, with what lives in
+    /// other files filled in too (its starting army). Default: the same as
+    /// `read_country`.
+    fn read_country_start(
+        &self,
+        tag: &str,
+        nodes: &[PdxNode],
+        at: Date,
+        dlc: &DlcSet,
+    ) -> CountryStart {
+        let _ = tag;
+        self.read_country(nodes, at, dlc)
+    }
     /// The game's conditions for [`march_pdx::patch::apply`] / `view`: which
     /// `if` limits are DLC branches and, with `dlc`, whether that player
     /// takes one. Default: no condition is a DLC branch.

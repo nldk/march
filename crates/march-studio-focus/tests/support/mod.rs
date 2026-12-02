@@ -162,6 +162,7 @@ pub fn hook_positions(
             decl: tree.clone(),
             loc,
             mod_id: "m".into(),
+            build: Default::default(),
         })
         .unwrap();
     let mut pos = HashMap::new();

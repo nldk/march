@@ -2350,6 +2350,7 @@ version = "0.1.0"
 dependencies = [
  "image",
  "march-assets",
+ "march-build",
  "march-codegen",
  "march-diagnostics",
  "march-gamepack",

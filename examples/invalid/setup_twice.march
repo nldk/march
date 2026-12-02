@@ -1,0 +1,8 @@
+// expect: E0612 a second setup of the same country
+setup BEL {
+    stability = 50%
+}
+
+setup BEL {
+    warSupport = 10%
+}

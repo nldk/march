@@ -262,6 +262,7 @@ fn lower(decl: &IrDecl) -> march_ir::LoweringOutput {
         decl: decl.clone(),
         loc: LAST_LOC.with(|l| l.borrow().clone()),
         mod_id: "m".into(),
+        build: Default::default(),
     };
     common::lower("setup", &input).expect("lowers")
 }
@@ -397,6 +398,7 @@ fn state_only_fields_cannot_be_dated() {
         decl: decls[0].clone(),
         loc: Vec::new(),
         mod_id: "m".into(),
+        build: Default::default(),
     };
     let errs = common::lower("setup", &input).unwrap_err();
     assert_eq!(errs[0].code, "E1322");

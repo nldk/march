@@ -228,6 +228,7 @@ pub fn test_runner(
             decl,
             loc: Vec::new(),
             mod_id: mod_id.clone(),
+            build: Default::default(),
         })
     };
     // The run ID fingerprints the tests and the runner written without it.

@@ -11,11 +11,12 @@
 use crate::build::CheckEnv;
 use crate::codes;
 use crate::mods::game_file_layers;
+use march_diagnostics::Span;
 use march_diagnostics::{Diagnostic, FileId};
 use march_gamepack::GamePack;
 use march_gamepack::start::{Date, DlcSet, StartData};
 use march_ir::ir::{FilePatch, PatchTarget};
-use march_pdx::patch::{PatchOp, apply, drop_later_resets};
+use march_pdx::patch::{CondEval, PatchNote, PatchOp, apply, drop_later_resets};
 use march_pdx::{PdxNode, PdxValue, write_script};
 use std::path::{Path, PathBuf};
 
@@ -129,6 +130,31 @@ fn subtree<'a>(nodes: &'a mut Vec<PdxNode>, within: &[String]) -> &'a mut Vec<Pd
     }
 }
 
+/// Applies `patch`'s steps to a parsed game file, as the build does: each
+/// step's op on the block at its `within` (created when missing), then
+/// `drop_later_resets` of its `carry` paths from its `carry_from` (the
+/// start when `None`). Returns the notes of `RemoveItem` ops that removed
+/// nothing, with the step's span.
+pub fn apply_file_patch(
+    nodes: &mut Vec<PdxNode>,
+    patch: &FilePatch,
+    cond: &dyn CondEval,
+) -> Vec<(Span, PatchNote)> {
+    let mut out = Vec::new();
+    for step in &patch.steps {
+        let scope = subtree(nodes, &step.within);
+        let notes = apply(scope, std::slice::from_ref(&step.op), cond);
+        if matches!(step.op, PatchOp::RemoveItem { .. }) {
+            out.extend(notes.into_iter().map(|n| (step.span, n)));
+        }
+        let from = step.carry_from.as_deref().unwrap_or("1.1.1");
+        for c in &step.carry {
+            drop_later_resets(scope, c, from);
+        }
+    }
+    out
+}
+
 fn patch_one(
     p: &FilePatch,
     start: &dyn StartData,
@@ -173,22 +199,12 @@ fn patch_one(
     let (mut nodes, _) = march_pdx::reader::read_script_verbatim(&text, FileId(0));
     let before = nodes.clone();
     let cond = start.conditions(None);
-    for step in &p.steps {
-        let scope = subtree(&mut nodes, &step.within);
-        let notes = apply(scope, std::slice::from_ref(&step.op), &*cond);
-        if matches!(step.op, PatchOp::RemoveItem { .. }) {
-            for n in notes {
-                diags.push(Diagnostic::warning(
-                    codes::SETUP_REMOVES_NOTHING,
-                    format!("{} (`{shown}`), so `-=` changes nothing", n.message),
-                    step.span,
-                ));
-            }
-        }
-        let from = step.carry_from.as_deref().unwrap_or("1.1.1");
-        for c in &step.carry {
-            drop_later_resets(scope, c, from);
-        }
+    for (span, n) in apply_file_patch(&mut nodes, p, &*cond) {
+        diags.push(Diagnostic::warning(
+            codes::SETUP_REMOVES_NOTHING,
+            format!("{} (`{shown}`), so `-=` changes nothing", n.message),
+            span,
+        ));
     }
     if let PatchTarget::State(id) = &p.target {
         owner_core_warning(*id, start, &before, &nodes, p, diags);

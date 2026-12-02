@@ -1,0 +1,31 @@
+// Starting positions: changes on top of the game's own history files.
+spirit WarEconomy for BEL {
+    name = "War Economy"
+}
+
+setup BEL {
+    capital = State(6)
+    stability = 65%
+    warSupport = 15%
+    politics {
+        ruling = democratic
+        lastElection = 1932.11.27
+        popularity { democratic = 60%; fascism = 15%; communism = 5%; neutrality = 20% }
+    }
+    spirits += [WarEconomy]
+    research += [infantry_weapons1]
+    diplomacy {
+        guarantee += [NED, LUX]
+        opinion { NED += 20 }
+    }
+    at 1939.1.1 { stability = 55% }
+    withDlc "By Blood Alone" { research += [iw_small_airframe] }
+}
+
+setup State(6) {
+    owner = BEL
+    cores += [NED]
+    buildings { infrastructure = 4 }
+    provinceBuildings Province(6446) { naval_base = 3 }
+    victoryPoints { Province(6446) = 10 }
+}

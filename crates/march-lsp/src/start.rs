@@ -177,7 +177,9 @@ fn game_value(
         .unwrap_or(Date(1, 1, 1));
     let dlc = DlcSet::all(&start.dlcs());
     let value = match target {
-        Target::Tag(_) => start.read_country(&nodes, date, &dlc).value_text(field),
+        Target::Tag(t) => start
+            .read_country_start(t, &nodes, date, &dlc)
+            .value_text(field),
         Target::Numbered(_) => start.read_state(&nodes, date, &dlc).value_text(field),
     };
     let shown = rel.to_string_lossy().replace('\\', "/");

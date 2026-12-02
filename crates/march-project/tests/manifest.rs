@@ -54,15 +54,6 @@ fn manifest_defaults() {
 }
 
 #[test]
-fn manifest_requires_dlc() {
-    let m = Manifest::parse(
-        "[mod]\nname = \"X\"\nid = \"x\"\nversion = \"1.0.0\"\ngame = \"g\"\ngame_version = \"1.*\"\nrequires_dlc = [\"By Blood Alone\", \"No Step Back\"]\n",
-    )
-    .unwrap();
-    assert_eq!(m.r#mod.requires_dlc, vec!["By Blood Alone", "No Step Back"]);
-}
-
-#[test]
 fn manifest_localisation_languages() {
     let m = Manifest::parse(
         "[mod]\nname = \"X\"\nid = \"x\"\nversion = \"1.0.0\"\ngame = \"g\"\ngame_version = \"1.*\"\n\n[localisation]\nlanguages = [\"french\", \"german\"]\n",
@@ -134,4 +125,17 @@ fn mods_load_order_is_not_a_key() {
     )
     .unwrap_err();
     assert!(e.to_string().contains("load"), "{e}");
+}
+
+#[test]
+fn requires_dlc_reads() {
+    let base = "[mod]\nname = \"X\"\nid = \"x\"\nversion = \"1.0.0\"\ngame = \"g\"\ngame_version = \"1.*\"\n";
+    let m = Manifest::parse(base).unwrap();
+    assert!(m.r#mod.requires_dlc.is_empty());
+    assert!(
+        !toml::to_string(&m).unwrap().contains("requires_dlc"),
+        "an empty list is not written"
+    );
+    let m = Manifest::parse(&format!("{base}requires_dlc = [\"Expansion A\"]\n")).unwrap();
+    assert_eq!(m.r#mod.requires_dlc, ["Expansion A"]);
 }

@@ -46,9 +46,8 @@ pub struct ModSection {
     pub game: String,
     /// Written to the descriptor's `supported_version`.
     pub game_version: String,
-    /// DLC the mod needs, named as the game names them (`requires_dlc =
-    /// ["By Blood Alone"]`): content of those DLC (sub-units, equipment)
-    /// may be used without a `withDlc` guard (Studio part 4).
+    /// DLC the mod needs: their content may be used anywhere, not only
+    /// inside a pack's DLC-conditional blocks (contract 3 §2).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub requires_dlc: Vec<String>,
 }

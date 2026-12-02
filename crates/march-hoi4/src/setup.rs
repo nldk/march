@@ -73,6 +73,14 @@ impl LoweringHook for SetupHook {
             PatchTarget::Country(decl.generated_id.clone())
         };
         let mut files = Vec::new();
+        let mut steps = l.steps;
+        // The starting army (track C, crates/march-hoi4/src/army/setup.rs):
+        // its OOB files and its changes to the same country file.
+        if !state {
+            let armies = crate::army::setup_armies(input, &decl.generated_id)?;
+            files.extend(armies.files);
+            steps.extend(armies.steps);
+        }
         if !l.opinions.is_empty() {
             files.push(OutputFile {
                 path: format!(
@@ -85,12 +93,28 @@ impl LoweringHook for SetupHook {
         Ok(LoweringOutput {
             files,
             loc: l.loc,
-            patches: vec![FilePatch {
-                target,
-                steps: l.steps,
-                span: decl.span,
-            }],
+            // A setup that changes nothing in the file (only new files)
+            // leaves it alone.
+            patches: if steps.is_empty() {
+                Vec::new()
+            } else {
+                vec![FilePatch {
+                    target,
+                    steps,
+                    span: decl.span,
+                }]
+            },
         })
+    }
+
+    fn lint(&self, input: &LoweringInput) -> Vec<Diagnostic> {
+        let id = input.decl.generated_id.as_str();
+        if id.is_empty() || id.bytes().all(|b| b.is_ascii_digit()) {
+            return Vec::new();
+        }
+        crate::army::setup_armies(input, id)
+            .map(|a| a.warnings)
+            .unwrap_or_default()
     }
 }
 
@@ -354,6 +378,9 @@ impl Lowering<'_> {
         };
         // Sets inside carry from this date: what `put` wrote at the top of
         // the block (`set_stability`, `set_politics.ruling_party`, …).
+        if nodes.is_empty() {
+            return;
+        }
         let carry: Vec<Vec<String>> = carried(&nodes);
         match emit {
             Emit::Patch { .. } => {
@@ -390,6 +417,10 @@ impl Lowering<'_> {
         let Emit::Effects(nodes) = inner else {
             unreachable!()
         };
+        // Only an army (track C writes its own `if`): nothing here.
+        if nodes.is_empty() {
+            return;
+        }
         let mut body = vec![block("limit", vec![limit])];
         body.extend(nodes);
         self.raw(emit, In::History, vec![block("if", body)], child.span);

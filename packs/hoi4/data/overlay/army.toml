@@ -1,0 +1,10 @@
+# Armies (packs/hoi4/lib/army.march): the installed game's land sub-units.
+
+# Land battalions and support companies of common/units/*.txt
+# (`sub_units = { infantry = { group = infantry … } }`; planes and ships,
+# which have no `group`, are not sub-units of a division). Prop `group`
+# (`infantry`, `support`, …) and, for those only DLC technologies enable,
+# `dlc` (crates/march-hoi4/src/army/data.rs).
+[[enum]]
+name = "SubUnit"
+objects = "SubUnit"

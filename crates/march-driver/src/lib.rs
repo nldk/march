@@ -163,6 +163,28 @@ pub fn load_game_data(pack: &dyn GamePack, game: &GameSource) -> (GameData, Vec<
     }
 }
 
+/// What lowering hooks learn about the build (`march_ir::BuildContext`):
+/// the project's `requires_dlc` and the game objects that need a DLC.
+pub fn build_context(project: &Project, game: &GameData) -> march_ir::BuildContext {
+    march_ir::BuildContext {
+        requires_dlc: project.manifest.r#mod.requires_dlc.clone(),
+        dlc_objects: game.dlc_objects(),
+        game_data: !game.objects.is_empty(),
+    }
+}
+
+/// Code generation input of a checked program with the build's context.
+fn codegen_input(
+    out: &march_sema::CheckOutput,
+    mod_id: &str,
+    build: march_ir::BuildContext,
+) -> march_codegen::CodegenInput {
+    march_codegen::CodegenInput {
+        build,
+        ..out.codegen_input(mod_id)
+    }
+}
+
 /// The pack's `lib/` files as checker input, with the `FileId`s the session
 /// registered for them (else ids after the project's files).
 fn pack_lib(project: &Project, pack: &dyn GamePack) -> (Vec<SourceInput>, Vec<Diagnostic>) {
@@ -258,14 +280,18 @@ pub fn check_project_full(
     game: GameData,
     assets: &BuiltAssets,
 ) -> Checked {
+    let build = build_context(project, &game);
     let mut checked = check_project(project, variant, pack, game, assets);
     if checked.has_errors() {
         return checked;
     }
     let mod_id = &project.manifest.r#mod.id;
     let out = &checked.output;
-    let generated =
-        march_codegen::generate(&out.codegen_input(mod_id), &out.construct_registry(), pack);
+    let generated = march_codegen::generate(
+        &codegen_input(out, mod_id, build),
+        &out.construct_registry(),
+        pack,
+    );
     let codegen_failed = has_errors(&generated.diagnostics);
     let mut extra = generated.diagnostics;
     if !codegen_failed {
@@ -314,6 +340,7 @@ impl Driver {
         assets: &BuiltAssets,
     ) -> CompileResult {
         let (game, game_diags) = load_game_data(pack, &self.game);
+        let build = build_context(project, &game);
         let mut checked = check_project(project, variant, pack, game, assets);
         checked.diagnostics.splice(0..0, game_diags);
         let mod_id = &project.manifest.r#mod.id;
@@ -326,8 +353,11 @@ impl Driver {
             return result;
         }
         let out = &checked.output;
-        let generated =
-            march_codegen::generate(&out.codegen_input(mod_id), &out.construct_registry(), pack);
+        let generated = march_codegen::generate(
+            &codegen_input(out, mod_id, build),
+            &out.construct_registry(),
+            pack,
+        );
         let codegen_failed = has_errors(&generated.diagnostics);
         result.diagnostics.extend(generated.diagnostics);
         if codegen_failed {

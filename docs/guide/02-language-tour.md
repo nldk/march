@@ -878,6 +878,144 @@ During the game: `recruitCharacter(C)`, `retireCharacter(C)`,
 `promoteCharacter(C)` and the condition `hasCharacter(C)`. A character
 of the base game is `extern character GER_erwin_rommel`.
 
+## Starting positions
+
+How a country or a state looks when the game starts is written as
+**changes to the game's own history file**: a `setup` names what is
+different, everything else stays as the game has it (including its DLC
+branches, variables and later bookmarks).
+
+```march
+setup BEL {
+    capital = State(6)
+    stability = 65%
+    warSupport = 15%
+    researchSlots = 3
+    politics {
+        ruling = democratic
+        lastElection = 1932.11.27
+        popularity { democratic = 60%; fascism = 15%; communism = 5%; neutrality = 20% }
+    }
+    leader = BEL_hubert_pierlot          // recruited and promoted
+    recruit += [BEL_paul_henri_spaak]
+    spirits += [WarEconomy]              // a spirit of the mod …
+    spirits -= [BEL_neutrality_idea]     // … or of the game
+    research += [infantry_weapons1]
+    diplomacy {
+        guarantee += [NED, LUX]
+        opinion { NED += 20 }
+        faction { name = "Benelux"; members += [NED, LUX] }
+    }
+    flags += [ReworkActive]
+    variables { neutrality_points = 10 }
+    at 1939.1.1 { stability = 55% }      // from the 1939 bookmark on
+}
+
+setup State(6) {
+    owner = NED                          // the controller follows
+    cores += [NED]; cores -= [BEL]
+    category = city
+    manpower = 1200000
+    buildings { infrastructure = 4; arms_factory = 2 }
+    provinceBuildings Province(6446) { naval_base = 3 }
+    victoryPoints { Province(6446) = 10 }
+    resources { steel = 6 }
+}
+```
+
+- `field = value` replaces the game's value, for every player whatever DLC
+  they own (also inside the game's `has_dlc` branches). When a later
+  bookmark of the game sets it again (Belgium's 1939 politics), that re-set
+  is dropped so your value holds.
+- `field += [..]` adds for every player; `field -= [..]` removes wherever
+  the file has it, and warns (W0904) when the game file doesn't have it.
+- `at 1939.1.1 { … }` takes the same entries from that date on;
+  `withDlc "By Blood Alone" { … }` / `withoutDlc "…" { … }` only for
+  players with / without that DLC.
+- Game things are named as in the game files (`democratic`,
+  `infantry_weapons1`, `faction_template_allies`); the mod's own spirits,
+  characters and flags by their MARCH names. Countries are tags, states
+  `State(6)`, provinces `Province(6446)`.
+- Diplomacy where the country is the junior side — `overlord = FRA`
+  (with `autonomy = autonomy_dominion`), `joinFaction = ENG` — is written
+  into its own file as effects of the other country.
+- A faction uses the installed game's templates (`template =
+  faction_template_allies`; default `faction_template_generic`); `name`
+  replaces the template's name.
+
+`march build` reads the country's or state's file from the game install
+(`history/countries/BEL - Belgium.txt`, `history/states/6-Belgium.txt`;
+with a build variant's `[mods]`, the file as it stands after them),
+applies the changes and writes the whole file under the same name, with a
+first line naming the game version it was patched from — rebuild after a
+game update. Without the game installed a setup is an error (E0909); one
+country or state can have only one `setup` (E0612, also across
+libraries). A state given to a country without a core on it, while it was
+a core of the previous owner, is a warning (W0905).
+
+In VS Code, hovering a field of a setup shows the game's own value
+("game: `70%`").
+
+## Starting armies
+
+A country's army at the start of the game goes inside its `setup` as
+`army { … }`: division templates, divisions, air wings and production
+lines.
+
+```march
+setup BEL {
+    army {
+        template Infanterie {
+            name = "Division d'Infanterie"   // the name in the game; default: Infanterie
+            regiments = [[infantry, infantry, infantry], [infantry, infantry, infantry], [artillery_brigade]]
+            support = [engineer, recon]
+            namesGroup = BEL_INF_01
+        }
+        division "1e Infanterie" { template = Infanterie; at = Province(6446); experience = 10%; equipment = 80% }
+        division { template = Infanterie; at = Province(516); nameOrder = 2 }
+        production { equipment = infantry_equipment_1; factories = 2; progress = 50% }
+    }
+}
+```
+
+- `regiments` is a list of columns, each listed top to bottom; a template
+  has at most 5 columns of 5 regiments and 5 support companies (E1340).
+- A division without a name is named from its template's names group;
+  `nameOrder = 2` takes the second name of the list.
+- Sub-units (`infantry`, `armored_car`) and equipment are checked against
+  the installed game. Something only a DLC unlocks — `armored_car` needs La
+  Resistance, the new plane airframes need By Blood Alone — is an error
+  (E1342) unless your `mod.toml` says the mod needs that DLC
+  (`requires_dlc = ["La Resistance"]` under `[mod]`) or the army is inside
+  `withDlc "La Resistance" { … }`.
+
+The build writes the army to its own files (`history/units/<mod>_BEL.txt`
+and `…_air.txt`) and changes Belgium's history file to load them, for
+every player whatever DLC they own and at every bookmark. Only what the
+army has is replaced: an army without air wings keeps the game's air force.
+
+Different armies for different players and dates:
+
+```march
+setup BEL {
+    army { template T { regiments = [[infantry, infantry]] } }   // everyone
+    withDlc "By Blood Alone" {
+        army { airWing { at = State(6); equipment = small_plane_airframe_1; amount = 24; design = "Hawker Fury"; creator = ENG } }
+    }
+    withoutDlc "By Blood Alone" {
+        army { airWing { at = State(6); equipment = fighter_equipment_1; amount = 24 } }
+    }
+    at 1939.1.1 {
+        army { template T39 { regiments = [[infantry, infantry, infantry]] } }   // from the 1939 bookmark on
+    }
+}
+```
+
+Anything the army language has no field for goes in `paradox { … }`
+inside the part it belongs to (`force_equipment_variants` in a division,
+`priority = 2` in a template). In the Studio, "Edit the army" imports the
+game's army of a country as this text, nothing lost.
+
 ## Functions
 
 Functions keep code in one place. There are three kinds:

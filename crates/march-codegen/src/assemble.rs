@@ -297,6 +297,7 @@ fn lower_decl(
         decl: plan.inline_decl(decl),
         loc: loc.to_vec(),
         mod_id: input.mod_id.clone(),
+        build: input.build.clone(),
     };
     let output = hook.lower(&hook_input)?;
     warnings.extend(hook.lint(&hook_input));

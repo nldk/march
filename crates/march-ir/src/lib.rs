@@ -6,4 +6,4 @@ pub mod construct;
 pub mod ir;
 pub mod types;
 
-pub use ir::{LoweringInput, LoweringOutput, OutputFile};
+pub use ir::{BuildContext, LoweringInput, LoweringOutput, OutputFile};

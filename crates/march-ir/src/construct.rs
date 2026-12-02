@@ -21,6 +21,8 @@ pub enum NameKind {
     IdNumeric,
     IdPrefixed,
     Text,
+    /// `name text optional`: like `Text`, but the name may be left out.
+    TextOptional,
     None,
     /// `name object T`: the name is a value of `T` — an enum (an object
     /// of the installed game), a scope type (`setup BEL`, `setup
