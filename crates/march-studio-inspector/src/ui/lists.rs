@@ -4,12 +4,14 @@ use super::style::Palette;
 use super::widgets::{self, card, chip, code_editor, commit_text, icon_button};
 use crate::BODY;
 use crate::actions;
+use crate::actions::PickAsk;
 use crate::env::InspectorEnv;
 use crate::model::catalog::{Catalog, Template};
 use crate::model::conds::{
     CallArg, CmpOp, Cond, Logic, RefsModel, parse_cond_list, print_cond_list,
 };
 use crate::model::lexicon::{self, Lexicon, call_label, humanize, link_label, link_target};
+use crate::model::pick;
 use crate::model::rows::{Body, Item, Mode, PropOp, Row, parse_block, parses, print_block};
 use crate::model::values::{
     ValueKind, display_text, enum_values, kind_of_param, kind_of_property, number_of, number_text,
@@ -20,7 +22,11 @@ use march_edit::DeclPath;
 use march_gamepack::data::{CallDef, PackData, ParamDef, Sugar};
 use march_ir::construct::{BlockCtx, BodyCtx, ClauseKind, ForKind};
 use march_ir::types::Type;
+use march_studio_ui::PickKind;
 use march_studio_ui::icons as icon;
+use march_studio_ui::map_highlight::{FilterPreview, Highlight};
+use march_studio_ui::pick::{PickNames, with_names};
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -30,9 +36,68 @@ pub struct ListEnv<'a> {
     pub lex: Arc<Lexicon>,
     pub refs: HashMap<String, Vec<String>>,
     pub read_only: bool,
+    /// Names of states, provinces and countries (chips next to values).
+    pub names: Arc<PickNames>,
+    /// A 🗺️ button was pressed this frame: the value it belongs to now
+    /// holds [`pick::SENTINEL`]; the caller asks the picker instead of
+    /// applying the change ([`actions::request_pick`]).
+    ask: RefCell<Option<PickAsk>>,
+    /// `where` filter previews of the loops in this list, by their header
+    /// without spaces (`for(sinstateswhere(s.owner==BEL))`).
+    pub filters: Vec<(String, FilterPreview)>,
+    /// A loop row was hovered (`false`) or "Show on map" pressed (`true`).
+    highlight: RefCell<Option<(Highlight, bool)>>,
+}
+
+/// `for (s in states where (…)) {` without spaces, up to the `{`.
+fn loop_header(text: &str) -> String {
+    let head = text.split('{').next().unwrap_or_default();
+    head.chars().filter(|c| !c.is_whitespace()).collect()
 }
 
 impl<'a> ListEnv<'a> {
+    /// The pick asked for this frame, if any.
+    pub fn take_ask(&self) -> Option<PickAsk> {
+        self.ask.borrow_mut().take()
+    }
+
+    fn ask(&self, ask: PickAsk) {
+        *self.ask.borrow_mut() = Some(ask);
+    }
+
+    /// The previews of the loops in `decl` (`text`: its file).
+    pub fn set_filters(&mut self, text: &str, previews: Vec<FilterPreview>) {
+        self.filters = previews
+            .into_iter()
+            .map(|p| {
+                let head = text.get(p.span.start as usize..).unwrap_or_default();
+                (loop_header(head), p)
+            })
+            .collect();
+    }
+
+    /// The preview of a loop row with statement text `row`.
+    fn filter_of(&self, row: &str) -> Option<&FilterPreview> {
+        if !row.trim_start().starts_with("for") {
+            return None;
+        }
+        let h = loop_header(row);
+        self.filters.iter().find(|(k, _)| *k == h).map(|(_, p)| p)
+    }
+
+    /// The highlight asked for this frame (`true`: show on the map).
+    pub fn take_highlight(&self) -> Option<(Highlight, bool)> {
+        self.highlight.borrow_mut().take()
+    }
+
+    fn set_highlight(&self, h: Highlight, show: bool) {
+        let mut cur = self.highlight.borrow_mut();
+        // "Show on map" wins over a hover in the same frame.
+        if !cur.as_ref().is_some_and(|(_, s)| *s) {
+            *cur = Some((h, show));
+        }
+    }
+
     pub fn new(ui: &Ui, env: &'a dyn InspectorEnv, read_only: bool) -> ListEnv<'a> {
         let data = env.data();
         let key = Id::unique((
@@ -70,6 +135,10 @@ impl<'a> ListEnv<'a> {
             lex,
             refs,
             read_only,
+            names: env.pick_names(),
+            ask: RefCell::new(None),
+            filters: Vec::new(),
+            highlight: RefCell::new(None),
         }
     }
 
@@ -151,7 +220,7 @@ pub fn block_list(
     block: &str,
     mode: Option<Mode>,
 ) {
-    let (_, view) = match actions::load(env, decl) {
+    let (doc, view) = match actions::load(env, decl) {
         Ok(v) => v,
         Err(e) => {
             widgets::banner(
@@ -162,6 +231,15 @@ pub fn block_list(
             );
             return;
         }
+    };
+    // What the `where` filters of compile-time loops here select.
+    let previews = match (doc.orig_node(decl), env.text(&decl.file)) {
+        (Some(node), Some(file_text)) => {
+            let span = node.span();
+            let p = env.filter_previews(&decl.file, span.start..span.end);
+            (!p.is_empty()).then_some((file_text, p))
+        }
+        _ => None,
     };
     let mode = mode.unwrap_or_else(|| mode_of(env, decl, block));
     let text = if crate::is_body(block) {
@@ -174,12 +252,27 @@ pub fn block_list(
     // Per place in the UI: the same list can show twice (an event's view
     // and the Inspector side by side).
     let id = ui.make_persistent_id(("march-list", decl, block));
-    let new = {
-        let le = ListEnv::new(ui, env, read_only);
-        statements_ui(ui, &le, id, &text, mode, scope.as_deref())
+    let (new, ask, highlight) = {
+        let mut le = ListEnv::new(ui, env, read_only);
+        if let Some((file_text, p)) = previews {
+            le.set_filters(&file_text, p);
+        }
+        let new = statements_ui(ui, &le, id, &text, mode, scope.as_deref());
+        (new, le.take_ask(), le.take_highlight())
     };
-    if let Some(new) = new {
-        actions::set_statements(env, decl, block, &new);
+    if let Some((h, show)) = highlight {
+        env.highlight(h, show);
+    }
+    match (new, ask) {
+        (Some(new), Some(ask)) => {
+            actions::request_pick(env, decl, ask, |e| {
+                actions::set_statements(e, decl, block, &new)
+            });
+        }
+        (Some(new), None) => {
+            actions::set_statements(env, decl, block, &new);
+        }
+        _ => {}
     }
 }
 
@@ -203,16 +296,23 @@ pub fn condition_list(ui: &mut Ui, env: &mut dyn InspectorEnv, decl: &DeclPath, 
     let scope = scope_of(env, decl, BODY);
     let read_only = actions::refusal(env, decl).is_some();
     let id = ui.make_persistent_id(("march-clause", decl, name));
-    let new = {
+    let (new, ask) = {
         let le = ListEnv::new(ui, env, read_only);
-        match &kind {
+        let new = match &kind {
             ClauseKind::Trigger => clause_ui(ui, &le, id, &text, scope.as_deref()),
             ClauseKind::Refs(k) => refs_ui(ui, &le, id, &text, k, false),
             ClauseKind::RefsAny(k) => refs_ui(ui, &le, id, &text, k, true),
-        }
+        };
+        (new, le.take_ask())
     };
-    if let Some(new) = new {
-        actions::set_clause(env, decl, name, &new);
+    match (new, ask) {
+        (Some(new), Some(ask)) => {
+            actions::request_pick(env, decl, ask, |e| actions::set_clause(e, decl, name, &new));
+        }
+        (Some(new), None) => {
+            actions::set_clause(env, decl, name, &new);
+        }
+        _ => {}
     }
 }
 
@@ -954,9 +1054,17 @@ fn row_ui(
                 .find(|i| &i.march_name == iter && scope.is_none_or(|s| i.from_scope == s))
                 .or_else(|| le.data.iterators.iter().find(|i| &i.march_name == iter));
             let inner_scope = it.map(|i| i.to_scope.clone());
+            let header = match filter {
+                Some(f) => format!("for ({var} in {iter} where ({}))", print_cond_list(f)),
+                None => format!("for ({var} in {iter})"),
+            };
+            let preview = le.filter_of(&header);
             ui.horizontal(|ui| {
                 row_icon(ui, icon::REPEAT);
                 keyword(ui, "For each");
+                if let Some(p) = preview {
+                    filter_badge(ui, le, p);
+                }
                 let label = |i: &march_gamepack::data::IteratorDef| {
                     i.label.clone().unwrap_or_else(|| humanize(&i.march_name))
                 };
@@ -1172,6 +1280,9 @@ fn code_row(
                 .size(14.0),
         );
         ui.label(RichText::new("MARCH").color(pal.weak).size(11.0).strong());
+        if let Some(p) = le.filter_of(t) {
+            filter_badge(ui, le, p);
+        }
         act = row_actions(ui, first, last, mode == Mode::Trigger);
     });
     let buf_id = id.with("code");
@@ -1196,6 +1307,45 @@ fn code_row(
     }
     let _ = le;
     (changed, act)
+}
+
+/// What a loop's `where` filter selects: a badge (`12 states match`) that
+/// highlights them on the map while hovered, and "Show on map".
+fn filter_badge(ui: &mut Ui, le: &ListEnv, p: &FilterPreview) {
+    let pal = Palette::of(ui.visuals());
+    let h = &p.highlight;
+    let badge = egui::Frame::new()
+        .fill(pal.accent_soft())
+        .corner_radius(egui::CornerRadius::same(pal.radius.nw.max(3) * 2))
+        .inner_margin(egui::Margin::symmetric(6, 1))
+        .show(ui, |ui| {
+            ui.label(
+                RichText::new(format!("{}  {}", icon::FUNNEL, h.label))
+                    .color(pal.accent_text)
+                    .size(11.5),
+            )
+        })
+        .response;
+    let mut tip = format!("for ({} in … where ({}))", p.var, p.filter);
+    if let Some(n) = &h.note {
+        tip.push_str(&format!("\n{n}"));
+    }
+    if badge.on_hover_text(tip).hovered() {
+        le.set_highlight(h.clone(), false);
+    }
+    let r = ui.add(
+        egui::Button::new(
+            RichText::new(format!("{}  Show on map", icon::MAP_TRIFOLD))
+                .size(11.5)
+                .color(pal.accent_text),
+        )
+        .frame(false),
+    );
+    if r.on_hover_text("Highlight what this filter selects on the Map tab")
+        .clicked()
+    {
+        le.set_highlight(h.clone(), true);
+    }
 }
 
 /// Conditions joined with `&&`, with an add menu. `true` if changed.
@@ -1563,6 +1713,9 @@ pub fn value_input(
     kind: &ValueKind,
 ) -> bool {
     let pal = Palette::of(ui.visuals());
+    if let Some(pk) = pick::pick_kind(kind) {
+        return geo_input(ui, le, id, value, pk);
+    }
     match kind {
         k if k.is_number() && number_of(value).is_some() => {
             let n = number_of(value).unwrap_or(0.0);
@@ -1695,18 +1848,10 @@ pub fn value_input(
                 None => false,
             }
         }
-        ValueKind::Scope(s) => {
-            let mut out = false;
-            if let Some(v) = commit_text(ui, id, value, 80.0, true, s) {
-                out = set_value(value, v.trim().to_owned());
-            }
-            ui.add_enabled(
-                false,
-                egui::Button::new(RichText::new(icon::MAP_TRIFOLD).size(13.0)),
-            )
-            .on_disabled_hover_text("Pick on the map — comes with the map view (Studio part 2)");
-            out
-        }
+        ValueKind::Scope(s) => match commit_text(ui, id, value, 80.0, true, s) {
+            Some(v) => set_value(value, v.trim().to_owned()),
+            None => false,
+        },
         ValueKind::Text => {
             let shown = display_text(value, kind);
             match commit_text(ui, id, &shown, 160.0, false, "text") {
@@ -1719,6 +1864,148 @@ pub fn value_input(
             None => false,
         },
     }
+}
+
+/// What the 🗺️ button of a value of `kind` says.
+pub fn map_tip(kind: PickKind) -> &'static str {
+    match kind {
+        PickKind::State => "Pick a state on the map",
+        PickKind::Province => "Pick a province on the map",
+        PickKind::Country => "Pick a country on the map",
+        PickKind::States => "Pick states on the map",
+        PickKind::Provinces => "Pick provinces on the map",
+        PickKind::Countries => "Pick countries on the map",
+    }
+}
+
+/// The 🗺️ button: `true` when clicked.
+pub fn map_button(ui: &mut Ui, kind: PickKind, enabled: bool) -> bool {
+    let pal = Palette::of(ui.visuals());
+    let tip = map_tip(kind);
+    let r = ui.add_enabled(
+        enabled,
+        egui::Button::new(
+            RichText::new(icon::MAP_TRIFOLD)
+                .size(13.0)
+                .color(pal.accent),
+        )
+        .min_size(egui::vec2(24.0, 20.0)),
+    );
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, tip));
+    r.on_hover_text(tip)
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .clicked()
+}
+
+/// The name of a picked thing next to its value: a small chip.
+pub fn name_chip(ui: &mut Ui, name: &str, value: &str) {
+    let pal = Palette::of(ui.visuals());
+    egui::Frame::new()
+        .fill(pal.accent_soft())
+        .corner_radius(egui::CornerRadius::same(pal.radius.nw.max(3) * 2))
+        .inner_margin(egui::Margin::symmetric(6, 1))
+        .show(ui, |ui| {
+            ui.label(
+                RichText::new(format!("{}  {name}", icon::MAP_PIN))
+                    .color(pal.accent_text)
+                    .size(11.5),
+            )
+        })
+        .response
+        .on_hover_text(format!("{value} · {name}"));
+}
+
+/// A State / Province / Country value (or a list of them): its text, the
+/// name of what it holds, and the 🗺️ button. Pressing the button puts
+/// [`pick::SENTINEL`] in `value` and asks for a pick ([`ListEnv::take_ask`]).
+fn geo_input(ui: &mut Ui, le: &ListEnv, id: Id, value: &mut String, kind: PickKind) -> bool {
+    let pal = Palette::of(ui.visuals());
+    let current = pick::parse_current(value, kind);
+    let mut out = false;
+    let mut ask = false;
+    match (&current, pick::is_list(kind)) {
+        (Some(cur), true) => {
+            let mut items = cur.items();
+            let mut remove = None;
+            let mut add = None;
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
+                for (i, it) in items.iter().enumerate() {
+                    let v = it.value();
+                    let label = le.names.get(it).map_or_else(|| v.clone(), str::to_owned);
+                    let r = ui.add(
+                        egui::Button::new(
+                            RichText::new(format!("{}  {label}  {}", icon::MAP_PIN, icon::X))
+                                .size(12.0)
+                                .color(pal.text),
+                        )
+                        .fill(pal.surface)
+                        .corner_radius(10.0),
+                    );
+                    r.widget_info(|| {
+                        egui::WidgetInfo::labeled(
+                            egui::Role::Button,
+                            true,
+                            format!("Remove {label}"),
+                        )
+                    });
+                    if r.on_hover_text(format!("{v} · remove")).clicked() {
+                        remove = Some(i);
+                    }
+                }
+                let hint = match pick::item_of(kind) {
+                    PickKind::Country => "+ tag",
+                    PickKind::Province => "+ Province(…)",
+                    _ => "+ State(…)",
+                };
+                if let Some(v) = commit_text(ui, id.with("add"), "", 90.0, true, hint)
+                    && let Some(p) = pick::parse_current(&v, pick::item_of(kind))
+                {
+                    add = p.items().into_iter().next();
+                }
+                ask = map_button(ui, kind, !le.read_only);
+            });
+            if let Some(i) = remove {
+                items.remove(i);
+            }
+            let added = add.filter(|a| !items.contains(a));
+            let grew = added.is_some();
+            items.extend(added);
+            if (remove.is_some() || grew)
+                && let Some(p) = pick::from_items(kind, &items)
+            {
+                let text = with_names(&le.names, || p.to_march(false));
+                out = set_value(value, text);
+            }
+        }
+        _ => {
+            // The value without its name comment (the chip shows the name).
+            let shown = pick::bare(value);
+            let hint = match pick::item_of(kind) {
+                PickKind::Country => "TAG",
+                PickKind::Province => "Province(…)",
+                _ => "State(…)",
+            };
+            // Wide enough for the value (`Province(12345)`), a tag stays small.
+            let width = (shown.chars().count().max(4) as f32 * 8.2 + 20.0).min(180.0);
+            if let Some(v) = commit_text(ui, id, &shown, width, true, hint) {
+                out = set_value(value, v.trim().to_owned());
+            }
+            if !out && let Some(name) = pick::value_name(value, kind, &le.names) {
+                name_chip(ui, &name, &shown);
+            }
+            ask = map_button(ui, kind, !le.read_only);
+        }
+    }
+    if ask {
+        le.ask(PickAsk {
+            kind,
+            current: current.clone(),
+        });
+        *value = pick::SENTINEL.to_owned();
+        out = true;
+    }
+    out
 }
 
 fn set_value(value: &mut String, v: String) -> bool {
