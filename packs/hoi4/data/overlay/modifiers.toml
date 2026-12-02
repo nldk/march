@@ -389,3 +389,29 @@ ty = "bool"
 categories = ["army"]
 label = "Strategic redeployment disabled"
 group = "Army"
+
+# Against one country (`targeted_modifier = { tag = GER … }`, vanilla
+# common/ideas/argentina.txt, country_leader/00_traits.txt). Shown as
+# percentages by the game.
+[[modifier]]
+game_name = "attack_bonus_against"
+march_name = "attackBonusAgainst"
+unit = "percent"
+categories = ["army"]
+label = "Attack against the target"
+group = "Army"
+
+[[modifier]]
+game_name = "defense_bonus_against"
+march_name = "defenseBonusAgainst"
+unit = "percent"
+categories = ["army"]
+label = "Defense against the target"
+group = "Army"
+
+[[modifier]]
+game_name = "generate_wargoal_tension_against"
+march_name = "generateWargoalTensionAgainst"
+categories = ["country"]
+label = "World tension of war goals against the target"
+group = "Politics"

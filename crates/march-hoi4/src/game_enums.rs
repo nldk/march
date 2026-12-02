@@ -56,6 +56,28 @@ fn top_level_blocks(dir: &Path) -> Vec<GameObject> {
     out
 }
 
+/// The bare items of every `key = { a b }` block at the top of the `.txt`
+/// files in `dir` (`technology_categories = { industry … }`).
+fn listed(dir: &Path, key: &str) -> Vec<GameObject> {
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for path in super::game::files(dir, "txt") {
+        for node in super::game::script(&path) {
+            if node.key != key {
+                continue;
+            }
+            for item in block(&node.value) {
+                if let (true, PdxValue::Ident(id)) = (item.key.is_empty(), &item.value)
+                    && seen.insert(id.clone())
+                {
+                    out.push(object(id));
+                }
+            }
+        }
+    }
+    out
+}
+
 /// `common/ideologies`: the `types` of every ideology (`conservatism`).
 fn sub_ideologies(install: &Path) -> Vec<GameObject> {
     let mut seen = HashSet::new();
@@ -240,9 +262,11 @@ fn expand(text: &str, loc: &HashMap<String, String>) -> String {
 }
 
 /// Adds `SubIdeology`, `LeaderTrait` (country leaders and advisors),
-/// `UnitLeaderTrait` (army and navy leaders) and `GameDecisionCategory`
-/// (common/decisions/categories) to `objects`. Traits carry `roles` (the
-/// character role constructs they are for) and their English names.
+/// `UnitLeaderTrait` (army and navy leaders), `GameDecisionCategory`
+/// (common/decisions/categories), `ResearchCategory` (common/
+/// technology_tags) and `EquipmentType` (common/units/equipment, common/
+/// equipment_groups) to `objects`. Traits carry `roles` (the character
+/// role constructs they are for) and their English names.
 pub(crate) fn load(
     install: &Path,
     loc: &HashMap<String, String>,
@@ -252,6 +276,21 @@ pub(crate) fn load(
         "GameDecisionCategory".into(),
         top_level_blocks(&install.join("common/decisions/categories")),
     );
+    objects.insert(
+        "ResearchCategory".into(),
+        listed(
+            &install.join("common/technology_tags"),
+            "technology_categories",
+        ),
+    );
+    // Equipment types and archetypes, then equipment groups.
+    let mut equipment = entries_of(&install.join("common/units/equipment"), "equipments");
+    for group in top_level_blocks(&install.join("common/equipment_groups")) {
+        if !equipment.iter().any(|e| e.id == group.id) {
+            equipment.push(group);
+        }
+    }
+    objects.insert("EquipmentType".into(), equipment);
     objects.insert("SubIdeology".into(), sub_ideologies(install));
     let mut leader = entries_of(&install.join("common/country_leader"), "leader_traits");
     leader_trait_roles(install, &mut leader);

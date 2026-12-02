@@ -136,6 +136,24 @@ stop with E0906.
   for BEL { decision … }` writes only the decisions, under the game's
   category (checked against the installed game's categories; construct
   schema name kind `name object <Enum>`).
+- Spirit bonuses: `researchBonus { category bonus }` (`research_bonus`),
+  `equipmentBonus { equipment instant buildCostIc reliability … }`
+  (`equipment_bonus`), `targetedModifier for TAG { modifiers { … } }`
+  (`targeted_modifier`, E1320 without the country); research categories
+  and equipment checked against the installed game.
+- A block written inside a child declared `role { … }` (an advisor's
+  `onAdd { … }`, a targeted modifier's `modifiers { … }`) is the child's
+  block (it was an unknown construct, E0601).
+- Mod-defined leader traits: `trait X { kind = countryLeader|land|
+  corpsCommander|fieldMarshal|navy|anyUnitLeader … }` with modifiers,
+  skills and bonuses, written to common/country_leader or
+  common/unit_leader (E1321 for fields of the other family). Characters
+  use them in their roles' `traits`; a trait whose kind does not fit the
+  role is E0302. The game's unit leader traits are now checked per role
+  (`CorpsCommanderTrait`, `FieldMarshalTrait`, `NavyLeaderTrait`: the
+  traits whose `roles` include it, `[[enum]] objects_with`). Pack enums
+  can take the mod's declarations (`[[enum]] declared`); Studio's trait
+  picker offers the mod's traits to the roles their `kind` fits.
 - Characters (`character`) with `countryLeader`, `advisor`,
   `corpsCommander`, `fieldMarshal` and `navyLeader` roles; ideologies and
   traits checked against the installed game; `recruitAtStart` /

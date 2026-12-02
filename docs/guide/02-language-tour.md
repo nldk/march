@@ -609,6 +609,39 @@ spirit WarEconomy for BEL {
 - `for BEL` adds `original_tag = BEL` to `allowed`, as the game's own
   spirits do.
 
+Research and equipment bonuses, and modifiers against one country, are
+written inside the spirit:
+
+```march
+spirit Arsenal for BEL {
+    name = "Arsenal of Democracy"
+    researchBonus { category = industry; bonus = 20% }
+    equipmentBonus {
+        equipment = infantry_equipment
+        instant = true
+        buildCostIc = -10%
+        reliability = 5%
+    }
+    targetedModifier for GER {
+        modifiers { attackBonusAgainst = 10%; defenseBonusAgainst = 10% }
+    }
+}
+```
+
+- `researchBonus` — faster research in one of the game's research
+  categories (`industry`, `electronics`, `land_doctrine`, …).
+- `equipmentBonus` — one equipment type, archetype or group of the game
+  (`infantry_equipment`, `light_tank_chassis`,
+  `mio_cat_eq_all_small_plane`) with percentage changes to its stats:
+  `buildCostIc`, `reliability`, `softAttack`, `hardAttack`, `breakthrough`,
+  `armorValue`, `maximumSpeed`, `airRange`, `airAttack`, `navalSpeed`, ….
+  `instant = true` also improves what is already designed.
+- `targetedModifier for GER { modifiers { … } }` — modifiers that only
+  apply against Germany.
+
+Research categories and equipment names are checked against your
+installed game (W0301 without it).
+
 Give and take spirits with effects:
 
 ```march
@@ -802,6 +835,43 @@ character PaulVanZeeland for BEL {
   new game starts; `promoteAtStart = true` also makes them leader of their
   party (the country leader if it rules). Both need `for` a tag, and
   `promoteAtStart` a `countryLeader` role (error E1318).
+
+Your own traits are `trait`s; characters use them like the game's:
+
+```march
+trait IronWill {
+    kind = countryLeader
+    name = "Iron Will"
+    desc = "Never bends."
+    modifiers { stability = 5%; politicalPowerGain = 0.1 }
+}
+
+trait TrenchVeteran {
+    kind = land
+    name = "Trench Veteran"
+    defense = 2
+    modifiers { armyCoreDefence = 5% }
+}
+
+character Emile for BEL {
+    name = "Émile Galet"
+    countryLeader { ideology = conservatism; traits = [IronWill] }
+    corpsCommander { traits = [TrenchVeteran, career_officer] }
+}
+```
+
+- `kind` — who can have it: `countryLeader` (country leaders and
+  advisors), `land` (generals and field marshals), `corpsCommander`,
+  `fieldMarshal`, `navy`, or `anyUnitLeader`. A trait on a role it does
+  not fit (an Iron Will general) is error E0302; the game's own traits are
+  checked per role too (a navy trait of the game on a general is unknown
+  there).
+- Country leader traits: `modifiers`, `equipmentBonus`,
+  `targetedModifier` (as in spirits). Army and navy leader traits:
+  `modifiers` (for the troops they lead), skill bonuses `attack`,
+  `defense`, `planning`, `logistics`, `maneuvering`, `coordination`, and
+  `traitType` (`personality` by default; `basic`, `status`, `assignable`,
+  …). Mixing the two is error E1321.
 
 During the game: `recruitCharacter(C)`, `retireCharacter(C)`,
 `promoteCharacter(C)` and the condition `hasCharacter(C)`. A character

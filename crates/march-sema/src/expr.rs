@@ -292,7 +292,13 @@ impl<'a> Checker<'a> {
             };
         }
         if let Some(id) = self.lookup_item(cx.module, n) {
-            return (self.item_value(id, span), 1);
+            let v = self.item_value(id, span);
+            if let Some(Type::Enum(e)) = expect
+                && let Some(v) = self.declared_enum_value(e, n, &v, span)
+            {
+                return (v, 1);
+            }
+            return (v, 1);
         }
         if n == "debug" {
             return (
@@ -454,17 +460,20 @@ impl<'a> Checker<'a> {
     /// object of that kind, named as in the game. No objects of the kind
     /// (degraded mode): accepted with W0301. Unknown with data: E0201.
     pub(crate) fn game_enum_value(&mut self, ty: &str, name: &str, span: Span) -> Option<TExpr> {
-        let kind = self
-            .data
-            .enums
-            .iter()
-            .find(|e| e.name == ty)?
-            .objects
-            .clone()?;
+        let def = self.data.enums.iter().find(|e| e.name == ty)?;
+        let kind = def.objects.clone()?;
+        let with = def.objects_with.clone();
         let objs = self.input.game.objects.get(&kind);
+        let fits = |o: &march_gamepack::GameObject| match &with {
+            Some((prop, word)) => o
+                .props
+                .get(prop)
+                .is_none_or(|v| v.split_whitespace().any(|w| w == word)),
+            None => true,
+        };
         match objs {
             Some(v) if !v.is_empty() => {
-                if !v.iter().any(|o| o.id == name) {
+                if !v.iter().any(|o| o.id == name && fits(o)) {
                     self.error(
                         codes::UNKNOWN_NAME,
                         format!("the game has no {ty} `{name}`"),
@@ -481,6 +490,70 @@ impl<'a> Checker<'a> {
             game: name.to_owned(),
         };
         Some(TExpr::constant(value, Type::Enum(ty.to_owned()), span))
+    }
+
+    /// A reference to one of the mod's declarations used where enum `ty`
+    /// is expected, when the enum takes such declarations (`[[enum]]
+    /// declared`, contract 2 §4.6): the enum value named by its generated
+    /// ID, or E0302 when its deciding field is not one the enum takes (a
+    /// country leader trait on a general). `None`: not such a reference.
+    fn declared_enum_value(
+        &mut self,
+        ty: &str,
+        name: &str,
+        v: &TExpr,
+        span: Span,
+    ) -> Option<TExpr> {
+        let declared = self
+            .data
+            .enums
+            .iter()
+            .find(|e| e.name == ty)?
+            .declared
+            .clone()?;
+        let TKind::Const(Value::Ref { kind, id, attrs }) = &v.kind else {
+            return None;
+        };
+        if *kind != declared.kind {
+            return None;
+        }
+        let actual = attrs.get(&declared.field).cloned().unwrap_or_default();
+        if !declared.values.contains(&actual) {
+            let takes = match declared.values.as_slice() {
+                [one] => format!("`{one}`"),
+                [rest @ .., last] => format!(
+                    "{} or `{last}`",
+                    rest.iter()
+                        .map(|v| format!("`{v}`"))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+                [] => "none".into(),
+            };
+            let field = &declared.field;
+            self.push(
+                march_diagnostics::Diagnostic::error(
+                    codes::TYPE_MISMATCH,
+                    format!(
+                        "`{name}` is a {kind} with `{field} = {actual}`, but {ty} takes {field} {takes}"
+                    ),
+                    span,
+                )
+                .with_help(format!(
+                    "use a {kind} whose `{field}` is {takes}, or one of the game's"
+                )),
+            );
+            return Some(TExpr::error(span));
+        }
+        Some(TExpr::constant(
+            Value::Enum {
+                ty: ty.to_owned(),
+                march: name.to_owned(),
+                game: id.clone(),
+            },
+            Type::Enum(ty.to_owned()),
+            span,
+        ))
     }
 
     fn unique_enum_value(&self, name: &str) -> Option<(Value, Type)> {

@@ -75,10 +75,27 @@ fn fixture(name: &str) -> std::path::PathBuf {
                 "BEL_politics = { icon = generic }\npolitical_actions = { }\n",
             ),
             (
+                "common/technology_tags/00_technology.txt",
+                "technology_categories = {\n\tindustry\n\telectronics\n}\ntechnology_folders = {\n\tindustry_folder = { }\n}\n",
+            ),
+            (
+                "common/units/equipment/infantry.txt",
+                "equipments = {\n\tinfantry_equipment = { year = 1918 }\n\tinfantry_equipment_1 = { archetype = infantry_equipment }\n}\n",
+            ),
+            (
+                "common/units/equipment/modules/00_modules.txt",
+                "equipment_modules = { tank_gun = { } }\n",
+            ),
+            (
+                "common/equipment_groups/mio_equipment_groups.txt",
+                "mio_cat_eq_all_small_plane = {\n\tequipment_type = { small_plane_airframe }\n}\n",
+            ),
+            (
                 "common/unit_leader/00_traits.txt",
                 "leader_traits = {\n\tbold = { type = land }\n\tsea_dog = { type = navy }\n\
                  \tbrave = { type = { land navy } }\n\tstaff = { type = field_marshal }\n\
-                 \tspy = { type = operative }\n\tlucky = { type = all }\n}\n",
+                 \tspy = { type = operative }\n\tlucky = { type = all }\n\
+                 \tcorps = { type = corps_commander }\n}\n",
             ),
             (
                 "common/characters/BEL.txt",
@@ -210,7 +227,7 @@ fn reads_sub_ideologies_and_traits() {
     assert_eq!(ids(&data, "LeaderTrait"), ["wise", "silent_type"]);
     assert_eq!(
         ids(&data, "UnitLeaderTrait"),
-        ["bold", "sea_dog", "brave", "staff", "spy", "lucky"]
+        ["bold", "sea_dog", "brave", "staff", "spy", "lucky", "corps"]
     );
     // `roles`: the character role constructs a trait is offered for
     // (Studio's trait picker): unit leader traits by `type`, country leader
@@ -246,6 +263,29 @@ fn reads_sub_ideologies_and_traits() {
     assert_eq!(find(&data, "UnitLeaderTrait", "bold").name, "Brave");
     assert_eq!(find(&data, "UnitLeaderTrait", "staff").name, "staff");
     assert_eq!(find(&data, "UnitLeaderTrait", "lucky").name, "lucky");
+    // Field marshals also take corps commander traits.
+    assert_eq!(
+        roles("UnitLeaderTrait", "corps"),
+        "corpsCommander fieldMarshal"
+    );
+}
+
+/// Research categories and equipment (spirit and trait bonuses).
+#[test]
+fn reads_research_categories_and_equipment() {
+    let data = Hoi4Pack::bundled()
+        .unwrap()
+        .load_game(Some(&fixture("game-bonuses")))
+        .unwrap();
+    assert_eq!(ids(&data, "ResearchCategory"), ["industry", "electronics"]);
+    assert_eq!(
+        ids(&data, "EquipmentType"),
+        [
+            "infantry_equipment",
+            "infantry_equipment_1",
+            "mio_cat_eq_all_small_plane"
+        ]
+    );
 }
 
 /// The game's decision categories (`extendCategory`, `name object`).
@@ -276,6 +316,8 @@ fn missing_folders_give_empty_lists() {
         "LeaderTrait",
         "UnitLeaderTrait",
         "GameDecisionCategory",
+        "ResearchCategory",
+        "EquipmentType",
     ] {
         assert!(data.objects[kind].is_empty(), "{kind}");
     }
@@ -307,6 +349,10 @@ fn real_install_game_data() {
     assert!(ids(&data, "SubIdeology").contains(&"conservatism".to_string()));
     assert!(ids(&data, "LeaderTrait").contains(&"captain_of_industry".to_string()));
     assert!(ids(&data, "UnitLeaderTrait").contains(&"career_officer".to_string()));
+    // career_officer is `type = land`, seawolf `type = navy`.
+    let roles = |id: &str| find(&data, "UnitLeaderTrait", id).props["roles"].clone();
+    assert_eq!(roles("career_officer"), "corpsCommander fieldMarshal");
+    assert_eq!(roles("seawolf"), "navyLeader");
     assert!(data.objects["LeaderTrait"].len() > 500);
     let co = find(&data, "UnitLeaderTrait", "career_officer");
     assert_eq!(co.props["roles"], "corpsCommander fieldMarshal");
@@ -318,6 +364,21 @@ fn real_install_game_data() {
     assert!(find(&data, "LeaderTrait", "captain_of_industry").props["roles"].contains("advisor"));
     for cat in ["political_actions", "economy_decisions", "foreign_politics"] {
         assert!(ids(&data, "GameDecisionCategory").contains(&cat.to_string()));
+    }
+    for cat in ["industry", "electronics", "land_doctrine", "armor"] {
+        assert!(ids(&data, "ResearchCategory").contains(&cat.to_string()));
+    }
+    for eq in [
+        "infantry_equipment",
+        "light_tank_chassis",
+        "armored_car_equipment",
+        "small_plane_airframe",
+        "mio_cat_eq_all_small_plane",
+    ] {
+        assert!(
+            ids(&data, "EquipmentType").contains(&eq.to_string()),
+            "{eq}"
+        );
     }
     // Provinces: land only; Brussels (vanilla 6-Belgium.txt
     // lists 516) is in Europe, in state 6.

@@ -1,0 +1,11 @@
+// expect: E0302 a country leader trait (`kind = countryLeader`) on a general
+trait IronWill {
+    kind = countryLeader
+    name = "Iron Will"
+    modifiers { stability = 5% }
+}
+
+character General for BEL {
+    name = "General"
+    corpsCommander { traits = [IronWill] }
+}

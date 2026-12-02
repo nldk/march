@@ -205,20 +205,47 @@ fn summary_part(
     }
 }
 
-/// The mod's own traits: declarations of constructs that define a kind.
-pub fn mod_traits(decls: &[march_edit::DeclInfo], schemas: &Schemas) -> Vec<ModTrait> {
-    decls
-        .iter()
-        .filter(|d| d.path.segments.len() == 1)
-        .filter_map(|d| {
-            let kind = schemas.get(&d.keyword)?.defines.clone()?;
-            Some(ModTrait {
-                name: d.name.clone(),
-                kind,
-                roles: Vec::new(),
-            })
-        })
-        .collect()
+/// The mod's own traits: top-level declarations whose reference kind
+/// (`defines`) a pack enum takes (`[[enum]] declared`), one entry per such
+/// enum whose `values` include the declaration's deciding field (`kind =
+/// countryLeader`: as written, read through `field`, else the schema's
+/// default). The enum is the trait list type of the roles that take it.
+pub fn mod_traits(
+    decls: &[march_edit::DeclInfo],
+    schemas: &Schemas,
+    data: &PackData,
+    field: impl Fn(&march_edit::DeclInfo, &str) -> Option<String>,
+) -> Vec<ModTrait> {
+    let mut out = Vec::new();
+    for d in decls.iter().filter(|d| d.path.segments.len() == 1) {
+        let Some(schema) = schemas.get(&d.keyword) else {
+            continue;
+        };
+        let Some(kind) = &schema.defines else {
+            continue;
+        };
+        for e in &data.enums {
+            let Some(declared) = e.declared.as_ref().filter(|x| &x.kind == kind) else {
+                continue;
+            };
+            let value = field(d, &declared.field).or_else(|| {
+                schema
+                    .fields
+                    .iter()
+                    .find(|f| f.name == declared.field)?
+                    .default
+                    .clone()
+            });
+            if value.is_some_and(|v| declared.values.contains(&v)) {
+                out.push(ModTrait {
+                    name: d.name.clone(),
+                    kind: e.name.clone(),
+                    roles: Vec::new(),
+                });
+            }
+        }
+    }
+    out
 }
 
 /// Everything one frame draws from.
@@ -367,10 +394,25 @@ impl CharacterView {
             t.roles.clone()
         };
         let game = host.game();
-        let mods = mod_traits(&host.decls(), &schemas);
         let check = host.check();
         let empty = PackData::default();
         let data = host.pack().map(|p| p.data().clone()).unwrap_or(empty);
+        let docs = std::cell::RefCell::new(HashMap::new());
+        let mods = mod_traits(&host.decls(), &schemas, &data, |d, name| {
+            let mut docs = docs.borrow_mut();
+            let doc = docs
+                .entry(d.path.file.clone())
+                .or_insert_with(|| {
+                    let text = host.source(&d.path.file)?;
+                    Doc::parse_with(&text, &schemas).ok()
+                })
+                .clone()?;
+            let view = doc.view(&d.path, &schemas).ok()?;
+            view.fields
+                .into_iter()
+                .find(|(k, _)| k == name)
+                .map(|(_, v)| v)
+        });
         let f = Frame {
             model: &model,
             doc: &doc,

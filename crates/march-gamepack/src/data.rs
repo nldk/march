@@ -252,6 +252,29 @@ pub struct EnumDef {
     /// any identifier is accepted with W0301.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub objects: Option<String>,
+    /// `[prop, word]`: only the `objects` whose prop `prop` (space-separated
+    /// words) contains `word`, or that have no such prop (`["roles",
+    /// "navyLeader"]`: the traits an admiral takes).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub objects_with: Option<(String, String)>,
+    /// The mod's own declarations are values too: references of kind
+    /// `kind` whose field `field` is one of `values` (a pack's leader
+    /// trait declarations of a kind that fits a role). Their game name is
+    /// their generated ID.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub declared: Option<DeclaredValues>,
+}
+
+/// [`EnumDef::declared`]: which of the mod's declarations an enum takes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeclaredValues {
+    /// Reference kind (a construct's `defines`, `Trait`).
+    pub kind: String,
+    /// The declaration's enum field that decides (`kind`).
+    pub field: String,
+    /// Accepted MARCH names of that field (`countryLeader`).
+    pub values: Vec<String>,
 }
 
 /// One modifier the game knows (`stability_factor = -0.05` in a modifier
