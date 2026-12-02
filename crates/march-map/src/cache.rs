@@ -36,13 +36,6 @@ pub trait MapSource: Send + Sync {
     fn look(&self, _install: &Path) -> MapLook {
         MapLook::default()
     }
-    /// Images of country `tag`'s flag that exist in the install, best
-    /// first (the one the game shows at the start, then plainer ones);
-    /// TGA, PNG or DDS, read at runtime by the viewer and never cached or
-    /// copied. None by default.
-    fn flag(&self, _install: &Path, _tag: &str) -> Vec<PathBuf> {
-        Vec::new()
-    }
 }
 
 /// The game's own map pictures ([`MapSource::look`]); every one optional.

@@ -125,6 +125,17 @@ stop with E0906.
   (`missionDays`, `activation`, `timeout`; E1317 when they are used on a
   plain decision); `activateDecision`, `activateMission`, `removeMission`,
   `hasDecision`, `hasActiveMission`.
+- Targeted decisions: `target = Country|State` types `from` as the target
+  in every clause and block (construct schema entry `from <field>`);
+  `targetStates`/`targetCountries` (`targets`), `stateTarget`
+  (`state_target`), `targetArray`, `targetsDynamic`, `targetNonExisting`,
+  `mapMode` (`on_map_mode`), `targetIf` (`target_trigger`),
+  `targetRootIf` (`target_root_trigger`); E1319 for targeting fields that
+  do not fit the target.
+- Decisions in the game's own categories: `extendCategory political_actions
+  for BEL { decision … }` writes only the decisions, under the game's
+  category (checked against the installed game's categories; construct
+  schema name kind `name object <Enum>`).
 - Characters (`character`) with `countryLeader`, `advisor`,
   `corpsCommander`, `fieldMarshal` and `navyLeader` roles; ideologies and
   traits checked against the installed game; `recruitAtStart` /
@@ -250,8 +261,9 @@ stop with E0906.
   each with a legend; the game's own look (terrain colours, relief, water,
   rivers) under any mode. Without the game it says what is missing.
 - Map polish: smooth borders and rivers when zoomed in (no pixel stairs;
-  hover picks the drawn shape), one country name per country on its
-  largest landmass, turned and bent along it like the game's, flags in the
+  hover picks the drawn shape), country names on each country's homeland
+  (the landmass with its capital; colonies get a lighter label), turned
+  and bent along it like the game's, thin countries in smaller type, flags in the
   hover card and legend, and closed map views free their GPU textures.
 - Language server: inside `Province(` and `State(` completion lists the
   game's ids with their names (state, owner, terrain; type digits or a

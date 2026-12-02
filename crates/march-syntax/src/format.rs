@@ -562,6 +562,7 @@ impl<'a> Formatter<'a> {
                 SchemaName::IdPrefixed => "name id prefixed".into(),
                 SchemaName::Text => "name text".into(),
                 SchemaName::None => "name none".into(),
+                SchemaName::Object(t) => format!("name object {}", t.text),
             },
             SchemaEntryKind::Defines(i) => format!("defines {}", i.text),
             SchemaEntryKind::Field { name, ty, default } => {
@@ -609,6 +610,7 @@ impl<'a> Formatter<'a> {
                 s
             }
             SchemaEntryKind::Layout => "layout".into(),
+            SchemaEntryKind::From(f) => format!("from {}", f.text),
             SchemaEntryKind::Lower(LowerWith::Comptime(p)) => {
                 format!("lower with comptime fn {}", path(p))
             }

@@ -221,54 +221,18 @@ fn look_paths_exist() {
 }
 
 #[test]
-fn flag_prefers_the_ruling_party() {
-    let install = fake_install("map-flags");
-    for (rel, text) in [
-        (
-            "history/countries/AAA - Alphaland.txt",
-            "capital = 1\nset_politics = { ruling_party = fascism last_election = \"1932.1.1\" }\n",
-        ),
-        (
-            "history/countries/BBB - Betaland.txt",
-            "capital = 2\n1939.1.1 = { set_politics = { ruling_party = communism } }\n",
-        ),
-        (
-            "history/countries/DDD - Deltaland.txt",
-            "IF = { limit = { has_dlc = \"X\" } set_politics = { ruling_party = democratic } }\n",
-        ),
-        ("gfx/flags/medium/DDD_democratic.tga", "x"),
-        ("gfx/flags/AAA.tga", "x"),
-        ("gfx/flags/AAA_fascism.tga", "x"),
-        ("gfx/flags/medium/AAA_fascism.tga", "x"),
-        ("gfx/flags/medium/AAA.tga", "x"),
-        ("gfx/flags/BBB.tga", "x"),
-        ("gfx/flags/BBB_communism.tga", "x"),
-    ] {
-        let p = install.join(rel);
-        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-        std::fs::write(p, text).unwrap();
-    }
-    let pack = Hoi4Pack::bundled().unwrap();
-    let source = pack.map_source().unwrap();
-    let flags = install.join("gfx/flags");
-    assert_eq!(
-        source.flag(&install, "AAA"),
-        vec![
-            flags.join("medium/AAA_fascism.tga"),
-            flags.join("medium/AAA.tga"),
-            flags.join("AAA_fascism.tga"),
-            flags.join("AAA.tga"),
-        ]
-    );
-    // No ruling party at the start (only a later one): the plain flag,
-    // never another ideology's.
-    assert_eq!(source.flag(&install, "BBB"), vec![flags.join("BBB.tga")]);
-    // Set inside a DLC branch.
-    assert_eq!(
-        source.flag(&install, "DDD"),
-        vec![flags.join("medium/DDD_democratic.tga")]
-    );
-    assert!(source.flag(&install, "CCC").is_empty());
+fn country_capitals_from_history() {
+    let install = fake_install("map-capitals");
+    let dir = install.join("history/countries");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("AAA - Alphaland.txt"),
+        "capital = 2\nset_politics = { ruling_party = fascism }\n1939.1.1 = { capital = 1 }\n",
+    )
+    .unwrap();
+    let (map, _) = load(&install, &common::temp_dir("map-capitals-cache"));
+    assert_eq!(map.country("AAA").unwrap().capital, Some(2), "the start's");
+    assert_eq!(map.country("BBB").unwrap().capital, None, "no history file");
 }
 
 #[test]

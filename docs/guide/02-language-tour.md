@@ -683,6 +683,71 @@ decisionCategory Crises for BEL {
 }
 ```
 
+A **targeted decision** is taken on another country or on a state: the
+game lists it once per target. `target = Country` or `target = State`
+makes one, and inside it `from` is the target:
+
+```march
+decisionCategory Works for BEL {
+    name = "Public Works"
+
+    decision FloodDefences {
+        name = "Flood Defences"
+        target = State
+        targetStates = [State(6), State(7)]   // only these (picked on the map in Studio)
+        mapMode = mapAndDecisions             // also on the map
+        targetIf (from.controller == root)    // which targets get an entry
+        available (from.isCoastal)
+        cost = 25
+        complete { from.infrastructure += 1 }
+    }
+
+    decision SupportAlly {
+        name = "Support an Ally"
+        target = Country
+        targetArray = allies                  // the countries in our faction
+        available (from.stability < 50%)
+        complete { from.stability += 5% }
+    }
+}
+```
+
+- `targetStates = [ … ]` / `targetCountries = [ … ]` — the only
+  candidates; without them every state (or country) is tried.
+- `stateTarget` — which states are tried: `OwnedStates`,
+  `ControlledStates`, a continent (`Europe`, `Asia`, …); default `Any`.
+- `targetArray` — candidates from an array of the acting country:
+  `allies`, `factionMembers`, `subjects`, `enemies`, `neighbors`,
+  `occupiedCountries`, …, or states: `coreStates`, `ownedStates`,
+  `controlledStates`.
+- `targetIf (…)` is checked once a day per target, `targetRootIf (…)`
+  once a day for your country only (keep the expensive checks there).
+  `targetsDynamic = true` re-reads changing lists; `targetNonExisting =
+  true` also targets countries that do not exist (yet).
+- `from` is typed by `target`: `from.isCoastal` on a `target = Country`
+  decision is an error. A targeting field without `target`, or of the
+  other kind (`targetStates` on a country target), is error E1319.
+
+To add decisions to one of the **game's categories** (Political Actions,
+Economy, …) instead of a category of your own, name it with
+`extendCategory`:
+
+```march
+extendCategory political_actions for BEL {
+    decision MobiliseUnions {
+        name = "Mobilise the Unions"
+        cost = 75
+        complete { stability += 5% }
+    }
+}
+```
+
+The category's name is the game's (`political_actions`,
+`economy_decisions`, `foreign_politics`, … from
+`common/decisions/categories`), checked against your installed game. Only
+your decisions are written; the game's category and its own decisions
+stay as they are. `for BEL` makes the decisions Belgium's only.
+
 Effects: `activateDecision(D)`, `activateMission(D)`, `removeMission(D)`;
 conditions: `hasDecision(D)`, `hasActiveMission(D)`.
 

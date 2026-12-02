@@ -23,7 +23,8 @@ let colors = map.palette(ColorMode::Political);  // RGBA per province id
 - **Provinces**: definition (`kind`, `terrain`, `continent`, colour),
   bounding box, pixel count, centroid, `label` (a pixel inside, near the
   centre), `neighbours` (from the raster and crossings), `coastal`.
-- **States, countries, regions** as the game sets them up at its start date.
+- **States, countries, regions** as the game sets them up at its start date
+  (a country's `capital` state included, when the source knows it).
 - **Information data**: state `resources`, `supply_nodes()` (supply
   hubs) and `railways()` (level and provinces), strategic regions,
   continents and terrain names.

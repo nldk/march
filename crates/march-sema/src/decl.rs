@@ -42,6 +42,8 @@ pub(crate) struct BodyAcc<'a> {
     pub loc: Vec<IrLoc>,
     pub scope_ty: Option<String>,
     pub root_ty: Option<String>,
+    /// Scope type of `from` (schema `from` field, or the parent's).
+    pub from_ty: Option<String>,
     pub child_counts: HashMap<String, u32>,
     pub body_effects: Vec<IrEffect>,
     pub body_triggers: Vec<IrTrigger>,
@@ -137,7 +139,21 @@ impl<'a> Checker<'a> {
         };
         let parent_id = parent.as_ref().map(|p| p.decl.generated_id.clone());
         let mut loc = Vec::new();
-        let id = match info.schema.name {
+        let id = match &info.schema.name {
+            NameKind::Object(ty) => {
+                let Some((text, nspan)) = &name else {
+                    self.error(
+                        codes::MISSING_FIELD,
+                        format!("a `{kw}` needs the name of a {ty}: `{kw} name …`"),
+                        g.keyword.span,
+                    );
+                    return;
+                };
+                match self.object_name(ty, text, *nspan) {
+                    Some(id) => id,
+                    None => return,
+                }
+            }
             NameKind::IdNumeric | NameKind::IdPrefixed => {
                 let Some((text, nspan)) = &name else {
                     self.error(
@@ -192,6 +208,10 @@ impl<'a> Checker<'a> {
             Some(p) => p.root_ty.clone(),
             None => scope_ty.clone(),
         };
+        let from_ty = match &info.schema.from_field {
+            Some(f) => self.scope_of_from_field(&info, g, f),
+            None => parent.as_ref().and_then(|p| p.from_ty.clone()),
+        };
         let mut acc = BodyAcc {
             info: info.clone(),
             decl: IrDecl {
@@ -209,6 +229,7 @@ impl<'a> Checker<'a> {
             loc,
             scope_ty: scope_ty.clone(),
             root_ty: root_ty.clone(),
+            from_ty: from_ty.clone(),
             child_counts: HashMap::new(),
             body_effects: Vec::new(),
             body_triggers: Vec::new(),
@@ -216,6 +237,7 @@ impl<'a> Checker<'a> {
         };
         self.note_decl_body(g.span, &info.schema.body, scope_ty.clone());
         let saved = cx.enter_scope(scope_ty, root_ty, Mode::Comptime);
+        let saved_from = std::mem::replace(&mut cx.from_ty, from_ty);
         cx.push_frame();
         self.parents.push(acc.decl.generated_id.clone());
         for c in &g.clauses {
@@ -228,6 +250,7 @@ impl<'a> Checker<'a> {
         }
         self.parents.pop();
         cx.pop_frame();
+        cx.from_ty = saved_from;
         cx.leave(saved);
         self.fill_defaults(cx, &mut acc, g.keyword.span);
         match info.schema.body {
@@ -262,6 +285,56 @@ impl<'a> Checker<'a> {
                 }
                 _ => self.out_items.push(march_codegen::Item::Decl { decl, loc }),
             },
+        }
+    }
+
+    /// `name object T`: the game name of the value `text` of enum `T` (a
+    /// game object, checked against the installed game; W0301 without it).
+    fn object_name(&mut self, ty: &str, text: &str, span: Span) -> Option<String> {
+        let v = match self.enum_value(ty, text) {
+            Some((v, _)) => v,
+            None => match self.game_enum_value(ty, text, span) {
+                Some(TExpr {
+                    kind: TKind::Const(v),
+                    ..
+                }) => v,
+                Some(_) => return None,
+                None => {
+                    self.error(
+                        codes::UNKNOWN_NAME,
+                        format!("enum `{ty}` has no value `{text}`"),
+                        span,
+                    );
+                    return None;
+                }
+            },
+        };
+        match v {
+            Value::Enum { game, .. } => Some(game),
+            _ => None,
+        }
+    }
+
+    /// The scope type named by the schema's `from` field (`target = State`),
+    /// read from the source before the body is checked so the order of
+    /// entries does not matter; the default when the field is not given.
+    /// The field itself is checked like any other.
+    fn scope_of_from_field(
+        &self,
+        info: &SchemaInfo<'a>,
+        g: &GenericDecl,
+        field: &str,
+    ) -> Option<String> {
+        let given = g.body.iter().flatten().find_map(|e| match &e.kind {
+            BodyEntryKind::Field { key, value } if key.text == field => Some(value),
+            _ => None,
+        });
+        let value = given.or_else(|| info.defaults.get(field).copied())?;
+        match &value.kind {
+            ExprKind::Path(p) if p.len() == 1 && self.is_scope_type(&p[0].text) => {
+                Some(p[0].text.clone())
+            }
+            _ => None,
         }
     }
 

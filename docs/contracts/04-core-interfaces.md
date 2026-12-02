@@ -260,6 +260,7 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | W1316 | HOI4 `focusTree` with neither a `for` target nor `default = true` (no country gets it) | 2 §7 |
 | E1317 | HOI4 `decision`: `activation` or `timeout` without `missionDays` (only missions use them) | 2 §7 |
 | E1318 | HOI4 `character`: `recruitAtStart`/`promoteAtStart` without a `for` tag, or `promoteAtStart` without a `countryLeader` role | 2 §7 |
+| E1319 | HOI4 `decision`: a targeting field (`targetStates`, `targetIf`, …) without `target`, or of the other kind of target | 2 §7 |
 | E0306 | `-=` (or `+=` with a negative constant) on an `add_only` property (track B) | 2 §4.3 |
 | E0202 | item, declaration, `extend` method or variable is private to its module (`pub` missing): "`x` is private to module `m`; mark it `pub`" | 1 §3.1 |
 | E0203 | name defined twice in one module (among items active in this build) | 1 §3 |
