@@ -72,7 +72,7 @@ pub enum CacheStatus {
 
 const MAGIC: &[u8; 8] = b"MARCHMAP";
 /// Bump when the encoding or `Parts` change.
-const FORMAT: u32 = 2;
+const FORMAT: u32 = 3;
 
 /// The game version as a folder name: characters outside `[A-Za-z0-9._-]`
 /// become `_`.
@@ -277,7 +277,12 @@ record!(State {
     resources,
 });
 record!(Railway { level, provinces });
-record!(Country { tag, name, color });
+record!(Country {
+    tag,
+    name,
+    color,
+    capital
+});
 record!(Region {
     id,
     key,

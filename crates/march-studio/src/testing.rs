@@ -20,10 +20,129 @@ pub const APP_ID: u64 = 4242;
 
 pub const MOD_TOML: &str = "[mod]\nname = \"Widget Mod\"\nid = \"widgets\"\nversion = \"1.0.0\"\ngame = \"game\"\ngame_version = \"1.*\"\n\n[mods]\n\n[variants.extra]\nwith = []\n";
 
-/// A game pack with no game install and no known mod folder.
+/// A game pack with no game install and no known mod folder; with
+/// `map`, it reads a small map ([`map_input`]) for the Map tab.
 #[derive(Default)]
 pub struct FakePack {
     data: PackData,
+    map: Option<FakeMap>,
+}
+
+/// The map source of [`FakePack`]: [`map_input`] whatever the install.
+pub struct FakeMap;
+
+impl march_map::MapSource for FakeMap {
+    fn version(&self, _install: &Path) -> Option<String> {
+        Some("1.0".into())
+    }
+    fn inputs(&self, _install: &Path) -> Vec<PathBuf> {
+        Vec::new()
+    }
+    fn read(&self, _install: &Path) -> Result<march_map::MapInput, march_map::MapError> {
+        Ok(map_input())
+    }
+}
+
+fn color(c: char) -> [u8; 3] {
+    let n = c as u8;
+    [n, n.wrapping_mul(3), 255 - n]
+}
+
+/// A 12×6 map: each letter a province.
+///
+/// ```text
+/// A=1 B=2 (state 10 "Flanders", BEL)  D=3 (state 11 "Wallonia", BEL)
+/// C=4 (state 12 "Holland", HOL)  S=5 sea
+/// ```
+pub const MAP_ROWS: &[&str] = &[
+    "SSSSSSSSSSSS",
+    "SAABBSSCCSSS",
+    "SAABBSSCCSSS",
+    "SDDBBSSCCSSS",
+    "SSSSSSSSSSSS",
+    "SSSSSSSSSSSS",
+];
+
+/// Map pixels per letter of [`MAP_ROWS`].
+pub const MAP_SCALE: u32 = 40;
+
+pub fn map_input() -> march_map::MapInput {
+    use march_map::{Country, MapInput, ProvinceDef, ProvinceKind, RgbImage, State};
+    let def = |c: char, id: u32, kind: ProvinceKind| ProvinceDef {
+        id,
+        color: color(c),
+        kind,
+        coastal: None,
+        terrain: if kind == ProvinceKind::Land {
+            "plains"
+        } else {
+            "ocean"
+        }
+        .into(),
+        continent: 1,
+    };
+    let state = |id: u32, name: &str, provinces: &[u32], owner: &str| State {
+        id,
+        key: format!("STATE_{id}"),
+        name: name.into(),
+        provinces: provinces.to_vec(),
+        owner: Some(owner.into()),
+        cores: vec![owner.into()],
+        manpower: 100_000,
+        category: Some("city".into()),
+        ..State::default()
+    };
+    MapInput {
+        image: RgbImage {
+            width: MAP_ROWS[0].len() as u32 * MAP_SCALE,
+            height: MAP_ROWS.len() as u32 * MAP_SCALE,
+            pixels: MAP_ROWS
+                .iter()
+                .flat_map(|r| std::iter::repeat_n(r, MAP_SCALE as usize))
+                .flat_map(|r| {
+                    r.chars()
+                        .flat_map(|c| std::iter::repeat_n(color(c), MAP_SCALE as usize))
+                })
+                .collect(),
+        },
+        provinces: vec![
+            def('A', 1, ProvinceKind::Land),
+            def('B', 2, ProvinceKind::Land),
+            def('D', 3, ProvinceKind::Land),
+            def('C', 4, ProvinceKind::Land),
+            def('S', 5, ProvinceKind::Sea),
+        ],
+        states: vec![
+            state(10, "Flanders", &[1, 2], "BEL"),
+            state(11, "Wallonia", &[3], "BEL"),
+            state(12, "Holland", &[4], "HOL"),
+        ],
+        countries: vec![
+            Country {
+                tag: "BEL".into(),
+                name: "Belgium".into(),
+                color: [200, 170, 40],
+                capital: Some(10),
+            },
+            Country {
+                tag: "HOL".into(),
+                name: "Netherlands".into(),
+                color: [230, 120, 30],
+                capital: Some(12),
+            },
+        ],
+        ..MapInput::default()
+    }
+}
+
+/// [`map_input`] loaded, as the Map tab gets it.
+pub fn loaded_map() -> march_studio_map::Loaded {
+    march_studio_map::Loaded {
+        map: Arc::new(march_map::Map::build(map_input())),
+        look: None,
+        status: march_map::CacheStatus::Built,
+        took: std::time::Duration::ZERO,
+    }
 }
 
 const VARS: VariableSyntax = VariableSyntax {
@@ -90,15 +209,35 @@ impl GamePack for FakePack {
     fn steam_app_id(&self) -> Option<u64> {
         Some(APP_ID)
     }
+    fn map_source(&self) -> Option<&dyn march_map::MapSource> {
+        self.map.as_ref().map(|m| m as &dyn march_map::MapSource)
+    }
 }
 
-pub static PACKS: &[PackRegistration] = &[PackRegistration {
-    id: GAME,
-    load: || Ok(Box::new(FakePack::default())),
-    game_version: "1.*",
-    main_template: "event Welcome for Country {\n    title = \"Welcome\"\n}\n",
-    reload_hint: |_| Vec::new(),
-}];
+/// The game of [`FakePack`] with a map.
+pub const MAP_GAME: &str = "mapgame";
+
+pub static PACKS: &[PackRegistration] = &[
+    PackRegistration {
+        id: GAME,
+        load: || Ok(Box::new(FakePack::default())),
+        game_version: "1.*",
+        main_template: "event Welcome for Country {\n    title = \"Welcome\"\n}\n",
+        reload_hint: |_| Vec::new(),
+    },
+    PackRegistration {
+        id: MAP_GAME,
+        load: || {
+            Ok(Box::new(FakePack {
+                map: Some(FakeMap),
+                ..FakePack::default()
+            }))
+        },
+        game_version: "1.*",
+        main_template: "event Welcome for Country {\n    title = \"Welcome\"\n}\n",
+        reload_hint: |_| Vec::new(),
+    },
+];
 
 /// Copies each `.march` file to `out/<stem>.txt`; a file containing
 /// `ERROR` gets an error diagnostic at that word.
