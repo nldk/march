@@ -294,6 +294,9 @@ pub enum SchemaEntryKind {
     },
     Layout,
     Lower(LowerWith),
+    /// `from target`: the value of field `target` (an enum value named like
+    /// a scope type) is the scope type of `from` in the declaration.
+    From(Ident),
 }
 
 // ---------------------------------------------------------------------------

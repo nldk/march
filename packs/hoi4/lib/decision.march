@@ -73,6 +73,36 @@ construct decision {
     // `is_good = no`: a mission the player should prevent.
     field isGood: Bool = true
 
+    // Targeted decisions: one entry per target country or state. With
+    // `target = Country` or `target = State`, `from` is the target in every
+    // clause and block (`available (from.controller == root)`,
+    // `complete { from.infrastructure += 1 }`), as `FROM` in the game.
+    field target: DecisionTarget = None
+    from target
+    // `targets = { … }`: the only candidates (a map pick); with
+    // `target = State` / `target = Country`.
+    field targetStates: List<State> = []
+    field targetCountries: List<Country> = []
+    // `state_target = …`: which states are checked (`Any` = every state,
+    // `OwnedStates`, `ControlledStates`, a continent such as `Europe`).
+    field stateTarget: StateTarget = Any
+    // `target_array = …`: the candidates are an array of the acting country
+    // (`subjects`, `allies`, `coreStates`, `controlledStates`, …).
+    field targetArray: TargetArray = None
+    // `targets_dynamic = yes`: re-reads the targets (lists of tags that
+    // change, such as released countries).
+    field targetsDynamic: Bool = false
+    // `target_non_existing = yes`: also targets countries that do not exist.
+    field targetNonExisting: Bool = false
+    // `on_map_mode = …`: show it on the map (`mapAndDecisions`, `mapOnly`).
+    field mapMode: DecisionMapMode = decisionView
+    // `target_root_trigger`: checked once a day for the acting country only
+    // (`from` is not set here), before any target is tried.
+    clause targetRootIf: trigger
+    // `target_trigger`: checked once a day per target; a target that passes
+    // gets its own entry.
+    clause targetIf: trigger
+
     clause allowed: trigger
     clause visible: trigger
     clause available: trigger

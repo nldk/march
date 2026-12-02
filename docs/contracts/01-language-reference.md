@@ -430,6 +430,7 @@ schema_entry    = "name" ( "id" ( "numeric" | "prefixed" ) | "text" | "none" )
                 | "body" ":" ( "effect" | "trigger" | "decls" | "none" )
                 | "child" ident [ "many" | "one" ]
                 | "layout"                              (enables @layout)
+                | "from" ident                          (the field typing `from`)
                 | "lower" "with" ( "comptime" "fn" path | "hook" string ) ;
 ```
 
@@ -445,6 +446,13 @@ schema_entry    = "name" ( "id" ( "numeric" | "prefixed" ) | "text" | "none" )
   `focusTree`), references must name children of the same parent
   declaration (**E0610** otherwise).
 - Inside blocks, `this` is the construct's scope (or the `in` type).
+- `from target` — the field `target` (an enum whose values are named like
+  scope types, HOI4 `DecisionTarget`: `None`, `Country`, `State`) gives the
+  scope type of `from` in the declaration's clauses and blocks and in its
+  children: with `target = State`, `from.controller == root` is checked as
+  a State property. The value is read from the source before the body is
+  checked (the entries' order does not matter), else the field's default;
+  a value that is not a scope type (`None`) leaves `from` untyped.
 - `block x: modifier` — a **modifier block**: `name = value` entries
   (plus `@if` groups and `paradox { … }`, passed through). `name` is a
   `[[modifier]]` of the game pack (contract 2 §4.8) by its MARCH name; an
@@ -616,8 +624,8 @@ Primary: literal, string, path, `this`, `( expr )`, `[ list ]`, `raw_block`.
   folded only when both sides are game objects without links (always the
   case for game data in compile-time code); otherwise it lowers to the
   pack's equality triggers (contract 2 §4.4), E0305 when there is none.
-  `from` and `prev` at the top of a block have no known scope type and
-  take the other side's.
+  `from` and `prev` at the top of a block have no known scope type (unless
+  a schema `from` field types `from`, §8.4) and take the other side's.
 - A top-level `raw_block` item must carry `@file("relative/path.txt")`, the
   output file (relative to the mod root) its text is appended to; without it
   E0107. `@file` is valid only on top-level raw blocks.

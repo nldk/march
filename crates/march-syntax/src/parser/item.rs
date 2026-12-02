@@ -494,6 +494,10 @@ impl Parser<'_> {
                 self.bump();
                 SchemaEntryKind::Layout
             }
+            "from" => {
+                self.bump();
+                SchemaEntryKind::From(self.ident()?)
+            }
             "lower" => {
                 self.bump();
                 self.expect_word("with")?;
@@ -506,7 +510,7 @@ impl Parser<'_> {
                 }
             }
             _ => {
-                self.expected("a schema entry (`name`, `defines`, `field`, `clause`, `block`, `body`, `child`, `layout` or `lower`)");
+                self.expected("a schema entry (`name`, `defines`, `field`, `clause`, `block`, `body`, `child`, `layout`, `from` or `lower`)");
                 return Err(());
             }
         };

@@ -178,3 +178,240 @@ fn project_icons_name_their_sprites() {
             .contains("icon = m__reform\n")
     );
 }
+
+// ---------------------------------------------------------------------------
+// Targeted decisions (1.20 common/decisions/_documentation.md: `FROM` is the
+// target country/state in `visible`, `available`, `target_trigger` and the
+// effects; shapes of vanilla BEL.txt, IRQ.txt, foreign_influence.txt).
+// ---------------------------------------------------------------------------
+
+/// A state target picked on the map: `state_target = yes`, `targets = { … }`
+/// of state IDs, and `from` typed as a State in every block.
+#[test]
+fn targeted_state_decision_script() {
+    let out = compile(
+        r#"decisionCategory Works for BEL {
+    name = "Works"
+    decision Fortify {
+        name = "Fortify"
+        target = State
+        targetStates = [State(6), State(7)]
+        mapMode = mapAndDecisions
+        targetRootIf (stability > 10%)
+        targetIf (from.controller == root)
+        available (from.isCoastal)
+        cost = 25
+        complete { from.infrastructure += 1 }
+    }
+}
+"#,
+    );
+    out.assert_clean();
+    assert_eq!(
+        out.file("common/decisions/m_decisions.txt"),
+        "m__Works = {\n\
+         \tm__Fortify = {\n\
+         \t\ticon = generic_decision\n\
+         \t\tstate_target = yes\n\
+         \t\ttargets = {\n\
+         \t\t\t6\n\
+         \t\t\t7\n\
+         \t\t}\n\
+         \t\ton_map_mode = map_and_decisions_view\n\
+         \t\ttarget_root_trigger = {\n\
+         \t\t\thas_stability > 0.1\n\
+         \t\t}\n\
+         \t\ttarget_trigger = {\n\
+         \t\t\tFROM = {\n\
+         \t\t\t\tis_controlled_by = ROOT\n\
+         \t\t\t}\n\
+         \t\t}\n\
+         \t\tcost = 25\n\
+         \t\tavailable = {\n\
+         \t\t\tFROM = {\n\
+         \t\t\t\tis_coastal = yes\n\
+         \t\t\t}\n\
+         \t\t}\n\
+         \t\tcomplete_effect = {\n\
+         \t\t\tFROM = {\n\
+         \t\t\t\tadd_building_construction = {\n\
+         \t\t\t\t\tlevel = 1\n\
+         \t\t\t\t\tinstant_build = yes\n\
+         \t\t\t\t\ttype = infrastructure\n\
+         \t\t\t\t}\n\
+         \t\t\t}\n\
+         \t\t}\n\
+         \t\tai_will_do = {\n\
+         \t\t\tfactor = 1\n\
+         \t\t}\n\
+         \t}\n\
+         }\n"
+    );
+}
+
+/// Country targets: no `state_target`; a list, an array of ROOT and the
+/// dynamic/non-existing switches.
+#[test]
+fn targeted_country_decision_script() {
+    let out = compile(
+        r#"decisionCategory Diplomacy for BEL {
+    name = "Diplomacy"
+    decision Befriend {
+        name = "Befriend"
+        target = Country
+        targetCountries = [ENG, FRA]
+        targetsDynamic = true
+        targetIf (from.stability > 50%)
+        complete { from.stability += 5% }
+    }
+    decision Liberate {
+        name = "Liberate"
+        target = Country
+        targetArray = occupiedCountries
+        targetNonExisting = true
+        complete { from.politicalPower += 10 }
+    }
+}
+"#,
+    );
+    out.assert_clean();
+    let text = out.file("common/decisions/m_decisions.txt");
+    for want in [
+        "\tm__Befriend = {\n\
+         \t\ticon = generic_decision\n\
+         \t\ttargets = {\n\
+         \t\t\tENG\n\
+         \t\t\tFRA\n\
+         \t\t}\n\
+         \t\ttargets_dynamic = yes\n\
+         \t\ttarget_trigger = {\n\
+         \t\t\tFROM = {\n\
+         \t\t\t\thas_stability > 0.5\n\
+         \t\t\t}\n\
+         \t\t}\n",
+        "\t\tcomplete_effect = {\n\
+         \t\t\tFROM = {\n\
+         \t\t\t\tadd_stability = 0.05\n\
+         \t\t\t}\n\
+         \t\t}\n",
+        "\tm__Liberate = {\n\
+         \t\ticon = generic_decision\n\
+         \t\ttarget_array = occupied_countries\n\
+         \t\ttarget_non_existing = yes\n",
+    ] {
+        assert!(text.contains(want), "missing {want:?} in\n{text}");
+    }
+    assert!(!text.contains("state_target"), "{text}");
+}
+
+/// `from` is the target in clauses and blocks, whatever the entry order;
+/// without a target it has no type (a State property is then unknown).
+#[test]
+fn from_is_typed_by_the_target() {
+    let typed = compile(
+        "decisionCategory C {\n name = \"C\"\n decision D {\n  name = \"D\"\n  available (from.isCoastal)\n  target = State\n }\n}\n",
+    );
+    typed.assert_clean();
+    let wrong = compile(
+        "decisionCategory C {\n name = \"C\"\n decision D {\n  name = \"D\"\n  target = Country\n  available (from.isCoastal)\n }\n}\n",
+    );
+    assert!(
+        !wrong.codes().is_empty(),
+        "a State property on a Country target"
+    );
+}
+
+/// E1319: target fields that do not match the decision's `target`.
+#[test]
+fn target_fields_need_a_matching_target() {
+    for body in [
+        "targetStates = [State(6)]",
+        "target = Country\n targetStates = [State(6)]",
+        "target = State\n targetCountries = [ENG]",
+        "target = Country\n targetArray = coreStates",
+        "target = State\n targetArray = allies",
+        "target = Country\n stateTarget = OwnedStates",
+        "targetIf (atWar)",
+    ] {
+        let out = compile(&format!(
+            "decisionCategory C {{\n name = \"C\"\n decision D {{\n  name = \"D\"\n {body}\n }}\n}}\n"
+        ));
+        assert!(out.codes().contains(&"E1319"), "{body}: {:?}", out.codes());
+    }
+}
+
+/// `stateTarget` narrows the states checked (`any_owned_state`, a continent).
+#[test]
+fn state_target_modes() {
+    for (mode, game) in [
+        ("OwnedStates", "any_owned_state"),
+        ("ControlledStates", "any_controlled_state"),
+        ("Europe", "europe"),
+    ] {
+        let out = compile(&format!(
+            "decisionCategory C {{\n name = \"C\"\n decision D {{\n  name = \"D\"\n  target = State\n  stateTarget = {mode}\n }}\n}}\n"
+        ));
+        out.assert_clean();
+        let text = out.file("common/decisions/m_decisions.txt");
+        assert!(text.contains(&format!("state_target = {game}\n")), "{text}");
+    }
+}
+
+/// Every `.txt` file of an install folder, joined, whitespace collapsed.
+fn vanilla_text(dir: &std::path::Path) -> String {
+    let mut text = String::new();
+    for e in std::fs::read_dir(dir).unwrap() {
+        let p = e.unwrap().path();
+        if p.extension().is_some_and(|x| x == "txt") {
+            text.push_str(&String::from_utf8_lossy(&std::fs::read(&p).unwrap()));
+            text.push('\n');
+        }
+    }
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn enum_values(name: &str) -> Vec<(String, String)> {
+    use march_gamepack::GamePack;
+    march_hoi4::Hoi4Pack::bundled()
+        .unwrap()
+        .data()
+        .enums
+        .iter()
+        .find(|e| e.name == name)
+        .unwrap()
+        .values
+        .clone()
+}
+
+/// The game names of the targeting enums (`decisions.toml`) as the 1.20
+/// game writes them: `state_target` / `on_map_mode` values used in vanilla
+/// common/decisions, `target_array` names documented as arrays.
+#[test]
+#[ignore = "needs an installed game"]
+fn real_install_targeting_names() {
+    let Some(install) = common::real_install() else {
+        return;
+    };
+    let vanilla = vanilla_text(&install.join("common/decisions"));
+    let arrays =
+        std::fs::read_to_string(install.join("documentation/dynamic_variables_documentation.md"))
+            .unwrap();
+    for (_, game) in enum_values("StateTarget") {
+        let want = format!("state_target = {game} ");
+        assert!(vanilla.contains(&want), "{want}");
+    }
+    for (_, game) in enum_values("DecisionMapMode") {
+        let want = format!("on_map_mode = {game} ");
+        assert!(vanilla.contains(&want), "{want}");
+    }
+    for (m, game) in enum_values("TargetArray") {
+        if m == "None" {
+            continue;
+        }
+        let section = arrays
+            .split("\n### ")
+            .find(|s| s.starts_with(&format!("{game}\n")))
+            .unwrap_or_else(|| panic!("no game value {game}"));
+        assert!(section.contains("array"), "{game} is not an array");
+    }
+}

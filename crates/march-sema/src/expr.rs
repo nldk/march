@@ -279,7 +279,7 @@ impl<'a> Checker<'a> {
                 let sv = ScopeVal {
                     base: ScopeBase::From,
                     links: vec![],
-                    ty: None,
+                    ty: cx.from_ty.clone(),
                 };
                 return (scope_texpr(sv, span), 1);
             }
