@@ -288,8 +288,9 @@ impl MapPanel {
             self.restored = true;
             if let Some(s) = &self.saved {
                 let view = self.view.view_rect();
-                let world =
-                    Rect::from_center_size(pos2(s.center[0], s.center[1]), view.size() / s.zoom);
+                // `fit` keeps a 40-point margin around what it shows.
+                let shown = (view.size() - egui::vec2(80.0, 80.0)).max(egui::vec2(32.0, 32.0));
+                let world = Rect::from_center_size(pos2(s.center[0], s.center[1]), shown / s.zoom);
                 self.view.camera_mut().fit(view, world, true);
             }
         }
@@ -302,7 +303,8 @@ impl MapPanel {
                     _ => {
                         // Water, or Alt+click: the province alone.
                         let province = s.province;
-                        self.view.set_selection(Some(MapSelection { state: None, ..s }));
+                        self.view
+                            .set_selection(Some(MapSelection { state: None, ..s }));
                         Selection::Province(province)
                     }
                 },

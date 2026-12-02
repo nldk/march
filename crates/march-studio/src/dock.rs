@@ -121,6 +121,11 @@ impl egui_dock::TabViewer for Viewer<'_> {
                     self.ws,
                     self.selection,
                     self.info,
+                    hierarchy::MapLists {
+                        shown: self.ws.pack().map_source().is_some(),
+                        map: self.map.map(),
+                        loading: self.map.view().is_loading(),
+                    },
                     self.actions,
                 ),
                 Tab::Inspector => self.views.inspector_ui(ui, &mut view_cx!(self)),

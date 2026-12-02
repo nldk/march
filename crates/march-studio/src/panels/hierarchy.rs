@@ -9,9 +9,11 @@ use crate::packs::StudioPackInfo;
 use crate::seams::Workspace;
 use egui::{RichText, Ui};
 use march_edit::{DeclInfo, DeclPath, EditOp};
+use march_map::Map;
 use march_studio_ui::Selection;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// Keywords shown under "Functions & classes".
 const CODE_KEYWORDS: &[&str] = &[
@@ -123,6 +125,29 @@ pub struct HierarchyState {
     collapsed: HashSet<String>,
     /// Top-level declarations shown with their nested ones.
     expanded: HashSet<DeclPath>,
+    /// Open lists of the "Map & setup" group (closed by default).
+    open_lists: HashSet<&'static str>,
+    /// Countries `(tag, name)` and states `(id, name)` of the map, sorted
+    /// by name, for the map they were made from (its address).
+    lists: Option<(usize, Vec<(String, String)>, Vec<(u32, String)>)>,
+}
+
+/// What the "Map & setup" group lists.
+#[derive(Clone, Copy)]
+pub struct MapLists<'a> {
+    /// The project's game has a map (the group is shown).
+    pub shown: bool,
+    /// The loaded map.
+    pub map: Option<&'a Arc<Map>>,
+    pub loading: bool,
+}
+
+impl MapLists<'_> {
+    pub const NONE: MapLists<'static> = MapLists {
+        shown: false,
+        map: None,
+        loading: false,
+    };
 }
 
 /// Nested declarations by parent.
@@ -208,6 +233,7 @@ pub fn ui(
     ws: &Workspace,
     selection: &Selection,
     info: &StudioPackInfo,
+    map: MapLists<'_>,
     actions: &mut Vec<Action>,
 ) {
     ui.horizontal(|ui| {
@@ -265,6 +291,9 @@ pub fn ui(
         .auto_shrink([false, false])
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 1.0;
+            if map.shown {
+                map_group_ui(ui, st, selection, map, actions);
+            }
             for group in &groups {
                 group_ui(ui, st, ws, selection, group, &children, actions);
             }
@@ -278,7 +307,7 @@ fn header(
     id: &str,
     icon: &str,
     label: &str,
-    count: usize,
+    count: Option<usize>,
 ) -> egui::Response {
     let open = !st.collapsed.contains(id) || !st.filter.trim().is_empty();
     let caret = if open {
@@ -292,7 +321,7 @@ fn header(
         false,
         caret,
         &format!("{icon}  {label}"),
-        Some(&count.to_string()),
+        count.map(|c| c.to_string()).as_deref(),
         false,
     );
     if resp.clicked() && !st.collapsed.remove(id) {
@@ -316,7 +345,7 @@ fn group_ui(
         &group.id,
         group.icon,
         &group.label,
-        group.items.len(),
+        Some(group.items.len()),
     );
     let new = group.new.as_ref().map(|(noun, template)| Action::NewDecl {
         keyword: group.id.clone(),
@@ -538,6 +567,152 @@ fn group_ui(
     }
 }
 
+/// "Map & setup": the Map tab, then the game's countries and states
+/// (click selects, double-click shows it on the map).
+fn map_group_ui(
+    ui: &mut Ui,
+    st: &mut HierarchyState,
+    selection: &Selection,
+    map: MapLists<'_>,
+    actions: &mut Vec<Action>,
+) {
+    const ID: &str = "#map";
+    header(ui, st, ID, icons::MAP_TRIFOLD, "Map & setup", None);
+    let filter = st.filter.trim().to_lowercase();
+    if st.collapsed.contains(ID) && filter.is_empty() {
+        return;
+    }
+    if let Some(m) = map.map {
+        let key = Arc::as_ptr(m) as usize;
+        if st.lists.as_ref().is_none_or(|(k, _, _)| *k != key) {
+            let mut countries: Vec<(String, String)> = m
+                .countries()
+                .map(|c| {
+                    let name = if c.name.is_empty() { &c.tag } else { &c.name };
+                    (c.tag.clone(), name.clone())
+                })
+                .collect();
+            countries.sort_by(|a, b| a.1.to_lowercase().cmp(&b.1.to_lowercase()));
+            let mut states: Vec<(u32, String)> =
+                m.states().map(|s| (s.id, s.name.clone())).collect();
+            states.sort_by(|a, b| {
+                a.1.to_lowercase()
+                    .cmp(&b.1.to_lowercase())
+                    .then(a.0.cmp(&b.0))
+            });
+            st.lists = Some((key, countries, states));
+        }
+    }
+    let badge = if map.loading {
+        Some("loading…")
+    } else {
+        None
+    };
+    let r = kit::list_row(ui, 18.0, false, icons::MAP_TRIFOLD, "Map", badge, false)
+        .on_hover_text("Open the game map");
+    if r.clicked() || r.double_clicked() {
+        actions.push(Action::OpenMap);
+    }
+    let Some((_, countries, states)) = map.map.and(st.lists.as_ref()) else {
+        return;
+    };
+    let matches = |words: [&str; 2]| {
+        filter.is_empty() || words.iter().any(|w| w.to_lowercase().contains(&filter))
+    };
+    let countries: Vec<&(String, String)> =
+        countries.iter().filter(|(t, n)| matches([t, n])).collect();
+    let states: Vec<(u32, &str, String)> = states
+        .iter()
+        .map(|(id, n)| (*id, n.as_str(), id.to_string()))
+        .filter(|(_, n, id)| matches([n, id]))
+        .collect();
+    let mut toggle = None;
+    for (list, icon, label, count) in [
+        ("countries", icons::FLAG, "Countries", countries.len()),
+        ("states", icons::SQUARES_FOUR, "States", states.len()),
+    ] {
+        let open = st.open_lists.contains(list) || (!filter.is_empty() && count > 0);
+        let caret = if open {
+            icons::CARET_DOWN
+        } else {
+            icons::CARET_RIGHT
+        };
+        let r = kit::list_row(
+            ui,
+            18.0,
+            false,
+            icon,
+            &format!("{label}"),
+            Some(&count.to_string()),
+            false,
+        );
+        let caret_rect = egui::Rect::from_center_size(
+            egui::pos2(r.rect.left() + 14.0, r.rect.center().y),
+            egui::vec2(18.0, r.rect.height()),
+        );
+        ui.painter().text(
+            caret_rect.center(),
+            egui::Align2::CENTER_CENTER,
+            caret,
+            egui::FontId::proportional(11.0),
+            kit::weak(ui),
+        );
+        if r.clicked() {
+            toggle = Some(list);
+        }
+        if !open {
+            continue;
+        }
+        if list == "countries" {
+            for (tag, name) in &countries {
+                let sel = Selection::Country(tag.clone());
+                let r = kit::list_row(
+                    ui,
+                    40.0,
+                    *selection == sel,
+                    icons::FLAG,
+                    name,
+                    Some(tag),
+                    false,
+                )
+                .on_hover_text(format!(
+                    "{name} ({tag}): double-click to show it on the map"
+                ));
+                if r.double_clicked() {
+                    actions.push(Action::ShowOnMap(sel));
+                } else if r.clicked() {
+                    actions.push(Action::Select(sel));
+                }
+            }
+        } else {
+            for (id, name, id_text) in &states {
+                let sel = Selection::State(*id);
+                let r = kit::list_row(
+                    ui,
+                    40.0,
+                    *selection == sel,
+                    icons::SQUARES_FOUR,
+                    name,
+                    Some(id_text),
+                    false,
+                )
+                .on_hover_text(format!("State {id}: double-click to show it on the map"));
+                if r.double_clicked() {
+                    actions.push(Action::ShowOnMap(sel));
+                } else if r.clicked() {
+                    actions.push(Action::Select(sel));
+                }
+            }
+        }
+    }
+    if let Some(list) = toggle
+        && !st.open_lists.remove(list)
+    {
+        st.open_lists.insert(list);
+    }
+    ui.add_space(6.0);
+}
+
 fn files_ui(
     ui: &mut Ui,
     st: &mut HierarchyState,
@@ -562,7 +737,7 @@ fn files_ui(
         "#files",
         icons::FOLDER_SIMPLE,
         "Source files",
-        files.len(),
+        Some(files.len()),
     );
     if st.collapsed.contains("#files") && filter.is_empty() {
         return;
