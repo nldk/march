@@ -192,7 +192,10 @@ your setup owns the army: it replaces the game's for every player, and the
 navy stays the game's. Without the game's starting army, the button reads
 **Start an army** and writes an empty block.
 
-- **Templates**: pick one on the left; **+ New template** adds one. The
+- **Templates**: pick one on the left; **+ New template** adds one. Each
+  has a **key**: one word, which divisions use to refer to it
+  (`template = Infanterie`). It also has a **name in game**, which can be
+  any text. The
   designer is the game's grid: a support column of 5 companies and 5
   regiments of up to 5 battalions. Click a **+** or a filled slot to choose
   a sub-unit; the picker is grouped like the game's (infantry, mobile,
@@ -213,8 +216,16 @@ navy stays the game's. Without the game's starting army, the button reads
   division** picks a province on the map. **🗺 Show on map** opens the
   Map tab in Army mode with your divisions highlighted.
 - **Air wings** are per state (click the state to pick another on the map),
-  with the plane type and count. **Production lines** have the equipment
-  and the number of factories.
+  with the plane type (or design) and count. **Production lines** have the
+  equipment and the number of factories. Hover either for the rest
+  (designer, progress, …).
+
+The live check's findings about the army are listed at the top of the
+tab: a template bigger than 5 × 5 (E1340), a division naming an unknown
+template (E1341), or a sub-unit or plane only a DLC unlocks (E1342; add
+the DLC to `requires_dlc`, or put that army in `withDlc "…"`). Paradox
+text the game had that has no field (`paradox { … }`) is kept as written
+and shown read-only.
 
 On the **Map** tab, the **View | Army** switch under the toolbar turns on
 the Army layer. Each province with divisions gets a ⚔ counter with their

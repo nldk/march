@@ -51,6 +51,12 @@ pub trait ArmyHost {
     }
     /// Tells the user something went wrong.
     fn error(&mut self, message: String);
+    /// The live check's findings in `file` (the army's E1340–E1344 among
+    /// them). Default: none.
+    fn diagnostics(&self, file: &Path) -> Vec<march_diagnostics::Diagnostic> {
+        let _ = file;
+        Vec::new()
+    }
 }
 
 /// Names of places: the loaded map and the game data.
@@ -92,6 +98,9 @@ impl Places {
 }
 
 /// The game's country start read through the pack's start data.
+/// The start the army editor shows and imports (the first bookmark).
+pub const START: Date = Date(1936, 1, 1);
+
 pub fn read_game_start(
     pack: &dyn march_gamepack::GamePack,
     install: &Path,
@@ -140,7 +149,22 @@ impl ArmyHost for StudioCtx<'_> {
 
     fn game_start(&mut self, tag: &str) -> Option<CountryStart> {
         let install = install_of(self)?;
-        read_game_start(self.ws.pack().as_ref(), &install, tag)
+        let pack = self.ws.pack();
+        let mut start = read_game_start(pack.as_ref(), &install, tag);
+        if start.as_ref().is_none_or(|s| s.army.is_none()) {
+            let army = pack.army_start(&install, tag, START)?;
+            start.get_or_insert_with(CountryStart::default).army = Some(army);
+        }
+        start
+    }
+
+    fn import_army(&mut self, tag: &str) -> Option<String> {
+        let install = install_of(self)?;
+        if let Some(text) = self.ws.pack().import_army(&install, tag, START) {
+            return Some(text);
+        }
+        let army = self.game_start(tag)?.army?;
+        Some(syntax::army_text(&army, ""))
     }
 
     fn sprite(&mut self, ctx: &egui::Context, name: &str) -> Option<egui::TextureHandle> {
@@ -171,5 +195,16 @@ impl ArmyHost for StudioCtx<'_> {
 
     fn error(&mut self, message: String) {
         self.toasts.error(message);
+    }
+
+    fn diagnostics(&self, file: &Path) -> Vec<march_diagnostics::Diagnostic> {
+        let Some(snap) = self.ws.latest_check() else {
+            return Vec::new();
+        };
+        snap.diagnostics
+            .iter()
+            .filter(|(p, _)| p == file || self.ws.root().join(p) == file)
+            .map(|(_, d)| d.clone())
+            .collect()
     }
 }

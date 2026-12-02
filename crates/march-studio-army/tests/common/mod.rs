@@ -36,15 +36,16 @@ pub const OWNED: &str = r#"setup BEL {
             regiments = [[infantry, infantry, infantry], [infantry, infantry, infantry], [artillery_brigade]]
             support = [engineer, recon]
         }
-        template "Chasseurs Ardennais" {
+        template ChasseursArdennais {
+            name = "Chasseurs Ardennais"
             regiments = [[infantry, infantry], [infantry, infantry]]
             support = [recon]
         }
         division "1e Infanterie" { template = Infanterie; at = Province(6446); experience = 10%; equipment = 80% }
         division "2e Infanterie" { template = Infanterie; at = Province(6446) }
-        division { template = "Chasseurs Ardennais"; at = Province(3220) }
-        airWing at State(6) { equipment = game.fighter_equipment_1; amount = 24 }
-        production { equipment = game.infantry_equipment_1; factories = 3 }
+        division { template = ChasseursArdennais; at = Province(3220) }
+        airWing { at = State(6); equipment = fighter_equipment_1; amount = 24 }
+        production { equipment = infantry_equipment_1; factories = 3 }
     }
 }
 "#;
@@ -220,12 +221,14 @@ pub fn game_army() -> ArmyStart {
                 regiments: vec![vec!["infantry".into(); 3], vec!["infantry".into(); 3]],
                 support: vec!["engineer".into()],
                 names_group: None,
+                ..Default::default()
             },
             TemplateStart {
                 name: "Cavalerie".into(),
                 regiments: vec![vec!["cavalry".into(); 2]],
                 support: vec![],
                 names_group: None,
+                ..Default::default()
             },
         ],
         divisions: vec![
@@ -253,12 +256,12 @@ pub fn game_army() -> ArmyStart {
             state: 6,
             equipment: "fighter_equipment_1".into(),
             amount: 24,
-            name: None,
+            ..Default::default()
         }],
         production: vec![ProductionStart {
             equipment: "infantry_equipment_1".into(),
             factories: 2,
-            variant: None,
+            ..Default::default()
         }],
         verbatim: vec![],
     }
@@ -275,6 +278,10 @@ pub struct FakeHost {
     pub errors: Vec<String>,
     pub shown: Vec<(DeclPath, Vec<u32>)>,
     pub imported: usize,
+    /// The live check's findings (all in [`FILE`]).
+    pub diagnostics: Vec<march_diagnostics::Diagnostic>,
+    /// The game's own import ("Edit the army"), when the install is used.
+    pub import: Option<String>,
     pub tmp: tempfile::TempDir,
 }
 
@@ -294,6 +301,8 @@ impl FakeHost {
             errors: Vec::new(),
             shown: Vec::new(),
             imported: 0,
+            diagnostics: Vec::new(),
+            import: None,
             tmp: tempfile::tempdir().unwrap(),
         }
     }
@@ -302,13 +311,26 @@ impl FakeHost {
         &self.texts[Path::new(FILE)]
     }
 
-    /// The installed game's sprites, catalog and names, when found.
-    pub fn with_install(mut self) -> FakeHost {
+    /// The installed game's sprites, catalog and names, when found, and
+    /// with `real_army` Belgium's own army (read and imported by the pack).
+    pub fn with_install(self) -> FakeHost {
+        self.with_game(false)
+    }
+
+    pub fn with_game(mut self, real_army: bool) -> FakeHost {
         let root = self.tmp.path().to_owned();
         match game_install() {
             Some(install) => {
                 let pack = march_hoi4::Hoi4Pack::bundled().unwrap();
                 self.catalog = pack.visuals().unwrap().army_catalog(Some(&install));
+                if real_army {
+                    let at = march_studio_army::host::START;
+                    self.start = Some(CountryStart {
+                        army: pack.army_start(&install, "BEL", at),
+                        ..Default::default()
+                    });
+                    self.import = pack.import_army(&install, "BEL", at);
+                }
                 if let Ok(g) = pack.load_game(Some(&install)) {
                     self.game = Some(Arc::new(g));
                 }
@@ -342,6 +364,9 @@ impl ArmyHost for FakeHost {
     }
     fn import_army(&mut self, _tag: &str) -> Option<String> {
         self.imported += 1;
+        if let Some(text) = &self.import {
+            return Some(text.clone());
+        }
         let army = self.start.as_ref()?.army.as_ref()?;
         Some(march_studio_army::syntax::army_text(army, ""))
     }
@@ -358,6 +383,9 @@ impl ArmyHost for FakeHost {
     }
     fn error(&mut self, message: String) {
         self.errors.push(message);
+    }
+    fn diagnostics(&self, _file: &Path) -> Vec<march_diagnostics::Diagnostic> {
+        self.diagnostics.clone()
     }
 }
 

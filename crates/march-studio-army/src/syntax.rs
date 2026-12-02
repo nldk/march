@@ -1,23 +1,27 @@
 //! The army language as the editor reads and writes it — every keyword and
-//! field name in one place, so following the language's exact names is a
-//! change here only (spec §3 "Army"):
+//! field name in one place (pinned by the game pack: contract 2 §7
+//! "Starting armies", e.g. `packs/<game>/lib/army.march`):
 //!
 //! ```text
 //! army {
 //!     template Infanterie {
+//!         name = "Division d'Infanterie"
 //!         regiments = [[infantry, infantry, infantry], [infantry, infantry, infantry], [artillery_brigade]]
 //!         support = [engineer, recon]
 //!         namesGroup = BEL_INF_01
 //!     }
 //!     division "1e Infanterie" { template = Infanterie; at = Province(6446); experience = 10%; equipment = 80% }
-//!     division { template = Infanterie; at = Province(3220) }   // the next name from the name list
-//!     airWing at State(6) { equipment = game.fighter_equipment_1; amount = 24 }
-//!     production { equipment = game.infantry_equipment_1; factories = 3 }
+//!     division { template = Infanterie; at = Province(516) }   // the next name from the name list
+//!     airWing { at = State(6); equipment = fighter_equipment_1; amount = 24 }
+//!     production { equipment = infantry_equipment_1; factories = 3 }
+//!     paradox { … }   // kept as written
 //! }
 //! ```
 //!
-//! [`army_text`] writes an [`ArmyStart`] in this form (the fallback of
-//! "Edit the army" when the pack has no importer); [`crate::model`] reads it.
+//! A template is named by a key (an identifier divisions refer to); its
+//! name in the game is `name` (default: the key). [`army_text`] writes an
+//! [`ArmyStart`] in this form (the fallback of "Edit the army" when the
+//! pack has no importer); [`crate::model`] reads it.
 
 use march_gamepack::start::{
     AirWingStart, ArmyStart, DivisionStart, ProductionStart, TemplateStart,
@@ -32,11 +36,15 @@ pub const TEMPLATE: &str = "template";
 pub const DIVISION: &str = "division";
 pub const AIR_WING: &str = "airWing";
 pub const PRODUCTION: &str = "production";
+/// Paradox text kept as written, in the army or any entry.
+pub const PARADOX: &str = "paradox";
 
 /// Template fields.
 pub const REGIMENTS: &str = "regiments";
 pub const SUPPORT: &str = "support";
 pub const NAMES_GROUP: &str = "namesGroup";
+/// The template's (air wing's, production line's) name in the game.
+pub const NAME: &str = "name";
 /// Division fields.
 pub const OF_TEMPLATE: &str = "template";
 pub const AT: &str = "at";
@@ -44,16 +52,21 @@ pub const EXPERIENCE: &str = "experience";
 pub const EQUIPMENT: &str = "equipment";
 pub const MANPOWER: &str = "manpower";
 pub const NAME_ORDER: &str = "nameOrder";
-/// Air wing fields (the state is in the header: `airWing at State(6)`;
-/// a `state = State(6)` field is read too).
-pub const STATE: &str = "state";
+/// Air wing fields (`at` is the state).
 pub const AMOUNT: &str = "amount";
-pub const NAME: &str = "name";
+pub const CREATOR: &str = "creator";
+pub const DESIGN: &str = "design";
+pub const OWNER: &str = "owner";
+/// `ace { paradox { … } }` after a wing.
+pub const ACE: &str = "ace";
 /// Production fields.
 pub const FACTORIES: &str = "factories";
-pub const VARIANT: &str = "variant";
+pub const PROGRESS: &str = "progress";
+pub const EFFICIENCY: &str = "efficiency";
+pub const MANUFACTURER: &str = "manufacturer";
 
-/// The prefix of the game's own objects (`game.fighter_equipment_1`).
+/// The prefix of the game's own objects (`game.fighter_equipment_1`), read
+/// and dropped (the language takes the bare id).
 pub const GAME_PREFIX: &str = "game.";
 
 /// Most columns of regiments, battalions per column and support companies.
@@ -76,6 +89,42 @@ pub fn name_text(s: &str) -> String {
     if is_ident(s) { s.to_owned() } else { quote(s) }
 }
 
+/// A template key for a game name: the name itself when it is an
+/// identifier, else its words in PascalCase (`"Division d'Infanterie"` →
+/// `DivisionDInfanterie`), not one of `taken` (a number is added).
+pub fn template_key(name: &str, taken: &[String]) -> String {
+    let base = if is_ident(name) {
+        name.to_owned()
+    } else {
+        let mut s: String = name
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .filter(|w| !w.is_empty())
+            .map(|w| {
+                let mut c = w.chars();
+                let first = c.next().expect("not empty").to_ascii_uppercase();
+                std::iter::once(first).chain(c).collect::<String>()
+            })
+            .collect();
+        if s.is_empty() {
+            s = "Template".into();
+        }
+        if !s.starts_with(|c: char| c.is_ascii_alphabetic()) {
+            s.insert(0, 'T');
+        }
+        if !is_ident(&s) {
+            s.push('_');
+        }
+        s
+    };
+    if !taken.contains(&base) {
+        return base;
+    }
+    (2..)
+        .map(|i| format!("{base}{i}"))
+        .find(|k| !taken.contains(k))
+        .expect("a free key")
+}
+
 /// `10%` (0.1), `12.5%`.
 pub fn percent(f: f64) -> String {
     let p = (f * 1000.0).round() / 10.0;
@@ -94,13 +143,12 @@ pub fn state(id: u32) -> String {
     format!("State({id})")
 }
 
-/// An id of the game's (`game.infantry_equipment_1`); a design name
-/// (`"Fokker D.XXI"`) is quoted.
+/// An id of the game's as the language takes it (`fighter_equipment_1`);
+/// anything else is quoted.
 pub fn game_ref(id: &str) -> String {
-    if id.starts_with(GAME_PREFIX) {
+    let id = strip_game(id);
+    if is_ident(id) {
         id.to_owned()
-    } else if is_ident(id) {
-        format!("{GAME_PREFIX}{id}")
     } else {
         quote(id)
     }
@@ -125,10 +173,45 @@ pub fn regiments(columns: &[Vec<String>]) -> String {
     format!("[{}]", cols.join(", "))
 }
 
-/// A template as a block (`indent`: its own indentation).
-pub fn template_text(t: &TemplateStart, indent: &str) -> String {
+/// A `paradox { … }` block at `indent` (`${` escaped).
+pub fn paradox_text(text: &str, indent: &str) -> String {
+    let text = text.replace("${", "\\${");
+    let body: Vec<String> = text
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| format!("{indent}    {}", l.trim_end()))
+        .collect();
+    format!("{indent}{PARADOX} {{\n{}\n{indent}}}", body.join("\n"))
+}
+
+/// Entry fields and kept Paradox parts as a block: on one line when there
+/// is nothing kept, else one per line.
+fn block(head: &str, fields: &[String], extra: &[String], indent: &str) -> String {
+    if extra.is_empty() {
+        return format!("{indent}{head} {{ {} }}", fields.join("; "));
+    }
     let inner = format!("{indent}    ");
-    let mut out = format!("{indent}{TEMPLATE} {} {{\n", name_text(&t.name));
+    let mut out = format!("{indent}{head} {{\n");
+    for f in fields {
+        out.push_str(&format!("{inner}{f}\n"));
+    }
+    for e in extra {
+        out.push_str(e);
+        out.push('\n');
+    }
+    out.push_str(&format!("{indent}}}"));
+    out
+}
+
+/// A template as a block under key `key` (`indent`: its own
+/// indentation); `t.name` is its name in the game (written when it is not
+/// the key).
+pub fn template_text(key: &str, t: &TemplateStart, indent: &str) -> String {
+    let inner = format!("{indent}    ");
+    let mut out = format!("{indent}{TEMPLATE} {key} {{\n");
+    if !t.name.is_empty() && t.name != key {
+        out.push_str(&format!("{inner}{NAME} = {}\n", quote(&t.name)));
+    }
     out.push_str(&format!(
         "{inner}{REGIMENTS} = {}\n",
         regiments(&t.regiments)
@@ -139,18 +222,22 @@ pub fn template_text(t: &TemplateStart, indent: &str) -> String {
     if let Some(g) = &t.names_group {
         out.push_str(&format!("{inner}{NAMES_GROUP} = {}\n", name_text(g)));
     }
+    for v in &t.verbatim {
+        out.push_str(&paradox_text(v, &inner));
+        out.push('\n');
+    }
     out.push_str(&format!("{indent}}}"));
     out
 }
 
-/// A division on one line.
+/// A division (one line unless it keeps Paradox parts).
 pub fn division_text(d: &DivisionStart, indent: &str) -> String {
     let head = match &d.name {
         Some(n) => format!("{DIVISION} {}", quote(n)),
         None => DIVISION.to_owned(),
     };
     let mut fields = vec![
-        format!("{OF_TEMPLATE} = {}", name_text(&d.template)),
+        format!("{OF_TEMPLATE} = {}", d.template),
         format!("{AT} = {}", province(d.province)),
     ];
     if let Some(n) = d.name_order {
@@ -165,22 +252,38 @@ pub fn division_text(d: &DivisionStart, indent: &str) -> String {
     if let Some(x) = d.manpower {
         fields.push(format!("{MANPOWER} = {}", percent(x)));
     }
-    format!("{indent}{head} {{ {} }}", fields.join("; "))
+    let inner = format!("{indent}    ");
+    let extra: Vec<String> = d.verbatim.iter().map(|v| paradox_text(v, &inner)).collect();
+    block(&head, &fields, &extra, indent)
 }
 
 pub fn air_wing_text(w: &AirWingStart, indent: &str) -> String {
     let mut fields = vec![
+        format!("{AT} = {}", state(w.state)),
         format!("{EQUIPMENT} = {}", game_ref(&w.equipment)),
         format!("{AMOUNT} = {}", w.amount),
     ];
-    if let Some(n) = &w.name {
-        fields.push(format!("{NAME} = {}", quote(n)));
+    let strings = [(NAME, &w.name), (DESIGN, &w.design)];
+    for (k, v) in strings {
+        if let Some(v) = v {
+            fields.push(format!("{k} = {}", quote(v)));
+        }
     }
-    format!(
-        "{indent}{AIR_WING} at {} {{ {} }}",
-        state(w.state),
-        fields.join("; ")
-    )
+    for (k, v) in [(CREATOR, &w.creator), (OWNER, &w.owner)] {
+        if let Some(v) = v {
+            fields.push(format!("{k} = {}", name_text(v)));
+        }
+    }
+    let inner = format!("{indent}    ");
+    let mut extra = Vec::new();
+    if let Some(ace) = &w.ace {
+        extra.push(format!(
+            "{inner}{ACE} {{\n{}\n{inner}}}",
+            paradox_text(ace, &format!("{inner}    "))
+        ));
+    }
+    extra.extend(w.verbatim.iter().map(|v| paradox_text(v, &inner)));
+    block(AIR_WING, &fields, &extra, indent)
 }
 
 pub fn production_text(p: &ProductionStart, indent: &str) -> String {
@@ -188,29 +291,65 @@ pub fn production_text(p: &ProductionStart, indent: &str) -> String {
         format!("{EQUIPMENT} = {}", game_ref(&p.equipment)),
         format!("{FACTORIES} = {}", p.factories),
     ];
-    if let Some(v) = &p.variant {
-        fields.push(format!("{VARIANT} = {}", quote(v)));
+    if let Some(x) = p.progress {
+        fields.push(format!("{PROGRESS} = {}", percent(x)));
     }
-    format!("{indent}{PRODUCTION} {{ {} }}", fields.join("; "))
+    if let Some(x) = p.efficiency {
+        fields.push(format!("{EFFICIENCY} = {x}"));
+    }
+    if let Some(x) = p.amount {
+        fields.push(format!("{AMOUNT} = {x}"));
+    }
+    for (k, v) in [(DESIGN, &p.variant), (NAME, &p.name)] {
+        if let Some(v) = v {
+            fields.push(format!("{k} = {}", quote(v)));
+        }
+    }
+    for (k, v) in [(CREATOR, &p.creator), (MANUFACTURER, &p.manufacturer)] {
+        if let Some(v) = v {
+            fields.push(format!("{k} = {}", name_text(v)));
+        }
+    }
+    let inner = format!("{indent}    ");
+    let extra: Vec<String> = p.verbatim.iter().map(|v| paradox_text(v, &inner)).collect();
+    block(PRODUCTION, &fields, &extra, indent)
 }
 
 /// The whole `army { … }` block at `indent` (its closing brace without a
-/// newline after it). Verbatim Paradox parts become `paradox { … }`
-/// blocks, kept as they are.
+/// newline after it). Template keys are made from the game names; kept
+/// Paradox parts become `paradox { … }` blocks.
 pub fn army_text(army: &ArmyStart, indent: &str) -> String {
     let inner = format!("{indent}    ");
+    let mut keys: Vec<String> = Vec::new();
+    for t in &army.templates {
+        let k = template_key(&t.name, &keys);
+        keys.push(k);
+    }
+    let key_of = |name: &str| {
+        army.templates
+            .iter()
+            .position(|t| t.name == name)
+            .map_or_else(|| template_key(name, &[]), |i| keys[i].clone())
+    };
     let mut parts: Vec<String> = Vec::new();
-    parts.extend(army.templates.iter().map(|t| template_text(t, &inner)));
-    parts.extend(army.divisions.iter().map(|d| division_text(d, &inner)));
+    for v in &army.verbatim {
+        parts.push(paradox_text(v, &inner));
+    }
+    parts.extend(
+        army.templates
+            .iter()
+            .zip(&keys)
+            .map(|(t, k)| template_text(k, t, &inner)),
+    );
+    parts.extend(army.divisions.iter().map(|d| {
+        let d = DivisionStart {
+            template: key_of(&d.template),
+            ..d.clone()
+        };
+        division_text(&d, &inner)
+    }));
     parts.extend(army.air_wings.iter().map(|w| air_wing_text(w, &inner)));
     parts.extend(army.production.iter().map(|p| production_text(p, &inner)));
-    for v in &army.verbatim {
-        let body: Vec<String> = v
-            .lines()
-            .map(|l| format!("{inner}    {}", l.trim_end()))
-            .collect();
-        parts.push(format!("{inner}paradox {{\n{}\n{inner}}}", body.join("\n")));
-    }
     if parts.is_empty() {
         return format!("{indent}{ARMY} {{\n{indent}}}");
     }
@@ -229,13 +368,64 @@ mod tests {
         assert_eq!(name_text("Infanterie"), "Infanterie");
         assert_eq!(name_text("Chasseurs Ardennais"), "\"Chasseurs Ardennais\"");
         assert_eq!(name_text("for"), "\"for\"");
-        assert_eq!(game_ref("fighter_equipment_1"), "game.fighter_equipment_1");
-        assert_eq!(game_ref("game.x"), "game.x");
+        assert_eq!(game_ref("fighter_equipment_1"), "fighter_equipment_1");
+        assert_eq!(game_ref("game.x"), "x");
         assert_eq!(game_ref("Fokker D.XXI"), "\"Fokker D.XXI\"");
         assert_eq!(strip_game("game.x"), "x");
         assert_eq!(
             regiments(&[vec!["a".into(), "a".into()], vec![], vec!["b".into()]]),
             "[[a, a], [b]]"
         );
+    }
+
+    #[test]
+    fn keys() {
+        assert_eq!(template_key("Infanterie", &[]), "Infanterie");
+        assert_eq!(
+            template_key("Division d'Infanterie", &[]),
+            "DivisionDInfanterie"
+        );
+        assert_eq!(template_key("1e Cavalerie", &[]), "T1eCavalerie");
+        assert_eq!(template_key("", &[]), "Template");
+        assert_eq!(
+            template_key("Infanterie", &["Infanterie".into()]),
+            "Infanterie2"
+        );
+    }
+
+    #[test]
+    fn writes_the_pinned_form() {
+        let army = ArmyStart {
+            templates: vec![TemplateStart {
+                name: "Chasseurs Ardennais".into(),
+                regiments: vec![vec!["infantry".into()]],
+                verbatim: vec!["priority = 2".into()],
+                ..Default::default()
+            }],
+            divisions: vec![DivisionStart {
+                template: "Chasseurs Ardennais".into(),
+                province: 6446,
+                ..Default::default()
+            }],
+            air_wings: vec![AirWingStart {
+                state: 6,
+                equipment: "fighter_equipment_1".into(),
+                amount: 24,
+                design: Some("Fury".into()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let text = army_text(&army, "");
+        assert!(
+            text.contains(
+                "template ChasseursArdennais {\n        name = \"Chasseurs Ardennais\"\n"
+            )
+        );
+        assert!(text.contains("        paradox {\n            priority = 2\n        }\n"));
+        assert!(text.contains("division { template = ChasseursArdennais; at = Province(6446) }"));
+        assert!(text.contains(
+            "airWing { at = State(6); equipment = fighter_equipment_1; amount = 24; design = \"Fury\" }"
+        ));
     }
 }

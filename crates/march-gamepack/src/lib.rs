@@ -273,6 +273,22 @@ pub trait GamePack: Send + Sync {
         None
     }
 
+    /// The army country `tag` starts with at `at` in the install, for a
+    /// player with every DLC (the Studio's read-only army). `None` → none,
+    /// or this game has no starting armies.
+    fn army_start(&self, install: &Path, tag: &str, at: start::Date) -> Option<start::ArmyStart> {
+        let _ = (install, tag, at);
+        None
+    }
+
+    /// "Edit the army": the MARCH `army { … }` block of country `tag`'s
+    /// army at `at` in the install, written so that it builds back to the
+    /// same army. `None` → none, or this game has no importer.
+    fn import_army(&self, install: &Path, tag: &str, at: start::Date) -> Option<String> {
+        let _ = (install, tag, at);
+        None
+    }
+
     /// How to read the game's map (province bitmap, provinces, states,
     /// countries) for the Studio's map view: `march_map::load_cached(source,
     /// install, cache)`. `None` → this game has no map support.

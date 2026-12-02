@@ -363,12 +363,17 @@ stop with E0906.
   shows the combat width and battalion count, and approximate soft/hard
   attack, defense, breakthrough, organisation, speed and production cost;
   the formula is in the crate docs. Templates over 5 × 5 are flagged and
-  not editable. Divisions are listed with their name (or "next from name
+  not editable. A template has a key (one word that divisions refer to)
+  and a name in the game. The live check's army findings (E1340–E1344)
+  are listed at the top, and Paradox parts kept as written (`paradox { }`)
+  are shown read-only. Divisions are listed with their name (or "next from name
   list"), template and province name, and their experience, equipment
   and manpower are editable. **Show on map** opens them on the map. Air
   wings per state use the map picker, and production lines too. The HOI4
   pack reads the sub-units, equipment and technology unlocks from the
-  install (`Visuals::army_catalog`, `march_gamepack::army`).
+  install (`Visuals::army_catalog`, `march_gamepack::army`). Two new
+  `GamePack` hooks, `army_start` and `import_army`, read the game's army
+  and write it as MARCH; HOI4 implements them with `march_hoi4::army`.
 - Map tab **View | Army** switch: in Army mode the map draws a ⚔ counter
   per province with that province's division count. Drag a counter to
   move its divisions (one edit to their `at = Province(n)`), click one to

@@ -315,9 +315,15 @@ pub fn write_template(
     if old.regiments == t.regiments && old.support == t.support {
         return None;
     }
-    // Both changed: the whole template.
+    // Both changed: the whole template (its name and kept parts too).
     let indent = line_indent(text, e.span.start);
-    let new = kw::template_text(t, &indent);
+    let written = TemplateStart {
+        name: b.game_name(idx).to_owned(),
+        verbatim: old.verbatim.clone(),
+        names_group: old.names_group.clone(),
+        ..t.clone()
+    };
+    let new = kw::template_text(&old.name, &written, &indent);
     Some(replace(
         file,
         e.span.clone(),
@@ -339,25 +345,35 @@ pub fn set_slot(
     Ok(write_template(text, file, b, idx, &new))
 }
 
-/// A name not used by another template: `base`, `base 2`, …
+/// A template key not used by another template: `base`, `base2`, …
 pub fn free_template_name(b: &ArmyBlock, base: &str) -> String {
-    let taken = |n: &str| b.data.templates.iter().any(|t| t.name == n);
-    if !taken(base) {
-        return base.to_owned();
-    }
-    (2..)
-        .map(|i| format!("{base} {i}"))
-        .find(|n| !taken(n))
-        .expect("a free name")
+    let taken: Vec<String> = b.data.templates.iter().map(|t| t.name.clone()).collect();
+    kw::template_key(base, &taken)
 }
 
-/// Adds an empty template after the last one.
-pub fn add_template(text: &str, file: &Path, b: &ArmyBlock, name: &str) -> EditOp {
+/// Adds an empty template with key `key` after the last one.
+pub fn add_template(text: &str, file: &Path, b: &ArmyBlock, key: &str) -> EditOp {
     let t = TemplateStart {
-        name: name.to_owned(),
+        name: key.to_owned(),
         ..Default::default()
     };
-    insert_entry(text, file, b, 0, &kw::template_text(&t, &b.indent))
+    insert_entry(text, file, b, 0, &kw::template_text(key, &t, &b.indent))
+}
+
+/// Sets template `idx`'s name in the game (`name = "…"`); empty or the
+/// key itself removes the field.
+pub fn set_template_game_name(
+    text: &str,
+    file: &Path,
+    b: &ArmyBlock,
+    idx: usize,
+    name: &str,
+) -> Option<EditOp> {
+    let e = b.templates.get(idx)?;
+    let key = &b.data.templates.get(idx)?.name;
+    let name = name.trim();
+    let value = (!name.is_empty() && name != key).then(|| quote(name));
+    set_field(text, file, e, kw::NAME, value.as_deref())
 }
 
 pub fn remove_template(text: &str, file: &Path, b: &ArmyBlock, idx: usize) -> Option<EditOp> {
@@ -374,10 +390,10 @@ pub fn rename_template(
 ) -> Option<EditOp> {
     let new = new.trim();
     let old = b.data.templates.get(idx)?;
-    if new.is_empty() || new == old.name || b.template(new).is_some() {
+    if !kw::is_ident(new) || new == old.name || b.template(new).is_some() {
         return None;
     }
-    let written = kw::name_text(new);
+    let written = new.to_owned();
     let mut edits = vec![(b.templates[idx].name.clone()?, written.clone())];
     for (d, e) in b.data.divisions.iter().zip(&b.divisions) {
         if d.template == old.name
@@ -479,16 +495,7 @@ pub fn set_air_wing_state(
     state: u32,
 ) -> Option<EditOp> {
     let e = b.air_wings.get(idx)?;
-    let value = kw::state(state);
-    match &e.header_state {
-        Some(r) => {
-            (text.get(r.clone()) != Some(value.as_str())).then(|| replace(file, r.clone(), value))
-        }
-        None if e.fields.contains_key(kw::STATE) => {
-            set_field(text, file, e, kw::STATE, Some(&value))
-        }
-        None => set_field(text, file, e, kw::AT, Some(&value)),
-    }
+    set_field(text, file, e, kw::AT, Some(&kw::state(state)))
 }
 
 pub fn set_air_wing_field(

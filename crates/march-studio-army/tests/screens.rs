@@ -30,7 +30,8 @@ const TOO_BIG: &str = "setup BEL {\n    army {\n        template Big {\n        
 fn shoot(theme: ThemeKind, text: &str, with_game: bool, name: &str, click: &[&str]) {
     let mut host = FakeHost::new(text);
     if with_game {
-        host = host.with_install();
+        // The banner shots show Belgium's real army.
+        host = host.with_game(text == KEEPS);
     } else {
         host.catalog = None;
     }
@@ -88,6 +89,13 @@ fn screenshots_both_themes() {
     }
     for (theme, tag) in [(ThemeKind::Wartime, "wartime"), (ThemeKind::Slate, "slate")] {
         shoot(theme, KEEPS, true, &format!("army-game-{tag}"), &[]);
+        shoot(
+            theme,
+            KEEPS,
+            true,
+            &format!("army-imported-{tag}"),
+            &["Edit the army"],
+        );
         shoot(theme, OWNED, true, &format!("army-owned-{tag}"), &[]);
         shoot(
             theme,

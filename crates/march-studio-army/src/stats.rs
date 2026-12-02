@@ -251,6 +251,7 @@ mod tests {
             ],
             support: vec!["diggers".into(), "mystery".into()],
             names_group: None,
+            verbatim: vec![],
         }
     }
 

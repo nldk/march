@@ -200,7 +200,8 @@ impl ArmyLayer {
                         .data
                         .templates
                         .iter()
-                        .map(|t| widgets::DropdownItem::new(&t.name))
+                        .enumerate()
+                        .map(|(i, _)| widgets::DropdownItem::new(b.game_name(i)))
                         .collect();
                     let mut sel = self
                         .place_template
@@ -316,7 +317,12 @@ impl ArmyLayer {
                                 .unwrap_or_else(|| "(next from name list)".to_owned());
                             let r = ui.selectable_label(
                                 open,
-                                RichText::new(format!("{title}  ·  {}", d.template)).color(p.text),
+                                RichText::new(format!(
+                                    "{title}  ·  {}",
+                                    b.template(&d.template)
+                                        .map_or(d.template.as_str(), |(t, _)| b.game_name(t))
+                                ))
+                                .color(p.text),
                             );
                             if r.clicked() {
                                 self.open = if open { None } else { Some(i) };

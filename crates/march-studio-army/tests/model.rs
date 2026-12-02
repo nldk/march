@@ -17,13 +17,14 @@ setup BEL {
             support = [engineer, recon]
             namesGroup = BEL_INF_01
         }
-        template "Chasseurs Ardennais" {
+        template ChasseursArdennais {
+            name = "Chasseurs Ardennais"
             regiments = [[infantry, infantry], [infantry, infantry]]
         }
         division "1e Infanterie" { template = Infanterie; at = Province(6446); experience = 10%; equipment = 80% }
-        division { template = "Chasseurs Ardennais"; at = Province(3220); nameOrder = 2 }
-        airWing at State(6) { equipment = game.fighter_equipment_1; amount = 24 }
-        production { equipment = game.infantry_equipment_1; factories = 3 }
+        division { template = ChasseursArdennais; at = Province(3220); nameOrder = 2 }
+        airWing { at = State(6); equipment = fighter_equipment_1; amount = 24 }
+        production { equipment = infantry_equipment_1; factories = 3 }
         paradox {
             create_colonial_division_template = { name = "x" }
         }
@@ -59,7 +60,13 @@ fn reads_the_army_with_spans() {
         vec!["engineer".to_owned(), "recon".to_owned()]
     );
     assert_eq!(t[0].names_group.as_deref(), Some("BEL_INF_01"));
-    assert_eq!(t[1].name, "Chasseurs Ardennais");
+    assert_eq!(t[1].name, "ChasseursArdennais", "the key");
+    assert_eq!(
+        a.game_name(1),
+        "Chasseurs Ardennais",
+        "the name in the game"
+    );
+    assert_eq!(a.game_name(0), "Infanterie", "no name: the key");
     let d = &a.data.divisions;
     assert_eq!(d[0].name.as_deref(), Some("1e Infanterie"));
     assert_eq!(d[0].template, "Infanterie");
@@ -68,28 +75,29 @@ fn reads_the_army_with_spans() {
     assert_eq!(d[0].equipment, Some(0.8));
     assert_eq!(d[1].name, None, "next from the name list");
     assert_eq!(d[1].name_order, Some(2));
-    assert_eq!(d[1].template, "Chasseurs Ardennais");
+    assert_eq!(d[1].template, "ChasseursArdennais");
     assert_eq!(
         a.data.air_wings,
         vec![AirWingStart {
             state: 6,
             equipment: "fighter_equipment_1".into(),
             amount: 24,
-            name: None
+            ..Default::default()
         }]
     );
     assert_eq!(a.data.production[0].factories, 3);
     assert_eq!(a.data.production[0].equipment, "infantry_equipment_1");
     assert_eq!(a.others.len(), 1, "the paradox block is kept");
+    assert_eq!(
+        a.data.verbatim,
+        vec!["create_colonial_division_template = { name = \"x\" }".to_owned()]
+    );
     // Spans point at the source.
     let at = a.divisions[0].value("at").unwrap();
     assert_eq!(&SETUP[at], "Province(6446)");
     assert!(a.divisions[0].one_line);
     assert!(!a.templates[0].one_line);
-    assert_eq!(
-        &SETUP[a.air_wings[0].header_state.clone().unwrap()],
-        "State(6)"
-    );
+    assert_eq!(&SETUP[a.air_wings[0].value("at").unwrap()], "State(6)");
     assert_eq!(a.by_province().get(&6446), Some(&vec![0]));
     assert_eq!(a.uses("Infanterie"), 1);
 }
@@ -122,12 +130,14 @@ fn written_army_reads_back() {
                 regiments: vec![vec!["infantry".into(); 3], vec!["artillery_brigade".into()]],
                 support: vec!["engineer".into()],
                 names_group: Some("BEL_INF_01".into()),
+                verbatim: vec!["priority = 2".into()],
             },
             TemplateStart {
                 name: "Chasseurs Ardennais".into(),
                 regiments: vec![vec!["infantry".into(); 2]],
                 support: vec![],
                 names_group: None,
+                ..Default::default()
             },
         ],
         divisions: vec![
@@ -153,15 +163,30 @@ fn written_army_reads_back() {
             equipment: "Fokker D.XXI".into(),
             amount: 24,
             name: Some("1e Wing".into()),
+            design: Some("Fokker D.XXI".into()),
+            creator: Some("HOL".into()),
+            ace: Some("name = \"Willy\"\nskill = 2".into()),
+            verbatim: vec!["start_experience_factor = 0.5".into()],
+            ..Default::default()
         }],
         production: vec![ProductionStart {
             equipment: "infantry_equipment_1".into(),
             factories: 3,
-            variant: None,
+            progress: Some(0.5),
+            efficiency: Some(100),
+            variant: Some("Mauser".into()),
+            ..Default::default()
         }],
-        verbatim: vec![],
+        verbatim: vec!["set_technology = { infantry_weapons = 1 }".into()],
     };
     let text = format!("setup BEL {{\n{}\n}}\n", syntax::army_text(&army, "    "));
     let m = ArmyModel::read(&text, &path("BEL")).unwrap();
-    assert_eq!(m.army.unwrap().data, army, "{text}");
+    let b = m.army.unwrap();
+    // Read back by key: the game names are kept in `name`.
+    let mut expected = army.clone();
+    expected.templates[1].name = "ChasseursArdennais".into();
+    expected.divisions[1].template = "ChasseursArdennais".into();
+    assert_eq!(b.data, expected, "{text}");
+    assert_eq!(b.game_name(1), "Chasseurs Ardennais");
+    assert!(!text.contains("game."), "bare equipment ids: {text}");
 }

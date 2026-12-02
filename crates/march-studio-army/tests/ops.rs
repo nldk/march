@@ -16,8 +16,8 @@ const SETUP: &str = r#"setup BEL {
         division "1e Infanterie" { template = Infanterie; at = Province(6446); experience = 10%; equipment = 80% }
         division { template = Infanterie; at = Province(3220) }
         division "3e Infanterie" { template = Infanterie; at = Province(3220) }
-        airWing at State(6) { equipment = game.fighter_equipment_1; amount = 24 }
-        production { equipment = game.infantry_equipment_1; factories = 3 }
+        airWing { at = State(6); equipment = fighter_equipment_1; amount = 24 }
+        production { equipment = infantry_equipment_1; factories = 3 }
     }
 }
 
@@ -184,10 +184,10 @@ fn set_slot_rewrites_only_the_list() {
 fn templates_add_rename_remove() {
     let a = army(SETUP);
     let name = ops::free_template_name(&a, "Infanterie");
-    assert_eq!(name, "Infanterie 2");
+    assert_eq!(name, "Infanterie2", "keys are one word");
     let out = apply(SETUP, &ops::add_template(SETUP, file(), &a, &name));
     let a2 = army(&out);
-    assert_eq!(a2.data.templates[1].name, "Infanterie 2");
+    assert_eq!(a2.data.templates[1].name, "Infanterie2");
     assert!(a2.data.templates[1].regiments.is_empty());
     // Rename: the template and its three divisions, one edit.
     let op = ops::rename_template(SETUP, file(), &a, 0, "Ligne").unwrap();
@@ -196,6 +196,21 @@ fn templates_add_rename_remove() {
     assert_eq!(a3.data.templates[0].name, "Ligne");
     assert!(a3.data.divisions.iter().all(|d| d.template == "Ligne"));
     assert!(ops::rename_template(SETUP, file(), &a, 0, "Infanterie").is_none());
+    assert!(
+        ops::rename_template(SETUP, file(), &a, 0, "Ligne 1").is_none(),
+        "not a key"
+    );
+    // The name in the game: any text, written as `name`; the key removes it.
+    let op = ops::set_template_game_name(SETUP, file(), &a, 0, "Division d'Infanterie").unwrap();
+    let named = apply(SETUP, &op);
+    assert!(
+        named.contains("name = \"Division d'Infanterie\""),
+        "{named}"
+    );
+    assert_eq!(army(&named).game_name(0), "Division d'Infanterie");
+    let b = army(&named);
+    let op = ops::set_template_game_name(&named, file(), &b, 0, "Infanterie").unwrap();
+    assert_eq!(apply(&named, &op), SETUP);
     // Remove a template: its lines go.
     let out = apply(&out, &ops::remove_template(&out, file(), &a3, 0).unwrap());
     assert!(!out.contains("template Ligne"));
@@ -320,7 +335,7 @@ fn air_wings_and_production() {
         SETUP,
         &ops::set_air_wing_state(SETUP, file(), &a, 0, 7).unwrap(),
     );
-    assert!(out.contains("airWing at State(7) {"));
+    assert!(out.contains("airWing { at = State(7);"));
     let out = apply(
         SETUP,
         &ops::set_air_wing_field(SETUP, file(), &a, 0, "amount", Some("50")).unwrap(),
@@ -330,7 +345,7 @@ fn air_wings_and_production() {
         state: 9,
         equipment: "cas_equipment_1".into(),
         amount: 12,
-        name: None,
+        ..Default::default()
     };
     let out = apply(SETUP, &ops::add_air_wing(SETUP, file(), &a, &wing));
     assert_eq!(army(&out).data.air_wings[1], wing);
@@ -339,7 +354,7 @@ fn air_wings_and_production() {
     let line = ProductionStart {
         equipment: "artillery_equipment_1".into(),
         factories: 2,
-        variant: None,
+        ..Default::default()
     };
     let out = apply(SETUP, &ops::add_production(SETUP, file(), &a, &line));
     assert_eq!(army(&out).data.production[1], line);

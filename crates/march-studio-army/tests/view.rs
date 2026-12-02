@@ -180,9 +180,9 @@ fn templates_add_and_select() {
     h.query_by_label_contains("New template").unwrap().click();
     h.run_steps(3);
     let a = army(&h);
-    assert_eq!(a.data.templates[2].name, "New template");
+    assert_eq!(a.data.templates[2].name, "NewTemplate");
     assert!(
-        has(&h, "NEW TEMPLATE — DESIGNER"),
+        has(&h, "NEWTEMPLATE — DESIGNER"),
         "the new template is shown"
     );
     h.get_by_label("Chasseurs Ardennais").click();
@@ -234,4 +234,113 @@ fn without_a_game_army() {
     let a = army(&h);
     assert!(a.data.templates.is_empty());
     assert!(has(&h, "New template"));
+}
+
+#[test]
+fn army_checks_are_shown() {
+    let mut host = FakeHost::new(OWNED);
+    let at = OWNED.find("artillery_brigade").unwrap() as u32;
+    let span = march_diagnostics::Span::new(march_diagnostics::FileId(0), at, at + 17);
+    host.diagnostics = vec![
+        march_diagnostics::Diagnostic::error(
+            "E1342",
+            "`artillery_brigade` needs DLC \"La Resistance\"",
+            span,
+        ),
+        // Outside the army: not listed.
+        march_diagnostics::Diagnostic::error(
+            "E0001",
+            "elsewhere",
+            march_diagnostics::Span::new(march_diagnostics::FileId(0), 0, 5),
+        ),
+    ];
+    let h = harness(host);
+    assert!(has(&h, "E1342"));
+    assert!(has(&h, "needs DLC"));
+    assert!(!has(&h, "elsewhere"));
+}
+
+#[test]
+fn template_name_in_game_is_edited() {
+    let mut h = harness(FakeHost::new(OWNED));
+    h.get_by_label("Chasseurs Ardennais").click();
+    h.run_steps(3);
+    assert!(
+        has(&h, "CHASSEURS ARDENNAIS — DESIGNER"),
+        "the game name is shown"
+    );
+    // The designer's field (the topmost: the list below names it too).
+    let top = |h: &Harness<'_, State>| {
+        h.get_all_by_value("Chasseurs Ardennais")
+            .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+            .unwrap()
+            .rect()
+            .center()
+    };
+    let at = top(&h);
+    h.hover_at(at);
+    h.event(egui::Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: Default::default(),
+    });
+    h.event(egui::Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: Default::default(),
+    });
+    h.run_steps(2);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.run_steps(1);
+    h.event(egui::Event::Text("Ardennes".into()));
+    h.run_steps(1);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(3);
+    let text = h.state().host.text().to_owned();
+    assert!(text.contains("name = \"Ardennes\""), "{text}");
+    assert_eq!(
+        army(&h).data.templates[1].name,
+        "ChasseursArdennais",
+        "the key stays"
+    );
+}
+
+/// With the installed game: Belgium's own army is shown, "Edit the army"
+/// writes the pack's import, and the editor reads it back as the same army
+/// (templates by key, their game names kept).
+#[test]
+#[ignore = "needs the installed game"]
+fn real_game_army_imports() {
+    if common::game_install().is_none() {
+        return;
+    }
+    let host = FakeHost::new(KEEPS).with_game(true);
+    let game = host
+        .start
+        .clone()
+        .unwrap()
+        .army
+        .expect("Belgium has an army");
+    let mut h = harness(host);
+    assert!(has(&h, "This is the game's army (read-only)."));
+    h.query_by_label_contains("Edit the army").unwrap().click();
+    h.run_steps(3);
+    assert_eq!(h.state().host.ops.len(), 1);
+    let b = army(&h);
+    assert_eq!(b.data.divisions.len(), game.divisions.len());
+    assert_eq!(b.data.air_wings, game.air_wings);
+    assert_eq!(b.data.production, game.production);
+    for (i, t) in game.templates.iter().enumerate() {
+        assert_eq!(b.game_name(i), t.name);
+        assert_eq!(b.data.templates[i].regiments, t.regiments);
+        assert_eq!(b.data.templates[i].support, t.support);
+    }
+    for (d, g) in b.data.divisions.iter().zip(&game.divisions) {
+        let (i, _) = b.template(&d.template).expect("a template of the army");
+        assert_eq!(b.game_name(i), g.template);
+        assert_eq!(d.province, g.province);
+        assert_eq!(d.name, g.name);
+    }
 }

@@ -10,8 +10,8 @@ use march_gamepack::start::{
     AirWingStart, ArmyStart, DivisionStart, ProductionStart, TemplateStart,
 };
 use march_syntax::ast::{
-    BodyEntry, BodyEntryKind, DeclName, Expr, ExprKind, GenericDecl, ItemKind, Stmt, StmtKind,
-    StrPart,
+    BodyEntry, BodyEntryKind, DeclName, Expr, ExprKind, GenericDecl, ItemKind, RawBlock, Stmt,
+    StmtKind, StrPart,
 };
 use std::collections::BTreeMap;
 use std::ops::Range;
@@ -37,8 +37,6 @@ pub struct Entry {
     pub name: Option<Range<usize>>,
     /// Field name → (whole `key = value` span, value span).
     pub fields: BTreeMap<String, (Range<usize>, Range<usize>)>,
-    /// The header's `State(6)` (air wings), the call's span.
-    pub header_state: Option<Range<usize>>,
     /// The body is on one line with the braces.
     pub one_line: bool,
 }
@@ -75,12 +73,24 @@ pub struct ArmyBlock {
     pub divisions: Vec<Entry>,
     pub air_wings: Vec<Entry>,
     pub production: Vec<Entry>,
+    /// One per `data.templates`: the template's name in the game (its
+    /// `name`, else its key).
+    pub template_names: Vec<String>,
     /// Anything else inside (`paradox { … }` kept from the game, …):
     /// shown read-only.
     pub others: Vec<Range<usize>>,
 }
 
 impl ArmyBlock {
+    /// Template `idx`'s name in the game.
+    pub fn game_name(&self, idx: usize) -> &str {
+        self.template_names
+            .get(idx)
+            .map(String::as_str)
+            .or_else(|| self.data.templates.get(idx).map(|t| t.name.as_str()))
+            .unwrap_or_default()
+    }
+
     pub fn template(&self, name: &str) -> Option<(usize, &TemplateStart)> {
         self.data
             .templates
@@ -255,21 +265,37 @@ fn army_block(text: &str, e: &BodyEntry) -> Option<ArmyBlock> {
         divisions: Vec::new(),
         air_wings: Vec::new(),
         production: Vec::new(),
+        template_names: Vec::new(),
         others: Vec::new(),
     };
     let mut first_entry = None;
     for s in stmts {
         first_entry.get_or_insert(s.span.start as usize);
-        let StmtKind::Decl(d) = &s.kind else {
-            block.others.push(range(s.span));
-            continue;
+        let d = match &s.kind {
+            StmtKind::Decl(d) => d,
+            StmtKind::Raw(r) => {
+                block.data.verbatim.push(raw_text(r));
+                block.others.push(range(s.span));
+                continue;
+            }
+            _ => {
+                block.others.push(range(s.span));
+                continue;
+            }
         };
         let entry = entry(text, d);
         let fields = Fields { text, d };
         match d.keyword.text.as_str() {
             kw::TEMPLATE => {
+                let key = decl_name(text, d);
+                block.template_names.push(
+                    fields
+                        .name(kw::NAME)
+                        .filter(|n| !n.is_empty())
+                        .unwrap_or_else(|| key.clone()),
+                );
                 block.data.templates.push(TemplateStart {
-                    name: decl_name(text, d),
+                    name: key,
                     regiments: fields
                         .expr(kw::REGIMENTS)
                         .map(|e| match &e.kind {
@@ -279,6 +305,7 @@ fn army_block(text: &str, e: &BodyEntry) -> Option<ArmyBlock> {
                         .unwrap_or_default(),
                     support: fields.expr(kw::SUPPORT).map(idents).unwrap_or_default(),
                     names_group: fields.name(kw::NAMES_GROUP),
+                    verbatim: fields.raws(),
                 });
                 block.templates.push(entry);
             }
@@ -295,27 +322,36 @@ fn army_block(text: &str, e: &BodyEntry) -> Option<ArmyBlock> {
                     experience: fields.fraction(kw::EXPERIENCE),
                     equipment: fields.fraction(kw::EQUIPMENT),
                     manpower: fields.fraction(kw::MANPOWER),
+                    verbatim: fields.raws(),
                 });
                 block.divisions.push(entry);
             }
             kw::AIR_WING => {
-                let header = d.clauses.iter().find_map(|c| int_of(&c.value));
                 block.data.air_wings.push(AirWingStart {
-                    state: header
-                        .or_else(|| fields.call_id(kw::STATE))
-                        .or_else(|| fields.call_id(kw::AT))
-                        .unwrap_or(0),
+                    state: fields.call_id(kw::AT).unwrap_or(0),
                     equipment: fields.name(kw::EQUIPMENT).unwrap_or_default(),
                     amount: fields.number(kw::AMOUNT).unwrap_or(0.0) as u32,
                     name: fields.name(kw::NAME),
+                    creator: fields.name(kw::CREATOR),
+                    design: fields.name(kw::DESIGN),
+                    owner: fields.name(kw::OWNER),
+                    ace: fields.block_raw(kw::ACE),
+                    verbatim: fields.raws(),
                 });
                 block.air_wings.push(entry);
             }
             kw::PRODUCTION => {
                 block.data.production.push(ProductionStart {
                     equipment: fields.name(kw::EQUIPMENT).unwrap_or_default(),
-                    factories: fields.number(kw::FACTORIES).unwrap_or(0.0) as u32,
-                    variant: fields.name(kw::VARIANT),
+                    factories: fields.number(kw::FACTORIES).unwrap_or(1.0) as u32,
+                    variant: fields.name(kw::DESIGN),
+                    progress: fields.fraction(kw::PROGRESS),
+                    efficiency: fields.number(kw::EFFICIENCY).map(|n| n as u32),
+                    creator: fields.name(kw::CREATOR),
+                    manufacturer: fields.name(kw::MANUFACTURER),
+                    amount: fields.number(kw::AMOUNT).map(|n| n as u32),
+                    name: fields.name(kw::NAME),
+                    verbatim: fields.raws(),
                 });
                 block.production.push(entry);
             }
@@ -350,7 +386,6 @@ fn entry(text: &str, d: &GenericDecl) -> Entry {
             DeclName::Str(s) => range(s.span),
             DeclName::Object(e) => range(e.span),
         }),
-        header_state: d.clauses.first().map(|c| range(c.span)),
         span,
         open,
         close,
@@ -385,6 +420,39 @@ impl<'a> Fields<'a> {
         })
     }
 
+    /// The `paradox { … }` parts of the body, as Paradox text.
+    fn raws(&self) -> Vec<String> {
+        self.d
+            .body
+            .iter()
+            .flatten()
+            .filter_map(|e| match &e.kind {
+                BodyEntryKind::Stmt(Stmt {
+                    kind: StmtKind::Raw(r),
+                    ..
+                }) => Some(raw_text(r)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The Paradox text inside block `name { paradox { … } }` (`ace`).
+    fn block_raw(&self, name: &str) -> Option<String> {
+        self.d.body.iter().flatten().find_map(|e| match &e.kind {
+            BodyEntryKind::Block { name: n, stmts } if n.text == name => {
+                let parts: Vec<String> = stmts
+                    .iter()
+                    .filter_map(|s| match &s.kind {
+                        StmtKind::Raw(r) => Some(raw_text(r)),
+                        _ => None,
+                    })
+                    .collect();
+                Some(parts.join("\n"))
+            }
+            _ => None,
+        })
+    }
+
     fn number(&self, key: &str) -> Option<f64> {
         number(self.expr(key)?)
     }
@@ -415,6 +483,29 @@ fn number(e: &Expr) -> Option<f64> {
         ExprKind::Percent(t) => Some(*t as f64 / 1000.0),
         _ => None,
     }
+}
+
+/// A `paradox { … }` block's text: blank lines at the ends dropped, the
+/// common indentation removed.
+pub fn raw_text(r: &RawBlock) -> String {
+    let lines: Vec<&str> = r.text.lines().collect();
+    let first = lines.iter().position(|l| !l.trim().is_empty());
+    let last = lines.iter().rposition(|l| !l.trim().is_empty());
+    let (Some(first), Some(last)) = (first, last) else {
+        return String::new();
+    };
+    let lines = &lines[first..=last];
+    let cut = lines
+        .iter()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| l.len() - l.trim_start().len())
+        .min()
+        .unwrap_or(0);
+    lines
+        .iter()
+        .map(|l| l.get(cut..).unwrap_or(l.trim_start()).trim_end())
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn int_of(e: &Expr) -> Option<u32> {

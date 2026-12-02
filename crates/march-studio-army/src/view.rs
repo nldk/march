@@ -32,6 +32,8 @@ pub struct ArmyView {
     /// The game's start of the setup's country (read once per tag).
     game: Option<(String, Option<CountryStart>)>,
     rename: Option<(usize, String)>,
+    /// The "Name in game" field being typed.
+    game_name: Option<(usize, String)>,
     new_line: Option<usize>,
 }
 
@@ -44,6 +46,7 @@ impl ArmyView {
             division: None,
             game: None,
             rename: None,
+            game_name: None,
             new_line: None,
         }
     }
@@ -116,7 +119,10 @@ impl ArmyView {
                         catalog.is_some(),
                         &mut edits,
                     ),
-                    Some(_) => owned_note(ui, &theme),
+                    Some(b) => {
+                        owned_note(ui, &theme);
+                        checks_ui(ui, &theme, &host.diagnostics(&self.decl.file), b);
+                    }
                 }
                 ui.add_space(8.0);
                 ui.horizontal_top(|ui| {
@@ -263,7 +269,10 @@ impl ArmyView {
                         if !ops::fits(t) {
                             ui.label(RichText::new(icons::WARNING).color(p.error));
                         }
-                        ui.add(egui::Label::new(RichText::new(&t.name).color(p.text)).truncate());
+                        ui.add(
+                            egui::Label::new(RichText::new(cx.template_label(i)).color(p.text))
+                                .truncate(),
+                        );
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             ui.label(RichText::new(format!("×{uses}")).color(p.text_faint));
                         });
@@ -278,7 +287,7 @@ impl ArmyView {
             if let Some(b) = cx.block {
                 ui.add_space(4.0);
                 if widgets::ghost_button(ui, Some(icons::PLUS), "New template").clicked() {
-                    let name = ops::free_template_name(b, "New template");
+                    let name = ops::free_template_name(b, "NewTemplate");
                     edits.push(ops::add_template(cx.text, cx.file, b, &name));
                     self.template = b.data.templates.len();
                 }
@@ -304,7 +313,13 @@ impl ArmyView {
         };
         ui.vertical(|ui| {
             ui.horizontal(|ui| {
-                caption(ui, &format!("{} — DESIGNER", t.name.to_uppercase()));
+                caption(
+                    ui,
+                    &format!(
+                        "{} — DESIGNER",
+                        cx.template_label(self.template).to_uppercase()
+                    ),
+                );
             });
             if let Some(b) = cx.block {
                 ui.horizontal(|ui| {
@@ -318,14 +333,20 @@ impl ArmyView {
                     };
                     let r = ui.add_sized(
                         vec2(250.0, 24.0),
-                        egui::TextEdit::singleline(buf).hint_text("Template name"),
+                        egui::TextEdit::singleline(buf).hint_text("Template key"),
                     );
-                    let r = r.on_hover_text("The template's name (divisions follow a rename)");
+                    let r = r.on_hover_text(
+                        "The template's key: one word divisions refer to (they follow a rename)",
+                    );
                     if r.lost_focus() {
                         let new = buf.trim().to_owned();
                         if !new.is_empty() && new != t.name {
                             match ops::rename_template(cx.text, cx.file, b, idx, &new) {
                                 Some(op) => edits.push(op),
+                                None if !kw::is_ident(&new) => host.error(format!(
+                                    "\"{new}\" can't be a template key: use one word of letters, \
+                                     digits and _ (the name in the game can be anything)."
+                                )),
                                 None => {
                                     host.error(format!("A template named {new} already exists."))
                                 }
@@ -347,6 +368,34 @@ impl ArmyView {
                         edits.push(op);
                         self.template = idx.saturating_sub(1);
                     }
+                    ui.label(RichText::new("key").color(p.text_faint).size(11.5));
+                });
+                ui.horizontal(|ui| {
+                    let idx = self.template;
+                    let current = b.game_name(idx).to_owned();
+                    let buf = match &mut self.game_name {
+                        Some((i, s)) if *i == idx => s,
+                        _ => {
+                            self.game_name = Some((idx, current.clone()));
+                            &mut self.game_name.as_mut().expect("set").1
+                        }
+                    };
+                    let r = ui.add_sized(
+                        vec2(250.0, 24.0),
+                        egui::TextEdit::singleline(buf).hint_text("Name in game"),
+                    );
+                    let r = r.on_hover_text("The template's name in the game (any text)");
+                    if r.lost_focus() {
+                        let new = buf.trim().to_owned();
+                        if new != current
+                            && let Some(op) =
+                                ops::set_template_game_name(cx.text, cx.file, b, idx, &new)
+                        {
+                            edits.push(op);
+                        }
+                        self.game_name = None;
+                    }
+                    ui.label(RichText::new("name in game").color(p.text_faint).size(11.5));
                 });
                 ui.add_space(6.0);
             }
@@ -371,6 +420,13 @@ impl ArmyView {
                 };
                 stats_ui(ui, cx.theme, t, s.as_ref());
             });
+            if !t.verbatim.is_empty() {
+                ui.add_space(8.0);
+                caption(ui, "KEPT AS WRITTEN (READ-ONLY)");
+                for v in &t.verbatim {
+                    code_block(ui, cx.theme, v);
+                }
+            }
         });
     }
 
@@ -444,7 +500,8 @@ impl ArmyView {
                         }
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let mut bits = vec![d.template.clone(), cx.places.province(d.province)];
+                        let mut bits =
+                            vec![cx.template_of(&d.template), cx.places.province(d.province)];
                         if let Some(x) = d.experience {
                             bits.push(format!("exp {}", kw::percent(x)));
                         }
@@ -513,7 +570,7 @@ impl ArmyView {
                                         state: *s,
                                         equipment: equipment.clone(),
                                         amount: 24,
-                                        name: None,
+                                        ..Default::default()
                                     },
                                 )],
                                 _ => Vec::new(),
@@ -565,10 +622,14 @@ impl ArmyView {
                         {
                             edits.push(op);
                         }
-                        let plane = equipment_name(cx.catalog, &w.equipment);
+                        let plane = w
+                            .design
+                            .clone()
+                            .unwrap_or_else(|| equipment_name(cx.catalog, &w.equipment));
                         match cx.block {
                             Some(b) => {
-                                ui.label(RichText::new(plane).color(p.text_weak));
+                                ui.label(RichText::new(plane).color(p.text_weak))
+                                    .on_hover_text(wing_details(cx.catalog, w));
                                 ui.label(RichText::new("×").color(p.text_faint));
                                 if let Some(v) = count_field(
                                     ui,
@@ -591,7 +652,8 @@ impl ArmyView {
                                 ui.label(
                                     RichText::new(format!("{} × {plane}", w.amount))
                                         .color(p.text_weak),
-                                );
+                                )
+                                .on_hover_text(wing_details(cx.catalog, w));
                             }
                         }
                     });
@@ -609,13 +671,12 @@ impl ArmyView {
         for (i, line) in cx.data.production.iter().enumerate() {
             row_frame(ui, cx.theme, |ui| {
                 ui.horizontal(|ui| {
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(equipment_name(cx.catalog, &line.equipment))
-                                .color(p.text),
-                        )
-                        .truncate(),
-                    );
+                    let what = line
+                        .variant
+                        .clone()
+                        .unwrap_or_else(|| equipment_name(cx.catalog, &line.equipment));
+                    ui.add(egui::Label::new(RichText::new(what).color(p.text)).truncate())
+                        .on_hover_text(production_details(cx.catalog, line));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| match cx.block {
                         Some(b) => {
                             if widgets::icon_button(ui, icons::TRASH, "Remove production line")
@@ -687,7 +748,7 @@ impl ArmyView {
                 &ProductionStart {
                     equipment: (*id).to_owned(),
                     factories: 1,
-                    variant: None,
+                    ..Default::default()
                 },
             ));
             self.new_line = None;
@@ -755,7 +816,8 @@ pub(crate) fn division_fields(
                         .data
                         .templates
                         .iter()
-                        .map(|t| widgets::DropdownItem::new(&t.name))
+                        .enumerate()
+                        .map(|(i, _)| widgets::DropdownItem::new(b.game_name(i)))
                         .collect();
                     let mut sel = b.data.templates.iter().position(|t| t.name == d.template);
                     let r = widgets::SearchDropdown::new(
@@ -773,7 +835,7 @@ pub(crate) fn division_fields(
                             b,
                             i,
                             kw::OF_TEMPLATE,
-                            Some(&kw::name_text(&t.name)),
+                            Some(&t.name),
                         )
                     {
                         edits.push(op);
@@ -846,6 +908,16 @@ pub(crate) fn division_fields(
                         ui.end_row();
                     }
                 });
+            if let Some(d) = b.data.divisions.get(i)
+                && !d.verbatim.is_empty()
+            {
+                ui.add_space(4.0);
+                caption(ui, "KEPT AS WRITTEN (READ-ONLY)");
+                let theme = Theme::current(ui.ctx());
+                for v in &d.verbatim {
+                    code_block(ui, &theme, v);
+                }
+            }
             ui.add_space(4.0);
             if widgets::danger_button(ui, Some(icons::TRASH), "Remove division").clicked()
                 && let Some(op) = ops::remove_division(cx.text, cx.file, b, i)
@@ -863,6 +935,30 @@ struct Fx<'a> {
     file: &'a PathBuf,
     places: &'a Places,
     theme: &'a Arc<Theme>,
+}
+
+impl Cx<'_> {
+    /// Template `idx`'s name to show (its name in the game).
+    fn template_label(&self, idx: usize) -> String {
+        match self.block {
+            Some(b) => b.game_name(idx).to_owned(),
+            None => self
+                .data
+                .templates
+                .get(idx)
+                .map(|t| t.name.clone())
+                .unwrap_or_default(),
+        }
+    }
+
+    /// The name to show for the template a division refers to.
+    fn template_of(&self, key: &str) -> String {
+        self.data
+            .templates
+            .iter()
+            .position(|t| t.name == key)
+            .map_or_else(|| key.to_owned(), |i| self.template_label(i))
+    }
 }
 
 /// What every part of the tab reads.
@@ -1117,6 +1213,87 @@ fn stats_ui(
 }
 
 /// An equipment id as a person reads it.
+/// The live check's findings inside the army (most 6), as rows like the
+/// Inspector's: a template over 5 × 5 (E1340), an unknown template
+/// (E1341), a sub-unit only a DLC unlocks (E1342), …
+fn checks_ui(ui: &mut Ui, theme: &Theme, diags: &[march_diagnostics::Diagnostic], b: &ArmyBlock) {
+    let p = &theme.palette;
+    let inside: Vec<&march_diagnostics::Diagnostic> = diags
+        .iter()
+        .filter(|d| {
+            let s = &d.primary.span;
+            s.start as usize >= b.span.start && s.end as usize <= b.span.end
+        })
+        .collect();
+    if inside.is_empty() {
+        return;
+    }
+    ui.add_space(6.0);
+    for d in inside.iter().take(6) {
+        let (glyph, color) = match d.severity {
+            march_diagnostics::Severity::Error => (icons::WARNING, p.error),
+            _ => (icons::WARNING, p.warning),
+        };
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(glyph).color(color));
+            ui.label(RichText::new(d.code).color(color).font(theme.code_font()));
+            ui.add(egui::Label::new(RichText::new(&d.message).color(p.text)).wrap());
+        });
+    }
+    if inside.len() > 6 {
+        ui.label(
+            RichText::new(format!("and {} more in the Console", inside.len() - 6))
+                .color(p.text_faint)
+                .size(12.0),
+        );
+    }
+}
+
+/// A production line's details for its tooltip (design, creator, kept
+/// parts).
+fn production_details(catalog: Option<&ArmyCatalog>, line: &ProductionStart) -> String {
+    let mut out = equipment_name(catalog, &line.equipment);
+    let extras = [
+        ("design", line.variant.clone()),
+        ("by", line.creator.clone()),
+        ("organisation", line.manufacturer.clone()),
+        ("progress", line.progress.map(kw::percent)),
+        ("efficiency", line.efficiency.map(|e| e.to_string())),
+        ("amount", line.amount.map(|e| e.to_string())),
+    ];
+    for (k, v) in extras {
+        if let Some(v) = v {
+            out.push_str(&format!("\n{k}: {v}"));
+        }
+    }
+    for v in &line.verbatim {
+        out.push_str(&format!("\nkept as written: {v}"));
+    }
+    out
+}
+
+/// An air wing's details for its tooltip.
+fn wing_details(catalog: Option<&ArmyCatalog>, w: &AirWingStart) -> String {
+    let mut out = equipment_name(catalog, &w.equipment);
+    for (k, v) in [
+        ("design", &w.design),
+        ("name", &w.name),
+        ("designed by", &w.creator),
+        ("owner", &w.owner),
+    ] {
+        if let Some(v) = v {
+            out.push_str(&format!("\n{k}: {v}"));
+        }
+    }
+    if w.ace.is_some() {
+        out.push_str("\nwith an ace (kept as written)");
+    }
+    for v in &w.verbatim {
+        out.push_str(&format!("\nkept as written: {v}"));
+    }
+    out
+}
+
 fn equipment_name(catalog: Option<&ArmyCatalog>, id: &str) -> String {
     if id.is_empty() {
         return "(no equipment)".into();
