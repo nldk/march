@@ -612,6 +612,7 @@ impl MapPicker {
                     .inner_margin(egui::Margin::symmetric(14, 12))
                     .show(ui, |ui| {
                         ui.set_width(side_w - 28.0);
+                        ui.spacing_mut().item_spacing.x = 8.0;
                         self.sidebar(ui, theme, ready, map, body_h - 24.0);
                     });
             });
@@ -696,12 +697,13 @@ impl MapPicker {
             self.framed = true;
             // Start on the current choice, else on the filtered country.
             let catalog = self.catalog();
+            // (The first chosen item: a list may span continents.)
             let mut first: Vec<ProvinceId> = self
                 .chosen
-                .iter()
-                .filter_map(|c| catalog.get(c))
-                .flat_map(|e| e.provinces.iter().copied())
-                .collect();
+                .first()
+                .and_then(|c| catalog.get(c))
+                .map(|e| e.provinces.clone())
+                .unwrap_or_default();
             if first.is_empty()
                 && let Some(t) = &self.only
                 && let Some(e) = catalog.get(&PickedItem::Country(t.clone()))
@@ -1025,19 +1027,32 @@ fn detail(e: &Entry) -> String {
 
 fn swatch(ui: &Ui, rect: egui::Rect, e: &Entry, colors: &HashMap<String, Color32>) {
     let theme = Theme::current(ui.ctx());
-    let color = e
-        .owner
-        .as_ref()
-        .and_then(|o| colors.get(o))
-        .copied()
-        .unwrap_or(theme.palette.bg_raised);
-    ui.painter().rect(
-        rect,
-        CornerRadius::same(2),
-        color,
-        Stroke::new(1.0, Color32::from_black_alpha(130)),
-        StrokeKind::Inside,
-    );
+    match e.owner.as_ref().and_then(|o| colors.get(o)) {
+        Some(&color) => {
+            ui.painter().rect(
+                rect,
+                CornerRadius::same(2),
+                color,
+                Stroke::new(1.0, Color32::from_black_alpha(130)),
+                StrokeKind::Inside,
+            );
+        }
+        // No map colour (no game data): the kind's icon instead.
+        None => {
+            let icon = match e.item {
+                PickedItem::State(_) => icons::SQUARES_FOUR,
+                PickedItem::Province(_) => icons::MAP_PIN,
+                PickedItem::Country(_) => icons::FLAG,
+            };
+            ui.painter().text(
+                rect.center(),
+                Align2::CENTER_CENTER,
+                icon,
+                egui::FontId::proportional(rect.height() + 3.0),
+                theme.palette.text_weak,
+            );
+        }
+    }
 }
 
 /// A search result: swatch, name, value; a check or order number when

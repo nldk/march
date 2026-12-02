@@ -285,7 +285,9 @@ impl MapView {
         if let Some(b) = r
             && self.view.is_positive()
         {
+            // Some surroundings too: at least ~160 map pixels across.
             let b = b.expand(b.size().max_elem() * 0.6 + 8.0);
+            let b = Rect::from_center_size(b.center(), b.size().max(vec2(160.0, 100.0)));
             self.camera.fit(self.view, b, instant);
         }
     }
@@ -986,7 +988,12 @@ impl MapView {
             return;
         }
         egui::Area::new(ui.scope_id().with(("march_map_legend", self.id)))
-            .order(egui::Order::Middle)
+            // Above the dialog when the view is inside one (map picker).
+            .order(if ui.layer_id().order == egui::Order::Background {
+                egui::Order::Middle
+            } else {
+                egui::Order::Tooltip
+            })
             .movable(false)
             .fixed_pos(rect.left_bottom() + vec2(12.0, -12.0))
             .pivot(Align2::LEFT_BOTTOM)
