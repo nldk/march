@@ -668,13 +668,16 @@ fn hierarchy_lists_nested_declarations_and_roles() {
     h.get_by_label("Fortify");
     assert!(h.query_by_label("Factories").is_none());
     // "Open" on a focus opens its tree with the focus selected.
-    h.get_by_label("Fortify").click_secondary();
-    h.run_steps(2);
-    h.get_by_label(&format!(
-        "{}  Open",
-        march_studio_ui::icons::ARROW_SQUARE_OUT
-    ))
-    .click();
+    // A check finishing in between can close the menu: retry the click.
+    let open = format!("{}  Open", march_studio_ui::icons::ARROW_SQUARE_OUT);
+    for _ in 0..5 {
+        h.get_by_label("Fortify").click_secondary();
+        h.run_steps(2);
+        if h.query_by_label(&open).is_some() {
+            break;
+        }
+    }
+    h.get_by_label(&open).click();
     h.run_steps(4);
     let fortify = decl(
         "src/tree.march",
