@@ -3,6 +3,7 @@
 
 use crate::camera::MapCamera;
 use crate::card::{HoverCard, hover_card};
+use crate::flags::{FlagSource, Flags};
 use crate::gpu::{self, FLAG_HAS_RIVERS, FLAG_LOOK, FLAG_WRAPS, MapPaint, Uniforms};
 use crate::labels::{self, LabelKind, Placed};
 use crate::load::{Loaded, Loading, MapSpec, Unavailable};
@@ -60,6 +61,8 @@ pub struct MapView {
     building: usize,
     /// Markers and lines of the current mode.
     overlay: Option<(MapMode, Arc<Overlay>)>,
+    /// Country flags for the hover card and the legend.
+    flags: Flags,
 }
 
 impl Drop for MapView {
@@ -100,6 +103,7 @@ impl MapView {
             show_legend: true,
             building: 0,
             overlay: None,
+            flags: Flags::default(),
         }
     }
 
@@ -127,6 +131,7 @@ impl MapView {
 
     /// Starts loading from `spec` on a background thread.
     pub fn load(&mut self, spec: MapSpec, ctx: &egui::Context) {
+        self.flags = Flags::new(Some(spec.flags()));
         let ctx = ctx.clone();
         self.status = Status::Loading(Loading::start(spec, move || ctx.request_repaint()));
     }
@@ -155,6 +160,12 @@ impl MapView {
             }
         }
         self.show(ui);
+    }
+
+    /// Where country flags come from (set by [`MapView::load`]; views made
+    /// from a loaded map show colour swatches until this is set).
+    pub fn set_flag_source(&mut self, source: FlagSource) {
+        self.flags = Flags::new(Some(source));
     }
 
     pub fn map(&self) -> Option<&Arc<Map>> {
@@ -464,7 +475,13 @@ impl MapView {
             && !resp.dragged()
             && let Some(card) = hover_card(self.scene.as_ref().expect("ready"), self.mode, p)
         {
-            self.hover_card_ui(ui, rect, pos, &card, &theme, &style);
+            let map = &self.scene.as_ref().expect("ready").map;
+            let owner = map
+                .state_of(p)
+                .and_then(|s| map.state(s))
+                .and_then(|s| s.owner.clone());
+            let flag = owner.and_then(|tag| self.flags.get(ui.ctx(), &tag));
+            self.hover_card_ui(ui, rect, pos, &card, flag.as_ref(), &theme, &style);
         }
     }
 
@@ -966,6 +983,23 @@ impl MapView {
         if rect.height() < 160.0 || rect.width() < 320.0 {
             return;
         }
+        // Countries in the political legend show their flags.
+        let flags: Vec<Option<egui::TextureHandle>> = legend
+            .entries
+            .iter()
+            .map(|e| {
+                if self.mode != MapMode::Political {
+                    return None;
+                }
+                let tag = scene
+                    .map
+                    .countries()
+                    .find(|c| c.name == e.label)
+                    .map(|c| c.tag.clone())?;
+                self.flags.get(ui.ctx(), &tag)
+            })
+            .collect();
+        let any_flag = flags.iter().any(Option::is_some);
         egui::Area::new(ui.scope_id().with(("march_map_legend", self.id)))
             .order(egui::Order::Middle)
             .movable(false)
@@ -983,17 +1017,22 @@ impl MapView {
                                 .color(p.text_faint)
                                 .extra_letter_spacing(theme.metrics.caps_spacing),
                         );
-                        for e in &legend.entries {
+                        for (e, flag) in legend.entries.iter().zip(&flags) {
                             ui.horizontal(|ui| {
-                                let (r, _) =
-                                    ui.allocate_exact_size(vec2(12.0, 12.0), Sense::hover());
-                                ui.painter().rect(
-                                    r.shrink(0.5),
-                                    CornerRadius::same(2),
-                                    e.color,
-                                    Stroke::new(1.0, Color32::from_black_alpha(120)),
-                                    StrokeKind::Inside,
-                                );
+                                if any_flag {
+                                    // Flags and swatches line up.
+                                    flag_swatch(ui, vec2(18.0, 12.0), flag.as_ref(), e.color);
+                                } else {
+                                    let (r, _) =
+                                        ui.allocate_exact_size(vec2(12.0, 12.0), Sense::hover());
+                                    ui.painter().rect(
+                                        r.shrink(0.5),
+                                        CornerRadius::same(2),
+                                        e.color,
+                                        Stroke::new(1.0, Color32::from_black_alpha(120)),
+                                        StrokeKind::Inside,
+                                    );
+                                }
                                 ui.label(RichText::new(&e.label).color(p.text).size(12.0));
                                 if let Some(v) = &e.value {
                                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -1041,6 +1080,7 @@ impl MapView {
         rect: Rect,
         pointer: Pos2,
         card: &HoverCard,
+        flag: Option<&egui::TextureHandle>,
         theme: &Theme,
         style: &MapStyle,
     ) {
@@ -1071,15 +1111,12 @@ impl MapView {
                         );
                         if let Some((owner, color)) = &card.owner {
                             ui.horizontal(|ui| {
-                                let (r, _) =
-                                    ui.allocate_exact_size(vec2(16.0, 11.0), Sense::hover());
-                                ui.painter().rect(
-                                    r,
-                                    CornerRadius::same(1),
-                                    *color,
-                                    Stroke::new(1.0, Color32::from_black_alpha(140)),
-                                    StrokeKind::Inside,
-                                );
+                                let size = if flag.is_some() {
+                                    vec2(24.0, 15.0)
+                                } else {
+                                    vec2(16.0, 11.0)
+                                };
+                                flag_swatch(ui, size, flag, *color);
                                 ui.label(
                                     RichText::new(owner)
                                         .font(theme.strong_font(12.5))
@@ -1136,4 +1173,28 @@ impl MapView {
             });
         });
     }
+}
+
+/// A country's flag (or, without one, its colour) in a thin dark frame.
+fn flag_swatch(ui: &mut Ui, size: Vec2, flag: Option<&egui::TextureHandle>, color: Color32) {
+    let (r, _) = ui.allocate_exact_size(size, Sense::hover());
+    match flag {
+        Some(tex) => {
+            ui.painter().image(
+                tex.id(),
+                r,
+                Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                Color32::WHITE,
+            );
+        }
+        None => {
+            ui.painter().rect_filled(r, CornerRadius::same(1), color);
+        }
+    }
+    ui.painter().rect_stroke(
+        r,
+        CornerRadius::same(1),
+        Stroke::new(1.0, Color32::from_black_alpha(140)),
+        StrokeKind::Inside,
+    );
 }

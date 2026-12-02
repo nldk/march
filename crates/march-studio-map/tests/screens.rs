@@ -31,12 +31,15 @@ fn loaded() -> &'static Loaded {
 
 fn view() -> MapView {
     let l = loaded();
-    MapView::with_loaded(Loaded {
+    let mut v = MapView::with_loaded(Loaded {
         map: l.map.clone(),
         look: l.look.clone(),
         status: l.status,
         took: l.took,
-    })
+    });
+    let pack = Arc::new(march_hoi4::Hoi4Pack::bundled().unwrap());
+    v.set_flag_source(MapSpec::from_pack(pack).unwrap().flags());
+    v
 }
 
 fn harness(theme: ThemeKind, view: MapView) -> Harness<'static, MapView> {
