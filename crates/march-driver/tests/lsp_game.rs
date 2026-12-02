@@ -114,3 +114,77 @@ fn without_pack_sync_the_effect_is_unknown_and_the_user_is_told() {
     );
     c.shutdown();
 }
+
+const SETUP: &str = "setup BEL {\n    stability = 65%\n    politics { ruling = fascism }\n    at 1939.1.1 { stability = 40% }\n}\n\nsetup State(6) {\n    owner = NED\n    \n}\n";
+
+fn hover_at(c: &mut Client, uri: &lsp_types::Url, text: &str, needle: &str, n: usize) -> String {
+    use lsp_types::request::HoverRequest;
+    let off = text.match_indices(needle).nth(n).expect(needle).0 + 1;
+    let before = &text[..off];
+    let line = before.matches('\n').count() as u32;
+    let col = before.rsplit('\n').next().unwrap().len() as u32;
+    let h = c.request::<HoverRequest>(lsp_types::HoverParams {
+        text_document_position_params: doc_pos(uri, line, col),
+        work_done_progress_params: Default::default(),
+    });
+    match h.map(|h| h.contents) {
+        Some(lsp_types::HoverContents::Markup(m)) => m.value,
+        other => format!("{other:?}"),
+    }
+}
+
+/// Inside a setup, hovering a field shows the game's own value, read from
+/// the install's history file (at the first bookmark, or the `at` date).
+#[test]
+fn setup_hover_shows_the_game_value() {
+    let tmp = tempfile::tempdir().unwrap();
+    let game = install(tmp.path());
+    for (rel, text) in [
+        (
+            "history/countries/BEL - Belgium.txt",
+            "set_stability = 0.7\nset_politics = { ruling_party = democratic }\n1939.1.1 = { set_stability = 0.55 }\n",
+        ),
+        (
+            "history/states/6-Belgium.txt",
+            "state = { id = 6 history = { owner = BEL add_core_of = BEL } }\n",
+        ),
+        (
+            "common/bookmarks/storm.txt",
+            "bookmarks = { bookmark = { name = \"STORM\" date = 1936.1.1.12 } }\n",
+        ),
+    ] {
+        let p = game.join(rel);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, text).unwrap();
+    }
+    let cache = tmp.path().join("cache");
+    let proj = project("hoi4", &[("main.march", SETUP)]);
+    let main = uri(&proj.path().join("src/main.march"));
+    let mut c = start(&game, &cache);
+    c.open(&main, SETUP);
+    c.wait_diagnostics(&main);
+    let h = hover_at(&mut c, &main, SETUP, "stability", 0);
+    assert!(h.contains("game: `70%`"), "{h}");
+    let h = hover_at(&mut c, &main, SETUP, "ruling", 0);
+    assert!(h.contains("game: `democratic`"), "{h}");
+    let h = hover_at(&mut c, &main, SETUP, "stability", 1);
+    assert!(h.contains("game: `55%`") && h.contains("1939.1.1"), "{h}");
+    let h = hover_at(&mut c, &main, SETUP, "owner", 0);
+    assert!(h.contains("game: `BEL`"), "{h}");
+    // Completion in a state setup offers the state's fields and sections.
+    let line = SETUP[..SETUP.rfind("    \n").unwrap()]
+        .matches('\n')
+        .count() as u32;
+    let labels = completion_labels(&mut c, &main, line, 4);
+    for want in [
+        "owner",
+        "cores",
+        "buildings",
+        "provinceBuildings",
+        "at",
+        "withDlc",
+    ] {
+        assert!(labels.contains(&want.to_owned()), "no {want} in {labels:?}");
+    }
+    c.shutdown();
+}

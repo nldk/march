@@ -179,6 +179,28 @@ stop with E0906.
   and where the game's own map pictures are (`MapSource::look`: colour,
   water, height and river maps, read at runtime, never copied).
 
+- Starting positions (Studio part 4): `setup BEL { … }` and
+  `setup State(6) { … }` change the game's own history files — capital,
+  stability, war support, research slots, convoys, politics and
+  popularities, leader and recruited characters, spirits, technologies,
+  guarantees, subjects, factions (from the installed game's templates),
+  starting opinions, flags and variables; a state's owner (the controller
+  follows), cores, claims, category, manpower, buildings, province
+  buildings, victory points and resources. `=` replaces the game's value
+  for every player whatever DLC they own and holds past the game's later
+  bookmark re-sets; `+=` / `-=` add and remove list items; `at 1939.1.1
+  { … }`, `withDlc "…" { … }` and `withoutDlc "…" { … }` for later
+  bookmarks and DLC owners. The build writes the whole file under the
+  game's name (after a variant's `[mods]`), headed by the game version it
+  was patched from. Errors E0612 (two setups of one country or state,
+  naming both), E0613 (bad date), E0909 (no game install), E0910 (no such
+  file), E1322 (a change the history file cannot express); warnings W0904
+  (`-=` of something the game file lacks) and W0905 (owner without a core
+  on a former core state). VS Code shows the game's value on hover.
+- Date literals (`1936.1.1`), object names after a keyword
+  (`setup State(6)`), and for pack authors `body: patch`,
+  `block x: map K -> V`, `section kw: T` and several constructs per
+  keyword told apart by `name object T`.
 - Starting armies (Studio part 4): `army { … }` inside `setup BEL { … }`
   with division templates (at most 5×5 regiments and 5 support companies,
   E1340), divisions (named, or by `nameOrder` from the names group), air

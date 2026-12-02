@@ -373,6 +373,7 @@ impl Driver {
             .collect();
         result.source_map = generated.source_map;
         result.loc = generated.loc;
+        result.patches = generated.patches;
         result.program = Some(out.program(mod_id));
         result
     }

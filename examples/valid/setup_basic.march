@@ -1,0 +1,33 @@
+// Starting positions: changes on top of the game's own history files.
+// (Building this needs the game install: MARCH reads Luxembourg's files
+// from there and writes them back with the changes.)
+spirit GrandDucalNeutrality for LUX {
+    name = "Grand-Ducal Neutrality"
+}
+
+setup LUX {
+    capital = State(8)
+    stability = 65%
+    warSupport = 15%
+    politics {
+        ruling = democratic
+        lastElection = 1934.6.3
+        popularity { democratic = 60%; fascism = 15%; communism = 5%; neutrality = 20% }
+    }
+    spirits += [GrandDucalNeutrality]
+    research += [tech_recon]
+    diplomacy {
+        guarantee += [HOL, BEL]
+        opinion { HOL += 20 }
+    }
+    at 1939.1.1 { stability = 55% }
+    withDlc "By Blood Alone" { research += [iw_small_airframe] }
+}
+
+setup State(8) {
+    owner = LUX
+    cores += [HOL]
+    buildings { infrastructure = 4 }
+    provinceBuildings Province(6583) { bunker = 2 }
+    victoryPoints { Province(6583) = 10 }
+}

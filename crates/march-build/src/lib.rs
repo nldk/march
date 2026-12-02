@@ -17,6 +17,7 @@ pub mod build;
 pub mod checks;
 pub mod compiler;
 pub mod deps;
+pub mod game_patch;
 pub mod install;
 pub mod loc;
 pub mod mods;

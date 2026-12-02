@@ -4,8 +4,14 @@
 mod common;
 
 use march_diagnostics::{FileId, Severity};
-use march_ir::ir::{EntryOp, IrArg, IrBlock, IrDecl};
+use march_ir::ir::{EntryOp, IrArg, IrBlock, IrDecl, PatchTarget};
 use march_pdx::PdxValue;
+use march_pdx::patch::PatchOp;
+
+thread_local! {
+    /// The checker's localisation of the last `check` on this thread.
+    static LAST_LOC: std::cell::RefCell<Vec<march_ir::ir::IrLoc>> = const { std::cell::RefCell::new(Vec::new()) };
+}
 
 /// Checks `src` (one file) against the bundled pack without game data;
 /// returns the top-level declarations and every diagnostic.
@@ -33,6 +39,16 @@ fn check(src: &str) -> (Vec<IrDecl>, Vec<march_diagnostics::Diagnostic>) {
         icons: Vec::new(),
     };
     let out = march_sema::check(&input, &pack);
+    LAST_LOC.with(|l| {
+        *l.borrow_mut() = out
+            .items
+            .iter()
+            .flat_map(|i| match i {
+                march_codegen::Item::Decl { loc, .. } => loc.clone(),
+                _ => Vec::new(),
+            })
+            .collect();
+    });
     let decls = out
         .items
         .iter()
@@ -239,4 +255,151 @@ fn duplicate_setup_names_both_places() {
         dup[0].secondary[0].span.start,
         src.find("BEL").unwrap() as u32
     );
+}
+
+fn lower(decl: &IrDecl) -> march_ir::LoweringOutput {
+    let input = march_ir::LoweringInput {
+        decl: decl.clone(),
+        loc: LAST_LOC.with(|l| l.borrow().clone()),
+        mod_id: "m".into(),
+        build: Default::default(),
+    };
+    common::lower("setup", &input).expect("lowers")
+}
+
+fn ops(out: &march_ir::LoweringOutput) -> Vec<String> {
+    out.patches[0]
+        .steps
+        .iter()
+        .map(|s| match &s.op {
+            PatchOp::Raw(nodes) => format!("raw {}", march_pdx::write_script(nodes).trim()),
+            PatchOp::AppendDateBlock { date, nodes } => {
+                format!("at {date} {}", march_pdx::write_script(nodes).trim())
+            }
+            op => format!("{op:?} carry={:?}", s.carry),
+        })
+        .collect()
+}
+
+#[test]
+fn country_setup_patch_steps() {
+    let (decls, diags) = check(COUNTRY);
+    assert!(errors(&diags).is_empty(), "{diags:#?}");
+    let setup = decls.iter().find(|d| d.construct == "setup").unwrap();
+    let out = lower(setup);
+    assert_eq!(out.patches.len(), 1);
+    assert_eq!(out.patches[0].target, PatchTarget::Country("BEL".into()));
+    let ops = ops(&out);
+    let has = |want: &str| {
+        assert!(
+            ops.iter().any(|o| o.contains(want)),
+            "no `{want}` in {ops:#?}"
+        );
+    };
+    has(r#"Set { path: ["set_stability"], value: Fixed(Fixed(650)) } carry=[["set_stability"]]"#);
+    has(r#"Set { path: ["capital"], value: Ident("6") }"#);
+    has(r#"AddItem { path: ["add_ideas"], item: Ident("m__WarEconomy") }"#);
+    has(r#"RemoveItem { path: ["add_ideas"], item: Ident("BEL_language_barriers_ns") }"#);
+    has(r#"RemoveItem { path: ["set_technology"], item: Ident("tech_support") }"#);
+    has("raw set_technology = {\n\tinfantry_weapons1 = 1\n}");
+    has(
+        r#"Set { path: ["set_politics", "ruling_party"], value: Ident("democratic") } carry=[["set_politics", "ruling_party"]]"#,
+    );
+    has(
+        r#"Set { path: ["set_popularities", "democratic"], value: Int(60) } carry=[["set_popularities"]]"#,
+    );
+    has(r#"Set { path: ["promote_character"], value: Ident("BEL_hubert_pierlot") }"#);
+    has(r#"AddItem { path: ["give_guarantee"], item: Ident("NED") }"#);
+    has("raw add_opinion_modifier = {\n\ttarget = NED\n\tmodifier = m_setup_BEL_NED\n}");
+    has(
+        "raw create_faction_from_template = {\n\ttemplate = faction_template_generic\n\tname = m_setup_BEL_faction\n}\nadd_to_faction = NED\nadd_to_faction = LUX",
+    );
+    has("raw set_variable = {\n\tneutrality_points = 10\n}");
+    has("at 1939.1.1 set_stability = 0.55");
+    has(
+        "raw if = {\n\tlimit = {\n\t\thas_dlc = \"By Blood Alone\"\n\t}\n\tset_technology = {\n\t\tiw_small_airframe = 1\n\t}\n}",
+    );
+    has("NOT = {\n\t\t\thas_dlc = \"By Blood Alone\"");
+    // The `at` block carries its own sets forward from its date.
+    let at = out.patches[0]
+        .steps
+        .iter()
+        .find(|s| matches!(s.op, PatchOp::AppendDateBlock { .. }))
+        .unwrap();
+    assert_eq!(at.carry, vec![vec!["set_stability".to_owned()]]);
+    assert_eq!(at.carry_from.as_deref(), Some("1939.1.1"));
+    // The opinion modifier and the faction's name.
+    assert_eq!(
+        out.files[0].path,
+        "common/opinion_modifiers/m_setup_opinions.txt"
+    );
+    assert_eq!(
+        march_pdx::write_script(&out.files[0].nodes),
+        "opinion_modifiers = {\n\tm_setup_BEL_NED = {\n\t\tvalue = 20\n\t}\n}\n"
+    );
+    assert_eq!(out.loc[0].key, "m_setup_BEL_faction");
+    assert_eq!(out.loc[0].text, "Benelux");
+}
+
+#[test]
+fn junior_side_links_are_effects_of_the_other_country() {
+    let src = "setup BEL {\n    diplomacy { overlord = FRA; autonomy = autonomy_dominion; joinFaction = ENG }\n}\n";
+    let (decls, diags) = check(src);
+    assert!(errors(&diags).is_empty(), "{diags:#?}");
+    let out = lower(&decls[0]);
+    let ops = ops(&out);
+    assert!(ops.contains(&"raw FRA = {\n\tset_autonomy = {\n\t\ttarget = BEL\n\t\tautonomous_state = autonomy_dominion\n\t}\n}".to_owned()), "{ops:#?}");
+    assert!(
+        ops.contains(&"raw ENG = {\n\tadd_to_faction = BEL\n}".to_owned()),
+        "{ops:#?}"
+    );
+}
+
+#[test]
+fn state_setup_patch_steps() {
+    let (decls, diags) = check(STATE);
+    assert!(errors(&diags).is_empty(), "{diags:#?}");
+    let out = lower(&decls[0]);
+    assert_eq!(out.patches[0].target, PatchTarget::State(6));
+    let steps = &out.patches[0].steps;
+    let history = vec!["state".to_owned(), "history".to_owned()];
+    let owner = steps
+        .iter()
+        .find(|s| matches!(&s.op, PatchOp::Set { path, .. } if path == &["owner"]))
+        .unwrap();
+    assert_eq!(owner.within, history);
+    let manpower = steps
+        .iter()
+        .find(|s| matches!(&s.op, PatchOp::Set { path, .. } if path == &["manpower"]))
+        .unwrap();
+    assert_eq!(manpower.within, vec!["state".to_owned()]);
+    let ops = ops(&out);
+    let has = |want: &str| {
+        assert!(
+            ops.iter().any(|o| o.contains(want)),
+            "no `{want}` in {ops:#?}"
+        );
+    };
+    has(r#"Set { path: ["controller"], value: Ident("NED") }"#);
+    has(r#"AddItem { path: ["add_core_of"], item: Ident("NED") }"#);
+    has(r#"RemoveItem { path: ["add_core_of"], item: Ident("BEL") }"#);
+    has(r#"Set { path: ["buildings", "arms_factory"], value: Int(2) }"#);
+    has(r#"Set { path: ["buildings", "6446", "naval_base"], value: Int(3) }"#);
+    has(r#"Set { path: ["resources", "steel"], value: Int(6) }"#);
+    has("raw victory_points = {\n\t6446\n\t10\n}");
+    has("at 1939.1.1 owner = GER\ncontroller = GER");
+}
+
+#[test]
+fn state_only_fields_cannot_be_dated() {
+    let (decls, diags) = check("setup State(6) { at 1939.1.1 { manpower = 5 } }\n");
+    assert!(errors(&diags).is_empty(), "{diags:#?}");
+    let input = march_ir::LoweringInput {
+        decl: decls[0].clone(),
+        loc: Vec::new(),
+        mod_id: "m".into(),
+        build: Default::default(),
+    };
+    let errs = common::lower("setup", &input).unwrap_err();
+    assert_eq!(errs[0].code, "E1322");
 }

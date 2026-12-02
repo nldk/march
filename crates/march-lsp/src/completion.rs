@@ -604,6 +604,7 @@ const SNIPPETS: &[(&str, &str)] = &[
         "focus ${1:Name} {\n\tname = \"${2:Name}\"\n\ttime = 70 days\n\treward {\n\t\t$0\n\t}\n}",
     ),
     ("option", "option \"${1:OK}\" {\n\t$0\n}"),
+    ("setup", "setup ${1:TAG} {\n\t$0\n}"),
     (
         "class",
         "class ${1:Name}(${2:param}: ${3:State}) {\n\t$0\n}",
@@ -624,12 +625,12 @@ fn snippets(items: &mut Items, env: &Env<'_>, offset: u32) {
         .any(|i| i.span.start < offset && offset < i.span.end);
     let allowed = |name: &str| -> bool {
         if top {
-            return matches!(name, "class" | "effect" | "trigger" | "event" | "focusTree");
+            return matches!(
+                name,
+                "class" | "effect" | "trigger" | "event" | "focusTree" | "setup"
+            );
         }
-        let parent = chain
-            .iter()
-            .rev()
-            .find_map(|d| env.pack?.construct(&d.keyword.text));
+        let parent = chain.iter().rev().find_map(|d| env.pack?.construct_of(d));
         parent.is_some_and(|c| c.children.iter().any(|x| x == name))
     };
     for (name, body) in SNIPPETS {
@@ -651,11 +652,7 @@ fn snippets(items: &mut Items, env: &Env<'_>, offset: u32) {
 /// around `offset` whose keyword names a construct.
 fn schema_entries(items: &mut Items, doc: &Document, pack: &PackInfo, offset: u32) {
     let chain = decl_chain(&doc.ast, offset);
-    let Some(c) = chain
-        .iter()
-        .rev()
-        .find_map(|d| pack.construct(&d.keyword.text))
-    else {
+    let Some(c) = chain.iter().rev().find_map(|d| pack.construct_of(d)) else {
         return;
     };
     for (name, ty, _) in &c.fields {
@@ -689,6 +686,17 @@ fn schema_entries(items: &mut Items, doc: &Document, pack: &PackInfo, offset: u3
             CompletionItemKind::KEYWORD,
             format!("construct {child}"),
             doc,
+        );
+    }
+    for (section, ty) in &c.sections {
+        items.add(
+            section,
+            CompletionItemKind::KEYWORD,
+            format!("section {section} <{ty}> {{ … }}"),
+            Some(format!(
+                "`{section} <{ty}> {{ … }}`: the same entries as `{}`",
+                c.keyword
+            )),
         );
     }
 }

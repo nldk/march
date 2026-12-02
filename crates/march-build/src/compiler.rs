@@ -47,6 +47,11 @@ pub struct CompileResult {
     /// `loc/translations.csv`; `march loc` exports and reports against it.
     /// `None`: the compiler does not provide it (no translations are built).
     pub loc: Option<LocFile>,
+    /// Changes to the game's own files (a starting-position `setup`): the
+    /// build reads each target file from the game install (as it stands
+    /// after the variant's mods), applies the steps and writes the whole
+    /// file under its own path (contract 3 §6).
+    pub patches: Vec<march_ir::ir::FilePatch>,
 }
 
 /// What the asset stage built from `icons/` and `flags/` before compiling

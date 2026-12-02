@@ -878,6 +878,84 @@ During the game: `recruitCharacter(C)`, `retireCharacter(C)`,
 `promoteCharacter(C)` and the condition `hasCharacter(C)`. A character
 of the base game is `extern character GER_erwin_rommel`.
 
+## Starting positions
+
+How a country or a state looks when the game starts is written as
+**changes to the game's own history file**: a `setup` names what is
+different, everything else stays as the game has it (including its DLC
+branches, variables and later bookmarks).
+
+```march
+setup BEL {
+    capital = State(6)
+    stability = 65%
+    warSupport = 15%
+    researchSlots = 3
+    politics {
+        ruling = democratic
+        lastElection = 1932.11.27
+        popularity { democratic = 60%; fascism = 15%; communism = 5%; neutrality = 20% }
+    }
+    leader = BEL_hubert_pierlot          // recruited and promoted
+    recruit += [BEL_paul_henri_spaak]
+    spirits += [WarEconomy]              // a spirit of the mod …
+    spirits -= [BEL_neutrality_idea]     // … or of the game
+    research += [infantry_weapons1]
+    diplomacy {
+        guarantee += [NED, LUX]
+        opinion { NED += 20 }
+        faction { name = "Benelux"; members += [NED, LUX] }
+    }
+    flags += [ReworkActive]
+    variables { neutrality_points = 10 }
+    at 1939.1.1 { stability = 55% }      // from the 1939 bookmark on
+}
+
+setup State(6) {
+    owner = NED                          // the controller follows
+    cores += [NED]; cores -= [BEL]
+    category = city
+    manpower = 1200000
+    buildings { infrastructure = 4; arms_factory = 2 }
+    provinceBuildings Province(6446) { naval_base = 3 }
+    victoryPoints { Province(6446) = 10 }
+    resources { steel = 6 }
+}
+```
+
+- `field = value` replaces the game's value, for every player whatever DLC
+  they own (also inside the game's `has_dlc` branches). When a later
+  bookmark of the game sets it again (Belgium's 1939 politics), that re-set
+  is dropped so your value holds.
+- `field += [..]` adds for every player; `field -= [..]` removes wherever
+  the file has it, and warns (W0904) when the game file doesn't have it.
+- `at 1939.1.1 { … }` takes the same entries from that date on;
+  `withDlc "By Blood Alone" { … }` / `withoutDlc "…" { … }` only for
+  players with / without that DLC.
+- Game things are named as in the game files (`democratic`,
+  `infantry_weapons1`, `faction_template_allies`); the mod's own spirits,
+  characters and flags by their MARCH names. Countries are tags, states
+  `State(6)`, provinces `Province(6446)`.
+- Diplomacy where the country is the junior side — `overlord = FRA`
+  (with `autonomy = autonomy_dominion`), `joinFaction = ENG` — is written
+  into its own file as effects of the other country.
+- A faction uses the installed game's templates (`template =
+  faction_template_allies`; default `faction_template_generic`); `name`
+  replaces the template's name.
+
+`march build` reads the country's or state's file from the game install
+(`history/countries/BEL - Belgium.txt`, `history/states/6-Belgium.txt`;
+with a build variant's `[mods]`, the file as it stands after them),
+applies the changes and writes the whole file under the same name, with a
+first line naming the game version it was patched from — rebuild after a
+game update. Without the game installed a setup is an error (E0909); one
+country or state can have only one `setup` (E0612, also across
+libraries). A state given to a country without a core on it, while it was
+a core of the previous owner, is a warning (W0905).
+
+In VS Code, hovering a field of a setup shows the game's own value
+("game: `70%`").
+
 ## Starting armies
 
 A country's army at the start of the game goes inside its `setup` as

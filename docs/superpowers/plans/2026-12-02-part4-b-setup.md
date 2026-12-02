@@ -53,10 +53,10 @@ Field names: see `packs/hoi4/lib/setup.march` (country: capital, stability, warS
 
 ## Tasks
 - [x] Task 1 (pin): grammar, schema DSL, IR, `setup.march`, enums, hook stub, checker tests (`crates/march-hoi4/tests/setup.rs`). Commit `feat(part 4 B pin): …`.
-- [ ] Task 2: merge main (Track A); HOI4 StartData + CondEval + game enums; tests on fixtures.
-- [ ] Task 3: setup hook → FilePatch; tests on PatchOps.
-- [ ] Task 4: build apply step (patches → files), E0909/E0910/W0904/W0905, version header; tests `change_carries_past_game_reset`, `setup_without_install_is_an_error`, `state_owner_change_output`, ignored `bel_one_change_round_trip`.
-- [ ] Task 5: `requires_dlc` in mod.toml.
-- [ ] Task 6: LSP completion/hover inside setups incl. "game: <value>".
-- [ ] Task 7: docs (contracts 01/02/03/04, guide "Starting positions"), CHANGELOG, examples valid/invalid.
-- [ ] Task 8: fmt, clippy, full tests; report.
+- [x] Task 2: merge main (Track A); HOI4 StartData + CondEval + game enums; tests on fixtures.
+- [x] Task 3: setup hook → FilePatch; tests on PatchOps.
+- [x] Task 4: build apply step (patches → files), E0909/E0910/W0904/W0905, version header; tests `change_carries_past_game_reset`, `setup_without_install_is_an_error`, `state_owner_change_output`, ignored `bel_one_change_round_trip`.
+- [x] Task 5: `requires_dlc` in mod.toml (landed with track C; reused).
+- [x] Task 6: LSP completion/hover inside setups incl. "game: <value>".
+- [x] Task 7: docs (contracts 01/02/03/04, guide "Starting positions"), CHANGELOG, examples valid/invalid.
+- [x] Task 8: fmt, clippy, full tests; report.
