@@ -43,6 +43,9 @@ pub(crate) struct Checker<'a> {
     pub var_names: NameTable,
     /// (decl span, instance key, name) → generated ID.
     pub id_memo: HashMap<(Span, String, String), String>,
+    /// `body: patch` declarations by (keyword, object type, game id): the
+    /// first one's name (E0612 for a second).
+    pub patch_targets: HashMap<(String, String, String), Span>,
     pub const_state: HashMap<usize, ConstState>,
     pub cond_memo: HashMap<(usize, ModId), Option<bool>>,
     pub degraded_warned: HashSet<(String, String)>,
@@ -126,6 +129,7 @@ impl<'a> Checker<'a> {
             fn_names: NameTable::default(),
             var_names: NameTable::default(),
             id_memo: HashMap::new(),
+            patch_targets: HashMap::new(),
             const_state: HashMap::new(),
             cond_memo: HashMap::new(),
             degraded_warned: HashSet::new(),

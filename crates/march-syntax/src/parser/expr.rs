@@ -179,6 +179,7 @@ impl Parser<'_> {
             TokenKind::Int(n) => ExprKind::Int(n),
             TokenKind::Decimal(n) => ExprKind::Decimal(n),
             TokenKind::Percent(n) => ExprKind::Percent(n),
+            TokenKind::Date(year, month, day) => ExprKind::Date { year, month, day },
             TokenKind::Kw(Keyword::True) => ExprKind::Bool(true),
             TokenKind::Kw(Keyword::False) => ExprKind::Bool(false),
             TokenKind::Kw(Keyword::This) => ExprKind::This,

@@ -283,7 +283,11 @@ impl LoweringHook for DecisionCategoryHook {
                 nodes: vec![block(id, decisions)],
             });
         }
-        Ok(LoweringOutput { files, loc })
+        Ok(LoweringOutput {
+            files,
+            loc,
+            ..Default::default()
+        })
     }
 }
 
@@ -322,6 +326,10 @@ impl LoweringHook for ExtendCategoryHook {
                 nodes: vec![block(&cat.generated_id, decisions)],
             }]
         };
-        Ok(LoweringOutput { files, loc })
+        Ok(LoweringOutput {
+            files,
+            loc,
+            ..Default::default()
+        })
     }
 }

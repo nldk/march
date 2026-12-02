@@ -13,7 +13,6 @@ use march_studio_inspector::model::edit::{self, Part};
 use march_studio_inspector::model::source::{Doc, Node};
 use march_studio_inspector::model::text::quote;
 use march_studio_inspector::model::values::list_text;
-use march_syntax::ast::DeclName;
 
 /// A character field set from a typed input (bool, identifier, …).
 pub fn set_value(m: &CharacterModel, field: &str, value: &str, default: Option<&str>) -> EditOp {
@@ -47,10 +46,7 @@ pub fn set_for(doc: &Doc, m: &CharacterModel, target: &str) -> Option<EditOp> {
     let Some(Node::Decl { decl: d, .. }) = doc.orig_node(&m.path) else {
         return None;
     };
-    let name_end = match d.name.as_ref()? {
-        DeclName::Ident(i) => i.span.end,
-        DeclName::Str(s) => s.span.end,
-    };
+    let name_end = d.name.as_ref()?.span().end;
     let (start, end, text) = match (&d.for_clause, target.is_empty()) {
         (None, true) => return None,
         (None, false) => (name_end, name_end, format!(" for {target}")),

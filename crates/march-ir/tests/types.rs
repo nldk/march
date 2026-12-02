@@ -51,6 +51,8 @@ fn schema(namespace: &str, keyword: &str) -> ConstructSchema {
         from_field: None,
         lowering: Lowering::Hook("widget".into()),
         span: Span::new(FileId(0), 0, 1),
+        body_map: None,
+        sections: Vec::new(),
     }
 }
 
@@ -99,6 +101,7 @@ fn variable_comparison_and_lowering_output() {
             text: "T".into(),
             span,
         }],
+        ..Default::default()
     };
     assert_eq!(out.files[0].path, "events/m.txt");
 }
