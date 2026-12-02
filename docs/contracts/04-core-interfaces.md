@@ -68,11 +68,20 @@ assets (contract 3 §1a), then calls `Compiler::compile_with_assets(project,
 variant, pack, &BuiltAssets)` — default: `compile(project, variant, pack)` —
 so the checker can resolve icon references against `BuiltAssets::icons`
 (sprite names per icon) and flags. The compiler returns
-`CompileResult { files, source_map, diagnostics, ids, loc, program }`; `loc`
+`CompileResult { files, source_map, diagnostics, ids, loc, program, patches }`; `loc`
 is the default-language `LocFile` (also written in `files`), from which the
 build writes the other languages from `loc/translations.csv` and `march loc`
 exports/reports (contract 3 §1b). Codegen's own `CodegenInput::translations`
 must not be used as well, or the two write the same paths (E0908).
+`patches` (`Vec<ir::FilePatch>`, from `CodegenOutput::patches`, i.e. every
+hook's `LoweringOutput::patches` in declaration order) are changes to the
+game's own files: `build_checked` applies them with
+`march_build::game_patch` (contract 2 §8.2) using `CheckEnv { sprite_roots,
+game_install, variant_mods }` (`Session::check_env` fills the install and
+the folders of the `[mods]` the variant includes) and writes each patched
+file into the mod folder under the game's path (E0909/E0910/W0904/W0905).
+`march_build::game_patch::apply_file_patch(nodes, patch, cond)` is the
+same step for tools and tests.
 
 **The driver** (`march-driver`, game-agnostic): `Driver { game: GameSource }`
 implements `Compiler`; the CLI (`march-cli/src/tools.rs: compiler(session)`)
@@ -151,7 +160,20 @@ snippets) is track E/H's job; `LineIndex` maps offsets to line/column.
   children, layout hint.
 - `ir::LoweringInput { decl, loc, mod_id, build }` — handed to a game pack's
   `LoweringHook`, which returns `LoweringOutput { files, loc, patches }` or
-  diagnostics. `build: BuildContext { requires_dlc, dlc_objects, game_data }`:
+  diagnostics. `patches: Vec<FilePatch { target: PatchTarget::Country(tag) |
+  State(id), steps: Vec<PatchStep { within, op: PatchOp, carry, carry_from,
+  span }>, span }>`: changes to a game file found with the pack's
+  `StartData` (`within`: the block the op applies in, e.g. `["state",
+  "history"]`; `carry`: paths whose later date-block re-sets are dropped
+  from `carry_from`, the start when `None`).
+- `ir::IrBlock::Entries(Vec<IrEntry { key, op: EntryOp::{Set, Add, Sub},
+  value, span }>)` — a `body: patch` list change (`spirits += [X]`: key `X`,
+  no value) or a `map K -> V` block (`popularity { democratic = 60% }`).
+- `construct::ConstructSchema { body_map, sections, … }`,
+  `BlockSchema::map`, `BodyCtx::{Patch, Map}`, `BlockCtx::Map`,
+  `SectionSchema { keyword, ty }`, `NameKind::Object` with enum, scope type
+  or `Date`; `ConstructRegistry::resolve_named(ns, keyword, name_type)` for
+  keywords with several constructs (contract 1 §8.2). `build: BuildContext { requires_dlc, dlc_objects, game_data }`:
   the mod's `[mod] requires_dlc`, the game objects only a DLC unlocks
   (`"<Kind>:<id>"` → `"; "`-joined DLC names, from the objects' `dlc` prop;
   `BuildContext::dlc_of(kind, id)`) and whether game data was loaded; the
@@ -275,6 +297,7 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E1319 | HOI4 `decision`: a targeting field (`targetStates`, `targetIf`, …) without `target`, or of the other kind of target | 2 §7 |
 | E1320 | HOI4 `targetedModifier` without its `for` country | 2 §7 |
 | E1321 | HOI4 `trait`: unit leader skills or `traitType` on a country leader trait, or bonuses on a unit leader trait | 2 §7 |
+| E1322 | HOI4 `setup`: a change the history file cannot express (a state-block field inside `at`/`withDlc`, `-=` with no undoing effect at a date, `puppet -=`, `+=` on a level) | 2 §8.2 |
 | E0306 | `-=` (or `+=` with a negative constant) on an `add_only` property (track B) | 2 §4.3 |
 | E0202 | item, declaration, `extend` method or variable is private to its module (`pub` missing): "`x` is private to module `m`; mark it `pub`" | 1 §3.1 |
 | E0203 | name defined twice in one module (among items active in this build) | 1 §3 |
@@ -307,6 +330,10 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E0906 | compile stage not available in this build of `march` | 4 §2 |
 | E0907 | locked git library does not match its `march.lock` checksum | 3 §3 |
 | E0908 | generated output path is absolute, escapes the mod folder or is duplicated | 3 §6 |
+| E0909 | a change on top of a game file (`setup`) without a game install to read it from (or a pack without `StartData`) | 2 §8.2 |
+| E0910 | the game file a `setup` changes doesn't exist in the game (or the variant's `[mods]`) | 2 §8.2 |
+| W0904 | a `setup` removes (`-=`) something the game file doesn't have | 2 §8.2 |
+| W0905 | a state setup gives the state to a country without a core on it while it was a core of the previous owner | 2 §8.2 |
 | W0901 | `[mods]` dependency is not installed | 3 §2 |
 | W0902 | installed game version is not covered by `mod.toml` `game_version` | 3 §2, 2 §6 |
 | W0903 | game data cannot be read from the install (`--game-dir`/detected); the build checks without it (degraded mode) | 2 §3, `march-driver` |

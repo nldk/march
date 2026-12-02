@@ -22,6 +22,7 @@ mod map;
 pub mod preview;
 mod setup;
 mod spirit;
+pub mod start;
 pub mod templates;
 mod testing;
 mod traits;
@@ -272,6 +273,10 @@ impl GamePack for Hoi4Pack {
 
     fn installed_version(&self, install: &Path) -> Option<String> {
         docs::game_version(install).ok().flatten()
+    }
+
+    fn start_data(&self, install: &Path) -> Option<Box<dyn march_gamepack::start::StartData>> {
+        Some(Box::new(start::Hoi4Start::new(install)))
     }
 
     /// `1.20.0.0` → `1.20.*`; no install → `default_game_version`.

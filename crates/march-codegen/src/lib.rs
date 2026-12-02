@@ -164,5 +164,9 @@ pub struct CodegenOutput {
     /// when there is no localisation). The build tool makes the other
     /// languages from it.
     pub loc: Option<march_pdx::LocFile>,
+    /// Changes to the game's own files (`LoweringOutput::patches`, e.g. a
+    /// starting-position setup), in declaration order. The build applies
+    /// them to the game's files.
+    pub patches: Vec<march_ir::ir::FilePatch>,
     pub diagnostics: Vec<Diagnostic>,
 }

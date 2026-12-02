@@ -50,6 +50,7 @@ fn manifest_defaults() {
     assert!(m.libraries.is_empty());
     assert!(m.variants.is_empty());
     assert!(m.localisation.languages.is_empty());
+    assert!(m.r#mod.requires_dlc.is_empty());
 }
 
 #[test]

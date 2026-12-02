@@ -1248,3 +1248,78 @@ is the pack's: `trait CondEval { is_dlc_branch(limit), takes(limit) }`
 has it, else the install's, else `None`; a mod whose `descriptor.mod` has
 `replace_path` equal to `rel`'s folder hides the layers before it (that
 folder only).
+
+### 8.2 Starting positions: `StartData` and setups
+
+`GamePack::start_data(install) -> Option<Box<dyn StartData>>`
+(`march_gamepack::start`, game-agnostic): what a pack can read about the
+start of a game.
+
+- `dlcs()` — every DLC the game knows, owned or not; `bookmarks()` — start
+  dates, earliest first; `country_file(tag)` / `state_file(id)` — the file
+  (relative to the install) holding a country's start or a state's setup;
+  `read_country(nodes, at, dlc)` / `read_state(nodes, at, dlc)` — plain
+  data (`CountryStart`, `StateStart`) for a player with `dlc` at `at`.
+- `read_country_start(tag, nodes, at, dlc)` (default: `read_country`) —
+  also what lives in other files (the starting army).
+- `conditions(dlc: Option<&DlcSet>) -> Box<dyn CondEval>` (default: no DLC
+  branches) — the pack's DLC conditions for `apply` / `view`.
+- `CountryStart::value_text(field)` / `StateStart::value_text(field)` —
+  a setup field's value as MARCH writes it (`stability` → `70%`,
+  `politics.ruling` → `democratic`), for "game: …" hovers and the Studio.
+
+**HOI4** (`crates/march-hoi4/src/start.rs`): DLC names from
+`dlc_metadata/dlc_info/*.txt` (`dlcs = { dlcNNN = { name = "…" } }`);
+bookmarks from `common/bookmarks/*.txt` (`bookmark = { name date }`, the
+hour dropped); `history/countries/<TAG> - *.txt`, `history/states/<id>-*.txt`.
+A `limit` is a DLC branch when it tests `has_dlc`, also inside `NOT` / `OR` /
+`AND` (any case); other conditions in it count as true when evaluating.
+The readers follow the effects in order (`add_ideas` / `remove_ideas`,
+`set_technology`, `set_politics`, `set_popularities` in percent points,
+`recruit_character` / `promote_character`, `give_guarantee`,
+`set_autonomy`, `create_faction_from_template` / `add_to_faction`,
+`set_country_flag`, `set_variable`; state `owner`, `controller`,
+`add_core_of` / `remove_core_of`, claims, `buildings` with province
+blocks, `victory_points`, `manpower`, `state_category`, `resources`).
+
+**Setups** (`packs/hoi4/lib/setup.march`, hook `"setup"`): a country or
+state `setup` lowers to one `FilePatch`:
+
+| MARCH | country file |
+|---|---|
+| `capital`, `stability`, `warSupport`, `researchSlots`, `convoys` | `Set` `capital`, `set_stability`, `set_war_support`, `set_research_slots`, `set_convoys`, carried forward |
+| `leader = X` | `AddItem recruit_character X`, `Set promote_character X` |
+| `recruit`, `spirits`, `flags` `+=` / `-=` / `=` | `AddItem` / `RemoveItem` / `Remove`+`AddItem` on `recruit_character`, `add_ideas`, `set_country_flag` |
+| `research += [x]` / `-= [x]` | `Raw set_technology = { x = 1 }` / `RemoveItem set_technology x` |
+| `variables { x = v }` (`+=`, `-=`) | `Raw set_variable` (`add_to_variable`, `subtract_from_variable`) |
+| `politics { ruling, lastElection, electionFrequency, electionsAllowed }` | `Set set_politics.*`, carried forward |
+| `politics { popularity { i = p } }` | `Set set_popularities.i` (percent points), the whole block carried forward |
+| `diplomacy { guarantee }` | `AddItem` / `RemoveItem give_guarantee` |
+| `diplomacy { puppet += [X] }` | `Raw set_autonomy = { target = X autonomous_state = autonomy_puppet }` |
+| `diplomacy { overlord = X; autonomy = A }` | `Raw X = { set_autonomy = { target = TAG autonomous_state = A } }` |
+| `diplomacy { joinFaction = X }` | `Raw X = { add_to_faction = TAG }` |
+| `diplomacy { opinion { X += n } }` | `Raw add_opinion_modifier = { target = X modifier = <mod>_setup_TAG_X }` + `common/opinion_modifiers/<mod>_setup_opinions.txt` |
+| `diplomacy { faction { template, name, members } }` | `Raw create_faction_from_template = { template name = <mod>_setup_TAG_faction }` + `add_to_faction` per member (default template `faction_template_generic`) |
+| `withDlc "D" { … }` / `withoutDlc` | `Raw if = { limit = { has_dlc = "D" } … }` (`NOT`) with the entries as history effects |
+| `at D { … }` | `AppendDateBlock D` with the entries as history effects; its sets carried forward from `D` |
+| `army { … }` | the army hook (track C), same `FilePatch` |
+
+State setups: `owner` (and `controller` = owner unless given), `controller`,
+`cores` / `claims` (`add_core_of` / `add_claim_by`, `remove_…` inside
+sections), `buildings { b = n }` (`Set buildings.b`),
+`provinceBuildings Province(p) { b = n }` (`Set buildings.p.b`),
+`victoryPoints { Province(p) = v }` (`Raw victory_points = { p v }`, after
+the game's, so it wins) — all `within ["state", "history"]`; `manpower`,
+`category` (`state_category`), `resources { r = n }` — `within ["state"]`
+(not allowed inside `at` / `withDlc`). Errors E1322.
+
+**The build** (`march_build::game_patch`): for each `FilePatch`,
+`StartData::country_file` / `state_file` → `game_file_layers(install,
+variant_mods, rel)` → `read_script_verbatim` (BOM kept) → each step's op on
+its `within` block with `conditions(None)`, then `drop_later_resets` of its
+`carry` paths → `write_script`, headed by `# Patched by MARCH from the
+<pack> game file `<rel>`, game version <v>.`, written to `<mod>/<rel>`.
+E0909 without install or `StartData`, E0910 without the file, W0904 for a
+`RemoveItem` note, W0905 when the owner changed (at the first bookmark,
+every DLC) to a country without a core while the state was a core of the
+previous owner.

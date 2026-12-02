@@ -34,6 +34,13 @@ pub enum BuildMode {
 #[derive(Debug, Clone, Default)]
 pub struct CheckEnv {
     pub sprite_roots: Vec<PathBuf>,
+    /// The game install, for changes on top of the game's own files (a
+    /// starting-position `setup`); `None`: such changes are E0909.
+    pub game_install: Option<PathBuf>,
+    /// Folders of the `[mods]` this variant includes, in `mod.toml` order:
+    /// a patched game file is the one as it stands after them
+    /// ([`crate::mods::game_file_layers`]).
+    pub variant_mods: Vec<PathBuf>,
 }
 
 #[derive(Debug, Clone)]
@@ -136,6 +143,13 @@ pub fn build_checked(
                     diagnostics.push(bad_path(format!("two outputs write `{p}`")));
                 }
             }
+        }
+    }
+    let (patched, patch_diags) = crate::game_patch::patched_files(&result.patches, pack, env);
+    diagnostics.extend(patch_diags);
+    for (p, bytes) in patched {
+        if files.insert(format!("{mod_id}/{p}"), bytes).is_some() {
+            diagnostics.push(bad_path(format!("two outputs write `{p}`")));
         }
     }
     let manifest = descriptor_manifest(&project.manifest, variant);

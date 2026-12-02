@@ -20,6 +20,7 @@ pub mod pack;
 pub mod position;
 mod semantic;
 mod server;
+mod start;
 pub mod symbols;
 mod walk;
 mod workspace;

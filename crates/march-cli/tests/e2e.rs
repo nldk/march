@@ -116,12 +116,19 @@ fn new_build_install() {
     );
 }
 
+/// Whether an example declares a `setup`: building one changes the game's
+/// own history files, so it needs the install (E0909/E0910 without it) and
+/// is built by `corpus_with_the_real_game` instead.
+fn needs_game(file: &Path) -> bool {
+    read(file).lines().any(|l| l.starts_with("setup "))
+}
+
 /// Each valid example alone, in the default build and with `--variant kr
-/// --debug`: no errors.
+/// --debug`: no errors. Examples with a `setup` are left out (no game here).
 #[test]
 fn valid_examples_build_one_by_one() {
     let mut failures = Vec::new();
-    for file in examples("valid") {
+    for file in examples("valid").into_iter().filter(|f| !needs_game(f)) {
         let tmp = tempfile::tempdir().unwrap();
         corpus_project(tmp.path(), std::slice::from_ref(&file));
         for args in [&["build"][..], &["build", "--variant", "kr", "--debug"]] {
@@ -137,13 +144,13 @@ fn valid_examples_build_one_by_one() {
 
 /// All valid examples in one project. `class_branch` and `focus_tree_basic`
 /// both declare `focus Industry` (E0701 together), so `class_branch` is
-/// left out.
+/// left out, and so are the examples with a `setup` (no game here).
 #[test]
 fn valid_examples_build_together() {
     let tmp = tempfile::tempdir().unwrap();
     let files: Vec<PathBuf> = examples("valid")
         .into_iter()
-        .filter(|f| !f.ends_with("class_branch.march"))
+        .filter(|f| !f.ends_with("class_branch.march") && !needs_game(f))
         .collect();
     corpus_project(tmp.path(), &files);
     let out = march(tmp.path(), &["build"]);

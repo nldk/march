@@ -19,11 +19,11 @@ march-gamepack.workspace = true
 march-check.workspace = true
 march-assets.workspace = true
 march-pdx.workspace = true
+march-ir.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
 insta.workspace = true
-march-ir.workspace = true
 march-codegen.workspace = true
 image.workspace = true
 

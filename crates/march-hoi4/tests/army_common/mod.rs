@@ -194,23 +194,8 @@ pub fn compile(src: &str, game: GameData, requires_dlc: &[&str]) -> Build {
         for f in output.files {
             files.insert(f.path, String::from_utf8(f.bytes).unwrap());
         }
-        // The build doesn't apply setup patches yet (track B): run the
-        // setup hook again for them.
-        for item in &code.items {
-            if let march_codegen::Item::Decl { decl, loc } = item
-                && decl.construct == "setup"
-            {
-                let input = march_ir::LoweringInput {
-                    decl: decl.clone(),
-                    loc: loc.clone(),
-                    mod_id: "m".into(),
-                    build: build.clone(),
-                };
-                if let Ok(out) = pack.hook("setup").unwrap().lower(&input) {
-                    patches.extend(out.patches);
-                }
-            }
-        }
+        // The setups' changes to game files, as the build gets them.
+        patches = output.patches;
     }
     Build {
         out: Compiled { files, diagnostics },
@@ -234,18 +219,10 @@ impl std::ops::Deref for Build {
 /// Applies a country file patch to `text` like the build does (contract 2
 /// §8.1): each step's op, then carry-forward of its `carry` paths.
 pub fn apply_patch(text: &str, patch: &march_ir::ir::FilePatch) -> String {
-    use march_pdx::patch::{apply, drop_later_resets};
     let (mut nodes, diags) = march_pdx::reader::read_script_verbatim(text, FileId(0));
     assert!(diags.is_empty(), "{diags:?}");
     let all = march_gamepack::start::DlcSet::all(&[]);
     let cond = march_hoi4::army::DlcCond::new(all);
-    for step in &patch.steps {
-        assert!(step.within.is_empty(), "country file steps are top level");
-        apply(&mut nodes, std::slice::from_ref(&step.op), &cond);
-        let from = step.carry_from.clone().unwrap_or_else(|| "0.1.1".into());
-        for path in &step.carry {
-            drop_later_resets(&mut nodes, path, &from);
-        }
-    }
+    march_build::game_patch::apply_file_patch(&mut nodes, patch, &cond);
     march_pdx::write_script(&nodes)
 }

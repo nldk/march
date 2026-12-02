@@ -175,6 +175,13 @@ impl Session<'_> {
                 .cloned()
                 .chain(self.mods.iter().filter_map(|m| m.location.clone()))
                 .collect(),
+            game_install: self.game_install.clone(),
+            variant_mods: self
+                .mods
+                .iter()
+                .filter(|m| self.variant.includes(&m.key))
+                .filter_map(|m| m.location.clone())
+                .collect(),
         }
     }
 

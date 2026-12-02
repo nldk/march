@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use march_pdx::PdxNode;
+use march_pdx::patch::CondEval;
 
 /// A game date, `1936.1.1`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -117,6 +118,89 @@ pub struct Faction {
     pub name: String,
     pub leader: String,
     pub members: Vec<String>,
+}
+
+/// `0.65` → `65%`.
+fn percent(x: f64) -> String {
+    let p = (x * 1000.0).round() / 10.0;
+    format!("{p}%")
+}
+
+fn list(items: &[String]) -> Option<String> {
+    (!items.is_empty()).then(|| format!("[{}]", items.join(", ")))
+}
+
+fn map<V>(m: &BTreeMap<String, V>, f: impl Fn(&V) -> String) -> Option<String> {
+    (!m.is_empty()).then(|| {
+        let parts: Vec<String> = m.iter().map(|(k, v)| format!("{k} = {}", f(v))).collect();
+        format!("{{ {} }}", parts.join("; "))
+    })
+}
+
+impl CountryStart {
+    /// The value of a country `setup` field as MARCH would write it, for
+    /// "game: …" hovers and the Studio: `stability` → `70%`,
+    /// `politics.ruling` → `democratic`. `None`: the file doesn't set it
+    /// (or no such field).
+    pub fn value_text(&self, field: &str) -> Option<String> {
+        let d = &self.diplomacy;
+        match field {
+            "capital" => self.capital.map(|c| format!("State({c})")),
+            "stability" => self.stability.map(percent),
+            "warSupport" => self.war_support.map(percent),
+            "researchSlots" => self.research_slots.map(|x| x.to_string()),
+            "convoys" => self.convoys.map(|x| x.to_string()),
+            "leader" => self.leader.clone(),
+            "recruit" => list(&self.recruited),
+            "spirits" => list(&self.spirits),
+            "research" => list(&self.research),
+            "flags" => list(&self.flags),
+            "variables" => map(&self.variables, |v| v.to_string()),
+            "politics.ruling" => self.politics.ruling.clone(),
+            "politics.lastElection" => self.politics.last_election.map(|d| d.to_string()),
+            "politics.electionFrequency" => self.politics.election_frequency.map(|x| x.to_string()),
+            "politics.electionsAllowed" => self.politics.elections_allowed.map(|b| b.to_string()),
+            "politics.popularity" => map(&self.politics.popularity, |v| percent(*v)),
+            "diplomacy.guarantee" => list(&d.guarantees),
+            "diplomacy.puppet" => {
+                let p: Vec<String> = d.puppets.iter().map(|(t, _)| t.clone()).collect();
+                list(&p)
+            }
+            "diplomacy.opinion" => {
+                let m: BTreeMap<String, i32> = d.opinions.clone();
+                map(&m, |v| v.to_string())
+            }
+            "diplomacy.faction" => d.faction.as_ref().map(|f| f.name.clone()),
+            "diplomacy.faction.members" => d.faction.as_ref().and_then(|f| list(&f.members)),
+            _ => None,
+        }
+    }
+}
+
+impl StateStart {
+    /// The value of a state `setup` field as MARCH would write it
+    /// (`owner` → `BEL`, `buildings` → `{ infrastructure = 3 }`).
+    pub fn value_text(&self, field: &str) -> Option<String> {
+        match field {
+            "owner" => self.owner.clone(),
+            "controller" => self.controller.clone().or_else(|| self.owner.clone()),
+            "cores" => list(&self.cores),
+            "claims" => list(&self.claims),
+            "category" => self.category.clone(),
+            "manpower" => self.manpower.map(|m| m.to_string()),
+            "buildings" => map(&self.buildings, |v| v.to_string()),
+            "resources" => map(&self.resources, |v| v.to_string()),
+            "victoryPoints" => {
+                let m: BTreeMap<String, f64> = self
+                    .victory_points
+                    .iter()
+                    .map(|(p, v)| (format!("Province({p})"), *v))
+                    .collect();
+                map(&m, |v| v.to_string())
+            }
+            _ => None,
+        }
+    }
 }
 
 /// A state's setup at one date.
@@ -237,6 +321,38 @@ pub trait StartData: Send + Sync {
     fn read_country(&self, nodes: &[PdxNode], at: Date, dlc: &DlcSet) -> CountryStart;
     /// A state's setup at `at` for a player with `dlc`.
     fn read_state(&self, nodes: &[PdxNode], at: Date, dlc: &DlcSet) -> StateStart;
+    /// [`StartData::read_country`] of country `tag`, with what lives in
+    /// other files filled in too (its starting army). Default: the same as
+    /// `read_country`.
+    fn read_country_start(
+        &self,
+        tag: &str,
+        nodes: &[PdxNode],
+        at: Date,
+        dlc: &DlcSet,
+    ) -> CountryStart {
+        let _ = tag;
+        self.read_country(nodes, at, dlc)
+    }
+    /// The game's conditions for [`march_pdx::patch::apply`] / `view`: which
+    /// `if` limits are DLC branches and, with `dlc`, whether that player
+    /// takes one. Default: no condition is a DLC branch.
+    fn conditions<'a>(&'a self, dlc: Option<&'a DlcSet>) -> Box<dyn CondEval + 'a> {
+        let _ = dlc;
+        Box::new(NoDlc)
+    }
+}
+
+/// No DLC branches (the default [`StartData::conditions`]).
+pub struct NoDlc;
+
+impl CondEval for NoDlc {
+    fn is_dlc_branch(&self, _limit: &[PdxNode]) -> bool {
+        false
+    }
+    fn takes(&self, _limit: &[PdxNode]) -> bool {
+        true
+    }
 }
 
 #[cfg(test)]
