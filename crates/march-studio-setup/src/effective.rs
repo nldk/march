@@ -402,7 +402,7 @@ pub fn carry_notes(
                 break;
             }
             let then = get(start, field);
-            if then != before {
+            if game_change_touches(m, field, at, dlc, &before, &then) {
                 notes.push(CarryNote {
                     field,
                     date: *d,
@@ -414,6 +414,41 @@ pub fn carry_notes(
         }
     }
     notes
+}
+
+/// Whether the game's own change of `field` (from `before` to `then`)
+/// touches what the setup changes: any change of a scalar; for a list the
+/// items the setup adds or removes; for a map the keys it sets.
+fn game_change_touches(
+    m: &SetupModel,
+    field: Field,
+    at: Date,
+    dlc: &DlcSet,
+    before: &Value,
+    then: &Value,
+) -> bool {
+    if before == then {
+        return false;
+    }
+    let src = sources(m, field, at, dlc);
+    match field.kind() {
+        FieldKind::Scalar => true,
+        FieldKind::List => {
+            let touched: Vec<&str> = src
+                .iter()
+                .flat_map(|(e, _)| e.items.iter().flatten().map(|i| i.id()))
+                .collect();
+            let (b, t) = (before.list(), then.list());
+            b.iter()
+                .filter(|x| !t.contains(x))
+                .chain(t.iter().filter(|x| !b.contains(x)))
+                .any(|x| touched.contains(&x.as_str()))
+        }
+        FieldKind::Map => src.iter().any(|(e, _)| {
+            let find = |v: &Value| v.map().iter().find(|(k, _)| *k == e.key).map(|(_, x)| *x);
+            find(before) != find(then)
+        }),
+    }
 }
 
 #[cfg(test)]
@@ -520,6 +555,23 @@ mod tests {
             model("setup BEL {\n    stability = 65%\n    at \"1939.1.1\" { stability = 50% }\n}\n");
         assert!(
             carry_notes(&m, Date(1936, 1, 1), &DlcSet::none(), &marks, &mut game_at).is_empty()
+        );
+        // A list: only when the game's change touches the mod's items.
+        let mut game_at = |d: Date| {
+            let mut g = game();
+            if d >= Date(1939, 1, 1) {
+                g.spirits.retain(|s| s != "divided");
+            }
+            g
+        };
+        let m = model("setup BEL {\n    spirits += [WarEconomy]\n}\n");
+        assert!(
+            carry_notes(&m, Date(1936, 1, 1), &DlcSet::none(), &marks, &mut game_at).is_empty()
+        );
+        let m = model("setup BEL {\n    spirits -= [game.divided]\n}\n");
+        assert_eq!(
+            carry_notes(&m, Date(1936, 1, 1), &DlcSet::none(), &marks, &mut game_at).len(),
+            1
         );
     }
 

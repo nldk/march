@@ -353,3 +353,28 @@ fn new_setups_go_next_to_the_others() {
     assert_eq!(ops::setup_file(&[], &[f("src/a.march")]), f("src/a.march"));
     assert_eq!(ops::setup_file(&[], &[]), f("src/main.march"));
 }
+
+#[test]
+fn combined_steps_are_one_edit() {
+    let m = read(SETUP);
+    let steps: Vec<ops::Step<'_>> = vec![
+        Box::new(|t, m| ops::add_item(t, m, Where::Base, Field::Guarantees, "FRA")),
+        Box::new(|t, m| ops::remove_item(t, m, Where::Base, Field::Guarantees, "LUX", false)),
+        Box::new(|t, m| ops::set_scalar(t, m, Where::Base, Field::Convoys, "40")),
+    ];
+    let op = ops::combine(SETUP, &m, &steps).unwrap();
+    let out = apply(SETUP, &op);
+    assert!(out.contains("guarantee += [NED, FRA]"), "{out}");
+    assert!(out.contains("    convoys = 40\n"), "{out}");
+    // A new setup: one declaration with every change.
+    let text = "spirit X {\n}\n";
+    let m = SetupModel::read(text, &path("BEL")).unwrap();
+    let op = ops::combine(text, &m, &steps).unwrap();
+    let out = apply(text, &op);
+    assert!(
+        out.ends_with(
+            "setup BEL {\n    diplomacy {\n        guarantee += [FRA]\n    }\n    convoys = 40\n}\n"
+        ),
+        "{out}"
+    );
+}

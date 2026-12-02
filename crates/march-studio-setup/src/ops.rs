@@ -487,3 +487,71 @@ pub fn setup_file(
     }
     files[0].clone()
 }
+
+/// One step of a gesture that makes several changes.
+pub type Step<'a> = Box<dyn Fn(&str, &SetupModel) -> Option<EditOp> + 'a>;
+
+/// Several changes as one edit (one undo step): each step runs on the
+/// text left by the ones before; the result is one `ReplaceText` over
+/// what changed (or one `AddDecl` when the setup does not exist yet).
+pub fn combine(text: &str, m: &SetupModel, steps: &[Step<'_>]) -> Option<EditOp> {
+    let fresh = !m.exists;
+    let mut cur = if fresh {
+        format!("{} {} {{\n}}\n", fields::KEYWORD, m.tag)
+    } else {
+        text.to_owned()
+    };
+    for step in steps {
+        let model = SetupModel::read(&cur, &m.path).ok()?;
+        let Some(EditOp::ReplaceText {
+            start,
+            end,
+            text: t,
+            ..
+        }) = step(&cur, &model)
+        else {
+            continue;
+        };
+        cur.replace_range(start as usize..end as usize, &t);
+    }
+    if fresh {
+        let decl = cur.trim_end();
+        return (!decl.ends_with("{\n}")).then(|| EditOp::AddDecl {
+            file: m.path.file.clone(),
+            parent: None,
+            text: decl.to_owned(),
+        });
+    }
+    if cur == text {
+        return None;
+    }
+    let prefix = text
+        .bytes()
+        .zip(cur.bytes())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let max_suffix = text.len().min(cur.len()) - prefix;
+    let suffix = text
+        .bytes()
+        .rev()
+        .zip(cur.bytes().rev())
+        .take(max_suffix)
+        .take_while(|(a, b)| a == b)
+        .count();
+    // Keep the edit on character boundaries.
+    let mut start = prefix;
+    while !text.is_char_boundary(start) || !cur.is_char_boundary(start) {
+        start -= 1;
+    }
+    let (mut end_old, mut end_new) = (text.len() - suffix, cur.len() - suffix);
+    while !text.is_char_boundary(end_old) || !cur.is_char_boundary(end_new) {
+        end_old += 1;
+        end_new += 1;
+    }
+    Some(EditOp::ReplaceText {
+        file: m.path.file.clone(),
+        start: start as u32,
+        end: end_old as u32,
+        text: cur[start..end_new].to_owned(),
+    })
+}

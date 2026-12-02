@@ -17,25 +17,20 @@
 
 pub mod effective;
 pub mod fields;
+pub mod host;
 pub mod model;
 pub mod ops;
 pub mod popularity;
+pub mod view;
+mod widgets;
 
-use march_edit::DeclPath;
+pub use host::SetupHost;
+pub use view::{CountrySetupView, Tab};
+
 use march_studio_ui::StudioCtx;
 
-/// The editor of one `setup <TAG>` declaration.
-pub struct CountrySetupView {
-    pub decl: DeclPath,
-}
-
 impl CountrySetupView {
-    pub fn new(decl: DeclPath) -> Self {
-        CountrySetupView { decl }
-    }
-
     pub fn ui(&mut self, ui: &mut egui::Ui, cx: &mut StudioCtx) {
-        let _ = cx;
-        ui.label("The country setup editor is being built (Studio part 4).");
+        self.ui_with(ui, cx);
     }
 }
