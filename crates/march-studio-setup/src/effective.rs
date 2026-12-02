@@ -499,7 +499,7 @@ mod tests {
     #[test]
     fn at_block_applies_from_its_date() {
         let m = model(
-            "setup BEL {\n    stability = 65%\n    at \"1939.1.1\" {\n        stability = 55%\n    }\n}\n",
+            "setup BEL {\n    stability = 65%\n    at 1939.1.1 {\n        stability = 55%\n    }\n}\n",
         );
         let none = DlcSet::none();
         assert_eq!(
@@ -551,8 +551,7 @@ mod tests {
         assert_eq!(notes[0].date, Date(1939, 1, 1));
         assert_eq!(notes[0].game_value, Value::Num(0.3));
         // With its own 1939 change there is nothing to say.
-        let m =
-            model("setup BEL {\n    stability = 65%\n    at \"1939.1.1\" { stability = 50% }\n}\n");
+        let m = model("setup BEL {\n    stability = 65%\n    at 1939.1.1 { stability = 50% }\n}\n");
         assert!(
             carry_notes(&m, Date(1936, 1, 1), &DlcSet::none(), &marks, &mut game_at).is_empty()
         );

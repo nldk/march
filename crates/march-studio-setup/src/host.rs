@@ -69,16 +69,19 @@ pub trait SetupHost {
     }
 }
 
+type StartCache = Mutex<HashMap<PathBuf, Option<Arc<dyn StartData>>>>;
+type NodesCache = Mutex<HashMap<PathBuf, Option<Arc<Vec<PdxNode>>>>>;
+
 /// The game's start readers by install folder: reading the bookmarks and
 /// DLC list is done once, not every frame.
-fn start_cache() -> &'static Mutex<HashMap<PathBuf, Option<Arc<dyn StartData>>>> {
-    static CACHE: OnceLock<Mutex<HashMap<PathBuf, Option<Arc<dyn StartData>>>>> = OnceLock::new();
+fn start_cache() -> &'static StartCache {
+    static CACHE: OnceLock<StartCache> = OnceLock::new();
     CACHE.get_or_init(Default::default)
 }
 
 /// Parsed game files by path.
-fn nodes_cache() -> &'static Mutex<HashMap<PathBuf, Option<Arc<Vec<PdxNode>>>>> {
-    static CACHE: OnceLock<Mutex<HashMap<PathBuf, Option<Arc<Vec<PdxNode>>>>>> = OnceLock::new();
+fn nodes_cache() -> &'static NodesCache {
+    static CACHE: OnceLock<NodesCache> = OnceLock::new();
     CACHE.get_or_init(Default::default)
 }
 

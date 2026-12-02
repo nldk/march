@@ -190,7 +190,7 @@ fn carry_forward_note_adds_at_block() {
     h.run_steps(4);
     let after = text(&h);
     assert!(
-        after.contains("    at \"1939.8.14\" {\n        stability = 30%\n    }\n}"),
+        after.contains("    at 1939.8.14 {\n        stability = 30%\n    }\n}"),
         "{after}"
     );
     assert_eq!(h.state().view.bookmark, 1, "shows the 1939 bookmark");
@@ -213,7 +213,7 @@ fn research_marks_game_and_added() {
     h.run_steps(3);
     let after = text(&h);
     assert!(!after.contains("research -="), "{after}");
-    assert!(after.contains("research += [game.infantry_weapons1]"));
+    assert!(after.contains("research += [infantry_weapons1]"));
 }
 
 #[test]
@@ -221,7 +221,7 @@ fn spirit_chip_removes_and_restores() {
     let mut h = harness(FakeHost::new(MOD), Tab::Spirits);
     h.get_by_label("Remove Neutrality").click();
     h.run_steps(3);
-    assert!(text(&h).contains("spirits -= [game.BEL_neutrality_idea]"));
+    assert!(text(&h).contains("spirits -= [BEL_neutrality_idea]"));
     h.get_by_label("Restore Neutrality").click();
     h.run_steps(3);
     assert_eq!(text(&h), MOD);

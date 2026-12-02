@@ -53,7 +53,7 @@ fn apply(text: &str, op: &EditOp) -> String {
     out
 }
 
-const SETUP: &str = "// Belgium\nsetup BEL {\n    capital = State(6)\n    stability = 65%\n    warSupport = 15%\n    politics {\n        ruling = democratic\n        popularity { democratic = 60%; fascism = 15%; communism = 5%; neutrality = 20% }\n    }\n    spirits += [WarEconomy]\n    spirits -= [game.BEL_neutrality_idea]\n    research += [game.infantry_weapons1, game.tech_support]\n    diplomacy {\n        guarantee += [NED, LUX]\n        opinion { NED = 20 }\n    }\n    at \"1939.1.1\" {\n        stability = 55%\n    }\n}\n\nspirit WarEconomy {\n    name = \"War Economy\"\n}\n";
+const SETUP: &str = "// Belgium\nsetup BEL {\n    capital = State(6)\n    stability = 65%\n    warSupport = 15%\n    politics {\n        ruling = democratic\n        popularity { democratic = 60%; fascism = 15%; communism = 5%; neutrality = 20% }\n    }\n    spirits += [WarEconomy]\n    spirits -= [BEL_neutrality_idea]\n    research += [infantry_weapons1, tech_support]\n    diplomacy {\n        guarantee += [NED, LUX]\n        opinion { NED = 20 }\n    }\n    at 1939.1.1 {\n        stability = 55%\n    }\n}\n\nspirit WarEconomy {\n    name = \"War Economy\"\n}\n";
 
 #[test]
 fn reads_scalars_and_groups() {
@@ -158,7 +158,7 @@ fn set_creates_group() {
     .unwrap();
     let out2 = apply(&out, &op);
     assert!(
-        out2.contains("    at \"1939.1.1\" {\n        stability = 40%\n    }\n}"),
+        out2.contains("    at 1939.1.1 {\n        stability = 40%\n    }\n}"),
         "{out2}"
     );
 }
@@ -204,11 +204,7 @@ fn reset_to_game_removes_only_that_change() {
     let out = apply(SETUP, &ops::reset(SETUP, &m, e));
     assert_eq!(
         out,
-        SETUP.replacen(
-            "    at \"1939.1.1\" {\n        stability = 55%\n    }\n",
-            "",
-            1
-        )
+        SETUP.replacen("    at 1939.1.1 {\n        stability = 55%\n    }\n", "", 1)
     );
 }
 
@@ -220,7 +216,7 @@ fn reset_field_takes_both_list_lines() {
     assert_eq!(
         out,
         SETUP.replacen(
-            "    spirits += [WarEconomy]\n    spirits -= [game.BEL_neutrality_idea]\n",
+            "    spirits += [WarEconomy]\n    spirits -= [BEL_neutrality_idea]\n",
             "",
             1
         )
@@ -256,28 +252,17 @@ fn list_add_and_remove() {
         &m,
         Where::Base,
         Field::Research,
-        "game.tech_support",
+        "tech_support",
         true,
     )
     .unwrap();
     let out = apply(SETUP, &op);
-    assert!(
-        out.contains("research += [game.infantry_weapons1]\n"),
-        "{out}"
-    );
+    assert!(out.contains("research += [infantry_weapons1]\n"), "{out}");
     // Removing a game item adds it to the `-=` list.
-    let op = ops::remove_item(
-        SETUP,
-        &m,
-        Where::Base,
-        Field::Spirits,
-        "game.BEL_divided",
-        true,
-    )
-    .unwrap();
+    let op = ops::remove_item(SETUP, &m, Where::Base, Field::Spirits, "BEL_divided", true).unwrap();
     let out = apply(SETUP, &op);
     assert!(
-        out.contains("spirits -= [game.BEL_neutrality_idea, game.BEL_divided]"),
+        out.contains("spirits -= [BEL_neutrality_idea, BEL_divided]"),
         "{out}"
     );
     // Adding back a removed item takes it out of the `-=` list.
@@ -286,7 +271,7 @@ fn list_add_and_remove() {
         &m,
         Where::Base,
         Field::Spirits,
-        "game.BEL_neutrality_idea",
+        "BEL_neutrality_idea",
     )
     .unwrap();
     let out = apply(SETUP, &op);

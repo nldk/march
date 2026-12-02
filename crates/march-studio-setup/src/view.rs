@@ -831,7 +831,7 @@ impl CountrySetupView {
                 w::hint(
                     ui,
                     &format!(
-                        "Changes here apply from {date} on (written as at \"{date}\" {{ … }}); the game starts on {first}."
+                        "Changes here apply from {date} on (written as at {date} {{ … }}); the game starts on {first}."
                     ),
                 );
                 ui.add_space(4.0);
@@ -896,7 +896,6 @@ impl CountrySetupView {
 
     /// A field row with the reset and go-to wiring.
     fn row(
-        &self,
         ui: &mut Ui,
         f: &Frame,
         field: Field,
@@ -936,7 +935,7 @@ impl CountrySetupView {
         let label = field.label();
         let mut new = None;
         let mut buffers = std::mem::take(&mut self.buffers);
-        self.row(ui, f, field, label, &game, out, |ui| {
+        Self::row(ui, f, field, label, &game, out, |ui| {
             let spec = Num {
                 range: (0.0, 100.0),
                 speed: 0.5,
@@ -970,7 +969,7 @@ impl CountrySetupView {
         let label = field.label();
         let mut new = None;
         let mut buffers = std::mem::take(&mut self.buffers);
-        self.row(ui, f, field, label, &game, out, |ui| {
+        Self::row(ui, f, field, label, &game, out, |ui| {
             let spec = Num {
                 range: (0.0, 10_000.0),
                 speed: 0.2,
@@ -1001,7 +1000,7 @@ impl CountrySetupView {
             .map_or("—".to_owned(), |id| f.names.state(id as u32));
         let cur = v.value.int().map(|id| id as u32);
         let mut pick = false;
-        self.row(ui, f, Field::Capital, "Capital", &game, out, |ui| {
+        Self::row(ui, f, Field::Capital, "Capital", &game, out, |ui| {
             match cur {
                 Some(id) => {
                     ui.label(RichText::new(f.names.state(id)).strong())
@@ -1053,7 +1052,7 @@ impl CountrySetupView {
         }
         let mut chosen = None;
         let id = self.id();
-        self.row(ui, f, Field::Ruling, "Ruling party", &game, out, |ui| {
+        Self::row(ui, f, Field::Ruling, "Ruling party", &game, out, |ui| {
             let r = egui::ComboBox::from_id_salt(id.with("ruling"))
                 .selected_text(RichText::new(humanize(&cur)).strong())
                 .width(180.0)
@@ -1092,7 +1091,7 @@ impl CountrySetupView {
         let key = "lastElection".to_owned();
         let mut commit = None;
         let mut buffers = std::mem::take(&mut self.buffers);
-        self.row(
+        Self::row(
             ui,
             f,
             Field::LastElection,
@@ -1109,10 +1108,10 @@ impl CountrySetupView {
                 let name = "Last election".to_owned();
                 r.widget_info(|| WidgetInfo::labeled(egui::Role::TextInput, true, &name));
                 if r.lost_focus() {
-                    if let Some(d) = Date::parse(buf) {
-                        if d.to_string() != cur {
-                            commit = Some(d);
-                        }
+                    if let Some(d) = Date::parse(buf)
+                        && d.to_string() != cur
+                    {
+                        commit = Some(d);
                     }
                     buffers.remove(&key);
                 } else if !r.has_focus() {
@@ -1140,7 +1139,7 @@ impl CountrySetupView {
         };
         let cur = matches!(v.value, Value::Bool(true));
         let mut toggled = None;
-        self.row(
+        Self::row(
             ui,
             f,
             Field::ElectionsAllowed,
@@ -1405,7 +1404,7 @@ impl CountrySetupView {
                                     .clicked()
                                     && cur.as_deref() != Some(cid)
                                 {
-                                    choose = Some((cid.clone(), *from_game));
+                                    choose = Some(cid.clone());
                                 }
                             }
                             if candidates.is_empty() {
@@ -1447,7 +1446,7 @@ impl CountrySetupView {
                     }
                     for (rid, mark) in shown {
                         let name = f.names.character(&rid);
-                        let item = fields::item_text(Field::Recruit, &rid, game_recruited.contains(&rid));
+                        let item = fields::item_text(&rid);
                         if w::chip(ui, &name, mark, None, &mut |ui: &mut Ui| {
                             ui.label(&name);
                         }) == ChipOut::Toggle
@@ -1479,14 +1478,9 @@ impl CountrySetupView {
                 });
             });
         });
-        if let Some((cid, from_game)) = choose {
-            let value = if from_game {
-                format!("{}{cid}", fields::GAME_PREFIX)
-            } else {
-                cid
-            };
+        if let Some(cid) = choose {
             out.ops
-                .extend(ops::set_scalar(f.text, f.m, f.to, Field::Leader, &value));
+                .extend(ops::set_scalar(f.text, f.m, f.to, Field::Leader, &cid));
         }
     }
 
@@ -1521,11 +1515,7 @@ impl CountrySetupView {
                 };
                 if w::chip(ui, &name, *mark, None, &mut tip) == ChipOut::Toggle {
                     let in_game = v.game.list().contains(id);
-                    let item = fields::item_text(
-                        Field::Spirits,
-                        id,
-                        in_game || !f.names.mod_spirits.contains_key(id),
-                    );
+                    let item = fields::item_text(id);
                     let op = match mark {
                         Mark::Removed => ops::add_item(f.text, f.m, f.to, Field::Spirits, &item),
                         _ => ops::remove_item(f.text, f.m, f.to, Field::Spirits, &item, in_game),
@@ -1590,7 +1580,7 @@ impl CountrySetupView {
                                         .on_hover_text(id.as_str())
                                         .clicked()
                                     {
-                                        pick = Some(fields::item_text(Field::Spirits, id, true));
+                                        pick = Some(fields::item_text(id));
                                     }
                                 }
                             }
@@ -1629,11 +1619,17 @@ impl CountrySetupView {
         let have: HashSet<&str> = v.value.list().iter().map(String::as_str).collect();
         let game: HashSet<&str> = v.game.list().iter().map(String::as_str).collect();
         let catalog = host.game_objects("Technology");
-        let categories: HashMap<String, String> = host
+        let mut categories: HashMap<String, String> = host
             .game_objects("ResearchCategory")
             .into_iter()
             .map(|c| (c.id, c.name))
             .collect();
+        // A technology may carry its group's name (`categoryName`).
+        for t in &catalog {
+            if let (Some(c), Some(n)) = (t.props.get("category"), t.props.get("categoryName")) {
+                categories.entry(c.clone()).or_insert_with(|| n.clone());
+            }
+        }
         // Category → techs.
         let mut groups: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
         let mut known = HashSet::new();
@@ -1777,7 +1773,7 @@ impl CountrySetupView {
             );
         }
         if let Some((id, on, in_game)) = toggles.into_iter().next() {
-            let item = fields::item_text(Field::Research, &id, true);
+            let item = fields::item_text(&id);
             let op = if on {
                 ops::add_item(f.text, f.m, f.to, Field::Research, &item)
             } else {
@@ -1829,7 +1825,7 @@ impl CountrySetupView {
         }
         let mut toggled = None;
         let mut add = false;
-        self.row(ui, f, field, label, &game, out, |ui| {
+        Self::row(ui, f, field, label, &game, out, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
                 for (tag, mark) in &items {
@@ -1907,7 +1903,7 @@ impl CountrySetupView {
         let mut buffers = std::mem::take(&mut self.buffers);
         let mut commit = None;
         let country = f.names.country(&f.m.tag);
-        self.row(
+        Self::row(
             ui,
             f,
             Field::FactionName,
@@ -1952,7 +1948,7 @@ impl CountrySetupView {
             let members = mv.value.list().join(", ");
             let game_members = mv.game.list().join(", ");
             let mut pick = false;
-            self.row(
+            Self::row(
                 ui,
                 f,
                 Field::FactionMembers,
@@ -1998,7 +1994,7 @@ impl CountrySetupView {
         let ov = field_view(f, Field::Opinions);
         let game_map: HashMap<String, f64> = ov.game.map().iter().cloned().collect();
         let mut rows: Vec<(String, f64)> = ov.value.map().to_vec();
-        rows.sort_by(|a, b| f.names.country(&a.0).cmp(&f.names.country(&b.0)));
+        rows.sort_by_key(|a| f.names.country(&a.0));
         let mod_keys: HashSet<String> = ops::layer_body(f.m, f.to)
             .map(|b| {
                 b.map(Field::Opinions)
@@ -2394,7 +2390,6 @@ fn value_code(field: Field, v: &Value) -> Option<String> {
         (_, Value::Bool(b)) => b.to_string(),
         (_, Value::Date(d)) => fields::date_text(*d),
         (Field::FactionName, Value::Text(t)) => march_studio_inspector::model::text::quote(t),
-        (Field::Leader, Value::Text(t)) => format!("{}{t}", fields::GAME_PREFIX),
         (_, Value::Text(t)) => t.clone(),
         _ => return None,
     })

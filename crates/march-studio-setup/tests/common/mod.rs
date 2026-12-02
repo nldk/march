@@ -351,8 +351,8 @@ pub const MOD: &str = r#"setup BEL {
     leader = HubertPierlot
     recruit += [PaulHenriSpaak]
     spirits += [WarEconomy]
-    research += [game.infantry_weapons1]
-    research -= [game.tech_support]
+    research += [infantry_weapons1]
+    research -= [tech_support]
     diplomacy {
         guarantee += [HOL]
         opinion { GER = -10 }

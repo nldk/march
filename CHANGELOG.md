@@ -332,6 +332,28 @@ stop with E0906.
   Chips wrap in a narrow panel and long names are cut, never overflowing.
   The widget, list reading and the removal edit live in
   `march_studio_ui::places`.
+- Country setup editor (`march-studio-setup`, Studio part 4): a country's
+  starting position (`setup BEL { … }`) shown on top of the game's own
+  history, in tabs: **Overview** (capital with a map picker, stability, war
+  support, research slots, convoys), **Politics** (ruling party, a
+  popularity bar with draggable splits that always sum to 100%, elections,
+  the leader with portrait, recruited characters), **Spirits** (chips with
+  their tooltip, a picker of the mod's and the game's spirits),
+  **Research** (the game's technologies by research folder, with search,
+  marked game / added by you / removed), **Diplomacy** (guarantees,
+  puppets, faction, opinions as flag chips and map picks), **Flags &
+  variables** and **Army** (`march-studio-army`). The header switches the
+  bookmark and previews "as" all DLC, no DLC or a chosen set, recomputing
+  every value. Every field shows the game's value; a changed one gets a
+  dot, "game: X" and **↺ Reset to game**, which removes exactly that
+  change. When the game changes a value again at a later bookmark, a note
+  says so and **Change it in 1939 too…** writes an `at 1939.8.14 { … }`
+  entry. Edits update `setup TAG` in place or write it on the first change
+  (next to the project's other setups, else the main file). Opened from the
+  Inspector's country card (**Edit starting position**), a Hierarchy
+  country's menu, or any `setup TAG` declaration. Without the game it says
+  it needs the game. HOI4 technologies carry their research folder
+  (`category`, `categoryName`) and English names.
 
 ### Showcase
 

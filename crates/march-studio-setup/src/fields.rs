@@ -160,17 +160,11 @@ impl Field {
             Field::Variables => "Variables",
         }
     }
-
-    /// Items of this list are the game's own objects written `game.<id>`
-    /// (countries and flags are written bare).
-    pub fn game_items_prefixed(self) -> bool {
-        matches!(self, Field::Recruit | Field::Spirits | Field::Research)
-    }
 }
 
-/// How a date is written (`"1939.1.1"`).
+/// How a date is written (a date literal, `1939.1.1`).
 pub fn date_text(d: Date) -> String {
-    format!("\"{d}\"")
+    d.to_string()
 }
 
 /// A date as written (`"1939.1.1"` or `1939.1.1`).
@@ -229,13 +223,11 @@ pub fn item_id(text: &str) -> &str {
     t.strip_prefix(GAME_PREFIX).unwrap_or(t)
 }
 
-/// How an item is written into `field`: the game's objects get `game.`.
-pub fn item_text(field: Field, id: &str, from_game: bool) -> String {
-    if from_game && field.game_items_prefixed() && !id.starts_with(GAME_PREFIX) {
-        format!("{GAME_PREFIX}{id}")
-    } else {
-        id.to_owned()
-    }
+/// How an item is written into a list field: game objects by their names
+/// in the game files (`infantry_weapons1`, `BEL_hubert_pierlot`), the
+/// mod's own by their MARCH names; an old `game.` prefix is dropped.
+pub fn item_text(id: &str) -> String {
+    item_id(id).to_owned()
 }
 
 /// A plain identifier (`neutrality_points`), as map keys need.
@@ -269,10 +261,10 @@ mod tests {
         assert_eq!(parse_state("State(6)"), Some(6));
         assert_eq!(state_text(6), "State(6)");
         assert_eq!(parse_date("\"1939.1.1\""), Some(Date(1939, 1, 1)));
-        assert_eq!(date_text(Date(1939, 1, 1)), "\"1939.1.1\"");
+        assert_eq!(date_text(Date(1939, 1, 1)), "1939.1.1");
         assert_eq!(item_id("game.tech_support"), "tech_support");
-        assert_eq!(item_text(Field::Research, "x", true), "game.x");
-        assert_eq!(item_text(Field::Guarantees, "NED", true), "NED");
+        assert_eq!(item_text("game.x"), "x");
+        assert_eq!(item_text("NED"), "NED");
         assert_eq!(number_text(20.0), "20");
         assert_eq!(number_text(0.25), "0.25");
         assert!(is_ident("neutrality_points") && !is_ident("1x") && !is_ident("a b"));

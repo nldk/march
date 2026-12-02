@@ -1,6 +1,6 @@
 //! One `setup <TAG> { … }` declaration read from its document's current
 //! text: a small tree of entries (`key = value`, `key += [a, b]`) and
-//! groups (`politics { … }`, `at "1939.1.1" { … }`, `withDlc "X" { … }`)
+//! groups (`politics { … }`, `at 1939.1.1 { … }`, `withDlc "X" { … }`)
 //! with their exact byte ranges, so edits can touch only what changes.
 //! Read fresh every frame, so it never goes stale after an edit, undo or
 //! reload. Field names live in [`crate::fields`].
@@ -215,15 +215,13 @@ fn single_key(e: &Expr) -> Option<&str> {
 
 fn decl_group(text: &str, d: &GenericDecl) -> Option<Group> {
     let range = r(d.span);
-    let after = match &d.name {
-        Some(DeclName::Ident(i)) => i.span.end,
-        Some(DeclName::Str(s)) => s.span.end,
-        None => d.keyword.span.end,
-    } as usize;
+    let after = d.name.as_ref().map_or(d.keyword.span.end, |n| n.span().end) as usize;
     let (open, close) = braces(text, after, range.end)?;
+    // `at 1939.1.1` (a date literal), `withDlc "X"`, `name`.
     let arg = d.name.as_ref().map(|n| match n {
         DeclName::Ident(i) => i.text.clone(),
         DeclName::Str(s) => text[r(s.span)].trim_matches('"').to_owned(),
+        DeclName::Object(e) => text[r(e.span)].trim().to_owned(),
     });
     let mut body = Body::default();
     for e in d.body.as_deref().unwrap_or_default() {

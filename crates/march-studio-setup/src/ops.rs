@@ -3,7 +3,7 @@
 //!
 //! - A value is replaced in place (`stability = 45%` → `65%`), or a line
 //!   is added to the right block, creating the blocks it needs
-//!   (`politics { … }`, `at "1939.1.1" { … }`), or the whole
+//!   (`politics { … }`, `at 1939.1.1 { … }`), or the whole
 //!   `setup TAG { … }` when the project has none yet.
 //! - "Reset to game" removes exactly that entry (its line, or the entry
 //!   and its `;` on a shared line); a block left empty goes with it.
