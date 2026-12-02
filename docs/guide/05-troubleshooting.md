@@ -220,8 +220,9 @@ over a `List` in a `comptime fn`, or unroll it.
 
 The first word of a declaration (`event`, `focusTree`, `focus`, `option`)
 is not something the game pack defines. Usually a typo
-(`focustree` instead of `focusTree`). Other content (decisions, ideas,
-characters) can be written with a `paradox { }` block for now.
+(`focustree` instead of `focusTree`). Content MARCH has no construct for
+yet (technologies, ideologies, opinion modifiers, on_actions, …) can be
+written with a `paradox { }` block for now.
 
 ### E0603 wrong `for` clause / E1310 / E1311
 
