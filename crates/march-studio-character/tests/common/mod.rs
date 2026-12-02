@@ -33,6 +33,20 @@ pub fn character_path(name: &str) -> DeclPath {
     }
 }
 
+/// The pack's construct schemas.
+pub fn schemas() -> Arc<Schemas> {
+    march_studio_inspector::pack_schemas(&Hoi4Pack::bundled().unwrap())
+}
+
+pub fn path(name: &str) -> DeclPath {
+    character_path(name)
+}
+
+/// Character `name` read from `text`.
+pub fn read(text: &str, name: &str) -> march_studio_character::model::CharacterModel {
+    march_studio_character::model::CharacterModel::read(text, &path(name), &schemas()).unwrap()
+}
+
 pub fn role_path(name: &str, role: &str) -> DeclPath {
     let mut p = character_path(name);
     p.segments.push((role.into(), String::new()));
