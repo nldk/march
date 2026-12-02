@@ -16,7 +16,7 @@ use egui::{Rect, Ui, pos2};
 use march_gamepack::GamePack;
 use march_map::{Map, ProvinceId};
 use march_studio_map::{Loaded, MapMode, MapSelection, MapSpec, MapView};
-use march_studio_ui::{Picked, Selection, StudioCtx};
+use march_studio_ui::{Selection, StudioCtx};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -106,21 +106,6 @@ fn provinces_of(map: &Map, sel: &Selection) -> Vec<ProvinceId> {
             .flat_map(|s| s.provinces.clone())
             .collect(),
         _ => Vec::new(),
-    }
-}
-
-fn provinces_of_picked(map: &Map, picked: &Picked) -> Vec<ProvinceId> {
-    let one = |s: Selection| provinces_of(map, &s);
-    match picked {
-        Picked::State(s) => one(Selection::State(*s)),
-        Picked::Province(p) => vec![*p],
-        Picked::Country(c) => one(Selection::Country(c.clone())),
-        Picked::States(v) => v.iter().flat_map(|s| one(Selection::State(*s))).collect(),
-        Picked::Provinces(v) => v.clone(),
-        Picked::Countries(v) => v
-            .iter()
-            .flat_map(|c| one(Selection::Country(c.clone())))
-            .collect(),
     }
 }
 
@@ -269,13 +254,6 @@ impl MapPanel {
             let sel = cx.selection.clone();
             self.apply(&sel);
             self.synced = sel;
-        }
-        // "Show on map" of a highlight (filter preview): fit to it.
-        if cx.highlight.take_fit()
-            && let (Some(map), Some(h)) = (self.view.map(), cx.highlight.get())
-        {
-            self.fit_box = provinces_box(map, provinces_of_picked(map, &h.objects));
-            self.fly = false;
         }
         let before = self.view.selection().cloned();
         let alt = ui.input(|i| i.modifiers.alt);

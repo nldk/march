@@ -2456,6 +2456,7 @@ version = "0.1.0"
 dependencies = [
  "eframe",
  "egui",
+ "egui-wgpu",
  "egui_dock",
  "egui_kittest",
  "image",
