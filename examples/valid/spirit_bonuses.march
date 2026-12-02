@@ -1,0 +1,18 @@
+// A national spirit with research and equipment bonuses and modifiers
+// against one country.
+spirit Arsenal for BEL {
+    name = "Arsenal of Democracy"
+    picture = generic_production_bonus
+    modifiers { stability = 5% }
+    researchBonus { category = industry; bonus = 20% }
+    researchBonus { category = electronics; bonus = 10% }
+    equipmentBonus {
+        equipment = infantry_equipment
+        instant = true
+        buildCostIc = -10%
+        reliability = 5%
+    }
+    targetedModifier for GER {
+        modifiers { attackBonusAgainst = 10%; defenseBonusAgainst = 10% }
+    }
+}

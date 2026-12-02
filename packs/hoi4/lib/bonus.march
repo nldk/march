@@ -1,0 +1,75 @@
+// Bonuses of national spirits (`spirit`) and traits (`trait`): research
+// and equipment bonuses and modifiers against one country. Written
+// `researchBonus { … }` inside them and lowered by their hooks (the
+// "bonus" hook itself produces nothing). Shapes of the 1.20 game files
+// (common/ideas, common/country_leader):
+//
+//     researchBonus { category = industry; bonus = 20% }
+//         → research_bonus = { industry = 0.2 }
+//     equipmentBonus { equipment = infantry_equipment; instant = true; buildCostIc = -10% }
+//         → equipment_bonus = { infantry_equipment = { instant = yes build_cost_ic = -0.1 } }
+//     targetedModifier for GER { modifiers { attackBonusAgainst = 10% } }
+//         → targeted_modifier = { tag = GER attack_bonus_against = 0.1 }
+
+// Faster research in one of the installed game's research categories
+// (common/technology_tags: `industry`, `electronics`, `land_doctrine`, …).
+// Several `researchBonus` are written as one `research_bonus = { … }`.
+construct researchBonus {
+    name none
+    field category: ResearchCategory
+    field bonus: Percent
+    lower with hook "bonus"
+}
+
+// Better or cheaper equipment of one type, archetype or equipment group of
+// the installed game (common/units/equipment, common/equipment_groups:
+// `infantry_equipment`, `light_tank_chassis`, `mio_cat_eq_all_small_plane`).
+// Only the stats set (not 0%) are written, as percentages.
+construct equipmentBonus {
+    name none
+    field equipment: EquipmentType
+    // `instant = yes`: applies to the equipment already designed, not only
+    // to new variants (vanilla writes it on almost every bonus).
+    field instant: Bool = false
+    field buildCostIc: Percent = 0%
+    field reliability: Percent = 0%
+    field maximumSpeed: Percent = 0%
+    field fuelConsumption: Percent = 0%
+    field maxStrength: Percent = 0%
+    field softAttack: Percent = 0%
+    field hardAttack: Percent = 0%
+    field apAttack: Percent = 0%
+    field defense: Percent = 0%
+    field breakthrough: Percent = 0%
+    field armorValue: Percent = 0%
+    field hardness: Percent = 0%
+    field antiAirAttack: Percent = 0%
+    field airAttack: Percent = 0%
+    field airDefence: Percent = 0%
+    field airAgility: Percent = 0%
+    field airRange: Percent = 0%
+    field airGroundAttack: Percent = 0%
+    field airBombing: Percent = 0%
+    field navalStrikeAttack: Percent = 0%
+    field navalStrikeTargetting: Percent = 0%
+    field navalSpeed: Percent = 0%
+    field navalRange: Percent = 0%
+    field lgAttack: Percent = 0%
+    field lgArmorPiercing: Percent = 0%
+    field hgAttack: Percent = 0%
+    field torpedoAttack: Percent = 0%
+    field subDetection: Percent = 0%
+    field subVisibility: Percent = 0%
+    field surfaceDetection: Percent = 0%
+    field surfaceVisibility: Percent = 0%
+    lower with hook "bonus"
+}
+
+// Modifiers that apply against one country (`attackBonusAgainst`,
+// `defenseBonusAgainst`, `generateWargoalTensionAgainst`): the `for`
+// country is the target.
+construct targetedModifier for Country {
+    name none
+    block modifiers: modifier
+    lower with hook "bonus"
+}

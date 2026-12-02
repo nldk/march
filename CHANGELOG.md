@@ -136,6 +136,14 @@ stop with E0906.
   for BEL { decision … }` writes only the decisions, under the game's
   category (checked against the installed game's categories; construct
   schema name kind `name object <Enum>`).
+- Spirit bonuses: `researchBonus { category bonus }` (`research_bonus`),
+  `equipmentBonus { equipment instant buildCostIc reliability … }`
+  (`equipment_bonus`), `targetedModifier for TAG { modifiers { … } }`
+  (`targeted_modifier`, E1320 without the country); research categories
+  and equipment checked against the installed game.
+- A block written inside a child declared `role { … }` (an advisor's
+  `onAdd { … }`, a targeted modifier's `modifiers { … }`) is the child's
+  block (it was an unknown construct, E0601).
 - Characters (`character`) with `countryLeader`, `advisor`,
   `corpsCommander`, `fieldMarshal` and `navyLeader` roles; ideologies and
   traits checked against the installed game; `recruitAtStart` /

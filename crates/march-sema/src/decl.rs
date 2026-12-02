@@ -17,8 +17,8 @@ use march_ir::ir::{
 use march_ir::types::{Constness, Type};
 use march_pdx::PdxValue;
 use march_syntax::ast::{
-    AssignOp, Attribute, BinaryOp, BodyEntry, BodyEntryKind, DeclName, Expr, ExprKind, GenericDecl,
-    Stmt, StmtKind, UnaryOp,
+    AssignOp, Attribute, BinaryOp, BodyEntry, BodyEntryKind, CondGroup, DeclName, Expr, ExprKind,
+    GenericDecl, Stmt, StmtKind, UnaryOp,
 };
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
@@ -589,6 +589,27 @@ impl<'a> Checker<'a> {
                     );
                 }
             }
+            // `modifiers { … }` inside a child written `role { … }`: its
+            // statements were read as a nested declaration without a
+            // header; it is the child's block.
+            BodyEntryKind::Nested(g)
+                if g.name.is_none()
+                    && g.for_clause.is_none()
+                    && g.clauses.is_empty()
+                    && acc
+                        .as_ref()
+                        .is_some_and(|a| a.info.block(&g.keyword.text).is_some()) =>
+            {
+                let block = BodyEntry {
+                    attrs: e.attrs.clone(),
+                    kind: BodyEntryKind::Block {
+                        name: g.keyword.clone(),
+                        stmts: g.body.iter().flatten().map(entry_to_stmt).collect(),
+                    },
+                    span: e.span,
+                };
+                self.body_entry(cx, &block, acc);
+            }
             BodyEntryKind::Nested(g) => self.nested_decl(cx, &e.attrs, g, acc),
             BodyEntryKind::Comptime(b) => {
                 let saved = cx.enter_mode(Mode::Comptime);
@@ -1058,6 +1079,52 @@ impl<'a> Checker<'a> {
 }
 
 /// A statement written inside `name { … }` read as a body entry.
+/// The statement a body entry was read from (inverse of [`stmt_to_entry`]).
+pub(crate) fn entry_to_stmt(e: &BodyEntry) -> Stmt {
+    let kind = match &e.kind {
+        BodyEntryKind::Field { key, value } => StmtKind::Assign {
+            target: Expr {
+                kind: ExprKind::Path(vec![key.clone()]),
+                span: key.span,
+            },
+            op: AssignOp::Assign,
+            value: value.clone(),
+        },
+        BodyEntryKind::ClauseOrCall { name, args } => StmtKind::Expr(Expr {
+            kind: ExprKind::Call {
+                callee: Box::new(Expr {
+                    kind: ExprKind::Path(vec![name.clone()]),
+                    span: name.span,
+                }),
+                args: args.clone(),
+            },
+            span: e.span,
+        }),
+        BodyEntryKind::Block { name, stmts } => StmtKind::Decl(GenericDecl {
+            public: false,
+            keyword: name.clone(),
+            name: None,
+            for_clause: None,
+            clauses: Vec::new(),
+            body: Some(stmts.iter().map(stmt_to_entry).collect()),
+            span: e.span,
+        }),
+        BodyEntryKind::Nested(g) => StmtKind::Decl(g.clone()),
+        BodyEntryKind::Comptime(b) => StmtKind::Comptime(b.clone()),
+        BodyEntryKind::CondGroup(g) => StmtKind::CondGroup(CondGroup {
+            cond: g.cond.clone(),
+            contents: g.contents.iter().map(entry_to_stmt).collect(),
+            span: g.span,
+        }),
+        BodyEntryKind::Stmt(s) => return s.clone(),
+    };
+    Stmt {
+        attrs: e.attrs.clone(),
+        kind,
+        span: e.span,
+    }
+}
+
 pub(crate) fn stmt_to_entry(s: &Stmt) -> BodyEntry {
     let kind = match &s.kind {
         StmtKind::Assign {

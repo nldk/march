@@ -480,6 +480,8 @@ names map to `GameData::objects` kinds through `GamePack::comptime_lists()`
 | — | `LeaderTrait` | each key of `leader_traits` in `common/country_leader/*.txt` (country leader and advisor traits) | the id | — |
 | — | `UnitLeaderTrait` | each key of `leader_traits` in `common/unit_leader/*.txt` (army and navy leader traits; `leader_skills` files are not traits) | the id | — |
 | — | `GameDecisionCategory` | each top-level key of `common/decisions/categories/*.txt` (`political_actions`) | the id | — |
+| — | `ResearchCategory` | each item of `technology_categories = { … }` in `common/technology_tags/*.txt` (`industry`) | the id | — |
+| — | `EquipmentType` | each key of `equipments` in `common/units/equipment/*.txt` (types and archetypes: `infantry_equipment`, `light_tank_chassis`), then each top-level key of `common/equipment_groups/*.txt` (`mio_cat_eq_all_small_plane`) | the id | — |
 
 The kinds after `provinces` back the enums of the same names (§4.6
 `objects`).
@@ -768,7 +770,10 @@ fired as one; `state_event` takes `triggerFor: EventRecipient` →
 national spirits use most, with units (`industrial_capacity_factory` and
 other non-`_factor` percentages included), labels and groups (Politics,
 Industry, Research, Manpower, Army); an ignored test checks their names
-against the generated rule. Enums (`decisions.toml`): `DecisionTarget`, `StateTarget`,
+against the generated rule. Enums (`bonuses.toml`): `ResearchCategory`, `EquipmentType` backed by
+game data (§5); modifiers `attackBonusAgainst`, `defenseBonusAgainst`
+(percent) and `generateWargoalTensionAgainst` for targeted modifiers.
+Enums (`decisions.toml`): `DecisionTarget`, `StateTarget`,
 `TargetArray`, `DecisionMapMode`, and `GameDecisionCategory` backed by
 game data (§5). Enums (`characters.toml`): `AdvisorSlot`
 (`politicalAdvisor` … `highCommand` → the `character_slot`s of
@@ -859,6 +864,18 @@ body entry, which the checker reinterprets as the `name none` child
   (`hidden_ideas` for `hidden = true`). `picture` as written (the game adds
   `GFX_idea_` unless it starts with `GFX_`); a `for` tag adds
   `original_tag = TAG` to `allowed`. Loc `<id>`, `<id>_desc` (re-keyed).
+  After `modifier` come the bonus children (`packs/hoi4/lib/bonus.march`,
+  hook `bonus` → empty output, lowered by the parent; the same for
+  `trait`): all `researchBonus { category bonus }` as one `research_bonus
+  = { <category> = 0.2 … }`, all `equipmentBonus { equipment instant
+  <stats> }` as one `equipment_bonus = { <equipment> = { instant = yes
+  <stat> = … } … }` (stats are `Percent` fields, written in snake case
+  when not 0%: `buildCostIc` → `build_cost_ic`; the stats vanilla's
+  equipment bonuses use), and one `targeted_modifier = { tag = TAG
+  <modifiers> }` per `targetedModifier for TAG { modifiers { … } }`
+  (shapes of 1.20 `common/ideas/army_spirits.txt`, `argentina.txt`).
+  **E1320**: a `targetedModifier` without its `for` country. Idea
+  `rule = { … }` blocks are not supported yet.
 - `decisionCategory` → `common/decisions/categories/<mod_id>_decision_categories.txt`:
   `<id> = { icon priority visible_when_empty allowed visible }` (`for` tag
   → `original_tag` in `allowed`), and its decisions →

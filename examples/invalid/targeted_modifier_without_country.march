@@ -1,0 +1,7 @@
+// expect: E1320 a targeted modifier needs the country it applies against (`for GER`)
+spirit Grudge {
+    name = "Old Grudge"
+    targetedModifier {
+        modifiers { attackBonusAgainst = 10% }
+    }
+}

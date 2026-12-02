@@ -609,6 +609,39 @@ spirit WarEconomy for BEL {
 - `for BEL` adds `original_tag = BEL` to `allowed`, as the game's own
   spirits do.
 
+Research and equipment bonuses, and modifiers against one country, are
+written inside the spirit:
+
+```march
+spirit Arsenal for BEL {
+    name = "Arsenal of Democracy"
+    researchBonus { category = industry; bonus = 20% }
+    equipmentBonus {
+        equipment = infantry_equipment
+        instant = true
+        buildCostIc = -10%
+        reliability = 5%
+    }
+    targetedModifier for GER {
+        modifiers { attackBonusAgainst = 10%; defenseBonusAgainst = 10% }
+    }
+}
+```
+
+- `researchBonus` — faster research in one of the game's research
+  categories (`industry`, `electronics`, `land_doctrine`, …).
+- `equipmentBonus` — one equipment type, archetype or group of the game
+  (`infantry_equipment`, `light_tank_chassis`,
+  `mio_cat_eq_all_small_plane`) with percentage changes to its stats:
+  `buildCostIc`, `reliability`, `softAttack`, `hardAttack`, `breakthrough`,
+  `armorValue`, `maximumSpeed`, `airRange`, `airAttack`, `navalSpeed`, ….
+  `instant = true` also improves what is already designed.
+- `targetedModifier for GER { modifiers { … } }` — modifiers that only
+  apply against Germany.
+
+Research categories and equipment names are checked against your
+installed game (W0301 without it).
+
 Give and take spirits with effects:
 
 ```march

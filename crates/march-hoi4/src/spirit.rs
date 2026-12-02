@@ -33,11 +33,11 @@ impl LoweringHook for SpiritHook {
                 body.push(block(key, t));
             }
         }
-        for (name, key) in [
-            ("modifiers", "modifier"),
-            ("onAdd", "on_add"),
-            ("onRemove", "on_remove"),
-        ] {
+        if let Some(nodes) = block_nodes(decl, "modifiers") {
+            body.push(block("modifier", nodes));
+        }
+        body.extend(crate::bonus::bonuses(decl).map_err(|e| vec![e])?);
+        for (name, key) in [("onAdd", "on_add"), ("onRemove", "on_remove")] {
             if let Some(nodes) = block_nodes(decl, name) {
                 body.push(block(key, nodes));
             }

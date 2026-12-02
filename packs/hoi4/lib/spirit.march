@@ -39,5 +39,15 @@ construct spirit for Country {
     block onAdd: effect
     block onRemove: effect
 
+    // `research_bonus`, `equipment_bonus`, `targeted_modifier`
+    // (packs/hoi4/lib/bonus.march):
+    //     researchBonus { category = industry; bonus = 20% }
+    //     equipmentBonus { equipment = infantry_equipment; buildCostIc = -10% }
+    //     targetedModifier for GER { modifiers { attackBonusAgainst = 10% } }
+    body: decls
+    child researchBonus many
+    child equipmentBonus many
+    child targetedModifier many
+
     lower with hook "spirit"
 }

@@ -75,6 +75,22 @@ fn fixture(name: &str) -> std::path::PathBuf {
                 "BEL_politics = { icon = generic }\npolitical_actions = { }\n",
             ),
             (
+                "common/technology_tags/00_technology.txt",
+                "technology_categories = {\n\tindustry\n\telectronics\n}\ntechnology_folders = {\n\tindustry_folder = { }\n}\n",
+            ),
+            (
+                "common/units/equipment/infantry.txt",
+                "equipments = {\n\tinfantry_equipment = { year = 1918 }\n\tinfantry_equipment_1 = { archetype = infantry_equipment }\n}\n",
+            ),
+            (
+                "common/units/equipment/modules/00_modules.txt",
+                "equipment_modules = { tank_gun = { } }\n",
+            ),
+            (
+                "common/equipment_groups/mio_equipment_groups.txt",
+                "mio_cat_eq_all_small_plane = {\n\tequipment_type = { small_plane_airframe }\n}\n",
+            ),
+            (
                 "common/unit_leader/00_traits.txt",
                 "leader_traits = {\n\tbold = { type = land }\n\tsea_dog = { type = navy }\n}\n",
             ),
@@ -198,6 +214,24 @@ fn reads_sub_ideologies_and_traits() {
     assert_eq!(ids(&data, "UnitLeaderTrait"), ["bold", "sea_dog"]);
 }
 
+/// Research categories and equipment (spirit and trait bonuses).
+#[test]
+fn reads_research_categories_and_equipment() {
+    let data = Hoi4Pack::bundled()
+        .unwrap()
+        .load_game(Some(&fixture("game-bonuses")))
+        .unwrap();
+    assert_eq!(ids(&data, "ResearchCategory"), ["industry", "electronics"]);
+    assert_eq!(
+        ids(&data, "EquipmentType"),
+        [
+            "infantry_equipment",
+            "infantry_equipment_1",
+            "mio_cat_eq_all_small_plane"
+        ]
+    );
+}
+
 /// The game's decision categories (`extendCategory`, `name object`).
 #[test]
 fn reads_decision_categories() {
@@ -226,6 +260,8 @@ fn missing_folders_give_empty_lists() {
         "LeaderTrait",
         "UnitLeaderTrait",
         "GameDecisionCategory",
+        "ResearchCategory",
+        "EquipmentType",
     ] {
         assert!(data.objects[kind].is_empty(), "{kind}");
     }
@@ -260,6 +296,21 @@ fn real_install_game_data() {
     assert!(data.objects["LeaderTrait"].len() > 500);
     for cat in ["political_actions", "economy_decisions", "foreign_politics"] {
         assert!(ids(&data, "GameDecisionCategory").contains(&cat.to_string()));
+    }
+    for cat in ["industry", "electronics", "land_doctrine", "armor"] {
+        assert!(ids(&data, "ResearchCategory").contains(&cat.to_string()));
+    }
+    for eq in [
+        "infantry_equipment",
+        "light_tank_chassis",
+        "armored_car_equipment",
+        "small_plane_airframe",
+        "mio_cat_eq_all_small_plane",
+    ] {
+        assert!(
+            ids(&data, "EquipmentType").contains(&eq.to_string()),
+            "{eq}"
+        );
     }
     // Provinces: land only; Brussels (vanilla 6-Belgium.txt
     // lists 516) is in Europe, in state 6.
