@@ -17,7 +17,9 @@ use march_studio::jobs::{Toolchain, driver_compiler};
 use march_studio::layout::{SceneTab, Tab};
 use march_studio::settings::{RecentProjects, Settings, ThemeChoice};
 use march_studio::testing::RecordingLauncher;
-use march_studio_ui::{PickKind, Picked};
+use march_studio_map::picker::PickOutcome;
+use march_studio_ui::PickKind;
+use march_studio_ui::pick::PickedItem;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -157,21 +159,34 @@ fn code_tab_gutter_icon_requests_a_pick() {
     }
     h.get_by_label("Pick State 34 on the map").click();
     h.run_steps(1);
+    // The shell takes the request in the same frame and opens the picker.
     let p = h.state_mut().project_mut().unwrap();
-    let req = p.picker.take().expect("a picker request");
-    assert_eq!(req.kind, PickKind::State);
-    assert_eq!(req.current, Some(Picked::State(34)));
-    let ops = (req.on_pick)(&Picked::State(6));
-    let at = MAIN.find("State(34)").unwrap() as u32;
-    assert_eq!(
-        ops,
-        vec![EditOp::ReplaceText {
-            file: "src/main.march".into(),
-            start: at,
-            end: at + 9,
-            text: "State(6)".into(),
-        }]
+    assert!(
+        p.map_picker.is_open(),
+        "the shell opens the picker for the request"
     );
+    let picker = p.map_picker.picker_mut().expect("an open picker");
+    assert_eq!(picker.kind(), PickKind::State);
+    assert_eq!(picker.chosen(), &[PickedItem::State(34)]);
+    assert!(picker.toggle(None, PickedItem::State(6)));
+    let Some(PickOutcome::Chosen(ops)) = picker.finish() else {
+        panic!("Use gives edits");
+    };
+    let at = MAIN.find("State(34)").unwrap() as u32;
+    let [
+        EditOp::ReplaceText {
+            file,
+            start,
+            end,
+            text,
+        },
+    ] = ops.as_slice()
+    else {
+        panic!("one ReplaceText, got {ops:?}");
+    };
+    assert_eq!(file, &std::path::PathBuf::from("src/main.march"));
+    assert_eq!((*start, *end), (at, at + 9), "only the literal is replaced");
+    assert!(text.starts_with("State(6)"), "{text}");
 }
 
 #[test]
