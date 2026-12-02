@@ -130,7 +130,7 @@ Click the icon to pick another: the game's idea icons, or your own PNGs in
 `icons/ideas/` (`icons/ideas/war.png` is the icon `war`). Next to it:
 
 - **Spirit** — the country it is for, hidden.
-- **Modifiers** — the same rows as in the Inspector.
+- **Modifiers** — one row per modifier: its name, the value as written (green when good for the country, red when bad), × to remove it, and **Add modifier** for the grouped list. A line that is not a plain modifier (an `if`, a loop) is shown as code.
 - **Conditions** — allowed, active while, shown while, removed when.
 - **Effects** — when added, when removed.
 - **Used by** — every focus, decision and event that adds, removes or

@@ -142,6 +142,57 @@ fn removing_a_modifier_removes_its_line() {
     );
 }
 
+/// The side panel lists the modifiers as rows: the value as written in a
+/// field, a remove button.
+#[test]
+fn side_panel_rows_edit_and_remove_modifiers() {
+    let mut h = harness(FakeHost::new(EXAMPLE));
+    h.get_by(|n| {
+        n.role() == egui::accesskit::Role::TextInput && n.value().as_deref() == Some("10%")
+    })
+    .click();
+    h.run_steps(2);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
+    h.event(egui::Event::Text("15%".into()));
+    h.run_steps(2);
+    h.key_press(Key::Enter);
+    h.run_steps(3);
+    let ops = h.state().host.ops.clone();
+    assert_eq!(ops.len(), 1, "{ops:?}");
+    let after = replaced(&ops[0]);
+    assert!(
+        after.contains("productionSpeedIndustrialComplex = 15%\n"),
+        "{after}"
+    );
+    h.get_by_label("Remove modifier Daily political power")
+        .click();
+    h.run_steps(3);
+    let ops = &h.state().host.ops;
+    assert_eq!(ops.len(), 2, "{ops:?}");
+    let after = replaced(&ops[1]);
+    assert!(!after.contains("politicalPowerGain"), "{after}");
+    assert!(after.contains("stability = -5%"), "{after}");
+}
+
+/// A line that is not a plain modifier stays code; the others are rows.
+#[test]
+fn side_panel_shows_code_lines_as_code() {
+    let text = "spirit Mixed {\n    name = \"Mixed\"\n    modifiers {\n        stability = 1%\n        if (atWar) { warSupport = 1% }\n    }\n}\n";
+    let mut h = harness_for(FakeHost::new(text), "Mixed");
+    h.get_by_label("Remove modifier Stability");
+    // In the preview and in the side panel.
+    assert_eq!(
+        h.query_all_by_label("if (atWar) { warSupport = 1% }")
+            .count(),
+        2
+    );
+    assert!(h.query_by_label("Remove modifier War support").is_none());
+    h.get_by_label("Remove modifier Stability").click();
+    h.run_steps(3);
+    let ops = &h.state().host.ops;
+    assert_eq!(ops.len(), 1, "{ops:?}");
+}
+
 #[test]
 fn adding_a_modifier_from_the_picker_appends_it() {
     let mut host = FakeHost::new(EXAMPLE);
