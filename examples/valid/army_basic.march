@@ -1,0 +1,18 @@
+// Belgium's starting army: a template, two divisions and a production
+// line for every player, and a fighter wing for players without By Blood
+// Alone (their air force uses the old plane equipment).
+setup BEL {
+    army {
+        template Infanterie {
+            name = "Division d'Infanterie"
+            regiments = [[infantry, infantry], [infantry, infantry], [artillery_brigade]]
+            support = [engineer, recon]
+        }
+        division "1e Infanterie" { template = Infanterie; at = Province(6446); experience = 10% }
+        division { template = Infanterie; at = Province(516); nameOrder = 2 }
+        production { equipment = infantry_equipment_1; factories = 2 }
+    }
+    withoutDlc "By Blood Alone" {
+        army { airWing { at = State(6); equipment = fighter_equipment_0; amount = 24 } }
+    }
+}
