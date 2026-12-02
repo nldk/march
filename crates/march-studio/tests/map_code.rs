@@ -85,6 +85,11 @@ fn project(dir: &Path) -> PathBuf {
     )
     .unwrap();
     std::fs::write(root.join("src/main.march"), MAIN).unwrap();
+    std::fs::copy(
+        repo().join("examples/valid/focus_tree_basic.march"),
+        root.join("src/tree.march"),
+    )
+    .unwrap();
     root
 }
 
@@ -206,5 +211,32 @@ fn map_code_screenshots() {
             .fonts_mut(|f| f.glyph_width(&egui::FontId::monospace(size), 'M'));
         h.hover_at(egui::pos2(row.right() + 8.0 + col * char_w, row.center().y));
         shot(&mut h, "02-literal-hover");
+        // The editors' map buttons: the event's "Fires for" target and the
+        // focus tree's country chip.
+        let decl = |file: &str, kw: &str, name: &str| march_edit::DeclPath {
+            file: file.into(),
+            segments: vec![(kw.into(), name.into())],
+        };
+        h.hover_at(egui::pos2(5.0, 890.0));
+        h.state_mut()
+            .queue(march_studio::actions::Action::OpenDecl(decl(
+                "src/main.march",
+                "event",
+                "Floods",
+            )));
+        h.run_steps(5);
+        let button = h.get_by_label("Pick the target country on the map").rect();
+        h.hover_at(button.center());
+        shot(&mut h, "03-event-fires-for");
+        h.state_mut()
+            .queue(march_studio::actions::Action::OpenDecl(decl(
+                "src/tree.march",
+                "focusTree",
+                "Belgium",
+            )));
+        h.run_steps(5);
+        let chip = h.get_by_label_contains("for BEL").rect();
+        h.hover_at(chip.center());
+        shot(&mut h, "04-focus-country-chip");
     }
 }
