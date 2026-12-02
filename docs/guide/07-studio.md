@@ -282,7 +282,9 @@ wings and production lines) under a banner. **Edit the army** copies the
 game's army into your setup as MARCH code, in one undo step. From then on
 your setup owns the army: it replaces the game's for every player, and the
 navy stays the game's. Without the game's starting army, the button reads
-**Start an army** and writes an empty block.
+**Start an army** and writes an empty block. If the country has no `setup`
+yet, the button writes `setup BEL { army { … } }` at the end of the file.
+Similar findings are shown once, with a count.
 
 - **Templates**: pick one on the left; **+ New template** adds one. Each
   has a **key**: one word, which divisions use to refer to it

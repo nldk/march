@@ -344,3 +344,25 @@ fn real_game_army_imports() {
         assert_eq!(d.name, g.name);
     }
 }
+
+/// The setup editor opens a country without a `setup` yet: the Army tab
+/// shows the game's army, and "Edit the army" writes the setup with it.
+#[test]
+fn edit_the_army_writes_a_new_setup() {
+    let text = "event Hello for Country {\n    title = \"Hi\"\n}\n";
+    let mut h = harness(FakeHost::new(text));
+    assert!(has(&h, "This is the game's army (read-only)."));
+    assert!(has(&h, "1e Cavalerie"));
+    h.query_by_label_contains("Edit the army").unwrap().click();
+    h.run_steps(3);
+    assert_eq!(h.state().host.ops.len(), 1, "one undo step");
+    let out = h.state().host.text().to_owned();
+    assert!(out.starts_with(text), "the file is kept: {out}");
+    assert!(
+        out.contains("}\n\nsetup BEL {\n    army {\n        template Infanterie {"),
+        "{out}"
+    );
+    assert!(out.ends_with("    }\n}\n"), "{out}");
+    assert_eq!(army(&h).data, common::game_army());
+    assert!(has(&h, "Your setup owns this army"));
+}

@@ -64,7 +64,7 @@ impl ArmyView {
             );
             return;
         };
-        let Ok(model) = ArmyModel::read(&text, &self.decl) else {
+        let Ok(model) = ArmyModel::read_or_new(&text, &self.decl) else {
             widgets::empty_state(
                 ui,
                 icons::SWORD,
@@ -105,75 +105,66 @@ impl ArmyView {
             theme: &theme,
         };
         let mut edits: Vec<EditOp> = Vec::new();
-        egui::ScrollArea::vertical()
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                ui.add_space(4.0);
-                match &block {
-                    None => self.banner(
-                        ui,
-                        host,
-                        &model,
-                        &text,
-                        game_army.as_ref(),
-                        catalog.is_some(),
-                        &mut edits,
-                    ),
-                    Some(b) => {
-                        owned_note(ui, &theme);
-                        checks_ui(ui, &theme, &host.diagnostics(&self.decl.file), b);
-                    }
+        // The host scrolls (the setup editor's tab sits in its scroll area).
+        ui.vertical(|ui| {
+            ui.add_space(4.0);
+            match &block {
+                None => self.banner(
+                    ui,
+                    host,
+                    &model,
+                    &text,
+                    game_army.as_ref(),
+                    catalog.is_some(),
+                    &mut edits,
+                ),
+                Some(b) => {
+                    owned_note(ui, &theme);
+                    checks_ui(ui, &theme, &host.diagnostics(&self.decl.file), b);
                 }
-                ui.add_space(8.0);
-                ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = 16.0;
-                    self.templates_ui(ui, &cx, &mut edits);
-                    self.designer_ui(ui, host, &cx, arsenal.as_ref(), &mut edits);
-                });
-                ui.add_space(14.0);
-                ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = 16.0;
-                    let side = 330.0_f32.min(ui.available_width() * 0.4);
-                    let main = (ui.available_width() - side - 16.0).max(320.0);
-                    ui.allocate_ui_with_layout(
-                        vec2(main, 0.0),
-                        Layout::top_down(Align::Min),
-                        |ui| {
-                            ui.set_width(main);
-                            self.divisions_ui(ui, host, &cx, &mut edits);
-                        },
-                    );
-                    ui.allocate_ui_with_layout(
-                        vec2(side, 0.0),
-                        Layout::top_down(Align::Min),
-                        |ui| {
-                            ui.set_width(side);
-                            self.air_ui(ui, host, &cx, &mut edits);
-                            ui.add_space(12.0);
-                            self.production_ui(ui, &cx, &mut edits);
-                        },
-                    );
-                });
-                if let Some(b) = &block
-                    && !b.others.is_empty()
-                {
-                    ui.add_space(14.0);
-                    caption(ui, "KEPT AS WRITTEN (READ-ONLY)");
-                    for r in &b.others {
-                        code_block(ui, &theme, text.get(r.clone()).unwrap_or_default());
-                    }
-                } else if block.is_none()
-                    && let Some(a) = &game_army
-                    && !a.verbatim.is_empty()
-                {
-                    ui.add_space(14.0);
-                    caption(ui, "ALSO IN THE GAME'S FILES (KEPT AS THEY ARE)");
-                    for v in &a.verbatim {
-                        code_block(ui, &theme, v);
-                    }
-                }
-                ui.add_space(12.0);
+            }
+            ui.add_space(8.0);
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 16.0;
+                self.templates_ui(ui, &cx, &mut edits);
+                self.designer_ui(ui, host, &cx, arsenal.as_ref(), &mut edits);
             });
+            ui.add_space(14.0);
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 16.0;
+                let side = 330.0_f32.min(ui.available_width() * 0.4);
+                let main = (ui.available_width() - side - 16.0).max(320.0);
+                ui.allocate_ui_with_layout(vec2(main, 0.0), Layout::top_down(Align::Min), |ui| {
+                    ui.set_width(main);
+                    self.divisions_ui(ui, host, &cx, &mut edits);
+                });
+                ui.allocate_ui_with_layout(vec2(side, 0.0), Layout::top_down(Align::Min), |ui| {
+                    ui.set_width(side);
+                    self.air_ui(ui, host, &cx, &mut edits);
+                    ui.add_space(12.0);
+                    self.production_ui(ui, &cx, &mut edits);
+                });
+            });
+            if let Some(b) = &block
+                && !b.others.is_empty()
+            {
+                ui.add_space(14.0);
+                caption(ui, "KEPT AS WRITTEN (READ-ONLY)");
+                for r in &b.others {
+                    code_block(ui, &theme, text.get(r.clone()).unwrap_or_default());
+                }
+            } else if block.is_none()
+                && let Some(a) = &game_army
+                && !a.verbatim.is_empty()
+            {
+                ui.add_space(14.0);
+                caption(ui, "ALSO IN THE GAME'S FILES (KEPT AS THEY ARE)");
+                for v in &a.verbatim {
+                    code_block(ui, &theme, v);
+                }
+            }
+            ui.add_space(12.0);
+        });
         for op in edits {
             host.apply(op);
         }
@@ -399,7 +390,14 @@ impl ArmyView {
                 });
                 ui.add_space(6.0);
             }
-            ui.horizontal_top(|ui| {
+            // The stats beside the grid, or under it when the tab is narrow.
+            let beside = ui.available_width() >= 660.0;
+            let layout = if beside {
+                Layout::left_to_right(Align::Min)
+            } else {
+                Layout::top_down(Align::Min)
+            };
+            ui.with_layout(layout, |ui| {
                 ui.spacing_mut().item_spacing.x = 20.0;
                 let pick = self
                     .designer
@@ -1228,21 +1226,35 @@ fn checks_ui(ui: &mut Ui, theme: &Theme, diags: &[march_diagnostics::Diagnostic]
     if inside.is_empty() {
         return;
     }
+    // One row per finding, repeats counted (one DLC unit in four templates).
+    let mut rows: Vec<(&march_diagnostics::Diagnostic, usize)> = Vec::new();
+    for d in &inside {
+        match rows
+            .iter_mut()
+            .find(|(r, _)| r.code == d.code && r.message == d.message)
+        {
+            Some((_, n)) => *n += 1,
+            None => rows.push((d, 1)),
+        }
+    }
     ui.add_space(6.0);
-    for d in inside.iter().take(6) {
-        let (glyph, color) = match d.severity {
-            march_diagnostics::Severity::Error => (icons::WARNING, p.error),
-            _ => (icons::WARNING, p.warning),
+    for (d, n) in rows.iter().take(6) {
+        let color = match d.severity {
+            march_diagnostics::Severity::Error => p.error,
+            _ => p.warning,
         };
         ui.horizontal(|ui| {
-            ui.label(RichText::new(glyph).color(color));
+            ui.label(RichText::new(icons::WARNING).color(color));
             ui.label(RichText::new(d.code).color(color).font(theme.code_font()));
             ui.add(egui::Label::new(RichText::new(&d.message).color(p.text)).wrap());
+            if *n > 1 {
+                ui.label(RichText::new(format!("×{n}")).color(p.text_faint));
+            }
         });
     }
-    if inside.len() > 6 {
+    if rows.len() > 6 {
         ui.label(
-            RichText::new(format!("and {} more in the Console", inside.len() - 6))
+            RichText::new(format!("and {} more in the Console", rows.len() - 6))
                 .color(p.text_faint)
                 .size(12.0),
         );

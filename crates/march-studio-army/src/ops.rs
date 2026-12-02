@@ -187,6 +187,21 @@ pub fn own_army(text: &str, file: &Path, m: &ArmyModel, army: &str) -> Option<Ed
         })
         .collect();
     let block = body.join("\n");
+    if !m.written {
+        // The setup itself, at the end of the file.
+        let end = text.len();
+        let sep = match text {
+            "" => "",
+            t if t.ends_with("\n\n") => "",
+            t if t.ends_with('\n') => "\n",
+            _ => "\n\n",
+        };
+        return Some(replace(
+            file,
+            end..end,
+            format!("{sep}{} {} {{\n{block}\n}}\n", kw::SETUP, m.setup.name),
+        ));
+    }
     let close = m.setup.close;
     let ls = line_start(text, close);
     if text[ls..close].trim().is_empty() {

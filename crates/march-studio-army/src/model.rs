@@ -124,9 +124,42 @@ pub struct ArmyModel {
     pub setup: SetupInfo,
     /// `None`: the setup has no `army` (the game's army is kept).
     pub army: Option<ArmyBlock>,
+    /// `false`: the setup is not written yet (the setup editor writes it on
+    /// the first change); "Edit the army" writes it with its army.
+    pub written: bool,
 }
 
 impl ArmyModel {
+    /// The army of `path`'s setup, or — when `text` has no such setup and
+    /// `path` names one (`setup TAG`) — an empty one not written yet.
+    pub fn read_or_new(text: &str, path: &DeclPath) -> Result<ArmyModel, ReadError> {
+        match ArmyModel::read(text, path) {
+            Err(ReadError::NotFound) => ArmyModel::absent(text, path),
+            other => other,
+        }
+    }
+
+    /// The setup `path` names (`[("setup", "BEL")]`), not written in `text`.
+    pub fn absent(text: &str, path: &DeclPath) -> Result<ArmyModel, ReadError> {
+        let [(keyword, name)] = path.segments.as_slice() else {
+            return Err(ReadError::NotFound);
+        };
+        if keyword != kw::SETUP || name.is_empty() {
+            return Err(ReadError::NotFound);
+        }
+        Ok(ArmyModel {
+            path: path.clone(),
+            setup: SetupInfo {
+                name: name.clone(),
+                span: text.len()..text.len(),
+                close: text.len(),
+                indent: String::new(),
+            },
+            army: None,
+            written: false,
+        })
+    }
+
     /// The army of the setup at `path` in `text`. Parse errors elsewhere
     /// are tolerated (the parser recovers).
     pub fn read(text: &str, path: &DeclPath) -> Result<ArmyModel, ReadError> {
@@ -178,6 +211,7 @@ impl ArmyModel {
             path: path.clone(),
             setup: info,
             army,
+            written: true,
         })
     }
 }
