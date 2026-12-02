@@ -51,21 +51,21 @@ Tone: value > 0 and `good_when = higher` → good; < 0 → bad; `lower` inverts;
 `R` 255,50,50; `Y` 255,189,0), drawn on the tooltip's dark background.
 
 ## Tasks
-- [ ] 1. `good_when` in `ModifierDef` (+ serde test) and values for every
+- [x] 1. `good_when` in `ModifierDef` (+ serde test) and values for every
   overlay modifier; heuristic for documentation-generated ones in
   march-hoi4 `docs.rs`. Test `modifier_sign_follows_game_convention`.
-- [ ] 2. `TooltipTemplate` fields; `Hoi4Visuals::spirit_tooltip`,
+- [x] 2. `TooltipTemplate` fields; `Hoi4Visuals::spirit_tooltip`,
   `sprite_name("spirit","picture")` → `GFX_idea_…`, catalog folder
   `gfx/interface/ideas/`. Tests in march-hoi4.
-- [ ] 3. `model.rs` + tests (fields, clauses, blocks, modifier lines/spans,
+- [x] 3. `model.rs` + tests (fields, clauses, blocks, modifier lines/spans,
   survives broken neighbours).
-- [ ] 4. `ops.rs` + tests (name/desc/icon/modifier add/remove/value), applied
+- [x] 4. `ops.rs` + tests (name/desc/icon/modifier add/remove/value), applied
   by the real `Workspace` in an integration test.
-- [ ] 5. `used_by.rs` + test from a checked sample (focus adds, decision
+- [x] 5. `used_by.rs` + test from a checked sample (focus adds, decision
   removes, event checks).
-- [ ] 6. `host.rs` (`SpiritHost`, StudioCtx impl with Inspector lists and
+- [x] 6. `host.rs` (`SpiritHost`, StudioCtx impl with Inspector lists and
   `sprite_names`), `view.rs`: preview, icon picker modal, side panel
   (modifiers, conditions, effects, settings, used by). kittest view tests.
-- [ ] 7. Shell: `SceneKind::Spirit`, seams entry, `OpenDecl` choice, tab icon.
-- [ ] 8. Screenshots (both themes, with/without game) → review → polish.
+- [x] 7. Shell: `SceneKind::Spirit`, seams entry, `OpenDecl` choice, tab icon.
+- [x] 8. Screenshots (both themes, with/without game) → review → polish.
 - [ ] 9. Merge main, full test/clippy/fmt, commit.

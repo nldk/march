@@ -138,17 +138,24 @@ impl SpiritHost for FakeHost {
             .unwrap_or_default()
     }
     fn effect_list(&mut self, ui: &mut egui::Ui, _: &DeclPath, _: &str, source: &str) {
-        code_box(ui, source);
+        code_box(ui, &dedent(source));
     }
     fn condition_list(&mut self, ui: &mut egui::Ui, _: &DeclPath, _: &str, source: &str) {
         code_box(ui, source);
     }
     fn modifier_menu(&mut self, ui: &mut egui::Ui, _: egui::Id, label: &str) -> Option<String> {
-        let clicked = ui
-            .add(egui::Button::new(label).frame(false))
-            .clicked();
-        if clicked { self.next_modifier.take() } else { None }
+        let clicked = ui.add(egui::Button::new(label).frame(false)).clicked();
+        if clicked {
+            self.next_modifier.take()
+        } else {
+            None
+        }
     }
+}
+
+/// Statements one per line without their indentation.
+fn dedent(source: &str) -> String {
+    source.lines().map(str::trim).collect::<Vec<_>>().join("\n")
 }
 
 /// The HOI4 install (`MARCH_GAME_DIR` or detected), if any.

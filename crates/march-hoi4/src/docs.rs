@@ -5,8 +5,8 @@
 
 use crate::manifest::PackManifest;
 use march_gamepack::data::{
-    CallDef, GoodWhen, ModifierDef, PackData, PackError, ParamDef, ParamType, ParamUnit, ScopeDef, ValueDef,
-    camel_case,
+    CallDef, GoodWhen, ModifierDef, PackData, PackError, ParamDef, ParamType, ParamUnit, ScopeDef,
+    ValueDef, camel_case,
 };
 use march_gamepack::platform::UserDirs;
 use std::collections::HashSet;
@@ -383,7 +383,11 @@ pub fn modifier_good_when(name: &str) -> GoodWhen {
     let bad = BAD.iter().any(|b| name.contains(b))
         && !name.starts_with("enemy_")
         && !UNLESS.iter().any(|u| name.contains(u));
-    if bad { GoodWhen::Lower } else { GoodWhen::Higher }
+    if bad {
+        GoodWhen::Lower
+    } else {
+        GoodWhen::Higher
+    }
 }
 
 /// [`modifier_good_when`] as stored (`None` for the default).

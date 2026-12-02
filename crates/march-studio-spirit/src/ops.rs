@@ -100,8 +100,7 @@ pub fn remove_modifier(m: &SpiritModel, text: &str, block: &str, index: usize) -
     let (mut start, mut end) = (e.span.0 as usize, e.span.1 as usize);
     let line_start = text[..start].rfind('\n').map_or(0, |i| i + 1);
     let line_end = text[end..].find('\n').map_or(text.len(), |i| end + i);
-    let alone =
-        text[line_start..start].trim().is_empty() && text[end..line_end].trim().is_empty();
+    let alone = text[line_start..start].trim().is_empty() && text[end..line_end].trim().is_empty();
     if alone && line_start > 0 {
         // The line and the newline before it.
         start = line_start - 1;
@@ -190,7 +189,12 @@ mod tests {
         else {
             panic!("not ReplaceText: {op:?}")
         };
-        format!("{}{}{}", &text[..*start as usize], t, &text[*end as usize..])
+        format!(
+            "{}{}{}",
+            &text[..*start as usize],
+            t,
+            &text[*end as usize..]
+        )
     }
 
     fn set_field(field: &str, value: Option<&str>) -> EditOp {
@@ -228,7 +232,12 @@ mod tests {
     fn picking_an_icon_sets_the_picture() {
         let m = model(EXAMPLE, "WarEconomy");
         assert_eq!(
-            set_value(&m, "picture", "generic_morale_bonus", Some("generic_production_bonus")),
+            set_value(
+                &m,
+                "picture",
+                "generic_morale_bonus",
+                Some("generic_production_bonus")
+            ),
             set_field("picture", Some("generic_morale_bonus"))
         );
         // The default keeps the source short.
@@ -248,7 +257,10 @@ mod tests {
         let m = model(EXAMPLE, "WarEconomy");
         let op = set_modifier_value(&m, "modifiers", 1, "15%").unwrap();
         let after = replace(EXAMPLE, &op);
-        assert!(after.contains("productionSpeedIndustrialComplex = 15%\n"), "{after}");
+        assert!(
+            after.contains("productionSpeedIndustrialComplex = 15%\n"),
+            "{after}"
+        );
         assert_eq!(after.len(), EXAMPLE.len());
         assert_eq!(set_modifier_value(&m, "modifiers", 1, "10%"), None);
         assert_eq!(set_modifier_value(&m, "modifiers", 1, " "), None);
@@ -271,7 +283,8 @@ mod tests {
 
     #[test]
     fn removing_a_modifier_sharing_its_line() {
-        let text = "spirit A {\n    name = \"A\"\n    modifiers { stability = 1%  warSupport = 2% }\n}\n";
+        let text =
+            "spirit A {\n    name = \"A\"\n    modifiers { stability = 1%  warSupport = 2% }\n}\n";
         let m = model(text, "A");
         let after = replace(text, &remove_modifier(&m, text, "modifiers", 0).unwrap());
         assert!(after.contains("modifiers { warSupport = 2% }"), "{after}");
@@ -279,7 +292,8 @@ mod tests {
 
     #[test]
     fn removing_the_last_modifier_removes_the_block() {
-        let text = "spirit A {\n    name = \"A\"\n    modifiers {\n        stability = 1%\n    }\n}\n";
+        let text =
+            "spirit A {\n    name = \"A\"\n    modifiers {\n        stability = 1%\n    }\n}\n";
         let m = model(text, "A");
         assert_eq!(
             remove_modifier(&m, text, "modifiers", 0),
@@ -315,7 +329,10 @@ mod tests {
         assert_eq!(set_for(&m, "BEL"), None);
         let m = model(EXAMPLE, "ArmedNeutrality");
         let after = replace(EXAMPLE, &set_for(&m, "HOL").unwrap());
-        assert!(after.contains("spirit ArmedNeutrality for HOL {"), "{after}");
+        assert!(
+            after.contains("spirit ArmedNeutrality for HOL {"),
+            "{after}"
+        );
         assert_eq!(set_for(&m, ""), None);
     }
 

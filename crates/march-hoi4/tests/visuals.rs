@@ -237,7 +237,12 @@ fn hoi4_spirit_tooltip_is_sane() {
     assert!(t.width > t.icon_size[0] * 3.0);
     assert!(t.title_size > t.body_size);
     let items = construct_items("lib/spirit.march", "spirit");
-    for name in [&t.name_field, &t.desc_field, &t.icon_field, &t.modifiers_block] {
+    for name in [
+        &t.name_field,
+        &t.desc_field,
+        &t.icon_field,
+        &t.modifiers_block,
+    ] {
         assert!(items.contains(name), "`{name}` not in {items:?}");
     }
     // Spirit pictures are `GFX_idea_<picture>`, as the game looks them up.

@@ -136,7 +136,10 @@ fn removing_a_modifier_removes_its_line() {
     assert_eq!(ops.len(), 1, "{ops:?}");
     let after = replaced(&ops[0]);
     assert!(!after.contains("stability = -5%"), "{after}");
-    assert!(after.contains("productionSpeedIndustrialComplex = 10%"), "{after}");
+    assert!(
+        after.contains("productionSpeedIndustrialComplex = 10%"),
+        "{after}"
+    );
 }
 
 #[test]

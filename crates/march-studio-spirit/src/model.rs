@@ -355,14 +355,20 @@ mod tests {
         assert_eq!(m.name, "WarEconomy");
         assert_eq!(m.for_clause.as_ref().unwrap().0, "for BEL");
         assert!(EXAMPLE[..m.name_end as usize].ends_with("\nspirit WarEconomy"));
-        assert_eq!(m.field_text("name"), TextValue::Literal("War Economy".into()));
+        assert_eq!(
+            m.field_text("name"),
+            TextValue::Literal("War Economy".into())
+        );
         assert_eq!(
             m.field_text("desc"),
             TextValue::Literal("The nation prepares for the worst.".into())
         );
         assert_eq!(m.field_source("picture"), Some("generic_production_bonus"));
         assert_eq!(m.field_text("hidden"), TextValue::Missing);
-        assert_eq!(m.clauses.get("available").map(String::as_str), Some("!atWar"));
+        assert_eq!(
+            m.clauses.get("available").map(String::as_str),
+            Some("!atWar")
+        );
         assert_eq!(
             m.clauses.get("cancelIf").map(String::as_str),
             Some("stability < 20%")

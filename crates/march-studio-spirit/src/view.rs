@@ -252,9 +252,10 @@ impl SpiritView {
         let mut out = Out::default();
 
         let full = ui.available_rect_before_wrap();
+        // The Inspector's rows need about 360 px; the preview shrinks first.
         let side_w = (full.width() * 0.42)
-            .clamp(320.0, 440.0)
-            .min(full.width() * 0.55);
+            .clamp(360.0, 460.0)
+            .min(full.width() * 0.6);
         let gap = 1.0;
         let left = Rect::from_min_max(full.min, pos2(full.max.x - side_w - gap, full.max.y));
         let right = Rect::from_min_max(pos2(full.max.x - side_w, full.min.y), full.max);
@@ -328,7 +329,7 @@ impl SpiritView {
         let avail_w = ui.available_width();
         self.header(ui, model, check);
         ui.add_space(18.0);
-        let scale = ((avail_w - 80.0) / t.width).clamp(0.85, 1.45);
+        let scale = ((avail_w - 80.0) / t.width).clamp(0.9, 1.45);
         let w = t.width * scale;
         let pad = t.padding * scale;
         let hidden = model
@@ -549,7 +550,10 @@ impl SpiritView {
             Tone::Neutral => color(t.neutral),
         };
         let row_id = self.id().with(("modifier-row", i));
-        let hovered_before = ui.ctx().data(|d| d.get_temp::<bool>(row_id)).unwrap_or(false);
+        let hovered_before = ui
+            .ctx()
+            .data(|d| d.get_temp::<bool>(row_id))
+            .unwrap_or(false);
         let r = ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
             let label = ui
@@ -582,9 +586,12 @@ impl SpiritView {
             ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                 let what = format!("Remove {}", line.label);
                 let show = hovered_before;
-                let (rect, resp) = ui.allocate_exact_size(vec2(18.0, 18.0) * scale.max(1.0), Sense::click());
+                let (rect, resp) =
+                    ui.allocate_exact_size(vec2(18.0, 18.0) * scale.max(1.0), Sense::click());
                 resp.widget_info(|| WidgetInfo::labeled(Role::Button, true, &what));
-                let h = ui.ctx().animate_bool_responsive(resp.id, show || resp.hovered());
+                let h = ui
+                    .ctx()
+                    .animate_bool_responsive(resp.id, show || resp.hovered());
                 if h > 0.0 {
                     let c = if resp.hovered() {
                         color(t.bad)
@@ -821,8 +828,8 @@ impl SpiritView {
         } else {
             (value.clone(), ink, font)
         };
-        let mut label = egui::Label::new(RichText::new(&shown).font(font).color(color))
-            .sense(Sense::click());
+        let mut label =
+            egui::Label::new(RichText::new(&shown).font(font).color(color)).sense(Sense::click());
         label = if multiline {
             label.wrap()
         } else {
@@ -847,7 +854,8 @@ impl SpiritView {
             );
         }
         if code {
-            let badge = Rect::from_min_size(resp.rect.right_top() + vec2(4.0, 0.0), vec2(18.0, 14.0));
+            let badge =
+                Rect::from_min_size(resp.rect.right_top() + vec2(4.0, 0.0), vec2(18.0, 14.0));
             ui.painter()
                 .rect_filled(badge, CornerRadius::same(3), alpha(ink, 40));
             ui.painter().text(
@@ -901,6 +909,8 @@ impl SpiritView {
                     .map(|v| v.sprite_catalog(&t.construct, &t.icon_field, install.as_deref()))
                     .unwrap_or_default();
             }
+            // The generic icons first: they suit any country.
+            list.sort_by_key(|n| (!n.starts_with("generic"), n.to_lowercase()));
             self.game_icons = Some(list);
         }
         if self.mod_icons.is_none() {
@@ -1119,9 +1129,13 @@ impl SpiritView {
         style::section(ui, icon::SLIDERS_HORIZONTAL, "Spirit", |ui| {
             if schema.is_none_or(|s| !matches!(s.for_kind, march_ir::construct::ForKind::None)) {
                 style::row(ui, "For country", |ui, _| {
-                    if let Some(v) =
-                        self.text_input(ui, "for-target", model.for_target(), "any, or e.g. BEL", 150.0)
-                        && let Some(op) = ops::set_for(model, &v)
+                    if let Some(v) = self.text_input(
+                        ui,
+                        "for-target",
+                        model.for_target(),
+                        "any, or e.g. BEL",
+                        150.0,
+                    ) && let Some(op) = ops::set_for(model, &v)
                     {
                         out.ops.push(op);
                     }
@@ -1146,7 +1160,12 @@ impl SpiritView {
 
         // Modifiers, as the Inspector's rows.
         style::section(ui, icon::CHART_LINE_UP, "Modifiers", |ui| {
-            host.effect_list(ui, &decl, &t.modifiers_block, &block_src(&t.modifiers_block));
+            host.effect_list(
+                ui,
+                &decl,
+                &t.modifiers_block,
+                &block_src(&t.modifiers_block),
+            );
         });
         if let Some(s) = schema {
             for name in &t.extra_blocks {
@@ -1170,8 +1189,7 @@ impl SpiritView {
                         ui.add_space(6.0);
                     }
                     let (title, help) = clause_text(clause);
-                    ui.label(RichText::new(title).strong())
-                        .on_hover_text(help);
+                    ui.label(RichText::new(title).strong()).on_hover_text(help);
                     let source = model.clauses.get(clause).cloned().unwrap_or_default();
                     host.condition_list(ui, &decl, clause, &source);
                 }
@@ -1377,21 +1395,23 @@ fn draw_icon(ui: &Ui, rect: Rect, tex: Option<&egui::TextureHandle>, value: &str
                 Stroke::new(1.0, Color32::from_rgb(120, 108, 80)),
                 StrokeKind::Inside,
             );
+            let glyph_y = if value.is_empty() { 6.0 } else { 0.0 };
             painter.text(
-                rect.center() - vec2(0.0, 6.0 * scale),
+                rect.center() - vec2(0.0, glyph_y * scale),
                 Align2::CENTER_CENTER,
                 icon::FLAG_BANNER,
                 FontId::proportional(22.0 * scale),
                 Color32::from_rgb(196, 178, 132),
             );
-            let name = if value.is_empty() { "no icon" } else { "missing" };
-            painter.text(
-                rect.center_bottom() - vec2(0.0, 10.0 * scale),
-                Align2::CENTER_CENTER,
-                name,
-                FontId::proportional(9.5 * scale),
-                Color32::from_rgb(170, 156, 120),
-            );
+            if value.is_empty() {
+                painter.text(
+                    rect.center_bottom() - vec2(0.0, 10.0 * scale),
+                    Align2::CENTER_CENTER,
+                    "no icon",
+                    FontId::proportional(9.5 * scale),
+                    Color32::from_rgb(170, 156, 120),
+                );
+            }
         }
     }
 }
@@ -1413,7 +1433,7 @@ fn banner(ui: &mut Ui, width: f32) {
 
 /// What the value colours mean.
 fn legend(ui: &mut Ui, t: &TooltipTemplate) {
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 5.0;
         for (c, text) in [
             (t.good, "good for the country"),
@@ -1421,8 +1441,7 @@ fn legend(ui: &mut Ui, t: &TooltipTemplate) {
             (t.neutral, "neutral"),
         ] {
             let (r, _) = ui.allocate_exact_size(vec2(9.0, 9.0), Sense::hover());
-            ui.painter()
-                .circle_filled(r.center(), 4.0, color(c));
+            ui.painter().circle_filled(r.center(), 4.0, color(c));
             ui.label(RichText::new(text).size(11.5).color(style::weak(ui)));
             ui.add_space(6.0);
         }
@@ -1465,8 +1484,14 @@ fn clause_text(name: &str) -> (String, &'static str) {
             "Kept in a civil war when".into(),
             "Whether the breakaway side of a civil war keeps it.",
         ),
-        "available" => ("Active while".into(), "Its modifiers apply only while this holds."),
-        "visible" => ("Shown while".into(), "Shown to the player only while this holds."),
+        "available" => (
+            "Active while".into(),
+            "Its modifiers apply only while this holds.",
+        ),
+        "visible" => (
+            "Shown while".into(),
+            "Shown to the player only while this holds.",
+        ),
         "cancelIf" => (
             "Removed when".into(),
             "The game removes the spirit when this becomes true.",

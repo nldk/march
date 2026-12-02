@@ -321,7 +321,10 @@ game_name = "stability_factor"
     )
     .unwrap();
     let get = |n: &str| data.modifier(n).unwrap();
-    assert_eq!(get("consumer_goods_factor").good_when, Some(GoodWhen::Lower));
+    assert_eq!(
+        get("consumer_goods_factor").good_when,
+        Some(GoodWhen::Lower)
+    );
     assert_eq!(get("communism_drift").good_when, Some(GoodWhen::Neutral));
     assert_eq!(get("stability_factor").good_when, None);
     assert_eq!(get("stability_factor").good_when(), GoodWhen::Higher);

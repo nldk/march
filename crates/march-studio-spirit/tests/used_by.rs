@@ -117,7 +117,8 @@ fn used_by_lists_focuses_decisions_and_events_with_what_they_do() {
     let root = tmp.path().to_owned();
     let source = move |p: &Path| fs::read_to_string(root.join(p)).ok();
     let list = used_by(&out, pack.data(), &spirit("WarEconomy"), &source);
-    let got: Vec<(&str, Vec<(String, String)>, UseKind, Option<&str>)> = list
+    type Row<'a> = (&'a str, Vec<(String, String)>, UseKind, Option<&'a str>);
+    let got: Vec<Row> = list
         .iter()
         .map(|u| {
             (

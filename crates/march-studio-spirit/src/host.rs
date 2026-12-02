@@ -6,8 +6,8 @@ use march_gamepack::GamePack;
 use march_sema::CheckOutput;
 use march_studio_inspector::model::catalog::Template;
 use march_studio_inspector::model::rows::Mode;
-use march_studio_inspector::ui::lists::{ListEnv, add_menu};
-use march_studio_inspector::{ConditionList, EffectList, StudioEnv};
+use march_studio_inspector::ui::lists::{ListEnv, add_menu, block_list};
+use march_studio_inspector::{ConditionList, StudioEnv};
 use march_studio_ui::{Selection, StudioCtx};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -105,7 +105,9 @@ impl SpiritHost for StudioCtx<'_> {
     }
 
     fn effect_list(&mut self, ui: &mut egui::Ui, decl: &DeclPath, block: &str, _source: &str) {
-        EffectList::ui(ui, self, decl, block);
+        // The block's kind from the schema: modifier blocks get the
+        // modifier rows and picker, effect blocks the effect rows.
+        block_list(ui, &mut StudioEnv::new(self), decl, block, None);
     }
 
     fn condition_list(&mut self, ui: &mut egui::Ui, decl: &DeclPath, clause: &str, _source: &str) {

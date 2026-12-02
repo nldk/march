@@ -97,10 +97,7 @@ fn editor_ops_apply_to_the_real_workspace() {
     ws.apply(ops::add_modifier(&m, &text, "modifiers", "stability = 1%").unwrap())
         .unwrap();
     let (_, m) = read(&ws, "WarEconomy");
-    assert_eq!(
-        modifiers(&m),
-        [("stability".to_owned(), "1%".to_owned())]
-    );
+    assert_eq!(modifiers(&m), [("stability".to_owned(), "1%".to_owned())]);
     // Undo walks back through every edit.
     while ws.undo(Path::new(FILE)) {}
     let (text, _) = read(&ws, "WarEconomy");

@@ -184,6 +184,11 @@ fn polish_screenshots() {
         h.state_mut().queue(Action::OpenDecl(event));
         shot(&mut h, &format!("05-event-tab-{t}"));
 
+        // Spirit editor (Inspector: spirit).
+        let spirit = decl("src/spirits.march", &[("spirit", "WarEconomy")]);
+        h.state_mut().queue(Action::OpenDecl(spirit));
+        shot(&mut h, &format!("05b-spirit-tab-{t}"));
+
         // Inspector for a spirit, a decision, a character and a role.
         h.state_mut().queue(Action::OpenDecl(tree.clone()));
         h.run_steps(2);

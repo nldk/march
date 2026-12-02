@@ -118,6 +118,24 @@ mod's event pictures. Next to it:
   effects and its conditions are edited below.
 - **Fired by** — every place that fires this event, with a link to it.
 
+## Editing a national spirit
+
+Double-click a spirit. The editor draws it like the game's tooltip: its
+icon, name and description, then one line per modifier, the value green
+when it helps the country and red when it hurts, as the game colours it
+(more consumer goods or a longer training time are red). Click the name,
+the description or a value to type over it; hover a modifier for ✕ to
+remove it; **+ Add modifier** opens the grouped, searchable modifier list.
+Click the icon to pick another: the game's idea icons, or your own PNGs in
+`icons/ideas/` (`icons/ideas/war.png` is the icon `war`). Next to it:
+
+- **Spirit** — the country it is for, hidden.
+- **Modifiers** — the same rows as in the Inspector.
+- **Conditions** — allowed, active while, shown while, removed when.
+- **Effects** — when added, when removed.
+- **Used by** — every focus, decision and event that adds, removes or
+  checks the spirit, with a link to it.
+
 ## Conditions and effects as rows
 
 Every condition and effect list (a reward, an option, `available`, `when`)

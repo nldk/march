@@ -113,6 +113,15 @@ fn spirit_editor_screens() {
         spirit: "ArmedNeutrality",
         click: None,
     });
+    // Tall: the whole side panel, down to "Used by".
+    shoot(Shot {
+        theme: ThemeKind::Slate,
+        with_art: true,
+        name: "spirit_editor_slate_tall",
+        size: egui::vec2(1440.0, 1500.0),
+        spirit: "WarEconomy",
+        click: None,
+    });
     shoot(Shot {
         theme: ThemeKind::Wartime,
         with_art: true,
