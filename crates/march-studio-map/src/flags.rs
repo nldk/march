@@ -1,7 +1,8 @@
-//! Country flags for the hover card and the legend: found through the
-//! game pack's map source (`MapSource::flag`, read from the install at
-//! runtime, never copied), decoded once per tag and kept as egui textures.
-//! A country without a flag image shows its colour swatch instead.
+//! Country flags for the hover card and the legend: the game pack's
+//! `Visuals::country_flag` names the picture (the same choice the rest of
+//! the Studio shows), read from the install at runtime and never copied,
+//! decoded once per tag and kept as egui textures. A country without a
+//! flag image shows its colour swatch instead.
 
 use march_gamepack::GamePack;
 use march_studio_ui::sprites::{DecodedImage, decode_image};
@@ -17,14 +18,13 @@ pub struct FlagSource {
 }
 
 impl FlagSource {
-    /// The image of `tag`'s flag: the first candidate the map source
-    /// names that decodes.
+    /// The image of `tag`'s flag, if the pack names one that decodes.
     pub fn image(&self, tag: &str) -> Option<DecodedImage> {
-        let source = self.pack.map_source()?;
-        source
-            .flag(&self.install, tag)
-            .iter()
-            .find_map(|p| decode_flag(p))
+        let rel = self
+            .pack
+            .visuals()?
+            .country_flag(tag, Some(&self.install))?;
+        decode_flag(&self.install.join(rel))
     }
 }
 

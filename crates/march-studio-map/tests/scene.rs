@@ -162,8 +162,18 @@ fn country_label_on_largest_blob() {
 }
 
 /// A sea map from `rows` where each letter but `S` is a land province of
-/// its own state; `owners` gives each letter's owner.
+/// its own state (a core of its owner); `owners` gives each letter's owner.
 fn painted(rows: &[&str], owners: &[(char, &str)]) -> Arc<Map> {
+    painted_with(rows, owners, |_| {})
+}
+
+/// [`painted`], with `edit` changing the input first (capitals, cores).
+/// Letter `n` of `owners` is province and state `n + 1`.
+fn painted_with(
+    rows: &[&str],
+    owners: &[(char, &str)],
+    edit: impl FnOnce(&mut MapInput),
+) -> Arc<Map> {
     use ProvinceKind::*;
     let mut provinces = vec![common::def('S', 100, Sea)];
     let mut states = Vec::new();
@@ -176,7 +186,7 @@ fn painted(rows: &[&str], owners: &[(char, &str)]) -> Arc<Map> {
             tags.push(tag);
         }
     }
-    Arc::new(Map::build(MapInput {
+    let mut input = MapInput {
         image: common::image(rows),
         provinces,
         states,
@@ -186,17 +196,82 @@ fn painted(rows: &[&str], owners: &[(char, &str)]) -> Arc<Map> {
             .collect(),
         wrap_x: false,
         ..MapInput::default()
-    }))
+    };
+    edit(&mut input);
+    Arc::new(Map::build(input))
+}
+
+/// Where `tag`'s full and its lighter (colony) labels are: the province
+/// under each anchor.
+fn label_spots(scene: &Scene, tag: &str) -> (Vec<u32>, Vec<u32>) {
+    let at = |s: &labels::LabelSpot| {
+        scene
+            .map
+            .province_at(s.anchor.x as u32, s.anchor.y as u32)
+            .unwrap()
+    };
+    let mut full = Vec::new();
+    let mut light = Vec::new();
+    for s in scene.labels.countries.iter().filter(|s| s.key == tag) {
+        if s.secondary {
+            light.push(at(s));
+        } else {
+            full.push(at(s));
+        }
+    }
+    full.sort();
+    light.sort();
+    (full, light)
+}
+
+/// A homeland (A, the capital) and a colony four times its size (B, no
+/// cores), split by sea.
+const EMPIRE: &[&str] = &[
+    "SSSSSSSSSSSSSSSSSS",
+    "SAAASSBBBBBBBBBBSS",
+    "SAAASSBBBBBBBBBBSS",
+    "SSSSSSBBBBBBBBBBSS",
+    "SSSSSSBBBBBBBBBBSS",
+    "SSSSSSSSSSSSSSSSSS",
+];
+
+#[test]
+fn country_label_sits_on_the_capital_landmass() {
+    let map = painted_with(EMPIRE, &[('A', "FRA"), ('B', "FRA")], |input| {
+        input.states[1].cores.clear();
+        input.countries[0].capital = Some(1);
+    });
+    let scene = Scene::new(map);
+    let (full, light) = label_spots(&scene, "FRA");
+    assert_eq!(full, vec![1], "the homeland, not the larger colony");
+    assert_eq!(light, vec![2], "the colony gets a lighter label");
 }
 
 #[test]
-fn one_label_per_country_unless_a_second_piece_is_large() {
-    // GER: a big piece (A) and an island a third its size (B); FRA: two
-    // equal pieces (C, D).
-    let map = painted(
+fn without_a_capital_the_core_landmass_is_home() {
+    let map = painted_with(EMPIRE, &[('A', "FRA"), ('B', "FRA")], |input| {
+        input.states[1].cores.clear();
+    });
+    let scene = Scene::new(map);
+    assert_eq!(label_spots(&scene, "FRA").0, vec![1]);
+    // Without cores either: the largest piece.
+    let map = painted_with(EMPIRE, &[('A', "FRA"), ('B', "FRA")], |input| {
+        input.states[0].cores.clear();
+        input.states[1].cores.clear();
+    });
+    let scene = Scene::new(map);
+    assert_eq!(label_spots(&scene, "FRA").0, vec![2]);
+}
+
+#[test]
+fn a_second_full_label_needs_cores_and_size() {
+    // GER: home (A, capital) and an island a third its size (B, cores):
+    // no label (smaller than the homeland). FRA: two equal pieces with
+    // cores (C, D): both full.
+    let map = painted_with(
         &[
             "SSSSSSSSSSSSSSSS",
-            "SAAAAASSSBBSSSSS",
+            "SAAAAASSSBBBBBSS",
             "SAAAAASSSSSSSSSS",
             "SAAAAASSSSSSSSSS",
             "SSSSSSSSSSSSSSSS",
@@ -205,24 +280,82 @@ fn one_label_per_country_unless_a_second_piece_is_large() {
             "SSSSSSSSSSSSSSSS",
         ],
         &[('A', "GER"), ('B', "GER"), ('C', "FRA"), ('D', "FRA")],
+        |input| input.countries[0].capital = Some(1),
     );
-    let scene = Scene::new(map.clone());
-    let spots = |tag: &str| -> Vec<u32> {
-        scene
-            .labels
-            .countries
-            .iter()
-            .filter(|s| s.key == tag)
-            .map(|s| {
-                map.province_at(s.anchor.x as u32, s.anchor.y as u32)
-                    .unwrap()
-            })
-            .collect()
+    let scene = Scene::new(map);
+    assert_eq!(label_spots(&scene, "GER"), (vec![1], vec![]));
+    assert_eq!(label_spots(&scene, "FRA"), (vec![3, 4], vec![]));
+}
+
+#[test]
+fn thin_country_gets_a_smaller_label() {
+    let labels = labels::Labels {
+        countries: vec![labels::LabelSpot {
+            kind: LabelKind::Country,
+            text: "NORWAY".into(),
+            anchor: pos2(50.0, 50.0),
+            extent: vec2(80.0, 12.0),
+            weight: 900,
+            key: "NOR".into(),
+            angle: 0.0,
+            length: 80.0,
+            thickness: 12.0,
+            bend: 0.0,
+            secondary: false,
+        }],
+        states: Vec::new(),
     };
-    assert_eq!(spots("GER"), vec![1], "only the largest piece");
-    let mut fra = spots("FRA");
-    fra.sort();
-    assert_eq!(fra, vec![3, 4], "both halves of an evenly split country");
+    let view = Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 300.0));
+    let mut cam = MapCamera::new(vec2(100.0, 100.0), false);
+    cam.zoom = 1.0;
+    cam.center = vec2(50.0, 50.0);
+    let placed = labels::place(&labels, &cam, view, &mut |t, _| {
+        vec2(t.len() as f32 * 0.7, 1.2)
+    });
+    // 80 points long asks for size ~14, but the land is 12 points thick:
+    // the label shrinks to fit instead of disappearing.
+    assert_eq!(placed.len(), 1, "{placed:?}");
+    assert!(placed[0].size * 1.2 <= 12.0 * 1.25, "{}", placed[0].size);
+}
+
+#[test]
+fn crowded_label_shrinks_before_it_is_dropped() {
+    let spot = |text: &str, key: &str, y: f32, length: f32, thickness: f32| labels::LabelSpot {
+        kind: LabelKind::Country,
+        text: text.into(),
+        anchor: pos2(50.0, y),
+        extent: vec2(length, thickness),
+        weight: (length * thickness) as u32,
+        key: key.into(),
+        angle: 0.0,
+        length,
+        thickness,
+        bend: 0.0,
+        secondary: false,
+    };
+    let labels = labels::Labels {
+        countries: vec![
+            spot("AAAA", "AAA", 50.0, 80.0, 30.0),
+            spot("NORWAY", "NOR", 70.0, 100.0, 40.0),
+        ],
+        states: Vec::new(),
+    };
+    let view = Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 300.0));
+    let mut cam = MapCamera::new(vec2(100.0, 100.0), false);
+    cam.zoom = 1.0;
+    cam.center = vec2(50.0, 50.0);
+    let placed = labels::place(&labels, &cam, view, &mut |t, _| {
+        vec2(t.len() as f32 * 0.7, 1.2)
+    });
+    assert_eq!(placed.len(), 2, "{placed:?}");
+    let nor = &placed[1];
+    // Its natural size (~17) would overlap AAAA; a smaller one does not.
+    assert!(
+        nor.size < 15.0 && nor.size >= labels::MIN_COUNTRY_SIZE,
+        "{}",
+        nor.size
+    );
+    assert!(!placed[0].shape.overlaps(&nor.shape));
 }
 
 #[test]

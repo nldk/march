@@ -36,6 +36,9 @@ pub struct LabelSpot {
     /// across the text at `t` map pixels along it (positive bends down
     /// on screen when level).
     pub bend: f32,
+    /// A country's other land that is not its homeland (a colony): drawn
+    /// smaller and lighter, after every full label, where there is room.
+    pub secondary: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -44,11 +47,16 @@ pub struct Labels {
     pub states: Vec<LabelSpot>,
 }
 
-/// Smallest country label, points.
-pub const MIN_COUNTRY_SIZE: f32 = 9.5;
+/// Smallest country label, points (thin countries such as Norway get
+/// down to this before their name is left out).
+pub const MIN_COUNTRY_SIZE: f32 = 8.0;
 pub const MAX_COUNTRY_SIZE: f32 = 40.0;
 pub const MIN_STATE_SIZE: f32 = 9.0;
 pub const MAX_STATE_SIZE: f32 = 15.0;
+
+/// A label that does not fit among its neighbours is tried again this
+/// much smaller, down to the kind's smallest size.
+pub const SHRINK_STEP: f32 = 0.8;
 
 /// Opacity of country names at a zoom (they give way to state names).
 pub fn country_alpha(zoom: f32) -> f32 {
@@ -117,6 +125,7 @@ impl Labels {
                 length: extent(map, bbox, pixels).x,
                 thickness: extent(map, bbox, pixels).y,
                 bend: 0.0,
+                secondary: false,
             });
         }
         states.sort_by_key(|s| std::cmp::Reverse(s.weight));
@@ -139,10 +148,12 @@ impl Labels {
                     length: blob.length,
                     thickness: blob.thickness,
                     bend: blob.bend,
+                    secondary: blob.secondary,
                 });
             }
         }
-        countries.sort_by_key(|c| std::cmp::Reverse(c.weight));
+        // Full labels first (biggest first), then the lighter ones.
+        countries.sort_by_key(|c| (c.secondary, std::cmp::Reverse(c.weight)));
         Labels { countries, states }
     }
 
@@ -164,18 +175,26 @@ struct Blob {
     length: f32,
     thickness: f32,
     bend: f32,
+    secondary: bool,
 }
 
-/// Another piece of a country's land gets its own label only when it is at
-/// least this share of the largest piece (France's mainland next to French
-/// Africa does not; two halves of a split country do).
+/// Another piece of a country's land gets a full label only when it holds
+/// core states and is at least this share of the homeland (two halves of a
+/// split country do; French Africa does not).
 pub const SECOND_LABEL_SHARE: f32 = 0.5;
+/// Other land at least this share of the homeland (a big colony) gets a
+/// smaller, lighter label where there is room.
+pub const COLONY_LABEL_SHARE: f32 = 1.0;
+/// Lighter labels are at most this share of a full label's size limits
+/// and drawn this much fainter.
+pub const SECONDARY_SCALE: f32 = 0.5;
+pub const SECONDARY_ALPHA: f32 = 0.55;
 /// Country labels tilt at most this much (radians) from level.
 pub const MAX_ANGLE: f32 = 0.6;
 
 /// The connected pieces of `tag`'s land (provinces touching in the raster
-/// or by a crossing) that get a label, largest first, each with a label
-/// point inside it.
+/// or by a crossing) that get a label, the homeland first, each with a
+/// label point inside it.
 fn country_blobs(map: &Map, moments: &[[f64; 3]], tag: &str) -> Option<Vec<Blob>> {
     let provinces: Vec<ProvinceId> = map
         .country_states(tag)
@@ -218,12 +237,43 @@ fn country_blobs(map: &Map, moments: &[[f64; 3]], tag: &str) -> Option<Vec<Blob>
             .map(|p| p.pixels)
             .sum()
     };
-    groups.sort_by_key(|g| std::cmp::Reverse(size(g)));
-    let largest = size(&groups[0]) as f32;
+    // Core states of `tag` in a piece.
+    let cores = |g: &Vec<ProvinceId>| -> usize {
+        let mut states: Vec<StateId> = g.iter().filter_map(|&p| map.state_of(p)).collect();
+        states.sort_unstable();
+        states.dedup();
+        states
+            .iter()
+            .filter_map(|&s| map.state(s))
+            .filter(|s| s.cores.iter().any(|c| c == tag))
+            .count()
+    };
+    // The homeland: the piece with the capital, else the one with the most
+    // core states, else the largest.
+    let capital = map
+        .country(tag)
+        .and_then(|c| c.capital)
+        .and_then(|s| map.state(s))
+        .and_then(|s| s.provinces.iter().find(|p| component.contains_key(p)))
+        .map(|p| component[p]);
+    let home = capital.unwrap_or_else(|| {
+        (0..groups.len())
+            .max_by_key(|&i| (cores(&groups[i]), size(&groups[i])))
+            .expect("a piece")
+    });
+    let home_size = size(&groups[home]) as f32;
     let mut out = Vec::new();
-    for g in &groups {
-        if out.is_empty() || size(g) as f32 >= largest * SECOND_LABEL_SHARE {
-            out.extend(blob(map, moments, g));
+    out.extend(blob(map, moments, &groups[home], false));
+    for (i, g) in groups.iter().enumerate() {
+        if i == home {
+            continue;
+        }
+        let share = size(g) as f32 / home_size.max(1.0);
+        if cores(g) > 0 && share >= SECOND_LABEL_SHARE {
+            // Another part of the homeland (a split country).
+            out.extend(blob(map, moments, g, false));
+        } else if share >= COLONY_LABEL_SHARE {
+            out.extend(blob(map, moments, g, true));
         }
     }
     Some(out)
@@ -264,7 +314,7 @@ fn moments(map: &Map) -> Vec<[f64; 3]> {
     m
 }
 
-fn blob(map: &Map, moments: &[[f64; 3]], best: &[ProvinceId]) -> Option<Blob> {
+fn blob(map: &Map, moments: &[[f64; 3]], best: &[ProvinceId], secondary: bool) -> Option<Blob> {
     let provs: Vec<&march_map::Province> = best.iter().filter_map(|&p| map.province(p)).collect();
     let mut bbox = None;
     for p in &provs {
@@ -380,6 +430,7 @@ fn blob(map: &Map, moments: &[[f64; 3]], best: &[ProvinceId]) -> Option<Blob> {
         length,
         thickness,
         bend,
+        secondary,
     })
 }
 
@@ -489,50 +540,72 @@ pub fn place(
             0.8,
         ),
     ];
-    for (spots, alpha, min, max, fill) in passes {
-        if alpha <= 0.02 {
+    for (spots, pass_alpha, min, pass_max, fill) in passes {
+        if pass_alpha <= 0.02 {
             continue;
         }
         for spot in spots.iter() {
+            let (alpha, max) = if spot.secondary {
+                (
+                    pass_alpha * SECONDARY_ALPHA,
+                    (pass_max * SECONDARY_SCALE).max(min),
+                )
+            } else {
+                (pass_alpha, pass_max)
+            };
             let on_screen = vec2(spot.length, spot.thickness) * zoom;
             if on_screen.x < 12.0 || on_screen.y < min * 0.9 {
                 continue;
             }
             let unit = measure(&spot.text, spot.kind);
-            if unit.x <= 0.0 {
+            if unit.x <= 0.0 || unit.y <= 0.0 {
                 continue;
             }
-            let size = (on_screen.x * fill / unit.x).clamp(min, max);
+            // As big as the land's length allows, but no taller than the
+            // land is thick: thin countries get smaller text.
+            let along = on_screen.x * fill / unit.x;
+            let across = on_screen.y * 1.1 / unit.y;
+            let size = along.min(across).min(max).max(min);
             let text_size = unit * size;
-            if text_size.x > on_screen.x * 1.15 || text_size.y > on_screen.y * 1.2 {
+            if text_size.x > on_screen.x * 1.15 || text_size.y > on_screen.y * 1.25 {
                 continue;
             }
             for &dx in &copies {
                 let centre = cam.to_screen(view, spot.anchor + vec2(dx, 0.0));
                 let bend = spot.bend / zoom;
-                let shape = LabelBox::around(centre, text_size, spot.angle, bend);
-                let rect = shape.bounds();
-                if !view.intersects(rect) {
-                    continue;
-                }
-                let padded = shape.expand(vec2(4.0, 1.0));
-                if out
-                    .iter()
-                    .any(|p| p.rect.intersects(padded.bounds()) && p.shape.overlaps(&padded))
+                if !view.intersects(LabelBox::around(centre, text_size, spot.angle, bend).bounds())
                 {
                     continue;
                 }
-                out.push(Placed {
-                    kind: spot.kind,
-                    text: spot.text.clone(),
-                    size,
-                    rect,
-                    alpha,
-                    center: centre,
-                    angle: spot.angle,
-                    bend,
-                    shape,
-                });
+                // Crowded (a thin country next to a big one): smaller sizes,
+                // down to the smallest, before leaving the name out.
+                let mut try_size = size;
+                loop {
+                    let text_size = unit * try_size;
+                    let shape = LabelBox::around(centre, text_size, spot.angle, bend);
+                    let padded = shape.expand(vec2(4.0, 1.0));
+                    let free = !out
+                        .iter()
+                        .any(|p| p.rect.intersects(padded.bounds()) && p.shape.overlaps(&padded));
+                    if free {
+                        out.push(Placed {
+                            kind: spot.kind,
+                            text: spot.text.clone(),
+                            size: try_size,
+                            rect: shape.bounds(),
+                            alpha,
+                            center: centre,
+                            angle: spot.angle,
+                            bend,
+                            shape,
+                        });
+                        break;
+                    }
+                    if try_size <= min {
+                        break;
+                    }
+                    try_size = (try_size * SHRINK_STEP).max(min);
+                }
             }
         }
     }
