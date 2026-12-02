@@ -132,6 +132,12 @@ fn target_markdown(
             crate::hover::describe(&word, pack)
         }
         Target::GameObject { kind, id } => {
+            // A named state (`Brabant`): its owner and category too.
+            if kind != "Country"
+                && let Some(md) = game.and_then(|g| crate::hover::object_markdown(g, kind, id))
+            {
+                return Some(md);
+            }
             let name = game
                 .and_then(|g| g.objects.get(kind))
                 .and_then(|objs| objs.iter().find(|o| &o.id == id))

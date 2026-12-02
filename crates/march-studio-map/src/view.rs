@@ -3,6 +3,7 @@
 
 use crate::camera::MapCamera;
 use crate::card::{HoverCard, hover_card};
+use crate::flags::{FlagSource, Flags};
 use crate::gpu::{
     self, FLAG_HAS_RIVERS, FLAG_HIGHLIGHT_ON, FLAG_LOOK, FLAG_WRAPS, MapPaint, Uniforms,
 };
@@ -10,7 +11,7 @@ use crate::labels::{self, LabelKind, Placed};
 use crate::load::{Loaded, Loading, MapSpec, Unavailable};
 use crate::look::LookImages;
 use crate::modes::{self, Legend, MapMode, MarkerKind, Overlay};
-use crate::pick::pick;
+use crate::pick::pick_drawn;
 use crate::scene::{MapSelection, Scene, TABLE_WIDTH, Tables};
 use crate::style::{MapStyle, vec4};
 use egui::text::{LayoutJob, TextFormat};
@@ -84,6 +85,14 @@ pub struct MapView {
     fit_pending: bool,
     /// The user closed the badge: the Studio's request is cleared.
     dismissed: bool,
+    /// Country flags for the hover card and the legend.
+    flags: Flags,
+}
+
+impl Drop for MapView {
+    fn drop(&mut self) {
+        gpu::release_view(self.id);
+    }
 }
 
 impl Default for MapView {
@@ -130,6 +139,7 @@ impl MapView {
             highlight_seen: None,
             fit_pending: false,
             dismissed: false,
+            flags: Flags::default(),
         }
     }
 
@@ -157,6 +167,7 @@ impl MapView {
 
     /// Starts loading from `spec` on a background thread.
     pub fn load(&mut self, spec: MapSpec, ctx: &egui::Context) {
+        self.flags = Flags::new(Some(spec.flags()));
         let ctx = ctx.clone();
         self.status = Status::Loading(Loading::start(spec, move || ctx.request_repaint()));
     }
@@ -190,6 +201,12 @@ impl MapView {
         }
         self.sync_highlight(cx.highlight);
         self.show(ui);
+    }
+
+    /// Where country flags come from (set by [`MapView::load`]; views made
+    /// from a loaded map show colour swatches until this is set).
+    pub fn set_flag_source(&mut self, source: FlagSource) {
+        self.flags = Flags::new(Some(source));
     }
 
     pub fn map(&self) -> Option<&Arc<Map>> {
@@ -251,6 +268,12 @@ impl MapView {
         if let Some(p) = first {
             self.select_province(p);
         }
+    }
+
+    /// Sets the selection as is (e.g. a province without its state, so
+    /// only the province is highlighted).
+    pub fn set_selection(&mut self, selection: Option<MapSelection>) {
+        self.selection = selection;
     }
 
     pub fn clear_selection(&mut self) {
@@ -468,7 +491,10 @@ impl MapView {
         }
     }
 
-    fn poll(&mut self) {
+    /// Takes the loading result when it is there (also called by
+    /// [`MapView::show`]; hosts call it to get the map while the view is
+    /// not shown).
+    pub fn poll(&mut self) {
         let Status::Loading(loading) = &self.status else {
             return;
         };
@@ -625,10 +651,11 @@ impl MapView {
 
         // ---- hover and click ----------------------------------------------
         let scene = self.scene.as_ref().expect("ready");
+        let ppp = ui.ctx().pixels_per_point();
         self.hovered = pointer
             .filter(|_| !resp.dragged())
             .and_then(|p| self.camera.to_map(rect, p))
-            .and_then(|w| pick(&scene.map, [w.x, w.y], self.camera.zoom));
+            .and_then(|w| pick_drawn(&scene.map, [w.x, w.y], self.camera.zoom, ppp));
         if resp.clicked() {
             if self.pick_mode {
                 self.clicked = self.hovered;
@@ -807,6 +834,7 @@ impl MapView {
                 let h = vec4(style.highlight);
                 [look.map_or(0.37, |l| l.sea_level), h[0], h[1], h[2]]
             },
+            smoothing: [crate::smooth::SMOOTH_ZOOM, 0.0, 0.0, 0.0],
         }
     }
 
@@ -956,6 +984,10 @@ impl MapView {
         };
         let placed: Vec<Placed> = labels::place(&scene.labels, &self.camera, rect, &mut measure);
         for l in placed {
+            if l.angle.abs() > 1e-3 || l.bend.abs() > 1e-7 {
+                Self::draw_turned_label(painter, theme, style, &l);
+                continue;
+            }
             let alpha = l.alpha;
             let halo =
                 painter.layout_job(Self::label_job(theme, style, &l.text, l.kind, l.size, true));
@@ -990,6 +1022,70 @@ impl MapView {
                 LabelKind::State => style.label_state,
             };
             painter.galley_with_override_text_color(at, main, color.gamma_multiply(alpha));
+        }
+    }
+
+    /// A turned and bent label, glyph by glyph along its midline (the
+    /// spacing of the text laid out level).
+    fn draw_turned_label(painter: &egui::Painter, theme: &Theme, style: &MapStyle, l: &Placed) {
+        let full = painter.layout_job(Self::label_job(
+            theme, style, &l.text, l.kind, l.size, false,
+        ));
+        let Some(row) = full.rows.first() else {
+            return;
+        };
+        let w = full.size().x;
+        let (c, s) = (l.angle.cos(), l.angle.sin());
+        let (u, n) = (vec2(c, s), vec2(-s, c));
+        // Keep the text centred on its spot: the midline's mean offset.
+        let mean = l.bend * (w * 0.5) * (w * 0.5) / 3.0;
+        let color = match l.kind {
+            LabelKind::Country => style.label_country,
+            LabelKind::State => style.label_state,
+        }
+        .gamma_multiply(l.alpha);
+        let halo_color = style.label_halo.gamma_multiply(l.alpha);
+        let r = if l.kind == LabelKind::Country {
+            1.4
+        } else {
+            1.0
+        };
+        let offsets = [
+            (-r, 0.0),
+            (r, 0.0),
+            (0.0, -r),
+            (0.0, r),
+            (-r * 0.7, -r * 0.7),
+            (r * 0.7, -r * 0.7),
+            (-r * 0.7, r * 0.7),
+            (r * 0.7, r * 0.7),
+        ];
+        let mut glyphs = Vec::new();
+        for g in &row.glyphs {
+            if g.chr.is_whitespace() {
+                continue;
+            }
+            let t = row.pos.x + g.pos.x + g.advance_width * 0.5 - w * 0.5;
+            let at = l.center + u * t + n * (l.bend * t * t - mean);
+            let angle = l.angle + (2.0 * l.bend * t).atan();
+            let mut job = Self::label_job(theme, style, &g.chr.to_string(), l.kind, l.size, false);
+            for section in &mut job.sections {
+                section.format.extra_letter_spacing = 0.0;
+            }
+            glyphs.push((at, angle, painter.layout_job(job)));
+        }
+        let shape = |at: Pos2, angle: f32, galley: &Arc<egui::Galley>, color: Color32| {
+            egui::epaint::TextShape::new(at - galley.rect.center().to_vec2(), galley.clone(), color)
+                .with_override_text_color(color)
+                .with_angle_and_anchor(angle, Align2::CENTER_CENTER)
+        };
+        for (at, angle, galley) in &glyphs {
+            for (dx, dy) in offsets {
+                painter.add(shape(*at + vec2(dx, dy), *angle, galley, halo_color));
+            }
+        }
+        for (at, angle, galley) in &glyphs {
+            painter.add(shape(*at, *angle, galley, color));
         }
     }
 
@@ -1177,6 +1273,23 @@ impl MapView {
         if rect.height() < 160.0 || rect.width() < 320.0 {
             return;
         }
+        // Countries in the political legend show their flags.
+        let flags: Vec<Option<egui::TextureHandle>> = legend
+            .entries
+            .iter()
+            .map(|e| {
+                if self.mode != MapMode::Political {
+                    return None;
+                }
+                let tag = scene
+                    .map
+                    .countries()
+                    .find(|c| c.name == e.label)
+                    .map(|c| c.tag.clone())?;
+                self.flags.get(ui.ctx(), &tag)
+            })
+            .collect();
+        let any_flag = flags.iter().any(Option::is_some);
         egui::Area::new(ui.scope_id().with(("march_map_legend", self.id)))
             // Above the dialog when the view is inside one (map picker).
             .order(if ui.layer_id().order == egui::Order::Background {
@@ -1199,17 +1312,22 @@ impl MapView {
                                 .color(p.text_faint)
                                 .extra_letter_spacing(theme.metrics.caps_spacing),
                         );
-                        for e in &legend.entries {
+                        for (e, flag) in legend.entries.iter().zip(&flags) {
                             ui.horizontal(|ui| {
-                                let (r, _) =
-                                    ui.allocate_exact_size(vec2(12.0, 12.0), Sense::hover());
-                                ui.painter().rect(
-                                    r.shrink(0.5),
-                                    CornerRadius::same(2),
-                                    e.color,
-                                    Stroke::new(1.0, Color32::from_black_alpha(120)),
-                                    StrokeKind::Inside,
-                                );
+                                if any_flag {
+                                    // Flags and swatches line up.
+                                    flag_swatch(ui, vec2(18.0, 12.0), flag.as_ref(), e.color);
+                                } else {
+                                    let (r, _) =
+                                        ui.allocate_exact_size(vec2(12.0, 12.0), Sense::hover());
+                                    ui.painter().rect(
+                                        r.shrink(0.5),
+                                        CornerRadius::same(2),
+                                        e.color,
+                                        Stroke::new(1.0, Color32::from_black_alpha(120)),
+                                        StrokeKind::Inside,
+                                    );
+                                }
                                 ui.label(RichText::new(&e.label).color(p.text).size(12.0));
                                 if let Some(v) = &e.value {
                                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -1252,7 +1370,7 @@ impl MapView {
     }
 
     fn hover_card_ui(
-        &self,
+        &mut self,
         ui: &mut Ui,
         rect: Rect,
         pointer: Pos2,
@@ -1260,6 +1378,14 @@ impl MapView {
         theme: &Theme,
         style: &MapStyle,
     ) {
+        // The hovered province's owner's flag.
+        let owner = self.scene.as_ref().and_then(|scene| {
+            let map = &scene.map;
+            let state = map.state(map.state_of(self.hovered?)?)?;
+            state.owner.clone()
+        });
+        let flag = owner.and_then(|tag| self.flags.get(ui.ctx(), &tag));
+        let flag = flag.as_ref();
         let p = &theme.palette;
         let width = 260.0;
         let mut pos = pointer + vec2(18.0, 18.0);
@@ -1287,15 +1413,12 @@ impl MapView {
                         );
                         if let Some((owner, color)) = &card.owner {
                             ui.horizontal(|ui| {
-                                let (r, _) =
-                                    ui.allocate_exact_size(vec2(16.0, 11.0), Sense::hover());
-                                ui.painter().rect(
-                                    r,
-                                    CornerRadius::same(1),
-                                    *color,
-                                    Stroke::new(1.0, Color32::from_black_alpha(140)),
-                                    StrokeKind::Inside,
-                                );
+                                let size = if flag.is_some() {
+                                    vec2(24.0, 15.0)
+                                } else {
+                                    vec2(16.0, 11.0)
+                                };
+                                flag_swatch(ui, size, flag, *color);
                                 ui.label(
                                     RichText::new(owner)
                                         .font(theme.strong_font(12.5))
@@ -1352,6 +1475,30 @@ impl MapView {
             });
         });
     }
+}
+
+/// A country's flag (or, without one, its colour) in a thin dark frame.
+fn flag_swatch(ui: &mut Ui, size: Vec2, flag: Option<&egui::TextureHandle>, color: Color32) {
+    let (r, _) = ui.allocate_exact_size(size, Sense::hover());
+    match flag {
+        Some(tex) => {
+            ui.painter().image(
+                tex.id(),
+                r,
+                Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                Color32::WHITE,
+            );
+        }
+        None => {
+            ui.painter().rect_filled(r, CornerRadius::same(1), color);
+        }
+    }
+    ui.painter().rect_stroke(
+        r,
+        CornerRadius::same(1),
+        Stroke::new(1.0, Color32::from_black_alpha(140)),
+        StrokeKind::Inside,
+    );
 }
 
 /// A dimmed fill: grey, darker, covering most of what is under it.

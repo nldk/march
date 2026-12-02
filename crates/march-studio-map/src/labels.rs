@@ -1,6 +1,7 @@
-//! Map labels: country names when zoomed out (on each country's largest
-//! connected piece of land), state names when zoomed in. Spots are found
-//! once per map; [`place`] picks what fits on screen each frame.
+//! Map labels: country names when zoomed out (once per country, on its
+//! largest connected piece of land, along that piece's main axis and gently
+//! curved with it, like the game), state names when zoomed in. Spots are
+//! found once per map; [`place`] picks what fits on screen each frame.
 
 use crate::camera::MapCamera;
 use egui::{Pos2, Rect, Vec2, pos2, vec2};
@@ -26,6 +27,18 @@ pub struct LabelSpot {
     pub weight: u32,
     /// Country tag or state id.
     pub key: String,
+    /// Direction of the text (radians, clockwise on screen; 0 = level).
+    pub angle: f32,
+    /// Length and thickness of the area along `angle`, map pixels.
+    pub length: f32,
+    pub thickness: f32,
+    /// Curvature of the text's midline: offset `bend × t²` (map pixels)
+    /// across the text at `t` map pixels along it (positive bends down
+    /// on screen when level).
+    pub bend: f32,
+    /// A country's other land that is not its homeland (a colony): drawn
+    /// smaller and lighter, after every full label, where there is room.
+    pub secondary: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -34,11 +47,16 @@ pub struct Labels {
     pub states: Vec<LabelSpot>,
 }
 
-/// Smallest country label, points.
-pub const MIN_COUNTRY_SIZE: f32 = 9.5;
+/// Smallest country label, points (thin countries such as Norway get
+/// down to this before their name is left out).
+pub const MIN_COUNTRY_SIZE: f32 = 8.0;
 pub const MAX_COUNTRY_SIZE: f32 = 40.0;
 pub const MIN_STATE_SIZE: f32 = 9.0;
 pub const MAX_STATE_SIZE: f32 = 15.0;
+
+/// A label that does not fit among its neighbours is tried again this
+/// much smaller, down to the kind's smallest size.
+pub const SHRINK_STEP: f32 = 0.8;
 
 /// Opacity of country names at a zoom (they give way to state names).
 pub fn country_alpha(zoom: f32) -> f32 {
@@ -103,13 +121,19 @@ impl Labels {
                 extent: extent(map, bbox, pixels),
                 weight: pixels,
                 key: s.id.to_string(),
+                angle: 0.0,
+                length: extent(map, bbox, pixels).x,
+                thickness: extent(map, bbox, pixels).y,
+                bend: 0.0,
+                secondary: false,
             });
         }
         states.sort_by_key(|s| std::cmp::Reverse(s.weight));
 
+        let moments = moments(map);
         let mut countries = Vec::new();
         for c in map.countries() {
-            let Some(blobs) = country_blobs(map, &c.tag) else {
+            let Some(blobs) = country_blobs(map, &moments, &c.tag) else {
                 continue;
             };
             for blob in blobs {
@@ -120,10 +144,16 @@ impl Labels {
                     extent: blob.extent,
                     weight: blob.pixels,
                     key: c.tag.clone(),
+                    angle: blob.angle,
+                    length: blob.length,
+                    thickness: blob.thickness,
+                    bend: blob.bend,
+                    secondary: blob.secondary,
                 });
             }
         }
-        countries.sort_by_key(|c| std::cmp::Reverse(c.weight));
+        // Full labels first (biggest first), then the lighter ones.
+        countries.sort_by_key(|c| (c.secondary, std::cmp::Reverse(c.weight)));
         Labels { countries, states }
     }
 
@@ -141,12 +171,31 @@ struct Blob {
     anchor: Pos2,
     extent: Vec2,
     pixels: u32,
+    angle: f32,
+    length: f32,
+    thickness: f32,
+    bend: f32,
+    secondary: bool,
 }
 
+/// Another piece of a country's land gets a full label only when it holds
+/// core states and is at least this share of the homeland (two halves of a
+/// split country do; French Africa does not).
+pub const SECOND_LABEL_SHARE: f32 = 0.5;
+/// Other land at least this share of the homeland (a big colony) gets a
+/// smaller, lighter label where there is room.
+pub const COLONY_LABEL_SHARE: f32 = 1.0;
+/// Lighter labels are at most this share of a full label's size limits
+/// and drawn this much fainter.
+pub const SECONDARY_SCALE: f32 = 0.5;
+pub const SECONDARY_ALPHA: f32 = 0.55;
+/// Country labels tilt at most this much (radians) from level.
+pub const MAX_ANGLE: f32 = 0.6;
+
 /// The connected pieces of `tag`'s land (provinces touching in the raster
-/// or by a crossing) that get a label, home piece first, each with a label
-/// point inside it.
-fn country_blobs(map: &Map, tag: &str) -> Option<Vec<Blob>> {
+/// or by a crossing) that get a label, the homeland first, each with a
+/// label point inside it.
+fn country_blobs(map: &Map, moments: &[[f64; 3]], tag: &str) -> Option<Vec<Blob>> {
     let provinces: Vec<ProvinceId> = map
         .country_states(tag)
         .into_iter()
@@ -188,66 +237,200 @@ fn country_blobs(map: &Map, tag: &str) -> Option<Vec<Blob>> {
             .map(|p| p.pixels)
             .sum()
     };
-    // The home blob is the most populous one (mainland France, not
-    // Algeria); other pieces at least 60 % of its size get a label too.
-    let manpower = |g: &Vec<ProvinceId>| -> i64 {
+    // Core states of `tag` in a piece.
+    let cores = |g: &Vec<ProvinceId>| -> usize {
         let mut states: Vec<StateId> = g.iter().filter_map(|&p| map.state_of(p)).collect();
         states.sort_unstable();
         states.dedup();
         states
             .iter()
             .filter_map(|&s| map.state(s))
-            .map(|s| s.manpower)
-            .sum()
+            .filter(|s| s.cores.iter().any(|c| c == tag))
+            .count()
     };
-    let home = groups.iter().max_by_key(|g| (manpower(g), size(g)))?;
-    let home_size = size(home);
-    let mut out = vec![blob(map, home)?];
-    for g in &groups {
-        if !std::ptr::eq(g, home) && size(g) as f32 >= home_size as f32 * 0.6 {
-            out.extend(blob(map, g));
+    // The homeland: the piece with the capital, else the one with the most
+    // core states, else the largest.
+    let capital = map
+        .country(tag)
+        .and_then(|c| c.capital)
+        .and_then(|s| map.state(s))
+        .and_then(|s| s.provinces.iter().find(|p| component.contains_key(p)))
+        .map(|p| component[p]);
+    let home = capital.unwrap_or_else(|| {
+        (0..groups.len())
+            .max_by_key(|&i| (cores(&groups[i]), size(&groups[i])))
+            .expect("a piece")
+    });
+    let home_size = size(&groups[home]) as f32;
+    let mut out = Vec::new();
+    out.extend(blob(map, moments, &groups[home], false));
+    for (i, g) in groups.iter().enumerate() {
+        if i == home {
+            continue;
+        }
+        let share = size(g) as f32 / home_size.max(1.0);
+        if cores(g) > 0 && share >= SECOND_LABEL_SHARE {
+            // Another part of the homeland (a split country).
+            out.extend(blob(map, moments, g, false));
+        } else if share >= COLONY_LABEL_SHARE {
+            out.extend(blob(map, moments, g, true));
         }
     }
     Some(out)
 }
 
-fn blob(map: &Map, best: &[ProvinceId]) -> Option<Blob> {
+/// `x - reference` on a map that may wrap, in `[-width/2, width/2)`.
+fn unwrap_dx(map: &Map, x: f32, reference: f32) -> f32 {
+    let w = map.width() as f32;
+    let d = x - reference;
+    if map.wraps_x() {
+        d - (d / w + 0.5).floor() * w
+    } else {
+        d
+    }
+}
+
+/// Each province's pixel scatter about its centre: Σdx², Σdy², Σdx·dy
+/// (indexed by id), so a piece's main axis comes from its actual shape.
+fn moments(map: &Map) -> Vec<[f64; 3]> {
+    let r = map.raster();
+    let max = r.ids.iter().copied().max().unwrap_or(0) as usize;
+    let mut m = vec![[0f64; 3]; max + 1];
+    let centres: Vec<[f32; 2]> = (0..=max as u32)
+        .map(|id| map.province(id).map_or([0.0; 2], |p| p.centroid))
+        .collect();
+    for (y, row) in r.ids.chunks(r.width as usize).enumerate() {
+        let fy = y as f32 + 0.5;
+        for (x, &id) in row.iter().enumerate() {
+            let c = centres[id as usize];
+            let dx = (x as f32 + 0.5 - c[0]) as f64;
+            let dy = (fy - c[1]) as f64;
+            let e = &mut m[id as usize];
+            e[0] += dx * dx;
+            e[1] += dy * dy;
+            e[2] += dx * dy;
+        }
+    }
+    m
+}
+
+fn blob(map: &Map, moments: &[[f64; 3]], best: &[ProvinceId], secondary: bool) -> Option<Blob> {
+    let provs: Vec<&march_map::Province> = best.iter().filter_map(|&p| map.province(p)).collect();
     let mut bbox = None;
-    let (mut n, mut sx, mut sy) = (0f64, 0f64, 0f64);
-    for p in best.iter().filter_map(|&p| map.province(p)) {
+    for p in &provs {
         bbox = Some(union_box(bbox, p.bbox));
-        let w = p.pixels as f64;
-        n += w;
-        sx += p.centroid[0] as f64 * w;
-        sy += p.centroid[1] as f64 * w;
+    }
+    let bbox = bbox?;
+    // Centre: on a wrapping map the circular mean of x, so a piece across
+    // the seam has its centre in it.
+    let w = map.width() as f64;
+    let (mut n, mut sx, mut sin, mut cos, mut sy) = (0f64, 0f64, 0f64, 0f64, 0f64);
+    for p in &provs {
+        let k = p.pixels as f64;
+        let a = p.centroid[0] as f64 / w * std::f64::consts::TAU;
+        n += k;
+        sx += p.centroid[0] as f64 * k;
+        sin += a.sin() * k;
+        cos += a.cos() * k;
+        sy += p.centroid[1] as f64 * k;
     }
     let pixels = n as u32;
-    let bbox = bbox?;
-    let ext = extent(map, bbox, pixels);
-    let centroid = pos2((sx / n) as f32, (sy / n) as f32);
-    let inside = ext.x < map.width() as f32 / 2.0
-        && map
-            .province_at(centroid.x as u32, centroid.y as u32)
-            .is_some_and(|p| best.contains(&p));
-    let anchor = if inside {
-        centroid
+    let cx = if map.wraps_x() {
+        (sin.atan2(cos) / std::f64::consts::TAU * w).rem_euclid(w) as f32
     } else {
-        // The centroid of a crescent lies outside: use the province whose
+        (sx / n) as f32
+    };
+    let cy = (sy / n) as f32;
+    // Covariance of the land's pixels, for the main axis.
+    let (mut cxx, mut cyy, mut cxy) = (0f64, 0f64, 0f64);
+    for (&id, p) in best.iter().zip(&provs) {
+        let k = p.pixels as f64;
+        let dx = unwrap_dx(map, p.centroid[0], cx) as f64;
+        let dy = (p.centroid[1] - cy) as f64;
+        let own = moments.get(id as usize).copied().unwrap_or_default();
+        cxx += k * dx * dx + own[0];
+        cyy += k * dy * dy + own[1];
+        cxy += k * dx * dy + own[2];
+    }
+    cxx /= n;
+    cyy /= n;
+    cxy /= n;
+    let tr = cxx + cyy;
+    let det = cxx * cyy - cxy * cxy;
+    let disc = (tr * tr / 4.0 - det).max(0.0).sqrt();
+    let (l1, l2) = (tr / 2.0 + disc, (tr / 2.0 - disc).max(0.0));
+    let mut angle = (0.5 * (2.0 * cxy).atan2(cxx - cyy)) as f32;
+    // Text never runs upside down or steeper than MAX_ANGLE; nearly round
+    // pieces stay level.
+    if angle > std::f32::consts::FRAC_PI_2 {
+        angle -= std::f32::consts::PI;
+    } else if angle < -std::f32::consts::FRAC_PI_2 {
+        angle += std::f32::consts::PI;
+    }
+    let elongation = if l1 > 0.0 { 1.0 - l2 / l1 } else { 0.0 } as f32;
+    angle *= ((elongation - 0.2) / 0.3).clamp(0.0, 1.0);
+    angle = angle.clamp(-MAX_ANGLE, MAX_ANGLE);
+    let (c, s) = (angle.cos(), angle.sin());
+    let (cd, sd) = (c as f64, s as f64);
+    let along = cd * cd * cxx + 2.0 * cd * sd * cxy + sd * sd * cyy;
+    let across = sd * sd * cxx - 2.0 * cd * sd * cxy + cd * cd * cyy;
+    let length = (12.0 * along).sqrt() as f32;
+    let thickness = (12.0 * across).sqrt() as f32;
+    // Bend: least squares of `across = bend × along² + d` over the land.
+    let (mut s4, mut s2, mut s0, mut sv2, mut sv0) = (0f64, 0f64, 0f64, 0f64, 0f64);
+    for p in &provs {
+        let k = p.pixels as f64;
+        let dx = unwrap_dx(map, p.centroid[0], cx);
+        let dy = p.centroid[1] - cy;
+        let t = (dx * c + dy * s) as f64;
+        let v = (-dx * s + dy * c) as f64;
+        s4 += k * t.powi(4);
+        s2 += k * t * t;
+        s0 += k;
+        sv2 += k * v * t * t;
+        sv0 += k * v;
+    }
+    let den = s4 * s0 - s2 * s2;
+    let mut bend = if den.abs() > 1e-9 {
+        ((sv2 * s0 - sv0 * s2) / den) as f32
+    } else {
+        0.0
+    };
+    // Gentle: the ends of the text at most 12 % of its half length off
+    // the middle's tangent.
+    let half = length * 0.5;
+    bend = if half > 1.0 {
+        let max = 0.12 / half;
+        bend.clamp(-max, max)
+    } else {
+        0.0
+    };
+    let ext = extent(map, bbox, pixels);
+    let inside = map
+        .province_at(cx as u32, cy as u32)
+        .is_some_and(|p| best.contains(&p));
+    let anchor = if inside {
+        pos2(cx, cy)
+    } else {
+        // The centre of a crescent lies outside: use the province whose
         // centre is closest to it.
-        let p = best
-            .iter()
-            .filter_map(|&p| map.province(p))
-            .min_by(|a, b| {
-                let da = (pos2(a.centroid[0], a.centroid[1]) - centroid).length_sq();
-                let db = (pos2(b.centroid[0], b.centroid[1]) - centroid).length_sq();
-                da.total_cmp(&db)
-            })?;
+        let d = |q: &march_map::Province| {
+            let dx = unwrap_dx(map, q.centroid[0], cx);
+            let dy = q.centroid[1] - cy;
+            dx * dx + dy * dy
+        };
+        let p = provs.iter().min_by(|a, b| d(a).total_cmp(&d(b)))?;
         pos2(p.label[0] as f32 + 0.5, p.label[1] as f32 + 0.5)
     };
     Some(Blob {
         anchor,
         extent: ext,
         pixels,
+        angle,
+        length,
+        thickness,
+        bend,
+        secondary,
     })
 }
 
@@ -258,9 +441,75 @@ pub struct Placed {
     pub text: String,
     /// Font size, points.
     pub size: f32,
-    /// Screen rectangle of the text.
+    /// Screen rectangle around the text (turned and bent).
     pub rect: Rect,
     pub alpha: f32,
+    /// Centre of the text on screen.
+    pub center: Pos2,
+    /// Direction of the text, radians clockwise.
+    pub angle: f32,
+    /// Midline offset `bend × t²` (points) at `t` points along the text.
+    pub bend: f32,
+    /// The turned box the text covers (for overlap tests).
+    pub shape: LabelBox,
+}
+
+/// A box turned by `angle` (radians, clockwise) about its centre.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LabelBox {
+    pub center: Pos2,
+    /// Half its size along and across `angle`.
+    pub half: Vec2,
+    pub angle: f32,
+}
+
+impl LabelBox {
+    /// The box around text of `size` centred at `center`, turned by
+    /// `angle` and bent by `bend` (see [`Placed`]).
+    pub fn around(center: Pos2, size: Vec2, angle: f32, bend: f32) -> LabelBox {
+        let half_w = size.x * 0.5;
+        LabelBox {
+            center,
+            half: vec2(half_w, size.y * 0.5 + (bend * half_w * half_w).abs()),
+            angle,
+        }
+    }
+
+    fn axes(&self) -> [Vec2; 2] {
+        let (c, s) = (self.angle.cos(), self.angle.sin());
+        [vec2(c, s), vec2(-s, c)]
+    }
+
+    /// The screen rectangle around the box.
+    pub fn bounds(&self) -> Rect {
+        let (c, s) = (self.angle.cos().abs(), self.angle.sin().abs());
+        let h = self.half;
+        Rect::from_center_size(
+            self.center,
+            vec2(c * h.x + s * h.y, s * h.x + c * h.y) * 2.0,
+        )
+    }
+
+    /// The box grown by `margin` along and across itself.
+    pub fn expand(self, margin: Vec2) -> LabelBox {
+        LabelBox {
+            half: self.half + margin,
+            ..self
+        }
+    }
+
+    /// Whether two turned boxes overlap (separating axes).
+    pub fn overlaps(&self, other: &LabelBox) -> bool {
+        let d = other.center - self.center;
+        let radius = |b: &LabelBox, axis: Vec2| {
+            let [u, v] = b.axes();
+            b.half.x * u.dot(axis).abs() + b.half.y * v.dot(axis).abs()
+        };
+        self.axes()
+            .into_iter()
+            .chain(other.axes())
+            .all(|axis| d.dot(axis).abs() <= radius(self, axis) + radius(other, axis))
+    }
 }
 
 /// The labels that fit in `view`: sized to their area, faded by zoom,
@@ -281,7 +530,7 @@ pub fn place(
             country_alpha(zoom),
             MIN_COUNTRY_SIZE,
             MAX_COUNTRY_SIZE,
-            0.62,
+            0.72,
         ),
         (
             &labels.states,
@@ -291,41 +540,72 @@ pub fn place(
             0.8,
         ),
     ];
-    for (spots, alpha, min, max, fill) in passes {
-        if alpha <= 0.02 {
+    for (spots, pass_alpha, min, pass_max, fill) in passes {
+        if pass_alpha <= 0.02 {
             continue;
         }
         for spot in spots.iter() {
-            let on_screen = spot.extent * zoom;
+            let (alpha, max) = if spot.secondary {
+                (
+                    pass_alpha * SECONDARY_ALPHA,
+                    (pass_max * SECONDARY_SCALE).max(min),
+                )
+            } else {
+                (pass_alpha, pass_max)
+            };
+            let on_screen = vec2(spot.length, spot.thickness) * zoom;
             if on_screen.x < 12.0 || on_screen.y < min * 0.9 {
                 continue;
             }
             let unit = measure(&spot.text, spot.kind);
-            if unit.x <= 0.0 {
+            if unit.x <= 0.0 || unit.y <= 0.0 {
                 continue;
             }
-            let size = (on_screen.x * fill / unit.x).clamp(min, max);
+            // As big as the land's length allows, but no taller than the
+            // land is thick: thin countries get smaller text.
+            let along = on_screen.x * fill / unit.x;
+            let across = on_screen.y * 1.1 / unit.y;
+            let size = along.min(across).min(max).max(min);
             let text_size = unit * size;
-            if text_size.x > on_screen.x * 1.15 || text_size.y > on_screen.y * 1.2 {
+            if text_size.x > on_screen.x * 1.15 || text_size.y > on_screen.y * 1.25 {
                 continue;
             }
             for &dx in &copies {
                 let centre = cam.to_screen(view, spot.anchor + vec2(dx, 0.0));
-                let rect = Rect::from_center_size(centre, text_size);
-                if !view.intersects(rect) {
+                let bend = spot.bend / zoom;
+                if !view.intersects(LabelBox::around(centre, text_size, spot.angle, bend).bounds())
+                {
                     continue;
                 }
-                let padded = rect.expand2(vec2(4.0, 1.0));
-                if out.iter().any(|p| p.rect.intersects(padded)) {
-                    continue;
+                // Crowded (a thin country next to a big one): smaller sizes,
+                // down to the smallest, before leaving the name out.
+                let mut try_size = size;
+                loop {
+                    let text_size = unit * try_size;
+                    let shape = LabelBox::around(centre, text_size, spot.angle, bend);
+                    let padded = shape.expand(vec2(4.0, 1.0));
+                    let free = !out
+                        .iter()
+                        .any(|p| p.rect.intersects(padded.bounds()) && p.shape.overlaps(&padded));
+                    if free {
+                        out.push(Placed {
+                            kind: spot.kind,
+                            text: spot.text.clone(),
+                            size: try_size,
+                            rect: shape.bounds(),
+                            alpha,
+                            center: centre,
+                            angle: spot.angle,
+                            bend,
+                            shape,
+                        });
+                        break;
+                    }
+                    if try_size <= min {
+                        break;
+                    }
+                    try_size = (try_size * SHRINK_STEP).max(min);
                 }
-                out.push(Placed {
-                    kind: spot.kind,
-                    text: spot.text.clone(),
-                    size,
-                    rect,
-                    alpha,
-                });
             }
         }
     }

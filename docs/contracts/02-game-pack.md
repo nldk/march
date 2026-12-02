@@ -770,10 +770,10 @@ fired as one; `state_event` takes `triggerFor: EventRecipient` →
 national spirits use most, with units (`industrial_capacity_factory` and
 other non-`_factor` percentages included), labels and groups (Politics,
 Industry, Research, Manpower, Army); an ignored test checks their names
-against the generated rule. Enums (`bonuses.toml`): `ResearchCategory`, `EquipmentType` backed by
-game data (§5); modifiers `attackBonusAgainst`, `defenseBonusAgainst`
-(percent) and `generateWargoalTensionAgainst` for targeted modifiers.
-Enums (`decisions.toml`): `DecisionTarget`, `StateTarget`,
+against the generated rule. Enums (`bonuses.toml`): `ResearchCategory`,
+`EquipmentType` backed by game data (§5); modifiers `attackBonusAgainst`,
+`defenseBonusAgainst` (percent) and `generateWargoalTensionAgainst` for
+targeted modifiers. Enums (`decisions.toml`): `DecisionTarget`, `StateTarget`,
 `TargetArray`, `DecisionMapMode`, and `GameDecisionCategory` backed by
 game data (§5). Enums (`characters.toml`): `AdvisorSlot`
 (`politicalAdvisor` … `highCommand` → the `character_slot`s of

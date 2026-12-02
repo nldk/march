@@ -12,6 +12,10 @@ pub enum Action {
     Select(Selection),
     /// Open (or focus) an editor tab.
     Open(SceneTab),
+    /// Open (or focus) the Map tab.
+    OpenMap,
+    /// Select a state, province or country and show it on the Map tab.
+    ShowOnMap(Selection),
     /// Open the declaration in its editor (focus tree, event, or code).
     OpenDecl(DeclPath),
     /// Open a file's code tab with the cursor at a byte offset.

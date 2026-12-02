@@ -23,6 +23,7 @@ pub struct Viewer<'a> {
     pub picker: &'a mut march_studio_ui::Picker,
     pub highlight: &'a mut march_studio_ui::MapHighlight,
     pub views: &'a mut Views,
+    pub map: &'a mut crate::panels::map::MapPanel,
     pub hierarchy: &'a mut HierarchyState,
     pub console: &'a mut Console,
     pub project_panel: &'a mut ProjectPanel,
@@ -72,6 +73,7 @@ impl egui_dock::TabViewer for Viewer<'_> {
             Tab::Project => (icons::PACKAGE, "Project".to_owned(), None),
             Tab::Console => (icons::TERMINAL_WINDOW, "Console".to_owned(), None),
             Tab::Start => (icons::HOUSE, "Start".to_owned(), None),
+            Tab::Map => (icons::MAP_TRIFOLD, "Map".to_owned(), None),
             Tab::Scene(s) => {
                 let icon = match s.kind {
                     SceneKind::FocusTree => icons::TREE_STRUCTURE,
@@ -119,6 +121,11 @@ impl egui_dock::TabViewer for Viewer<'_> {
                     self.ws,
                     self.selection,
                     self.info,
+                    hierarchy::MapLists {
+                        shown: self.ws.pack().map_source().is_some(),
+                        map: self.map.map(),
+                        loading: self.map.view().is_loading(),
+                    },
                     self.actions,
                 ),
                 Tab::Inspector => self.views.inspector_ui(ui, &mut view_cx!(self)),
@@ -127,6 +134,10 @@ impl egui_dock::TabViewer for Viewer<'_> {
                     crate::panels::console::ui(ui, self.console, self.job_running, self.actions)
                 }
                 Tab::Start => scene::start_ui(ui, self.ws, self.name, self.info, self.actions),
+                Tab::Map => {
+                    let mut cx = view_cx!(self);
+                    self.map.ui(ui, &mut cx.studio_ctx());
+                }
                 Tab::Scene(s) => match (s.kind, s.decl()) {
                     (SceneKind::Code, _) | (_, None) => self.code.ui(
                         ui,

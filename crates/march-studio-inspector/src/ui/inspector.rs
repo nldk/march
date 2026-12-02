@@ -69,6 +69,10 @@ fn empty_state(ui: &mut Ui, glyph: &str, title: &str, hint: &str) {
 }
 
 pub fn show(state: &mut InspectorState, ui: &mut Ui, env: &mut dyn InspectorEnv) {
+    let selected = env.selected();
+    if super::world::show(ui, env, &selected) {
+        return;
+    }
     let Some(decl) = env.selection() else {
         empty_state(
             ui,

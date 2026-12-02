@@ -27,6 +27,8 @@ struct Uniforms {
     shading: vec4<f32>,
     // sea level in the height map, highlight colour (rgb)
     extra: vec4<f32>,
+    // smoothing zoom (physical px per map px; 0 = never), unused x3
+    smoothing: vec4<f32>,
 };
 
 const FLAG_WRAPS: u32 = 1u;
@@ -125,6 +127,109 @@ fn border_kind(a: vec4<u32>, b: vec4<u32>) -> i32 {
     return 0;
 }
 
+// ---- smooth shapes (CPU mirror: smooth.rs) --------------------------------
+
+// Mitchell-Netravali (B = C = 1/3) at distance x and its derivative.
+fn mitchell(x: f32) -> vec2<f32> {
+    let a = abs(x);
+    let s = sign(x);
+    if (a < 1.0) {
+        let k = (7.0 * a * a * a - 12.0 * a * a + 16.0 / 3.0) / 6.0;
+        let d = (21.0 * a * a - 24.0 * a) / 6.0;
+        return vec2<f32>(k, d * s);
+    }
+    if (a < 2.0) {
+        let k = (-7.0 / 3.0 * a * a * a + 12.0 * a * a - 20.0 * a + 32.0 / 3.0) / 6.0;
+        let d = (-7.0 * a * a + 24.0 * a - 20.0) / 6.0;
+        return vec2<f32>(k, d * s);
+    }
+    return vec2<f32>(0.0, 0.0);
+}
+
+// (W_win - W_j) / |grad| back to a distance (smooth.rs DISTANCE_TABLE).
+fn true_distance(r: f32) -> f32 {
+    let rs = array<f32, 10>(0.0, 0.128, 0.243, 0.389, 0.605, 0.994, 1.596, 2.821, 6.526, 30.0);
+    let ds = array<f32, 10>(0.0, 0.125, 0.225, 0.325, 0.425, 0.525, 0.625, 0.725, 0.825, 0.95);
+    if (r <= 0.0) {
+        return 0.0;
+    }
+    for (var k = 1; k < 10; k = k + 1) {
+        if (r < rs[k]) {
+            return ds[k - 1] + (ds[k] - ds[k - 1]) * (r - rs[k - 1]) / (rs[k] - rs[k - 1]);
+        }
+    }
+    return 1.0;
+}
+
+struct Smooth {
+    // The province drawn here.
+    id: u32,
+    // Distance (map px) to its border with each other nearby province.
+    count: i32,
+    others: array<u32, 16>,
+    dist: array<f32, 16>,
+};
+
+// Each nearby province's filtered indicator over the 4x4 texels around m;
+// the largest wins, and (W_win - W_j) / |grad(W_win - W_j)| estimates the
+// distance to the border with province j.
+fn smooth_sample(m: vec2<f32>) -> Smooth {
+    let p = m - vec2<f32>(0.5, 0.5);
+    let base = floor(p);
+    let f = p - base;
+    var wx: array<vec2<f32>, 4>;
+    var wy: array<vec2<f32>, 4>;
+    for (var k = 0; k < 4; k = k + 1) {
+        wx[k] = mitchell(f.x - f32(k - 1));
+        wy[k] = mitchell(f.y - f32(k - 1));
+    }
+    var ids: array<u32, 16>;
+    var w: array<vec3<f32>, 16>;
+    var n = 0;
+    for (var j = 0; j < 4; j = j + 1) {
+        for (var i = 0; i < 4; i = i + 1) {
+            let q = base + vec2<f32>(f32(i - 1) + 0.5, f32(j - 1) + 0.5);
+            let id = province(q);
+            let v = vec3<f32>(wx[i].x * wy[j].x, wx[i].y * wy[j].x, wx[i].x * wy[j].y);
+            var found = false;
+            for (var t = 0; t < n; t = t + 1) {
+                if (ids[t] == id) {
+                    w[t] = w[t] + v;
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                ids[n] = id;
+                w[n] = v;
+                n = n + 1;
+            }
+        }
+    }
+    var best = 0;
+    for (var t = 1; t < n; t = t + 1) {
+        if (w[t].x > w[best].x) {
+            best = t;
+        }
+    }
+    var out: Smooth;
+    out.id = ids[best];
+    out.count = 0;
+    for (var t = 0; t < n; t = t + 1) {
+        if (t == best) {
+            continue;
+        }
+        let d = w[best] - w[t];
+        let g = length(d.yz);
+        if (g > 1e-5) {
+            out.others[out.count] = ids[t];
+            out.dist[out.count] = true_distance(d.x / g);
+            out.count = out.count + 1;
+        }
+    }
+    return out;
+}
+
 fn map_uv(m: vec2<f32>) -> vec2<f32> {
     var x = m.x;
     if (wraps()) {
@@ -151,6 +256,29 @@ fn shade(m: vec2<f32>) -> f32 {
     return mix(1.0, 0.55 + 0.75 * lit, u.shading.x);
 }
 
+// The river mask filtered with a cubic B-spline (four bilinear taps).
+fn river_bspline(uv: vec2<f32>) -> f32 {
+    let size = vec2<f32>(textureDimensions(rivers));
+    let st = uv * size - vec2<f32>(0.5, 0.5);
+    let i = floor(st);
+    let f = st - i;
+    let f2 = f * f;
+    let f3 = f2 * f;
+    let w0 = (1.0 - 3.0 * f + 3.0 * f2 - f3) / 6.0;
+    let w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0;
+    let w2 = (1.0 + 3.0 * f + 3.0 * f2 - 3.0 * f3) / 6.0;
+    let w3 = f3 / 6.0;
+    let g0 = w0 + w1;
+    let g1 = w2 + w3;
+    let h0 = (i - vec2<f32>(0.5, 0.5) + w1 / g0) / size;
+    let h1 = (i + vec2<f32>(1.5, 1.5) + w3 / g1) / size;
+    let a = textureSampleLevel(rivers, smp, vec2<f32>(h0.x, h0.y), 0.0).r;
+    let b = textureSampleLevel(rivers, smp, vec2<f32>(h1.x, h0.y), 0.0).r;
+    let c = textureSampleLevel(rivers, smp, vec2<f32>(h0.x, h1.y), 0.0).r;
+    let d = textureSampleLevel(rivers, smp, vec2<f32>(h1.x, h1.y), 0.0).r;
+    return g0.y * (g0.x * a + g1.x * b) + g1.y * (g0.x * c + g1.x * d);
+}
+
 // The fill of one map point (no borders).
 fn fill(m: vec2<f32>, id: u32, inf: vec4<u32>) -> vec3<f32> {
     let c = textureLoad(colors, table_pos(id), 0);
@@ -172,8 +300,15 @@ fn fill(m: vec2<f32>, id: u32, inf: vec4<u32>) -> vec3<f32> {
         var land = mix(terrain, c.rgb, c.a * u.look.x);
         land = land * s;
         if ((u.params.z & FLAG_HAS_RIVERS) != 0u && u.shading.y > 0.0) {
-            let r = textureSampleLevel(rivers, smp, uv, 0.0).r;
-            let a = smoothstep(0.42, 0.62, r) * u.shading.y;
+            var a = 0.0;
+            if (u.smoothing.x > 0.0 && u.center_zoom.z >= u.smoothing.x) {
+                // Zoomed in: a cubic B-spline of the mask, so rivers are
+                // smooth lines instead of chains of pixels.
+                a = smoothstep(0.26, 0.42, river_bspline(uv)) * u.shading.y;
+            } else {
+                let r = textureSampleLevel(rivers, smp, uv, 0.0).r;
+                a = smoothstep(0.42, 0.62, r) * u.shading.y;
+            }
             let river = vec3<f32>(0.20, 0.36, 0.52);
             land = mix(land, river, 0.8 * a);
         }
@@ -198,7 +333,14 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     if (m.y < 0.0 || m.y >= u.view_map.w || (!wraps() && (m.x < 0.0 || m.x >= u.view_map.z))) {
         return vec4<f32>(u.bg.rgb, 1.0);
     }
-    let id = province(m);
+    // Zoomed in, shapes are smoothed (no staircase borders).
+    let smooth_on = u.smoothing.x > 0.0 && zoom >= u.smoothing.x;
+    var id = province(m);
+    var sm: Smooth;
+    if (smooth_on) {
+        sm = smooth_sample(m);
+        id = sm.id;
+    }
     let inf = info(id);
 
     // Fill: supersampled when a screen pixel covers several map pixels.
@@ -248,7 +390,22 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         vec2<f32>(0.7071, -0.7071), vec2<f32>(-0.7071, -0.7071));
     let radii = array<f32, 5>(0.5, 1.0, 1.6, 2.3, 3.2);
     let ppp = u.look.w;
-    for (var r = 0; r < 5; r = r + 1) {
+    if (smooth_on) {
+        for (var t = 0; t < sm.count; t = t + 1) {
+            let qi = sm.others[t];
+            let qinf = info(qi);
+            let rad = max(sm.dist[t], 0.0) * zoom;
+            let k = border_kind(inf, qinf);
+            dist[k] = min(dist[k], rad);
+            if (((qinf.w & INFO_SELECTED) != 0u) != selected) {
+                sel_dist = min(sel_dist, rad);
+            }
+            if (hl_on && ((qinf.w & INFO_HIGHLIGHT) != 0u) != highlit) {
+                hl_dist = min(hl_dist, rad);
+            }
+        }
+    }
+    for (var r = 0; r < 5 && !smooth_on; r = r + 1) {
         let rad = radii[r] * ppp;
         for (var d = 0; d < 8; d = d + 1) {
             let q = m + dirs[d] * rad / zoom;

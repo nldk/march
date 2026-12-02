@@ -31,12 +31,15 @@ fn loaded() -> &'static Loaded {
 
 fn view() -> MapView {
     let l = loaded();
-    MapView::with_loaded(Loaded {
+    let mut v = MapView::with_loaded(Loaded {
         map: l.map.clone(),
         look: l.look.clone(),
         status: l.status,
         took: l.took,
-    })
+    });
+    let pack = Arc::new(march_hoi4::Hoi4Pack::bundled().unwrap());
+    v.set_flag_source(MapSpec::from_pack(pack).unwrap().flags());
+    v
 }
 
 fn harness(theme: ThemeKind, view: MapView) -> Harness<'static, MapView> {
@@ -177,8 +180,92 @@ fn frame_time() {
     }
     let gpu = start.elapsed() / 10;
     println!("frame: CPU {cpu:?}, CPU + GPU + readback {gpu:?}");
+    // Zoomed in, where shapes are smoothed (a different shader path).
+    let center = state_center(h.state(), 6);
+    place(&mut h, Shot { center, zoom: 14.0 });
+    let start = Instant::now();
+    for _ in 0..10 {
+        h.state_mut().camera_mut().pan_by(vec2(20.0, 0.0));
+        h.step();
+        h.render().unwrap();
+    }
+    let close = start.elapsed() / 10;
+    println!("zoomed in (smoothed): CPU + GPU + readback {close:?}");
     assert!(
         cpu.as_secs_f64() < 1.0 / 60.0,
         "CPU side of a frame {cpu:?}"
     );
+}
+
+/// Track F review shots: high-zoom borders, country labels and the hover
+/// card's flag, named `f_<what>_<theme>_<MARCH_SHOT_TAG or "after">.png`.
+#[test]
+#[ignore = "needs a GPU adapter and the installed game; writes target/studio-screens"]
+fn polish_screens() {
+    let suffix = std::env::var("MARCH_SHOT_TAG").unwrap_or_else(|_| "after".into());
+    for (theme, tag) in [(ThemeKind::Wartime, "wartime"), (ThemeKind::Slate, "slate")] {
+        // Borders close up: the Scheldt estuary and the Dutch coast.
+        for (zoom, game_look) in [(6.0, false), (14.0, false), (14.0, true)] {
+            let mut h = harness(theme, view());
+            h.state_mut().game_look = game_look;
+            let center = state_center(h.state(), 6) + vec2(-6.0, -22.0);
+            place(&mut h, Shot { center, zoom });
+            let look = if game_look { "_game" } else { "" };
+            shoot(
+                &mut h,
+                &format!("f_borders_z{zoom}{look}_{tag}_{suffix}.png"),
+            );
+        }
+        // Country labels over Europe, North Africa and the Middle East.
+        let mut h = harness(theme, view());
+        let center = state_center(h.state(), 6) + vec2(250.0, 320.0);
+        place(&mut h, Shot { center, zoom: 0.55 });
+        shoot(&mut h, &format!("f_labels_{tag}_{suffix}.png"));
+        let mut h = harness(theme, view());
+        h.run_steps(2);
+        shoot(&mut h, &format!("f_labels_world_{tag}_{suffix}.png"));
+        // The hover card (owner's flag) over Germany.
+        let mut h = harness(theme, view());
+        let shot = europe(h.state());
+        place(&mut h, shot);
+        let berlin = h.state().map().unwrap().state(64).unwrap().provinces[0];
+        if let Some(p) = h.state().province_on_screen(berlin) {
+            h.hover_at(p);
+        }
+        shoot(&mut h, &format!("f_card_{tag}_{suffix}.png"));
+    }
+}
+
+#[test]
+#[ignore = "needs a GPU adapter and the installed game"]
+fn dropped_views_free_gpu_resources() {
+    let rs = egui_kittest::wgpu::create_render_state(
+        egui_kittest::wgpu::default_wgpu_setup(),
+        egui_wgpu::RendererOptions::PREDICTABLE,
+    );
+    march_studio_map::init(&rs);
+    let mut h = Harness::builder()
+        .with_size(vec2(640.0, 400.0))
+        .with_context_setup(|ctx| {
+            march_studio_ui::install_fonts(ctx);
+            Theme::get(ThemeKind::Slate).apply(ctx);
+        })
+        .renderer(egui_kittest::wgpu::WgpuTestRenderer::from_render_state(
+            rs.clone(),
+        ))
+        .build_ui_state(|ui, v: &mut MapView| v.show(ui), view());
+    h.run_steps(2);
+    h.render().unwrap();
+    assert_eq!(march_studio_map::gpu::resident(&rs), (1, 1, 1));
+    // Replacing the view (a closed tab, a reopened picker) frees the old
+    // one's textures; the map stays uploaded for the new one.
+    for _ in 0..3 {
+        *h.state_mut() = view();
+        h.run_steps(2);
+        h.render().unwrap();
+        assert_eq!(march_studio_map::gpu::resident(&rs), (1, 1, 1));
+    }
+    // No view left: nothing stays on the GPU.
+    *h.state_mut() = MapView::new();
+    assert_eq!(march_studio_map::gpu::resident(&rs), (0, 0, 0));
 }
