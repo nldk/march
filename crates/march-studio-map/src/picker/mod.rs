@@ -28,7 +28,7 @@ use egui::{
     vec2,
 };
 use march_edit::EditOp;
-use march_map::{Map, ProvinceId};
+use march_map::{Layered, Map, ProvinceId, StateOverride};
 use march_studio_ui::widgets::{self, DropdownItem, SearchDropdown, Tone};
 use march_studio_ui::{OnPick, PickKind, PickRequest, Picked, PickedItem, Theme, icons, pick};
 use std::collections::{HashMap, HashSet};
@@ -76,12 +76,14 @@ pub struct MapPicker {
     view: Option<MapView>,
     /// Without a map: what the project mentions plus typed values.
     fallback: Catalog,
-    /// From the map (built once per map).
-    map_catalog: Option<(usize, Catalog)>,
+    /// From the map (built once per map and setups).
+    map_catalog: Option<((usize, usize), Catalog)>,
+    /// The mod's setups over the game's states (`set_state_override`).
+    over: Option<Arc<StateOverride>>,
     /// Status line: what happened last (a rejected pick, …).
     message: Option<(String, Tone)>,
     /// Filters the dimming was computed for.
-    dim_key: Option<(usize, Option<String>)>,
+    dim_key: Option<((usize, usize), Option<String>)>,
     focus_search: bool,
     framed: bool,
     /// Owner colours by tag (for result swatches).
@@ -127,6 +129,7 @@ impl MapPicker {
             view: None,
             fallback: Catalog::default(),
             map_catalog: None,
+            over: None,
             message: None,
             dim_key: None,
             focus_search: true,
@@ -236,6 +239,20 @@ impl MapPicker {
         }
     }
 
+    /// The states as the mod starts them (its setups over the game's map,
+    /// as the Map tab shows them). `None`: the map as loaded.
+    pub fn set_state_override(&mut self, over: Option<Arc<StateOverride>>) {
+        self.over = over;
+    }
+
+    fn layered<'a>(&'a self, map: &'a Map) -> Layered<'a> {
+        Layered::new(map, self.over.as_deref())
+    }
+
+    fn over_key(&self) -> usize {
+        self.over.as_ref().map_or(0, |o| Arc::as_ptr(o) as usize)
+    }
+
     fn catalog(&self) -> &Catalog {
         self.map_catalog.as_ref().map_or(&self.fallback, |(_, c)| c)
     }
@@ -243,17 +260,27 @@ impl MapPicker {
     /// `None`: allowed; `Some(reason)`: the field's constraint refuses it.
     fn refusal(&self, map: Option<&Map>, item: &PickedItem) -> Option<String> {
         let src = self.constraint_src.as_deref()?;
-        let ok = match &self.matching {
-            Some(Ok(set)) => set.contains(item),
-            Some(Err(_)) => return None,
-            None => {
-                let map = map?;
-                self.eval.as_ref().and_then(|e| e(map, item)).or_else(|| {
-                    match &self.constraint {
-                        Some(Ok(c)) => Some(c.eval(map, item)),
-                        _ => None,
-                    }
-                })?
+        // The checker answers from the game's data: with the mod's setups,
+        // the picker's own evaluation (which sees them) decides when it can.
+        let with_setups = match (&self.over, &self.constraint, map) {
+            (Some(_), Some(Ok(c)), Some(map)) => Some(c.eval(self.layered(map), item)),
+            _ => None,
+        };
+        let ok = if let Some(ok) = with_setups {
+            ok
+        } else {
+            match &self.matching {
+                Some(Ok(set)) => set.contains(item),
+                Some(Err(_)) => return None,
+                None => {
+                    let map = map?;
+                    self.eval.as_ref().and_then(|e| e(map, item)).or_else(|| {
+                        match &self.constraint {
+                            Some(Ok(c)) => Some(c.eval(self.layered(map), item)),
+                            _ => None,
+                        }
+                    })?
+                }
             }
         };
         if ok {
@@ -302,7 +329,8 @@ impl MapPicker {
                 .province(province)
                 .map(|_| PickedItem::Province(province)),
             Base::State => map.state_of(province).map(PickedItem::State),
-            Base::Country => map
+            Base::Country => self
+                .layered(map)
                 .owner_of(province)
                 .map(|t| PickedItem::Country(t.to_owned())),
         };
@@ -384,9 +412,9 @@ impl MapPicker {
     }
 
     fn sync_map(&mut self, map: &Arc<Map>) {
-        let key = Arc::as_ptr(map) as usize;
+        let key = (Arc::as_ptr(map) as usize, self.over_key());
         if self.map_catalog.as_ref().is_none_or(|(k, _)| *k != key) {
-            self.map_catalog = Some((key, Catalog::from_map(map)));
+            self.map_catalog = Some((key, Catalog::from_map(self.layered(map))));
             self.colors = map
                 .countries()
                 .map(|c| {
@@ -405,6 +433,11 @@ impl MapPicker {
         if fresh {
             self.view = Some(MapView::with_map(map.clone()));
             self.framed = false;
+        }
+        let view = self.view.as_mut().expect("view");
+        let shown = view.state_override().map_or(0, |o| Arc::as_ptr(o) as usize);
+        if shown != key.1 {
+            view.set_state_override(self.over.clone());
         }
         let marked: Vec<ProvinceId> = self
             .chosen
@@ -437,7 +470,7 @@ impl MapPicker {
                 continue;
             }
             let id = p.id();
-            let owner = map.owner_of(id);
+            let owner = self.layered(map).owner_of(id);
             let mut dim = self.only.as_deref().is_some_and(|t| owner != Some(t));
             if !dim && enforce {
                 dim = match self.base {

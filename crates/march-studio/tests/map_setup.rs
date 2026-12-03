@@ -181,6 +181,42 @@ fn owner_brush_writes_state_setups() {
     );
 }
 
+/// After a setup changes a state's owner, the map picker (a field's "Pick
+/// on map") shows and allows the map as the mod starts it: Wallonia given
+/// to HOL is HOL's for `owner == HOL`.
+#[test]
+fn map_picker_uses_the_setups() {
+    use march_studio_ui::{PickKind, PickRequest, PickedItem};
+    let p = map_project();
+    std::fs::write(
+        p.path().join(SETUP_FILE),
+        format!("{SETUP_START}\nsetup State(11) {{ // Wallonia\n    owner = HOL\n}}\n"),
+    )
+    .unwrap();
+    let mut h = open(p.path());
+    h.state_mut()
+        .project_mut()
+        .unwrap()
+        .picker
+        .request(PickRequest {
+            kind: PickKind::State,
+            current: None,
+            constraint: Some("owner == HOL".into()),
+            on_pick: Box::new(|_| Vec::new()),
+        });
+    h.run_steps(6);
+    let proj = h.state_mut().project_mut().unwrap();
+    let map = proj.map_panel().map().unwrap().clone();
+    let picker = proj.map_picker.picker_mut().expect("picker open");
+    assert_eq!(picker.only(), Some("HOL"));
+    // Flanders (province 1) is still Belgian: refused.
+    picker.click_province(&map, 1);
+    assert!(picker.chosen().is_empty());
+    // Wallonia (province 3) is HOL's in the mod's setup.
+    picker.click_province(&map, 3);
+    assert_eq!(picker.chosen(), &[PickedItem::State(11)]);
+}
+
 #[test]
 fn brush_drag_is_one_undo_step() {
     let p = map_project();

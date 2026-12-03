@@ -436,10 +436,12 @@ impl Studio {
         // The map: loading, publishing it to the views, remembering the camera.
         p.map.tick(ctx);
         p.map.sync_setup(ctx, &p.ws);
-        // One map for the Map tab and the map picker.
+        // One map for the Map tab and the map picker, with the project's
+        // setups over the game's states in both.
         if let Some(m) = p.map.map() {
             p.map_picker.set_map(m.clone());
         }
+        p.map_picker.set_state_override(p.map.state_override());
 
         // Job events.
         let mut finished = false;

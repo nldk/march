@@ -393,6 +393,10 @@ stop with E0906.
 
 ### Studio
 
+- The map picker shows the map as the mod starts it: after a `setup` changes
+  a state's owner, controller or cores, the picker's colours, "show only"
+  filter, search and field conditions (`owner == BEL`) follow it, like the
+  Map tab.
 - Reload project (⟳ in the toolbar, File menu, Ctrl+R): reads the sources,
   mod.toml and the game data again from disk; asks first about unsaved
   changes.

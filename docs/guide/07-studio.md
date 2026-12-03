@@ -189,7 +189,10 @@ always shows the states as your mod starts them: the game's history
 files (read as a player with every DLC) with your mod's
 `setup State(n) { … }` declarations on top. Political colours, borders,
 country names, the hover card and the Inspector's cards follow as soon as
-you type or paint.
+you type or paint. So does the map picker (🗺, **Pick on map**, **+ Add**
+on a list): it colours, filters ("show only BEL") and checks a field's
+condition (`owner == BEL`) with the owners, controllers and cores as your
+mod starts them.
 
 Click **✎ Setup** in the map's toolbar to edit the map:
 

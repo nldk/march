@@ -327,6 +327,12 @@ impl MapPanel {
         self.view.map()
     }
 
+    /// The states as the project's setups start them (shown on the map;
+    /// also given to the map picker).
+    pub fn state_override(&self) -> Option<Arc<march_map::StateOverride>> {
+        self.view.state_override().cloned()
+    }
+
     pub fn setup(&self) -> &SetupMode {
         &self.setup
     }

@@ -2,7 +2,7 @@
 //! names, from the loaded map or (without an install) from the project's
 //! own sources, and a search over them.
 
-use march_map::{Map, ProvinceId};
+use march_map::{Layered, ProvinceId};
 use march_studio_ui::{PickKind, PickNames, PickedItem};
 use std::collections::{BTreeMap, HashMap};
 
@@ -160,8 +160,9 @@ pub struct Catalog {
 }
 
 impl Catalog {
-    /// Every state, province and country of the map.
-    pub fn from_map(map: &Map) -> Catalog {
+    /// Every state, province and country of the map, with the owners as
+    /// the mod starts them (its setups over the game's).
+    pub fn from_map(map: Layered<'_>) -> Catalog {
         let mut c = Catalog {
             from_map: true,
             ..Catalog::default()
@@ -184,7 +185,7 @@ impl Catalog {
             e.provinces = s.provinces.clone();
             c.push(Base::State, e);
         }
-        for p in map.provinces() {
+        for p in map.map.provinces() {
             let id = p.id();
             if id == 0 {
                 continue;
@@ -205,7 +206,7 @@ impl Catalog {
             e.provinces = vec![id];
             c.push(Base::Province, e);
         }
-        let mut countries: Vec<_> = map.countries().collect();
+        let mut countries: Vec<_> = map.map.countries().collect();
         countries.sort_by(|a, b| a.tag.cmp(&b.tag));
         for k in countries {
             let mut e = Entry::new(PickedItem::Country(k.tag.clone()), k.name.clone());

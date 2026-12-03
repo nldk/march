@@ -383,6 +383,61 @@ fn constraint_rejects_with_reason() {
     );
 }
 
+/// The mod's setups over the game's map (a state given to another
+/// country): the picker's constraint, "show only", dimming and search use
+/// the owners as the mod starts them, like the Map tab.
+#[test]
+fn picker_uses_the_mods_owners() {
+    let ran = Rc::new(Cell::new(false));
+    let mut req = request(PickKind::State, None, ran);
+    req.constraint = Some("owner == FRA".into());
+    let map = common::map();
+    let mut state11 = map.state(11).unwrap().clone();
+    state11.owner = Some("FRA".into());
+    state11.controller = Some("FRA".into());
+    let over: march_map::StateOverride = [(11, state11)].into_iter().collect();
+    let mut picker = MapPicker::open(req);
+    picker.set_state_override(Some(Arc::new(over)));
+    let mut h = harness(picker, Some(map));
+    // State 11 (province 3) is French now: allowed and not dimmed.
+    let t = h.state().picker.view().unwrap().tables().unwrap();
+    assert!(
+        t.colors[3][0].abs_diff(t.colors[3][1]) >= 8,
+        "state 11 is not dimmed"
+    );
+    click_province(&mut h, 3);
+    assert_eq!(
+        h.state().picker.chosen(),
+        &[march_studio_ui::PickedItem::State(11)]
+    );
+    // State 10 is still German: refused.
+    click_province(&mut h, 1);
+    assert_eq!(
+        h.state().picker.chosen(),
+        &[march_studio_ui::PickedItem::State(11)]
+    );
+}
+
+/// The checker answers from the game's data; with the mod's setups the
+/// picker's own evaluation (which sees them) decides where it can.
+#[test]
+fn setups_decide_over_the_checkers_game_owners() {
+    use march_studio_ui::PickedItem::State;
+    let ran = Rc::new(Cell::new(false));
+    let mut req = request(PickKind::State, None, ran);
+    req.constraint = Some("owner == FRA".into());
+    let map = common::map();
+    let mut state11 = map.state(11).unwrap().clone();
+    state11.owner = Some("FRA".into());
+    let over: march_map::StateOverride = [(11, state11)].into_iter().collect();
+    // The game's owners: only 12 and 13 are French.
+    let mut p = MapPicker::open(req).with_matching(Ok(vec![State(12), State(13)]));
+    p.set_state_override(Some(Arc::new(over)));
+    let mut h = harness(p, Some(map));
+    click_province(&mut h, 3);
+    assert_eq!(h.state().picker.chosen(), &[State(11)]);
+}
+
 #[test]
 fn unsupported_constraint_is_shown_not_enforced() {
     let ran = Rc::new(Cell::new(false));
