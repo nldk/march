@@ -26,6 +26,16 @@ modifiers_doc = "documentation/modifiers_documentation.md"
 path = "common/on_actions/{mod_id}_on_actions.txt"
 blocks = ["on_actions", "on_startup", "effect"]
 
+# Where a new `ideology` is written (packs/hoi4/lib/ideology.march).
+# `false`: added to the game's common/ideologies/00_ideologies.txt (a patch,
+# together with the `extend ideology` changes: one output file), which
+# works whether or not the game merges a mod's own ideologies file;
+# `true`: the mod's own common/ideologies/<mod_id>_ideologies.txt, and only
+# `extend ideology` patches 00_ideologies.txt. To be set from the in-game
+# test of the language gaps 2 plan (Task 0).
+[ideologies]
+own_file = false
+
 [mod_dir]
 # relative to the user's home folder
 linux = ".local/share/Paradox Interactive/Hearts of Iron IV/mod"

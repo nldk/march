@@ -645,3 +645,29 @@ fn watched_file_events_update_the_index() {
     assert!(definition(&mut c, &main, 1, 6).is_empty(), "deleted");
     c.shutdown();
 }
+
+/// Ideologies (language gaps 2, Track C): `ideology` completes as a
+/// construct at the top and after `extend` (it has a `form extend`), and
+/// the extend form's entries complete inside `extend ideology … { }`.
+#[test]
+fn completion_offers_ideology_new_and_extended() {
+    let tmp = tempfile::tempdir().unwrap();
+    let uri = uri(&tmp.path().join("a.march"));
+    let mut c = Client::start(HOI4);
+    c.open(
+        &uri,
+        "ideo\nextend ideo\nextend ideology democratic {\n    \n}\n",
+    );
+    let top = completion_labels(&mut c, &uri, 0, 4);
+    assert!(top.iter().any(|l| l == "ideology"), "{top:?}");
+    let after_extend = completion_labels(&mut c, &uri, 1, 11);
+    assert!(
+        after_extend.iter().any(|l| l == "ideology"),
+        "{after_extend:?}"
+    );
+    let inside = completion_labels(&mut c, &uri, 3, 4);
+    for want in ["colour", "rules", "subIdeology"] {
+        assert!(inside.iter().any(|l| l == want), "{want}: {inside:?}");
+    }
+    c.shutdown();
+}

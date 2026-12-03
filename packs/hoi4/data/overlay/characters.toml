@@ -21,10 +21,12 @@ values = [["Male", "male"], ["Female", "female"]]
 # src/game_enums.rs), named as in the game files. Without the game any name
 # is accepted with W0301.
 
-# Sub-ideologies: `types` of common/ideologies/*.txt (`conservatism`).
+# Sub-ideologies: `types` of common/ideologies/*.txt (`conservatism`), and
+# the mod's `subIdeology`s (packs/hoi4/lib/ideology.march).
 [[enum]]
 name = "SubIdeology"
 objects = "SubIdeology"
+declared = { kind = "SubIdeology" }
 
 # Country leader and advisor traits: `leader_traits` of
 # common/country_leader/*.txt, and the mod's `trait`s of kind

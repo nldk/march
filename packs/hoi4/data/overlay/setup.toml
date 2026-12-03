@@ -4,10 +4,12 @@
 # the game files; without the game any name is accepted with W0301.
 
 # Ideologies (top-level keys of `ideologies` in common/ideologies:
-# `democratic`, `fascism`, …): ruling parties and popularities.
+# `democratic`, `fascism`, …), and the mod's `ideology`s
+# (packs/hoi4/lib/ideology.march): ruling parties and popularities.
 [[enum]]
 name = "PartyIdeology"
 objects = "PartyIdeology"
+declared = { kind = "Ideology" }
 
 # Ideas of common/ideas (every category), and the mod's `spirit`s.
 [[enum]]
