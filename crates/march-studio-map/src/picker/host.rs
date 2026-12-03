@@ -24,6 +24,8 @@ pub struct PickerHost {
     map: MapState,
     /// The last picker's view (camera, scene), reused by the next.
     spare_view: Option<MapView>,
+    /// The mod's setups over the game's states (as the Map tab shows them).
+    over: Option<Arc<march_map::StateOverride>>,
 }
 
 impl Default for PickerHost {
@@ -39,6 +41,7 @@ impl PickerHost {
             open: None,
             map: MapState::Idle,
             spare_view: None,
+            over: None,
         }
     }
 
@@ -65,6 +68,12 @@ impl PickerHost {
             self.map = MapState::Ready(map);
             self.spare_view = None;
         }
+    }
+
+    /// The states as the mod starts them (its setups), so pickers show
+    /// and allow what the mod's map has, not the game's. Every frame.
+    pub fn set_state_override(&mut self, over: Option<Arc<march_map::StateOverride>>) {
+        self.over = over;
     }
 
     pub fn map(&self) -> Option<&Arc<Map>> {
@@ -132,6 +141,7 @@ impl PickerHost {
         let Some(p) = &mut self.open else {
             return;
         };
+        p.set_state_override(self.over.clone());
         let map = match &self.map {
             MapState::Ready(m) => PickerMap::Ready(m),
             MapState::Loading(_) | MapState::Idle => PickerMap::Loading,

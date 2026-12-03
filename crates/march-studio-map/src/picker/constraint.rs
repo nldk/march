@@ -11,7 +11,7 @@
 //! `tag`, `state`, `category`, `manpower`, `coastal`, `terrain`,
 //! `continent`, `name`.
 
-use march_map::Map;
+use march_map::{Layered, Map};
 use march_studio_ui::PickedItem;
 
 /// An evaluator from elsewhere (e.g. the checker's): `Some(ok)` when it can
@@ -229,7 +229,9 @@ impl Constraint {
         }
     }
 
-    pub fn eval(&self, map: &Map, item: &PickedItem) -> bool {
+    /// Whether `item` meets the constraint on `map` as the mod starts it
+    /// (its setups' owners, controllers and cores over the game's).
+    pub fn eval(&self, map: Layered<'_>, item: &PickedItem) -> bool {
         match self {
             Constraint::Or(a, b) => a.eval(map, item) || b.eval(map, item),
             Constraint::And(a, b) => a.eval(map, item) && b.eval(map, item),
@@ -268,7 +270,7 @@ fn truthy(v: &str) -> bool {
     matches!(v, "yes" | "true" | "1")
 }
 
-fn cores(map: &Map, item: &PickedItem) -> Vec<String> {
+fn cores(map: Layered<'_>, item: &PickedItem) -> Vec<String> {
     let state = match item {
         PickedItem::State(s) => map.state(*s),
         PickedItem::Province(p) => map.state_of(*p).and_then(|s| map.state(s)),
@@ -278,16 +280,16 @@ fn cores(map: &Map, item: &PickedItem) -> Vec<String> {
 }
 
 /// A candidate's field as text (numbers and `yes`/`no` included).
-fn field(map: &Map, item: &PickedItem, name: &str) -> Option<String> {
+fn field(map: Layered<'_>, item: &PickedItem, name: &str) -> Option<String> {
     let yes_no = |b: bool| if b { "yes" } else { "no" }.to_owned();
     let continent = |p: u32| {
-        let c = map.province(p)?.def.continent as usize;
-        map.continents().get(c.checked_sub(1)?).cloned()
+        let c = map.map.province(p)?.def.continent as usize;
+        map.map.continents().get(c.checked_sub(1)?).cloned()
     };
     match item {
         PickedItem::Country(tag) => match name {
             "tag" | "id" | "owner" | "controller" => Some(tag.clone()),
-            "name" => map.country(tag).map(|c| c.name.clone()),
+            "name" => map.map.country(tag).map(|c| c.name.clone()),
             _ => None,
         },
         PickedItem::State(id) => {
@@ -302,14 +304,14 @@ fn field(map: &Map, item: &PickedItem, name: &str) -> Option<String> {
                 "coastal" => Some(yes_no(
                     s.provinces
                         .iter()
-                        .any(|&p| map.province(p).is_some_and(|p| p.coastal)),
+                        .any(|&p| map.map.province(p).is_some_and(|p| p.coastal)),
                 )),
                 "continent" => s.provinces.first().and_then(|&p| continent(p)),
                 _ => None,
             }
         }
         PickedItem::Province(id) => {
-            let p = map.province(*id)?;
+            let p = map.map.province(*id)?;
             match name {
                 "id" => Some(id.to_string()),
                 "state" => map.state_of(*id).map(|s| s.to_string()),
