@@ -453,6 +453,11 @@ pub struct BuildContext {
     /// Whether game data was loaded; `false` (degraded mode): what needs a
     /// DLC is unknown.
     pub game_data: bool,
+    /// Ids of the game's objects of the kinds the pack's hooks read
+    /// (`GamePack::hook_objects`), by kind (`SubIdeology` →
+    /// `["conservatism", …]`); empty without game data.
+    #[serde(default)]
+    pub objects: BTreeMap<String, Vec<String>>,
 }
 
 impl BuildContext {
@@ -461,5 +466,13 @@ impl BuildContext {
         self.dlc_objects
             .get(&format!("{kind}:{id}"))
             .map(String::as_str)
+    }
+
+    /// Whether the game has an object `id` of `kind` (one of the kinds in
+    /// [`BuildContext::objects`]).
+    pub fn has_object(&self, kind: &str, id: &str) -> bool {
+        self.objects
+            .get(kind)
+            .is_some_and(|ids| ids.iter().any(|i| i == id))
     }
 }

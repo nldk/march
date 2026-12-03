@@ -173,11 +173,14 @@ snippets) is track E/H's job; `LineIndex` maps offsets to line/column.
   `BlockSchema::map`, `BodyCtx::{Patch, Map}`, `BlockCtx::Map`,
   `SectionSchema { keyword, ty }`, `NameKind::Object` with enum, scope type
   or `Date`; `ConstructRegistry::resolve_named(ns, keyword, name_type)` for
-  keywords with several constructs (contract 1 §8.2). `build: BuildContext { requires_dlc, dlc_objects, game_data }`:
+  keywords with several constructs (contract 1 §8.2). `build: BuildContext { requires_dlc, dlc_objects, game_data, objects }`:
   the mod's `[mod] requires_dlc`, the game objects only a DLC unlocks
   (`"<Kind>:<id>"` → `"; "`-joined DLC names, from the objects' `dlc` prop;
-  `BuildContext::dlc_of(kind, id)`) and whether game data was loaded; the
-  driver fills it (`march_driver::build_context`), `CodegenInput::build`
+  `BuildContext::dlc_of(kind, id)`), whether game data was loaded, and the
+  ids of the game objects of the kinds the pack's hooks read (`kind` →
+  ids, `GameData::ids_of(GamePack::hook_objects())`;
+  `BuildContext::has_object(kind, id)`); the driver fills it
+  (`march_driver::build_context(project, pack, game)`), `CodegenInput::build`
   carries it.
 - `ir::IrTrigger::CompareVar` — comparing a Paradox variable; written with the
   pack's `VariableSyntax`.
@@ -298,6 +301,10 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E1320 | HOI4 `targetedModifier` without its `for` country | 2 §7 |
 | E1321 | HOI4 `trait`: unit leader skills or `traitType` on a country leader trait, or bonuses on a unit leader trait | 2 §7 |
 | E1322 | HOI4 `setup`: a change the history file cannot express (a state-block field inside `at`/`withDlc`, `-=` with no undoing effect at a date, `puppet -=`, `+=` on a level) | 2 §8.2 |
+| E1360 | HOI4 `ideology`: no colour, or a colour that is not three values 0–255 | 2 §7 |
+| E1361 | HOI4 `ideology`/`subIdeology` named like one of the game's ideologies or sub-ideologies (its key, or its MARCH name, which would hide the game's) | 2 §7 |
+| E1362 | HOI4 `ideology` `rules { … }`: a name that is not one of the game's rules (`IdeologyRule`) | 2 §7 |
+| W1360 | HOI4 `ideology` without sub-ideologies (no country leader can have it) | 2 §7 |
 | E1370 | HOI4 `on`: a `randomEvents` weight that is not a positive whole number | 2 §7 |
 | E1371 | HOI4 `on … for TAG` on an on_action other than `daily`/`weekly`/`monthly` (only those have per-country `on_<x>_TAG` forms) | 2 §7 |
 | E1380 | HOI4 `opinionModifier` with more than one of `days`, `months`, `years` | 2 §7 |

@@ -767,10 +767,20 @@ impl<'a> Checker<'a> {
                     TExpr::constant(Value::Ident(p[0].text.clone()), Type::Ident, target.span)
                 }
                 // An enum key is the enum's value even where the name is
-                // also a property (`infrastructure`).
+                // also a property (`infrastructure`); one of the mod's
+                // declarations where the enum takes them (`[[enum]]
+                // declared`: `popularity { Monarchism = 30% }`).
                 (Type::Enum(t), ExprKind::Path(p)) if p.len() == 1 => {
+                    let declared = self
+                        .data
+                        .enums
+                        .iter()
+                        .any(|e| e.name == *t && e.declared.is_some());
                     match self.enum_value(t, &p[0].text) {
                         Some((v, ty)) => TExpr::constant(v, ty, target.span),
+                        None if declared && self.lookup_item(cx.module, &p[0].text).is_some() => {
+                            self.expr(cx, target, Some(&map.key))
+                        }
                         None => self
                             .game_enum_value(t, &p[0].text, target.span)
                             .unwrap_or_else(|| self.expr(cx, target, Some(&map.key))),

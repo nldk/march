@@ -1,0 +1,57 @@
+# Ideologies (packs/hoi4/lib/ideology.march; hook crates/march-hoi4/src/
+# ideology.rs).
+
+# The game's ideologies (top-level keys of `ideologies` in
+# common/ideologies, `GameData::objects`, crates/march-hoi4/src/
+# game_enums.rs): what `extend ideology <name>` changes. Not the mod's own
+# (they are changed in their declaration).
+[[enum]]
+name = "GameIdeology"
+objects = "PartyIdeology"
+
+# `ai_<x> = yes` of an ideology: the game's four AI behaviours (1.20
+# common/ideologies/00_ideologies.txt: `ai_democratic = yes # uses the
+# democratic AI behaviour`, `ai_communist`, `ai_fascist`, `ai_neutral`).
+[[enum]]
+name = "IdeologyAi"
+values = [
+    ["democratic", "ai_democratic"],
+    ["communist", "ai_communist"],
+    ["fascist", "ai_fascist"],
+    ["neutral", "ai_neutral"],
+]
+
+# `rules = { … }` of an ideology: the country rules the game knows (the
+# rules `set_rule` takes). Names: those 1.20's 00_ideologies.txt writes in
+# `rules`, those vanilla passes to `set_rule` (common/, events/), and the
+# other rule keys the 1.20 executable lists with them. MARCH name =
+# camelCase of the game key. An unknown name in `rules { }` is E1362.
+[[enum]]
+name = "IdeologyRule"
+values = [
+    ["canAccessMarket", "can_access_market"],
+    ["canBoostOtherIdeologies", "can_boost_other_ideologies"],
+    ["canBoostOwnIdeology", "can_boost_own_ideology"],
+    ["canCreateCollaborationGovernment", "can_create_collaboration_government"],
+    ["canCreateFactions", "can_create_factions"],
+    ["canDeclareWarOnSameIdeology", "can_declare_war_on_same_ideology"],
+    ["canDeclareWarWithoutWargoalWhenInWar", "can_declare_war_without_wargoal_when_in_war"],
+    ["canDeclineCallToWar", "can_decline_call_to_war"],
+    ["canForceGovernment", "can_force_government"],
+    ["canGenerateFemaleAces", "can_generate_female_aces"],
+    ["canGenerateFemaleCountryLeaders", "can_generate_female_country_leaders"],
+    ["canGenerateFemaleUnitLeaders", "can_generate_female_unit_leaders"],
+    ["canGuaranteeOtherIdeologies", "can_guarantee_other_ideologies"],
+    ["canJoinFactions", "can_join_factions"],
+    ["canJoinOppositeFactions", "can_join_opposite_factions"],
+    ["canLowerTension", "can_lower_tension"],
+    ["canNotDeclareWar", "can_not_declare_war"],
+    ["canOccupyNonWar", "can_occupy_non_war"],
+    ["canOnlyJustifyWarOnThreatCountry", "can_only_justify_war_on_threat_country"],
+    ["canPuppet", "can_puppet"],
+    ["canSendVolunteers", "can_send_volunteers"],
+    ["canUseKamikazePilots", "can_use_kamikaze_pilots"],
+    ["canUseUnderwayReplenishment", "can_use_underway_replenishment"],
+    ["contributesOperatives", "contributes_operatives"],
+    ["unitsDeployedToOverlord", "units_deployed_to_overlord"],
+]

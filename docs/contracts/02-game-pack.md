@@ -56,6 +56,10 @@ countries = "Country"
 [startup]                             # optional: GamePack::startup_effects (§6)
 path = "common/on_actions/{mod_id}_on_actions.txt"
 blocks = ["on_actions", "on_startup", "effect"]
+
+[ideologies]                          # optional: where a new `ideology` goes (§7)
+own_file = false                      # false: added to the game's 00_ideologies.txt
+                                      # by a patch; true: <mod_id>_ideologies.txt
 ```
 
 `pack.toml` is the single source of truth for these values: `march-hoi4`
@@ -409,7 +413,10 @@ declaration's generated ID (`m__IronWill`). A reference of that kind
 whose field has another value is E0302 ("`IronWill` is a Trait with
 `kind = countryLeader`, but CorpsCommanderTrait takes kind `land`, …").
 References carry their declaration's `Bool` and enum fields for this
-(read before the declaration is checked).
+(read before the declaration is checked). The keys of a `map K -> V`
+block of such an enum take them too (`popularity { Monarchism = 30% }`):
+a name that is not one of the enum's `values` is first looked up as a
+declaration, then as a game object.
 
 `ints` (optional, default `false`): a whole number (`Int` without a
 unit) is a value too, written as it is; fractions, percentages and days
@@ -547,6 +554,7 @@ names map to `GameData::objects` kinds through `GamePack::comptime_lists()`
 | `states: List<State>` | `State` | state id (`6`) from `history/states/*.txt`, sorted by id | English name (loc key from `name`, e.g. `STATE_6`), else the key | `owner` (Country tag), `category` (Ident), `manpower` (Int), `coastal` (Bool: any of its land provinces is coastal), `continent` (Ident: continent of its first known province, `europe`), `march_name` (below) |
 | `provinces: List<Province>` | `Province` | land province id from `map/definition.csv` (the file `map/default.map` names), sorted | English victory point name (`VICTORY_POINTS_<id>`), else the id | `coastal` (Bool), `terrain` (Ident), `continent` (Ident, from `map/continent.txt`), `state` (the State listing it) |
 | — | `SubIdeology` | each key of an ideology's `types` in `common/ideologies/*.txt` (`conservatism`) | the id | — |
+| — | `PartyIdeology` | each key of `ideologies` in `common/ideologies/*.txt` (`democratic`) | the id | — |
 | — | `LeaderTrait` | each key of `leader_traits` in `common/country_leader/*.txt` (country leader and advisor traits) | the id | — |
 | — | `UnitLeaderTrait` | each key of `leader_traits` in `common/unit_leader/*.txt` (army and navy leader traits; `leader_skills` files are not traits) | the id | `roles` (the character roles taking it, by the trait's `type`, one name or a list: `land`/`corps_commander` → `corpsCommander fieldMarshal`, `field_marshal` → `fieldMarshal`, `navy` → `navyLeader`, `operative` → `operative`, others (`all`, `cavalry`, …) → all three commanders) |
 | — | `GameDecisionCategory` | each top-level key of `common/decisions/categories/*.txt` (`political_actions`) | the id | — |
@@ -601,6 +609,11 @@ pub trait GamePack: Send + Sync {
     fn new_game_version(&self, installed: Option<&str>) -> Option<String> { None }
     fn steam_app_id(&self) -> Option<u64> { None }
     fn asset_spec(&self) -> Option<march_assets::AssetSpec> { None }
+    /// Kinds of `GameData::objects` whose ids lowering hooks receive in
+    /// `BuildContext::objects` (contract 4 §2), to check a new object
+    /// against the game's of its kind (HOI4: `PartyIdeology`,
+    /// `SubIdeology` for E1361).
+    fn hook_objects(&self) -> &[&str] { &[] }
     /// Descriptor `key=value` entries the launcher adds and `march install`
     /// keeps (HOI4: `remote_file_id`; contract 3 §6).
     fn descriptor_preserved_keys(&self) -> &[&str] { &[] }
@@ -814,7 +827,9 @@ in every scope; `setFlag`/`clearFlag`/`hasFlag` take Country flags only
 prefixed`, `defines Flag`, nothing written);
 links `capital`, `owner`, `controller` (targets `CAPITAL`, `OWNER`,
 `CONTROLLER`; equality triggers `is_owned_by`, `is_controlled_by`); iterators `ownedStates`,
-`controlledStates`, `neighbors`, `neighborStates`; enums `Ideology` and
+`controlledStates`, `neighbors`, `neighborStates`; enums `Ideology` (the
+four game ideologies, and the mod's `ideology`s: `declared = { kind =
+"Ideology" }`) and
 `EventRecipient` (`Controller`, `Owner`, `Occupied`, `From`, `Prev`, `Root` →
 `controller` … `root`: the 1.20 `state_event` `trigger_for` values; a fixed tag
 is not offered).
@@ -870,6 +885,17 @@ and taking the mod's `opinionModifier`s (`declared = { kind =
 `addOpinionModifier`/`reverseAddOpinionModifier`/`removeOpinionModifier`
 and the value of `hasOpinionModifier`; (`setup.toml`) `StartOpinion`, the
 same values plus whole numbers (`ints`, §4.6), for a setup's `opinion`.
+`SubIdeology` (`characters.toml`) and `PartyIdeology` (`setup.toml`) also
+take the mod's `subIdeology`s and `ideology`s (`declared`). Enums
+(`ideology.toml`): `GameIdeology` (the game's ideologies only, `objects =
+"PartyIdeology"`: what `extend ideology` names), `IdeologyAi`
+(`democratic` … `neutral` → `ai_democratic` … `ai_neutral`) and
+`IdeologyRule`, the 25 country rules an ideology's `rules` take (MARCH
+name = camelCase of the game key): those 1.20's `00_ideologies.txt`
+writes, those vanilla passes to `set_rule`, and the other rule keys the
+1.20 executable lists with them (`can_create_factions`,
+`can_join_factions`, `can_occupy_non_war`, `can_boost_own_ideology`,
+`contributes_operatives`, `units_deployed_to_overlord`, …).
 Every name is checked against the 1.20 documentation by an ignored
 test (`crates/march-hoi4/tests/overlay.rs`), game values against
 `dynamic_variables_documentation.md` (the part before `@`, in the scope
@@ -1074,6 +1100,63 @@ body entry, which the checker reinterprets as the `name none` child
   vanilla's second `guarantee`); `decay`, the timer, `trade`, `target` and
   `min`/`max` at their defaults are left out. Loc `<id>`. **E1380**: more
   than one of `days`, `months`, `years`. **W1380**: `value = 0`.
+- `ideology` (`packs/hoi4/lib/ideology.march`, hook `ideology`; two
+  schemas). New: `name id prefixed`, `defines Ideology`; fields `name`,
+  `noun`, `desc` (Strings), `colour: List<Int>` (`rgb(r, g, b)`, a pack
+  `comptime fn`), `canHostGovernmentInExile`, `canCollaborate`,
+  `canBeBoosted = true`, `warImpactOnWorldTension = 0.25`,
+  `factionImpactOnWorldTension = 0.1` (the game's non-aligned values),
+  `ai: IdeologyAi = neutral`, `aiWantedUnitsFactor = 1`,
+  `aiGiveCoreStateControlThreshold = 0`, `factionNames: List<String>`;
+  blocks `rules: map Ident -> Bool`, `modifiers`, `factionModifiers`
+  (modifier blocks); children `subIdeology` (`name id prefixed`, `defines
+  SubIdeology`; `name`, `desc`, `canBeRandomlySelected = true`) and
+  `party` (`name object Country`; `name`, `long`), both hook
+  `ideologyPart` (empty output). Written as 1.20's `00_ideologies.txt`
+  writes an ideology: `<id> = { types = { <sub> = { can_be_randomly_selected
+  = no } } dynamic_faction_names = { "<id>_faction_1" } color = { r g b }
+  rules = { can_create_factions = yes … } can_host_government_in_exile =
+  yes war_impact_on_world_tension = X faction_impact_on_world_tension = Y
+  can_collaborate = yes can_be_boosted = no modifiers = { … }
+  faction_modifiers = { … } ai_<x> = yes ai_ideology_wanted_units_factor
+  = X ai_give_core_state_control_threshold = N }` (Bools at their game
+  default, a factor of 1 and a threshold of 0 are left out). Where it goes
+  is `pack.toml [ideologies] own_file`: `false` (default; works whether or
+  not the game merges a mod's own ideologies file, which the language gaps
+  2 plan's Task 0 tests in game) → a `FilePatch` with
+  `PatchTarget::File("common/ideologies/00_ideologies.txt")`, one step
+  `within ["ideologies"]`, `Raw([<id> = { … }])`; `true` →
+  `common/ideologies/<mod_id>_ideologies.txt` (merge depth 1:
+  `ideologies = { … }`). Loc `<id>`, `<id>_noun` (`name` when empty),
+  `<id>_desc`, the per-ideology modifiers' `<id>_drift` ("Daily <noun>
+  Support"), `<id>_acceptance` ("Acceptance of <name> Diplomacy"),
+  `<id>_drift_from_guarantees` ("Foreign <noun> Growth from Guarantees"),
+  `<id>_faction_<n>`, each sub-ideology's `<sub>`/`<sub>_desc`, party
+  names `<TAG>_<id>_party`/`<TAG>_<id>_party_long` (`name` when `long` is
+  empty). Icon `icons/ideologies/<Name>.png` → `GFX_ideology_<mod_id>__<Name>_group`
+  in `interface/<mod_id>_ideologies.gfx` (texture
+  `gfx/interface/ideologies/<mod_id>/`): the sprite of `ideology <Name>`
+  (the game's naming, `interface/countrypoliticsview.gfx`; an `@id`-pinned
+  ideology needs the icon's name to match its id). Extend (`form extend`,
+  `name object GameIdeology`, `body: patch`; the same fields without the
+  texts and faction names, the same blocks, child `subIdeology`) →
+  `FilePatch` with `PatchTarget::Holder { dir: "common/ideologies", path:
+  ["ideologies", X] }` (so in the default mode new and changed
+  ideologies share one patched `00_ideologies.txt`), steps within
+  `["ideologies", X]`: `Set ["color"]`, `Set [<key>]` per field given,
+  `ai` removes the other `ai_*` keys and sets its own, `Set ["rules",
+  k]`, `Set ["modifiers", k]`, `Set ["faction_modifiers", k]`, `Set
+  ["types", <sub id>]` per new sub-ideology; everything else is kept.
+  **E1360** colour missing or not three values 0–255; **E1361** a new
+  ideology or sub-ideology whose key, or MARCH name (its key without the
+  mod prefix), is one of the game's (`BuildContext::objects`
+  `PartyIdeology`/`SubIdeology`; clashes between the mod's own are
+  E0203/E0701); **E1362** a `rules` name that is not an `IdeologyRule`
+  (help: the MARCH name of a game key, or the closest); **W1360** a new
+  ideology without sub-ideologies. The mod's ideologies are values of
+  `Ideology` (`hasGovernment(Monarchism)`, `government == Monarchism`)
+  and `PartyIdeology` (a setup's `ruling`, `popularity`), its
+  sub-ideologies of `SubIdeology` (a country leader's `ideology`).
 - `option`, `focus`, `decision`, the character roles (hook
   `characterRole`), the bonus children (hook `bonus`) → empty output
   (lowered by their parent).
@@ -1133,6 +1216,7 @@ generated layer is §3's `sync_generated`. `steam_app_id` from `pack.toml`.
 | `decisions/` | `gfx/interface/decisions/<mod_id>/<name>.dds` | `interface/<mod_id>_decisions.gfx`: `GFX_decision_<name>` |
 | `decision_categories/` | `gfx/interface/decisions/categories/<mod_id>/<name>.dds` | `interface/<mod_id>_decision_categories.gfx`: `GFX_decision_category_<name>` |
 | `portraits/` | `gfx/leaders/<mod_id>/<name>.dds` | `interface/<mod_id>_portraits.gfx`: `GFX_<name>` (character `portrait = <key>`; 156 × 210 like the game's) |
+| `ideologies/` | `gfx/interface/ideologies/<mod_id>/<name>.dds` | `interface/<mod_id>_ideologies.gfx`: `GFX_ideology_<name>_group` (`icons/ideologies/Monarchism.png` is the icon of `ideology Monarchism`, whose id is the same `<name>`) |
 
 Textures are `DxtAuto` (`march_assets::dds::DdsFormat`): DXT1 (BC1) when
 every pixel is opaque, else DXT5 (BC3), no mipmaps, header like the game's

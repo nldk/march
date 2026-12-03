@@ -1,0 +1,156 @@
+// Ideologies: new ones (`ideology X { … }`) and changes to the game's
+// (`extend ideology democratic { … }`). Both are lowered by the pack's
+// Rust hook "ideology" (crates/march-hoi4/src/ideology.rs) into entries of
+// `ideologies = { … }` as the game's common/ideologies/00_ideologies.txt
+// writes them.
+//
+//     ideology Monarchism {
+//         name = "Monarchist"            // <id>: the adjective ("Fascist")
+//         noun = "Monarchism"            // <id>_noun ("Fascism")
+//         desc = "Royal Rule"            // <id>_desc ("Totalitarian Regime")
+//         colour = rgb(130, 60, 160)
+//         rules { canCreateFactions = true; canPuppet = true }
+//         modifiers { stability = 5% }
+//         subIdeology absoluteMonarchy { name = "Absolute Monarchy" }
+//         subIdeology constitutionalMonarchy {
+//             name = "Constitutional Monarchy"
+//             canBeRandomlySelected = false
+//         }
+//         party BEL { name = "Royalists"; long = "Royalist Party of Belgium" }
+//     }
+//
+//     extend ideology democratic {
+//         subIdeology christianDemocracy { name = "Christian Democracy" }
+//         rules { canPuppet = true }
+//     }
+//
+// Where a new ideology is written is the pack's `[ideologies] own_file`
+// (packs/hoi4/pack.toml): `false` adds it to the game's
+// common/ideologies/00_ideologies.txt (a patch, together with every
+// `extend ideology` change: one output file); `true` writes it to the
+// mod's own common/ideologies/<mod>_ideologies.txt and only `extend
+// ideology` patches 00_ideologies.txt.
+//
+// New ideologies and sub-ideologies get the mod's prefixed id
+// (`m__Monarchism`, pinned with `@id("monarchism")`) and are values of
+// `Ideology` (`hasGovernment(Monarchism)`, `government == Monarchism`),
+// `PartyIdeology` (a setup's `politics { ruling = Monarchism }`) and
+// `SubIdeology` (a country leader's `ideology = absoluteMonarchy`).
+// Localisation `<id>`, `<id>_noun`, `<id>_desc`, `<id>_drift`,
+// `<id>_acceptance`, `<id>_drift_from_guarantees` (the per-ideology
+// modifiers), each sub-ideology's `<sub>` / `<sub>_desc` and party names
+// `<TAG>_<id>_party` / `_party_long`. Icon: icons/ideologies/<Name>.png →
+// `GFX_ideology_<id>_group` (the game's sprite naming, interface/
+// countrypoliticsview.gfx).
+//
+// Codes: E1360 colour missing or not three values 0–255; E1361 a new
+// ideology or sub-ideology named like one of the game's; E1362 unknown
+// rule; W1360 a new ideology without sub-ideologies.
+
+// `colour = rgb(130, 60, 160)`: red, green and blue, 0–255.
+comptime fn rgb(r: Int, g: Int, b: Int) -> List<Int> {
+    return [r, g, b]
+}
+
+construct ideology {
+    name id prefixed
+    defines Ideology
+
+    // Localisation `<id>` (the adjective: "Monarchist").
+    field name: String
+    // `<id>_noun` ("Monarchism"); `name` when empty.
+    field noun: String = ""
+    // `<id>_desc` (the kind of state: "Royal Rule").
+    field desc: String = ""
+    // `color = { r g b }` (required, E1360).
+    field colour: List<Int> = []
+    // `can_host_government_in_exile = yes`
+    field canHostGovernmentInExile: Bool = false
+    // `can_collaborate = yes` (collaboration governments).
+    field canCollaborate: Bool = false
+    // `can_be_boosted = no` when false (the game's default is yes).
+    field canBeBoosted: Bool = true
+    // `war_impact_on_world_tension`, `faction_impact_on_world_tension`
+    // (defaults: the game's non-aligned values).
+    field warImpactOnWorldTension: Fixed = 0.25
+    field factionImpactOnWorldTension: Fixed = 0.1
+    // `ai_<x> = yes`: which of the game's AI behaviours it uses.
+    field ai: IdeologyAi = neutral
+    // `ai_ideology_wanted_units_factor` (the game's default is 1).
+    field aiWantedUnitsFactor: Fixed = 1
+    // `ai_give_core_state_control_threshold`
+    field aiGiveCoreStateControlThreshold: Int = 0
+    // `dynamic_faction_names`: names for factions it leads (localised as
+    // `<id>_faction_<n>`).
+    field factionNames: List<String> = []
+
+    // `rules = { can_create_factions = yes … }`: the game's rules by
+    // MARCH name (enum `IdeologyRule`, packs/hoi4/data/overlay/
+    // ideology.toml; unknown: E1362).
+    block rules: map Ident -> Bool
+    // `modifiers = { … }` for countries it rules.
+    block modifiers: modifier
+    // `faction_modifiers = { … }` for factions it leads.
+    block factionModifiers: modifier
+
+    body: decls
+    child subIdeology many
+    child party many
+
+    lower with hook "ideology"
+}
+
+// `extend ideology democratic { … }`: changes to one of the game's
+// ideologies, key by key; everything not mentioned is kept. Sub-ideologies
+// are added; `rules`, `modifiers` and `factionModifiers` set the keys they
+// name.
+construct ideology {
+    form extend
+    name object GameIdeology
+    body: patch
+
+    field colour: List<Int>
+    field canHostGovernmentInExile: Bool
+    field canCollaborate: Bool
+    field canBeBoosted: Bool
+    field warImpactOnWorldTension: Fixed
+    field factionImpactOnWorldTension: Fixed
+    field ai: IdeologyAi
+    field aiWantedUnitsFactor: Fixed
+    field aiGiveCoreStateControlThreshold: Int
+
+    block rules: map Ident -> Bool
+    block modifiers: modifier
+    block factionModifiers: modifier
+
+    child subIdeology many
+
+    lower with hook "ideology"
+}
+
+// A sub-ideology (`types = { <id> = { … } }`): the ideology of a country
+// leader (`countryLeader { ideology = absoluteMonarchy }`).
+construct subIdeology {
+    name id prefixed
+    defines SubIdeology
+
+    // Localisation `<id>` and `<id>_desc`.
+    field name: String
+    field desc: String = ""
+    // `can_be_randomly_selected = no` when false: never given to randomly
+    // generated country leaders.
+    field canBeRandomlySelected: Bool = true
+
+    lower with hook "ideologyPart"
+}
+
+// `party BEL { … }`: the name of this ideology's party in one country
+// (`<TAG>_<id>_party`, `<TAG>_<id>_party_long`).
+construct party {
+    name object Country
+
+    field name: String
+    field long: String = ""
+
+    lower with hook "ideologyPart"
+}

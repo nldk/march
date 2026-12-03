@@ -162,6 +162,7 @@ pub fn compile(src: &str, game: GameData, requires_dlc: &[&str]) -> Build {
         requires_dlc: requires_dlc.iter().map(|s| s.to_string()).collect(),
         dlc_objects: game.dlc_objects(),
         game_data: !game.objects.is_empty(),
+        objects: Default::default(),
     };
     let input = march_sema::CheckInput {
         mod_id: "m".into(),

@@ -16,6 +16,7 @@ mod event;
 mod focus;
 mod game;
 mod game_enums;
+mod ideology;
 mod install;
 pub mod layout;
 mod manifest;
@@ -36,6 +37,7 @@ pub use docs::{
     default_cache_dir, modifier_good_when, parse_docs, parse_modifiers, parse_values, scope_name,
     sync_generated,
 };
+pub use ideology::IDEOLOGY_KEYS;
 pub use install::library_paths;
 pub use manifest::{ModDirs, PackManifest, StartupFile};
 
@@ -59,6 +61,9 @@ pub struct Hoi4Pack {
     data: PackData,
     /// `checks.toml`: rules for `march check`.
     checks: CheckRules,
+    /// Hook "ideology": `[ideologies] own_file` and the rule names of the
+    /// pack's data.
+    ideology: ideology::IdeologyHook,
 }
 
 impl Hoi4Pack {
@@ -98,12 +103,22 @@ impl Hoi4Pack {
             path: checks_path,
             source,
         })?;
+        let ideology = ideology::IdeologyHook {
+            own_file: manifest.ideologies.own_file,
+            rules: data
+                .enums
+                .iter()
+                .find(|e| e.name == "IdeologyRule")
+                .map(|e| e.values.clone())
+                .unwrap_or_default(),
+        };
         Ok(Hoi4Pack {
             root: root.to_owned(),
             lib_dir: root.join("lib"),
             manifest,
             data,
             checks,
+            ideology,
         })
     }
 
@@ -177,8 +192,9 @@ impl GamePack for Hoi4Pack {
             "opinionModifier" => Some(&opinion::OpinionModifierHook),
             "setup" => Some(&setup::SetupHook),
             "onAction" => Some(&on_action::OnActionHook),
+            "ideology" => Some(&self.ideology),
             "option" | "focus" | "test" | "expect" | "decision" | "characterRole" | "flag"
-            | "bonus" | "armyPart" | "setupPart" => Some(&event::ChildHook),
+            | "bonus" | "armyPart" | "setupPart" | "ideologyPart" => Some(&event::ChildHook),
             _ => None,
         }
     }
@@ -245,8 +261,9 @@ impl GamePack for Hoi4Pack {
 
     /// Database files wrap their entries, once per file (vanilla never
     /// repeats the wrapper): `ideas = { country = { … } }`, `characters =
-    /// { … }`, `leader_traits = { … }`, `opinion_modifiers = { … }`, `on_actions = { on_startup = { effect = { … } } }` and the
-    /// decisions file's `<category> = { … }`.
+    /// { … }`, `leader_traits = { … }`, `opinion_modifiers = { … }`,
+    /// `ideologies = { … }`, `on_actions = { on_startup = { effect = { … }
+    /// } }` and the decisions file's `<category> = { … }`.
     fn merge_depth(&self, path: &str) -> usize {
         if path.starts_with("common/ideas/") {
             2
@@ -254,6 +271,7 @@ impl GamePack for Hoi4Pack {
             || path.starts_with("common/country_leader/")
             || path.starts_with("common/unit_leader/")
             || path.starts_with("common/opinion_modifiers/")
+            || path.starts_with("common/ideologies/")
         {
             1
         } else if path.starts_with("common/on_actions/") {
@@ -325,6 +343,12 @@ impl GamePack for Hoi4Pack {
 
     fn asset_spec(&self) -> Option<march_assets::AssetSpec> {
         Some(assets::spec())
+    }
+
+    /// The ideology hook checks new ideologies and sub-ideologies against
+    /// the game's (E1361).
+    fn hook_objects(&self) -> &[&str] {
+        &["PartyIdeology", "SubIdeology"]
     }
 
     /// `pack.toml [startup]`: `on_actions = { on_startup = { effect = { … } } }`

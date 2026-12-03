@@ -121,6 +121,7 @@ fn asset_spec_has_the_hoi4_values() {
                 "gfx/interface/decisions/categories/{mod_id}"
             ),
             ("portraits", "gfx/leaders/{mod_id}"),
+            ("ideologies", "gfx/interface/ideologies/{mod_id}"),
         ]
     );
     let sprites = |i: usize| -> Vec<(String, String)> {
@@ -165,6 +166,14 @@ fn asset_spec_has_the_hoi4_values() {
     assert_eq!(
         sprites(5),
         [pair("interface/{mod_id}_portraits.gfx", "GFX_{name}")]
+    );
+    // Ideology icons: the game's `GFX_ideology_<id>_group`.
+    assert_eq!(
+        sprites(6),
+        [pair(
+            "interface/{mod_id}_ideologies.gfx",
+            "GFX_ideology_{name}_group"
+        )]
     );
     assert!(spec.icons.groups[0].sprites[0].extra.is_empty());
     assert!(spec.icons.groups[1].sprites[0].extra.is_empty());

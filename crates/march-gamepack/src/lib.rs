@@ -132,6 +132,19 @@ impl GameData {
             })
             .collect()
     }
+
+    /// The ids of the objects of `kinds`, by kind
+    /// (`march_ir::BuildContext::objects`); kinds without objects are left
+    /// out.
+    pub fn ids_of(&self, kinds: &[&str]) -> BTreeMap<String, Vec<String>> {
+        kinds
+            .iter()
+            .filter_map(|k| {
+                let objs = self.objects.get(*k)?;
+                Some((k.to_string(), objs.iter().map(|o| o.id.clone()).collect()))
+            })
+            .collect()
+    }
 }
 
 /// One game. Everything game-specific lives behind this trait.
@@ -248,6 +261,13 @@ pub trait GamePack: Send + Sync {
 
     fn asset_spec(&self) -> Option<march_assets::AssetSpec> {
         None
+    }
+
+    /// Kinds of [`GameData::objects`] whose ids lowering hooks receive in
+    /// `march_ir::BuildContext::objects` (to check a new object against the
+    /// game's of its kind). Default: none.
+    fn hook_objects(&self) -> &[&str] {
+        &[]
     }
 
     /// Where effects run once when a new game starts, for mod `mod_id`.

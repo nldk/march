@@ -271,6 +271,26 @@ stop with E0906.
   `diplomacy { opinion { … } }` takes them next to numbers
   (`FRA += Rivalry`; `-=` removes one). Pack enums can take whole numbers
   too (`[[enum]] ints`).
+- Ideologies: `ideology Monarchism { name noun desc colour = rgb(…) rules
+  { canCreateFactions = true … } modifiers factionModifiers subIdeology x
+  { … } party BEL { … } … }` and `extend ideology democratic {
+  subIdeology x { … } rules { … } … }` (key by key, the rest kept). New
+  ideologies are added to the game's `common/ideologies/00_ideologies.txt`
+  together with the `extend` changes (one patched file), or written to
+  the mod's own `<mod>_ideologies.txt` when `pack.toml [ideologies]
+  own_file = true` (to be set once an in-game test shows the game merges
+  such a file). Localisation (name, noun, description, drift/acceptance
+  modifiers, sub-ideologies, faction and party names) and the icon
+  (`icons/ideologies/<Name>.png` → `GFX_ideology_<id>_group`) are
+  generated. The mod's ideologies and sub-ideologies are values of
+  `Ideology` (`hasGovernment`, `government ==`), `PartyIdeology` (a
+  setup's `ruling` and `popularity`) and `SubIdeology` (a leader's
+  `ideology`). E1360 (colour), E1361 (a name the game's ideologies or
+  sub-ideologies use), E1362 (unknown rule, with a suggestion), W1360 (no
+  sub-ideology). For packs: `GamePack::hook_objects` and
+  `BuildContext::objects` give hooks the ids of game objects they check
+  against; map keys of an `[[enum]] declared` take the mod's
+  declarations.
 
 ### Tool
 
