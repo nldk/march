@@ -40,15 +40,6 @@ use march_pdx::patch::PatchOp;
 use march_pdx::{PdxNode, PdxValue};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-/// The game objects the hook reads (`GamePack::hook_object_kinds`).
-pub(crate) const OBJECT_KINDS: &[&str] = &[
-    "Technology",
-    "TechFolder",
-    "VisibleTechnology",
-    "SubUnit",
-    "UnitCategory",
-];
-
 /// The reference kind of technologies (`defines Technology`).
 const KIND: &str = "Technology";
 /// Where the game keeps its technologies.

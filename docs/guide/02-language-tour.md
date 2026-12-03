@@ -20,18 +20,19 @@ friendly version.
 7. [Decisions](#decisions)
 8. [Characters](#characters)
 9. [Opinion modifiers](#opinion-modifiers)
-10. [When things happen: `on`](#when-things-happen-on)
-11. [Technologies](#technologies)
-12. [Functions](#functions)
-13. [Classes](#classes)
-14. [Variables on countries and states: `extend`](#variables-on-countries-and-states-extend)
-15. [Compile-time code: `const`, `comptime`, `static assert`](#compile-time-code)
-16. [Attributes](#attributes)
-17. [Things defined elsewhere: `extern`](#things-defined-elsewhere-extern)
-18. [Build variants: `@if`](#build-variants-if)
-19. [Raw Paradox script: `paradox { }`](#raw-paradox-script-paradox--)
-20. [Modules and imports](#modules-and-imports)
-21. [Text and localisation](#text-and-localisation)
+10. [Ideologies](#ideologies)
+11. [When things happen: `on`](#when-things-happen-on)
+12. [Technologies](#technologies)
+13. [Functions](#functions)
+14. [Classes](#classes)
+15. [Variables on countries and states: `extend`](#variables-on-countries-and-states-extend)
+16. [Compile-time code: `const`, `comptime`, `static assert`](#compile-time-code)
+17. [Attributes](#attributes)
+18. [Things defined elsewhere: `extern`](#things-defined-elsewhere-extern)
+19. [Build variants: `@if`](#build-variants-if)
+20. [Raw Paradox script: `paradox { }`](#raw-paradox-script-paradox--)
+21. [Modules and imports](#modules-and-imports)
+22. [Text and localisation](#text-and-localisation)
 
 ## Syntax basics
 
@@ -921,6 +922,59 @@ event BeneluxTalks for Country BEL {
   `years`; more than one is error E1380. `value = 0` changes nothing
   (warning W1380).
 - `target = true` writes the game's `target = yes`.
+
+## Ideologies
+
+A mod adds ideologies with `ideology`, and changes the game's with
+`extend ideology`:
+
+```march
+ideology Monarchism {
+    name = "Monarchist"              // the adjective, as "Fascist"
+    noun = "Monarchism"              // as "Fascism"
+    desc = "Royal Rule"              // the kind of state
+    colour = rgb(130, 60, 160)       // required (E1360)
+    rules { canCreateFactions = true; canPuppet = true }
+    modifiers { stability = 5% }     // for countries it rules
+    ai = neutral                     // which of the game's AI behaviours
+
+    subIdeology absoluteMonarchy { name = "Absolute Monarchy" }
+    subIdeology constitutionalMonarchy {
+        name = "Constitutional Monarchy"
+        canBeRandomlySelected = false    // never given to random leaders
+    }
+    party BEL { name = "Royalists"; long = "Royalist Union of Belgium" }
+}
+
+extend ideology democratic {
+    rules { canPuppet = true }       // sets this rule, keeps the others
+    subIdeology christianDemocracy { name = "Christian Democracy" }
+}
+```
+
+- The mod's ideologies work wherever the game's do: `hasGovernment(Monarchism)`,
+  `government == Monarchism`, a setup's `politics { ruling = Monarchism;
+  popularity { Monarchism = 30% } }`; its sub-ideologies in a country
+  leader's `ideology = absoluteMonarchy`. They get the mod's prefixed id
+  (`belgium__Monarchism`; `@id("monarchism")` pins one).
+- `rules` takes the game's rules by their camelCase names
+  (`canCreateFactions`, `canJoinFactions`, `canGuaranteeOtherIdeologies`,
+  …; another name is E1362, with a suggestion). Other fields follow the
+  game's keys: `canCollaborate`, `canHostGovernmentInExile`,
+  `canBeBoosted`, `warImpactOnWorldTension`, `factionImpactOnWorldTension`,
+  `factionModifiers { … }`, `factionNames = ["…"]`, `aiWantedUnitsFactor`.
+- An ideology without sub-ideologies can't be any leader's (warning
+  W1360). A name the game already uses for an ideology or sub-ideology is
+  E1361: change the game's with `extend`, or pick another name.
+- `extend ideology` changes only what it names; everything else in the
+  game's ideology stays.
+- Localisation is generated: the name, noun and description, the
+  ideology's drift and acceptance modifiers ("Daily Monarchism Support"),
+  sub-ideology names and descriptions, and party names (`party BEL`).
+  Its icon is `icons/ideologies/Monarchism.png` (named like the ideology).
+- The game keeps its ideologies in `common/ideologies/00_ideologies.txt`;
+  MARCH adds new ones there too (and the `extend` changes, in the same
+  file), so building needs the game installed.
 
 ## When things happen: `on`
 

@@ -337,6 +337,131 @@ fn on_action_body_and_random_events() {
     assert_eq!(v.body, "politicalPower += 5");
 }
 
+/// `ideology` (language gaps 2, track C): its fields, rule and modifier
+/// blocks and sub-ideology children show and edit through the generic
+/// editing, typed from the schema. (`extend ideology` is the extend form,
+/// shown by the Inspector's `extend <keyword>` schemas.)
+#[test]
+fn ideology_fields_blocks_and_children_show_and_edit() {
+    let mut env = WsEnv::new("i.march", &example("ideologies.march"));
+    let m = path("src/i.march", &[("ideology", "Monarchism")]);
+    let (_, v) = actions::load(&env, &m).unwrap();
+    assert_eq!(v.field("name"), Some("\"Monarchist\""));
+    assert_eq!(v.field("colour"), Some("rgb(130, 60, 160)"));
+    assert_eq!(v.field("ai"), Some("neutral"));
+    assert_eq!(v.block("modifiers"), Some("stability = 5%"));
+    let kids: Vec<(&str, &str)> = v
+        .children
+        .iter()
+        .map(|c| (c.keyword.as_str(), c.segment.as_str()))
+        .collect();
+    assert_eq!(
+        kids,
+        [
+            ("subIdeology", "absoluteMonarchy"),
+            ("subIdeology", "constitutionalMonarchy"),
+            ("party", "BEL"),
+        ]
+    );
+    let schemas = schemas();
+    let kind = |construct: &str, name: &str| {
+        let ty = &schemas[construct]
+            .fields
+            .iter()
+            .find(|f| f.name == name)
+            .unwrap_or_else(|| panic!("no field {name}"))
+            .ty;
+        kind_of_type(ty)
+    };
+    assert!(matches!(
+        kind("ideology", "canCollaborate"),
+        ValueKind::Bool
+    ));
+    assert!(matches!(kind("ideology", "ai"), ValueKind::Enum(_)));
+    assert!(matches!(
+        kind("ideology", "warImpactOnWorldTension"),
+        ValueKind::Fixed(_)
+    ));
+    assert!(matches!(
+        kind("subIdeology", "canBeRandomlySelected"),
+        ValueKind::Bool
+    ));
+
+    assert!(actions::set_field(
+        &mut env,
+        &m,
+        "colour",
+        Some("rgb(120, 50, 150)".into())
+    ));
+    assert!(actions::set_field(
+        &mut env,
+        &m,
+        "canHostGovernmentInExile",
+        Some("true".into())
+    ));
+    assert!(actions::set_statements(
+        &mut env,
+        &m,
+        "rules",
+        "canCreateFactions = true\ncanPuppet = false"
+    ));
+    let sub = path(
+        "src/i.march",
+        &[
+            ("ideology", "Monarchism"),
+            ("subIdeology", "absoluteMonarchy"),
+        ],
+    );
+    assert!(actions::set_field(
+        &mut env,
+        &sub,
+        "canBeRandomlySelected",
+        Some("false".into())
+    ));
+    assert!(env.errors.is_empty(), "{:?}", env.errors);
+    let (_, v) = actions::load(&env, &m).unwrap();
+    assert_eq!(v.field("colour"), Some("rgb(120, 50, 150)"));
+    assert_eq!(v.field("canHostGovernmentInExile"), Some("true"));
+    assert_eq!(
+        v.block("rules"),
+        Some("canCreateFactions = true\ncanPuppet = false")
+    );
+    let (_, s) = actions::load(&env, &sub).unwrap();
+    assert_eq!(s.field("canBeRandomlySelected"), Some("false"));
+    march_studio_inspector::model::source::Doc::parse(&env.text("src/i.march")).unwrap();
+
+    // `extend ideology democratic`: its block and its new sub-ideology
+    // show and edit under the `extend ideology` key.
+    let dem = path("src/i.march", &[("extend ideology", "democratic")]);
+    let (_, v) = actions::load(&env, &dem).unwrap();
+    assert_eq!(v.keyword, "extend ideology");
+    assert_eq!(v.block("rules"), Some("canPuppet = true"));
+    assert!(actions::set_statements(
+        &mut env,
+        &dem,
+        "rules",
+        "canPuppet = false"
+    ));
+    let cd = path(
+        "src/i.march",
+        &[
+            ("extend ideology", "democratic"),
+            ("subIdeology", "christianDemocracy"),
+        ],
+    );
+    assert!(actions::set_field(
+        &mut env,
+        &cd,
+        "name",
+        Some("\"Christian Democrats\"".into())
+    ));
+    assert!(env.errors.is_empty(), "{:?}", env.errors);
+    let (_, v) = actions::load(&env, &dem).unwrap();
+    assert_eq!(v.block("rules"), Some("canPuppet = false"));
+    let (_, s) = actions::load(&env, &cd).unwrap();
+    assert_eq!(s.field("name"), Some("\"Christian Democrats\""));
+}
+
 /// `technology` and `extend technology` (language gaps 2, track B): the
 /// fields of both show and edit through the generic field editing, typed
 /// from their own schema; an `extend` goes by `extend technology` in its

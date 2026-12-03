@@ -81,6 +81,19 @@ impl Parser<'_> {
         let op = match self.peek() {
             TokenKind::Bang => UnaryOp::Not,
             TokenKind::Minus => UnaryOp::Neg,
+            // `+50%`, `+5`, `+1.5`: written as the game and Studio show
+            // modifier values; the literal itself (no unary plus elsewhere).
+            TokenKind::Plus
+                if matches!(
+                    self.nth(1).kind,
+                    TokenKind::Int(_) | TokenKind::Decimal(_) | TokenKind::Percent(_)
+                ) =>
+            {
+                let start = self.bump().span.start;
+                let mut e = self.duration()?;
+                e.span = self.span_from(start);
+                return Ok(e);
+            }
             _ => return self.duration(),
         };
         let start = self.bump().span.start;

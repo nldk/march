@@ -459,8 +459,8 @@ pub struct BuildContext {
     /// DLC is unknown.
     pub game_data: bool,
     /// Game objects of the kinds the pack's hooks read
-    /// (`GamePack::hook_object_kinds`): kind → id → props. Empty without
-    /// game data. Shared, so cloning the context per declaration is cheap.
+    /// (`GamePack::hook_objects`): kind → id → props (`SubIdeology` →
+    /// `conservatism` → {}). Empty without game data. Shared, so cloning the context per declaration is cheap.
     #[serde(skip)]
     pub objects: Arc<GameFacts>,
     /// The build's own top-level declarations by reference kind (a
@@ -499,5 +499,11 @@ impl BuildContext {
         self.dlc_objects
             .get(&format!("{kind}:{id}"))
             .map(String::as_str)
+    }
+
+    /// Whether the game has an object `id` of `kind` (one of the kinds in
+    /// [`BuildContext::objects`]).
+    pub fn has_object(&self, kind: &str, id: &str) -> bool {
+        self.game_object(kind, id).is_some()
     }
 }

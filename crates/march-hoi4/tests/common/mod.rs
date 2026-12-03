@@ -201,9 +201,23 @@ pub fn compile_files_with(
     game: march_gamepack::GameData,
     icons: Vec<String>,
 ) -> Compiled {
-    use march_diagnostics::{FileId, Severity};
     let pack = march_hoi4::Hoi4Pack::bundled().unwrap();
-    let (pack_lib, lib_diags) = march_sema::load_pack_lib(&pack, FileId(80));
+    compile_files_with_pack(&pack, files, game, icons)
+}
+
+/// [`compile_files_with`] with another HOI4 pack (one loaded from a
+/// changed copy of `packs/hoi4`). Hooks get the game objects the pack
+/// asks for (`BuildContext::objects`), as `march build` gives them.
+pub fn compile_files_with_pack(
+    pack: &march_hoi4::Hoi4Pack,
+    files: &[(&str, &str)],
+    game: march_gamepack::GameData,
+    icons: Vec<String>,
+) -> Compiled {
+    use march_diagnostics::{FileId, Severity};
+    use march_gamepack::GamePack;
+    let objects = std::sync::Arc::new(game.facts(pack.hook_objects()));
+    let (pack_lib, lib_diags) = march_sema::load_pack_lib(pack, FileId(80));
     assert!(lib_diags.is_empty(), "{lib_diags:#?}");
     let files = files
         .iter()
@@ -222,11 +236,6 @@ pub fn compile_files_with(
             }
         })
         .collect();
-    // What hooks read of the game (technologies, their folders).
-    let objects = {
-        use march_gamepack::GamePack;
-        std::sync::Arc::new(game.facts(pack.hook_object_kinds()))
-    };
     let input = march_sema::CheckInput {
         mod_id: "m".into(),
         files,
@@ -237,14 +246,14 @@ pub fn compile_files_with(
         ids: march_project::ids::IdRegistry::default(),
         icons,
     };
-    let checked = march_sema::check(&input, &pack);
+    let checked = march_sema::check(&input, pack);
     let mut diagnostics = checked.diagnostics.clone();
     let mut files = std::collections::BTreeMap::new();
     let mut patches = Vec::new();
     if !diagnostics.iter().any(|d| d.severity == Severity::Error) {
-        let mut codegen = checked.codegen_input("m");
-        codegen.build.objects = objects;
-        let output = march_codegen::generate(&codegen, &checked.construct_registry(), &pack);
+        let mut cg = checked.codegen_input("m");
+        cg.build.objects = objects;
+        let output = march_codegen::generate(&cg, &checked.construct_registry(), pack);
         diagnostics.extend(output.diagnostics);
         for f in output.files {
             files.insert(f.path, String::from_utf8(f.bytes).unwrap());

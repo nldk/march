@@ -1,0 +1,51 @@
+// A new ideology and a change to one of the game's
+// (packs/hoi4/lib/ideology.march). Building it changes the game's
+// common/ideologies/00_ideologies.txt, so it needs the game installed.
+ideology Monarchism {
+    name = "Monarchist"
+    noun = "Monarchism"
+    desc = "Royal Rule"
+    colour = rgb(130, 60, 160)
+    rules {
+        canCreateFactions = true
+        canPuppet = true
+        canSendVolunteers = false
+    }
+    modifiers { stability = 5% }
+    canCollaborate = true
+    ai = neutral
+    factionNames = ["League of Crowns"]
+
+    subIdeology absoluteMonarchy {
+        name = "Absolute Monarchy"
+        desc = "The crown rules alone."
+    }
+    subIdeology constitutionalMonarchy {
+        name = "Constitutional Monarchy"
+        desc = "The crown reigns, parliament governs."
+        canBeRandomlySelected = false
+    }
+    party BEL {
+        name = "Royalists"
+        long = "Royalist Union of Belgium"
+    }
+}
+
+extend ideology democratic {
+    rules { canPuppet = true }
+    subIdeology christianDemocracy {
+        name = "Christian Democracy"
+        desc = "Catholic social teaching in politics."
+    }
+}
+
+spirit RoyalPrerogative for BEL {
+    name = "Royal Prerogative"
+    available (hasGovernment(Monarchism))
+    modifiers { stability = 5% }
+}
+
+character AlbertOfLiege for BEL {
+    name = "Albert of Liège"
+    countryLeader { ideology = constitutionalMonarchy }
+}

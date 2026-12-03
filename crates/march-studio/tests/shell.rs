@@ -254,6 +254,80 @@ fn external_change_while_dirty_asks_and_keeps_mine() {
     assert!(on_disk.starts_with("// mine"), "{on_disk}");
 }
 
+/// The toolbar's Reload button reads the project again from disk: changed
+/// sources and mod.toml (which the window-focus rescan doesn't cover).
+#[test]
+fn reload_reads_the_project_again_from_disk() {
+    let p = project(&[("src/main.march", "event A for Country {\n}\n")]);
+    let mut s = studio(Settings::default(), RecentProjects::default());
+    s.open_project(p.path()).unwrap();
+    let mut h = harness(s);
+    h.run_steps(2);
+    std::fs::write(
+        p.path().join("src/main.march"),
+        "event A for Country {\n}\nevent Reloaded for Country {\n}\n",
+    )
+    .unwrap();
+    let toml = march_studio::testing::MOD_TOML.replace("Widget Mod", "Renamed Mod");
+    std::fs::write(p.path().join("mod.toml"), toml).unwrap();
+
+    h.get_by_label("Reload the project from disk (Ctrl+R)")
+        .click();
+    h.run_steps(3);
+    let proj = h.state().project().unwrap();
+    assert_eq!(proj.name, "Renamed Mod");
+    assert!(
+        proj.console.text().contains("Reloaded"),
+        "{}",
+        proj.console.text()
+    );
+    h.get_by_label_contains("Reloaded Renamed Mod");
+    assert!(!h.state().is_dirty());
+}
+
+/// Ctrl+R with unsaved changes asks first; "Don't save" reloads the disk's
+/// text, "Cancel" keeps everything.
+#[test]
+fn reload_with_unsaved_changes_asks_first() {
+    let p = project(&[("src/main.march", "event A for Country {\n}\n")]);
+    let mut s = studio(Settings::default(), RecentProjects::default());
+    s.open_project(p.path()).unwrap();
+    let mut h = harness(s);
+    h.run_steps(2);
+    let file = Path::new("src/main.march");
+    let edit = |h: &mut Harness<'_, Studio>| {
+        h.state_mut()
+            .project_mut()
+            .unwrap()
+            .ws
+            .apply(EditOp::ReplaceText {
+                file: file.into(),
+                start: 0,
+                end: 0,
+                text: "// unsaved\n".into(),
+            })
+            .unwrap();
+    };
+    edit(&mut h);
+
+    h.key_press_modifiers(Modifiers::COMMAND, Key::R);
+    h.run_steps(2);
+    h.get_by_label_contains("before reloading");
+    h.get_by_label("Cancel").click();
+    h.run_steps(2);
+    assert!(h.state().is_dirty());
+
+    h.key_press_modifiers(Modifiers::COMMAND, Key::R);
+    h.run_steps(2);
+    h.get_by_label("Don't save").click();
+    h.run_steps(3);
+    assert!(!h.state().is_dirty());
+    let text = &h.state().project().unwrap().ws.document(file).unwrap().text;
+    assert!(!text.contains("// unsaved"), "{text}");
+    let on_disk = std::fs::read_to_string(p.path().join(file)).unwrap();
+    assert!(!on_disk.contains("// unsaved"), "{on_disk}");
+}
+
 #[test]
 fn layout_is_saved_with_the_project() {
     let p = project(&[("src/main.march", "event A for Country {\n}\n")]);

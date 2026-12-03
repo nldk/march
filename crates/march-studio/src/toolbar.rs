@@ -67,6 +67,17 @@ fn menus(ui: &mut Ui, s: &ToolbarState<'_>, actions: &mut Vec<Action>) {
         {
             actions.push(Action::ShowSettings);
         }
+        if ui
+            .add_enabled(
+                !busy,
+                egui::Button::new(format!("{}  Reload project", icons::ARROWS_CLOCKWISE))
+                    .shortcut_text("Ctrl+R"),
+            )
+            .on_hover_text("Read the project again from disk: files changed outside Studio, mod.toml, the game data")
+            .clicked()
+        {
+            actions.push(Action::ReloadProject);
+        }
         if ui.button("      Close project").clicked() {
             actions.push(Action::CloseProject);
         }
@@ -243,6 +254,16 @@ pub fn toolbar(ui: &mut Ui, s: ToolbarState<'_>, actions: &mut Vec<Action>) {
         .clicked()
         {
             actions.push(Action::SaveAll);
+        }
+        if kit::icon_button(
+            ui,
+            icons::ARROWS_CLOCKWISE,
+            "Reload the project from disk (Ctrl+R)",
+            !busy,
+        )
+        .clicked()
+        {
+            actions.push(Action::ReloadProject);
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if kit::icon_button(ui, icons::GEAR_SIX, "Settings", true).clicked() {

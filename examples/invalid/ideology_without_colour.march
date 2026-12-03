@@ -1,0 +1,5 @@
+// expect: E1360 a new ideology needs a colour (`colour = rgb(r, g, b)`)
+ideology Monarchism {
+    name = "Monarchist"
+    subIdeology absoluteMonarchy { name = "Absolute Monarchy" }
+}

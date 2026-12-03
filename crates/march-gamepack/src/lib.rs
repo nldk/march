@@ -147,7 +147,7 @@ impl GameData {
     /// What lowering hooks learn about the build from the game
     /// (`march_ir::BuildContext`): whether data was loaded, the objects
     /// that need a DLC, and the objects of the kinds `pack`'s hooks read
-    /// (`GamePack::hook_object_kinds`).
+    /// (`GamePack::hook_objects`).
     pub fn build_context(
         &self,
         pack: &dyn GamePack,
@@ -157,7 +157,7 @@ impl GameData {
             requires_dlc,
             dlc_objects: self.dlc_objects(),
             game_data: !self.objects.is_empty(),
-            objects: std::sync::Arc::new(self.facts(pack.hook_object_kinds())),
+            objects: std::sync::Arc::new(self.facts(pack.hook_objects())),
             declared: Default::default(),
         }
     }
@@ -215,13 +215,6 @@ pub trait GamePack: Send + Sync {
     }
     /// What `march check` needs to know about this game (lints, conflict
     /// checker, error log). Default: nothing; game-specific checks are skipped.
-    /// Kinds of game objects (`GameData::objects`) the pack's lowering
-    /// hooks read through `BuildContext::objects` (HOI4: technologies and
-    /// their research folders).
-    fn hook_object_kinds(&self) -> &[&str] {
-        &[]
-    }
-
     fn check_rules(&self) -> Option<&CheckRules> {
         None
     }
@@ -298,6 +291,14 @@ pub trait GamePack: Send + Sync {
 
     fn asset_spec(&self) -> Option<march_assets::AssetSpec> {
         None
+    }
+
+    /// Kinds of [`GameData::objects`] lowering hooks receive, with their
+    /// props, in `march_ir::BuildContext::objects` (to check a new object
+    /// against the game's of its kind, to place a technology on the
+    /// research screen). Default: none.
+    fn hook_objects(&self) -> &[&str] {
+        &[]
     }
 
     /// Where effects run once when a new game starts, for mod `mod_id`.

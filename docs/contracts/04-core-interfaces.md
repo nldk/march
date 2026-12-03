@@ -173,19 +173,21 @@ snippets) is track E/H's job; `LineIndex` maps offsets to line/column.
   `BlockSchema::map`, `BodyCtx::{Patch, Map}`, `BlockCtx::Map`,
   `SectionSchema { keyword, ty }`, `NameKind::Object` with enum, scope type
   or `Date`; `ConstructRegistry::resolve_named(ns, keyword, name_type)` for
-  keywords with several constructs (contract 1 §8.2). `build: BuildContext { requires_dlc, dlc_objects, game_data }`:
+  keywords with several constructs (contract 1 §8.2). `build: BuildContext { requires_dlc, dlc_objects, game_data, objects }`:
   the mod's `[mod] requires_dlc`, the game objects only a DLC unlocks
   (`"<Kind>:<id>"` → `"; "`-joined DLC names, from the objects' `dlc` prop;
   `BuildContext::dlc_of(kind, id)`) and whether game data was loaded; the
-  driver fills it (`march_driver::build_context`, through
-  `GameData::build_context`), `CodegenInput::build` carries it. Two more
-  members, not serialised: `objects: Arc<GameFacts>` (kind → id → props,
-  the kinds of `GamePack::hook_object_kinds`, from `GameData::facts`; read
-  with `game_object(kind, id)` / `game_objects(kind)`) and `declared:
-  Arc<BTreeMap<kind, BTreeSet<generated id>>>`, the ids the mod's own plain
-  declarations define (`defines` kind of their schema), filled by code
-  generation (`march_codegen::assemble::build_with_declared`; read with
-  `is_declared(kind, id)`): a hook tells the mod's objects from the game's.
+  driver fills it (`march_driver::build_context(project, pack, game)`,
+  through `GameData::build_context`), `CodegenInput::build` carries it.
+  Two more members, not serialised: `objects: Arc<GameFacts>`, the game
+  objects of the kinds the pack's hooks read (kind → id → props, the
+  kinds of `GamePack::hook_objects()`, from `GameData::facts`; read with
+  `has_object(kind, id)`, `game_object(kind, id)`, `game_objects(kind)`),
+  and `declared: Arc<BTreeMap<kind, BTreeSet<generated id>>>`, the ids the
+  mod's own plain declarations define (`defines` kind of their schema),
+  filled by code generation (`march_codegen::assemble::build_with_declared`;
+  read with `is_declared(kind, id)`): a hook tells the mod's objects from
+  the game's.
 - `LoweringHook::check_all(decls, build)` (default none): checks across
   every declaration lowered by one hook (cycles, cells), called once per
   hook after lowering (`march_codegen::assemble::check_all`).
@@ -311,6 +313,10 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E1320 | HOI4 `targetedModifier` without its `for` country | 2 §7 |
 | E1321 | HOI4 `trait`: unit leader skills or `traitType` on a country leader trait, or bonuses on a unit leader trait | 2 §7 |
 | E1322 | HOI4 `setup`: a change the history file cannot express (a state-block field inside `at`/`withDlc`, `-=` with no undoing effect at a date, `puppet -=`, `+=` on a level) | 2 §8.2 |
+| E1360 | HOI4 `ideology`: no colour, or a colour that is not three values 0–255 | 2 §7 |
+| E1361 | HOI4 `ideology`/`subIdeology` named like one of the game's ideologies or sub-ideologies (its key, or its MARCH name, which would hide the game's) | 2 §7 |
+| E1362 | HOI4 `ideology` `rules { … }`: a name that is not one of the game's rules (`IdeologyRule`) | 2 §7 |
+| W1360 | HOI4 `ideology` without sub-ideologies (no country leader can have it) | 2 §7 |
 | E1370 | HOI4 `on`: a `randomEvents` weight that is not a positive whole number | 2 §7 |
 | E1371 | HOI4 `on … for TAG` on an on_action other than `daily`/`weekly`/`monthly` (only those have per-country `on_<x>_TAG` forms) | 2 §7 |
 | E1380 | HOI4 `opinionModifier` with more than one of `days`, `months`, `years` | 2 §7 |

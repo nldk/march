@@ -54,6 +54,9 @@ pub enum Action {
     /// Remove a project from the recent list.
     ForgetRecent(PathBuf),
     CloseProject,
+    /// Read the project again from disk (sources, mod.toml, game data);
+    /// asks first when files have unsaved changes.
+    ReloadProject,
     ShowNewProject,
     ShowOpenProject,
     ShowSettings,

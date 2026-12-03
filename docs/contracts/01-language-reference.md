@@ -58,7 +58,9 @@ names in §5.1.
 | Duration | `70 days`, `2 weeks`, `1 month`, `1 year` | `Days` (§2.6) |
 | Date | `1936.1.1`, `1939.09.01` | `Date`: three dot-separated digit runs; month 1–12 and day 1–31 or **error E0613**; written as `year.month.day` |
 
-Negative numbers are the unary `-` operator applied to a literal.
+Negative numbers are the unary `-` operator applied to a literal. A `+`
+before a number literal (`+50%`, `+5`, `+1.5`, as the game shows modifier
+values) is the literal itself; there is no unary `+` otherwise.
 
 ### 2.5 Strings
 - Delimited by `"`. Escapes: `\"`, `\\`, `\n`, `\t`, `\$`. Any other `\x` is

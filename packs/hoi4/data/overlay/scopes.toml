@@ -83,8 +83,11 @@ values = [
     ["Root", "root"],
 ]
 
+# Ruling ideologies (`has_government`); also the mod's `ideology`s
+# (packs/hoi4/lib/ideology.march), by their generated id.
 [[enum]]
 name = "Ideology"
+declared = { kind = "Ideology" }
 values = [
     ["Democratic", "democratic"],
     ["Fascist", "fascism"],

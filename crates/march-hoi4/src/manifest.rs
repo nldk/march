@@ -37,6 +37,20 @@ pub struct PackManifest {
     /// Where effects run when a new game starts (`GamePack::startup_effects`).
     #[serde(default)]
     pub startup: Option<StartupFile>,
+    /// Where new ideologies are written (`[ideologies]`).
+    #[serde(default)]
+    pub ideologies: IdeologyFiles,
+}
+
+/// `[ideologies]`: `own_file = true` writes new ideologies to the mod's
+/// own `common/ideologies/<mod_id>_ideologies.txt`; `false` (default) adds
+/// them to the game's `00_ideologies.txt` by a patch (crates/march-hoi4/
+/// src/ideology.rs).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct IdeologyFiles {
+    #[serde(default)]
+    pub own_file: bool,
 }
 
 /// `[startup]`: `path` relative to the mod folder (`{mod_id}` replaced),

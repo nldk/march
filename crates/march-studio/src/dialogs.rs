@@ -397,7 +397,9 @@ pub fn close_prompt(
     ctx: &egui::Context,
     guard: &CloseGuard,
     dirty: &[PathBuf],
-    closing_window: bool,
+    // What happens after the answer: "closing", "closing the project",
+    // "reloading".
+    doing: &str,
 ) -> Option<CloseAnswer> {
     modal(ctx, "close", 440.0, |ui| {
         title(ui, icons::FLOPPY_DISK, "Save changes?");
@@ -407,11 +409,7 @@ pub fn close_prompt(
             n,
             if n == 1 { "file has" } else { "files have" },
             if n == 1 { "it" } else { "them" },
-            if closing_window {
-                "closing"
-            } else {
-                "closing the project"
-            }
+            doing
         ));
         for f in dirty.iter().take(6) {
             ui.label(

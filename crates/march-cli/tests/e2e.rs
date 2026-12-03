@@ -116,15 +116,23 @@ fn new_build_install() {
     );
 }
 
-/// Whether an example changes the game's own files (a `setup`, a
-/// technology after a game technology, an `extend technology`): building
-/// it needs the install (E0909/E0910 without it), so it is built by
+/// Whether an example changes the game's own files: a `setup` (history
+/// files), a new ideology (the pack adds it to the game's
+/// 00_ideologies.txt), a technology (its path on a game technology) or an
+/// `extend` of a game object (patches the file holding it). Building it
+/// needs the install (E0909/E0910 without it), so it is built by
 /// `corpus_with_the_real_game` instead.
 fn needs_game(file: &Path) -> bool {
     read(file).lines().any(|l| {
-        l.starts_with("setup ")
-            || l.starts_with("technology ")
-            || l.starts_with("extend technology ")
+        [
+            "setup ",
+            "ideology ",
+            "extend ideology ",
+            "technology ",
+            "extend technology ",
+        ]
+        .iter()
+        .any(|k| l.starts_with(k))
     })
 }
 

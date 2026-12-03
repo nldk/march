@@ -152,6 +152,20 @@ pub(crate) fn spec() -> AssetSpec {
                         vec![],
                     )],
                 ),
+                // Ideology icons, named as the game names them
+                // (interface/countrypoliticsview.gfx
+                // `GFX_ideology_democratic_group`): `icons/ideologies/
+                // Monarchism.png` → `GFX_ideology_<mod>__Monarchism_group`,
+                // the sprite of `ideology Monarchism`.
+                group(
+                    "ideologies",
+                    "gfx/interface/ideologies/{mod_id}",
+                    vec![sprite(
+                        "interface/{mod_id}_ideologies.gfx",
+                        "GFX_ideology_{name}_group",
+                        vec![],
+                    )],
+                ),
             ],
         },
         flags: FlagSpec {
