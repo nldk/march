@@ -13,6 +13,9 @@ stop with E0906.
 
 ### Language
 
+- `+50%`, `+5`, `+1.5`: a `+` before a number literal is accepted (it is the
+  literal itself), as modifier values are shown in the game and Studio.
+
 - Braces for blocks, conditions in parentheses with `&&`, `||`, `!`;
   newline-terminated statements with optional `;`; nested block comments.
 - Types with units: `Int`, `Fixed`, `Percent` (`5%`), `Days` (`70 days`),
