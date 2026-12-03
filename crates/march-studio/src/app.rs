@@ -110,6 +110,8 @@ pub struct ProjectState {
 enum CloseTarget {
     Window,
     Project,
+    /// Close, then open the same project again (Reload).
+    Reload,
 }
 
 pub struct Studio {
@@ -305,6 +307,26 @@ impl Studio {
     fn open_or_toast(&mut self, dir: &Path) {
         if let Err(e) = self.open_project(dir) {
             self.toasts.error(format!("Cannot open the project: {e}"));
+        }
+    }
+
+    /// Reads the open project again from disk: closes it (saving the
+    /// layout, dropping unsaved changes — callers ask first) and opens the
+    /// same folder, so sources, mod.toml and the game data are read anew.
+    fn reload_project(&mut self) {
+        let Some(root) = self.project.as_ref().map(|p| p.root.clone()) else {
+            return;
+        };
+        self.close_project();
+        match self.open_project(&root) {
+            Ok(()) => {
+                if let Some(p) = &mut self.project {
+                    p.console
+                        .push(LineKind::Info, "Reloaded the project from disk".to_owned());
+                    self.toasts.info(format!("Reloaded {}", p.name));
+                }
+            }
+            Err(e) => self.toasts.error(format!("Cannot reload the project: {e}")),
         }
     }
 
@@ -682,7 +704,11 @@ impl Studio {
                 ctx,
                 &self.close,
                 &dirty,
-                self.close_target == CloseTarget::Window,
+                match self.close_target {
+                    CloseTarget::Window => "closing",
+                    CloseTarget::Project => "closing the project",
+                    CloseTarget::Reload => "reloading",
+                },
             ) {
                 let choice = match answer {
                     CloseAnswer::SaveAll => CloseChoice::SaveAll,
@@ -703,6 +729,10 @@ impl Studio {
                         CloseTarget::Project => {
                             self.close_project();
                             self.close = CloseGuard::default();
+                        }
+                        CloseTarget::Reload => {
+                            self.close = CloseGuard::default();
+                            self.reload_project();
                         }
                     }
                 }
@@ -863,6 +893,17 @@ impl Studio {
             }
             Action::ShowSettings => {
                 self.settings_open = true;
+                return;
+            }
+            Action::ReloadProject => {
+                if self.project.is_none() {
+                    return;
+                }
+                self.close_target = CloseTarget::Reload;
+                if self.close.on_close_requested(self.is_dirty()) {
+                    self.close = CloseGuard::default();
+                    self.reload_project();
+                }
                 return;
             }
             Action::CloseProject => {
@@ -1229,6 +1270,9 @@ fn shortcuts(ctx: &egui::Context, actions: &mut Vec<Action>) {
         }
         if i.consume_shortcut(&KeyboardShortcut::new(cmd, Key::Z)) {
             actions.push(Action::Undo);
+        }
+        if i.consume_shortcut(&KeyboardShortcut::new(cmd, Key::R)) {
+            actions.push(Action::ReloadProject);
         }
         if i.consume_shortcut(&KeyboardShortcut::new(Modifiers::NONE, Key::F5)) {
             actions.push(Action::Run(JobKind::Play { force: false }));

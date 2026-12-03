@@ -364,6 +364,13 @@ reloads it. When it does, a dialog asks: **Keep my changes** (the next
 save overwrites the other version), **Load the file** (drop yours), or
 **Show diff**.
 
+**Reload** (⟳ in the toolbar, File → Reload project, **Ctrl+R**) reads the
+whole project again from disk, as closing and opening it would: every
+source file, `mod.toml` (name, variants, `requires_dlc`) and the game's
+data (after changing the game folder or updating the game). Open tabs stay.
+With unsaved changes it asks first: **Save all**, **Don't save** (drop
+them) or **Cancel**.
+
 **Undo/redo** (Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z) work per file across all
 kinds of edits, Inspector, canvas and code tab alike, and survive saving.
 Loading a file from disk clears its history.
