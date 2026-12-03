@@ -967,7 +967,7 @@ impl<'a> Checker<'a> {
             return (None, None, parent_scope);
         }
         // `for Ident`: the target is a bare name, passed to the hook as it
-        // is (HOI4 `stats for category_light_infantry`).
+        // is (a pack's `stats for category_light_infantry`).
         if kind == ForKind::Target(Type::Ident) {
             return match (fc.path.as_slice(), &fc.target) {
                 ([name], None) => (
@@ -1421,7 +1421,14 @@ impl<'a> Checker<'a> {
         };
         let new = match &cs.kind {
             ClauseKind::Trigger => {
-                let saved = cx.enter_mode(Mode::Trigger);
+                // `clause allowed: trigger in Country`: checked in that
+                // scope; otherwise in the declaration's.
+                let saved = match &cs.scope {
+                    Some(scope) => {
+                        cx.enter_scope(Some(scope.clone()), acc.root_ty.clone(), Mode::Trigger)
+                    }
+                    None => cx.enter_mode(Mode::Trigger),
+                };
                 let t = self.cond_expr(cx, value);
                 cx.leave(saved);
                 IrClause::Trigger(t)

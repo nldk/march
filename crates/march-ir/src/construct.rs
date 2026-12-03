@@ -53,6 +53,10 @@ pub enum ClauseKind {
 pub struct ClauseSchema {
     pub name: String,
     pub kind: ClauseKind,
+    /// A trigger clause's scope (`clause allowed: trigger in Country`);
+    /// `None` → the construct's scope.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

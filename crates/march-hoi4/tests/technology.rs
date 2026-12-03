@@ -329,6 +329,30 @@ fn hidden_tech_needs_no_anchor() {
     assert!(out.patches.is_empty());
 }
 
+/// `allowed`/`allowBranch` are checked in the researching country
+/// (`clause … : trigger in Country`): country triggers work without a
+/// `for`, and are written as `allow`/`allow_branch`.
+#[test]
+fn allowed_is_checked_in_the_country() {
+    let (_dir, game) = install();
+    let src = RIFLE.replace(
+        "    enables = [infantry_equipment_2]\n",
+        "    enables = [infantry_equipment_2]\n    allowed (originalTag(BEL))\n    \
+         allowBranch (stability > 20%)\n",
+    );
+    let out = compile_with(&src, game, Vec::new());
+    out.assert_clean();
+    let text = out.file("common/technologies/m_technologies.txt");
+    assert!(
+        text.contains("\t\tallow = {\n\t\t\toriginal_tag = BEL\n\t\t}"),
+        "{text}"
+    );
+    assert!(
+        text.contains("\t\tallow_branch = {\n\t\t\thas_stability > 0.2"),
+        "{text}"
+    );
+}
+
 #[test]
 fn stats_blocks_lower_to_unit_keys() {
     let (_dir, game) = install();

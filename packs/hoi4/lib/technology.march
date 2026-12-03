@@ -81,8 +81,8 @@ construct technology {
     // = 5% }` → `category_light_infantry = { soft_attack = 0.05 }`.
     child stats many
     // `allow`, `allow_branch`: who can research it / see its branch.
-    clause allowed: trigger
-    clause allowBranch: trigger
+    clause allowed: trigger in Country
+    clause allowBranch: trigger in Country
     // `ai_will_do = { factor = N }`
     field aiWeight: Fixed = 1
     // `on_research_complete`
@@ -115,8 +115,8 @@ construct technology {
     field dependencies: List<Technology>
     block modifiers: modifier
     child stats many
-    clause allowed: trigger
-    clause allowBranch: trigger
+    clause allowed: trigger in Country
+    clause allowBranch: trigger in Country
     field aiWeight: Fixed
     block onResearchComplete: effect in Country
 

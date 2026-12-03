@@ -12,7 +12,7 @@ technology BelgianRifle {
     after = [infantry_weapons1]
     categories = [infantry_weapons]
     stats for category_light_infantry { softAttack = 5% }
-    allowed (originalTag == BEL)
+    allowed (originalTag(BEL))
 }
 
 // Reached through BelgianRifle, so it is shown too.
@@ -27,7 +27,7 @@ technology BelgianRifleSights {
     categories = [infantry_weapons]
     stats for category_light_infantry { breakthrough = 5% }
     stats for infantry { maxOrganisation = 2 }
-    allowed (originalTag == BEL)
+    allowed (originalTag(BEL))
 }
 
 // Granted by an effect (`setTechnology`), never on the research screen.

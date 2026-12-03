@@ -303,6 +303,9 @@ pub enum SchemaEntryKind {
     Clause {
         name: Ident,
         kind: ClauseSchemaKind,
+        /// `clause allowed: trigger in Country`: the scope the condition
+        /// is checked in; `None` → the construct's scope.
+        scope: Option<TypeExpr>,
     },
     Block {
         name: Ident,

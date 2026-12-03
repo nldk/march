@@ -134,6 +134,25 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// The scope type of a block's or trigger clause's `in T`.
+    fn scope_type(&mut self, t: &march_syntax::ast::TypeExpr, what: &str) -> Option<String> {
+        match self.basic_type(t) {
+            Ok(Type::Scope(s)) => Some(s),
+            Ok(other) => {
+                self.error(
+                    codes::TYPE_MISMATCH,
+                    format!("a {what}'s `in` type must be a scope type, found {other}"),
+                    t.span,
+                );
+                None
+            }
+            Err(msg) => {
+                self.error(codes::UNKNOWN_NAME, msg, t.span);
+                None
+            }
+        }
+    }
+
     /// A `map K -> V`'s types.
     fn map_types(
         &mut self,
@@ -234,7 +253,8 @@ impl<'a> Checker<'a> {
                         default: default.as_ref().map(render_default),
                     });
                 }
-                SchemaEntryKind::Clause { name, kind } => {
+                SchemaEntryKind::Clause { name, kind, scope } => {
+                    let scope = scope.as_ref().and_then(|t| self.scope_type(t, "clause"));
                     let kind = match kind {
                         ClauseSchemaKind::Trigger => ClauseKind::Trigger,
                         ClauseSchemaKind::Refs(t) | ClauseSchemaKind::RefsAny(t) => match self
@@ -261,29 +281,11 @@ impl<'a> Checker<'a> {
                     schema.clauses.push(ClauseSchema {
                         name: name.text.clone(),
                         kind,
+                        scope,
                     });
                 }
                 SchemaEntryKind::Block { name, ctx, scope } => {
-                    let scope = match scope {
-                        Some(t) => {
-                            match self.basic_type(t) {
-                                Ok(Type::Scope(s)) => Some(s),
-                                Ok(other) => {
-                                    self.error(
-                                    codes::TYPE_MISMATCH,
-                                    format!("a block's `in` type must be a scope type, found {other}"),
-                                    t.span,
-                                );
-                                    None
-                                }
-                                Err(msg) => {
-                                    self.error(codes::UNKNOWN_NAME, msg, t.span);
-                                    None
-                                }
-                            }
-                        }
-                        None => None,
-                    };
+                    let scope = scope.as_ref().and_then(|t| self.scope_type(t, "block"));
                     let map = match ctx {
                         Context::Map(k, v) => match self.map_types(k, v) {
                             Some(m) => Some(m),

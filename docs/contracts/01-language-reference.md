@@ -438,7 +438,7 @@ schema_entry    = "name" ( "id" ( "numeric" | "prefixed" ) | "text" | "none" | "
                 | "form" "extend"                       (the schema of `extend keyword …`, §9.2)
                 | "defines" ident                       (reference kind, e.g. Focus)
                 | "field" ident ":" type [ "=" expr ]   (no default → required)
-                | "clause" ident ":" ( "trigger" | "refs" [ "any" ] type )
+                | "clause" ident ":" ( "trigger" [ "in" type ] | "refs" [ "any" ] type )
                 | "block" ident ":" ( "effect" | "trigger" | "modifier" ) [ "in" type ]
                 | "block" ident ":" "map" type "->" type
                 | "body" ":" ( "effect" | "trigger" | "decls" | "none" | "patch" )
@@ -485,6 +485,12 @@ schema_entry    = "name" ( "id" ( "numeric" | "prefixed" ) | "text" | "none" | "
   plain schema only. The IR declaration carries the form
   (`IrDecl::form`, `DeclForm::Plain` / `DeclForm::Extend`), so one hook
   lowers both.
+- `clause x: trigger in T` — the condition is checked in scope type `T`
+  (a scope type; checked like any trigger in that scope), for a
+  construct without `for` whose condition the game still evaluates in a
+  scope (HOI4 technology `allowed (originalTag(BEL))`, in the country
+  researching). Without `in` a trigger clause takes the construct's scope.
+  `ClauseSchema::scope`.
 - `block x: map K -> V` / `body: map K -> V` — key/value entries
   `key = value`, `key += value`, `key -= value`; keys are `K` values (an
   `Ident` key takes any name), values `V`. Lowered to `IrBlock::Entries`.

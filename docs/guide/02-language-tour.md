@@ -1051,7 +1051,7 @@ technology BelgianRifle {
     enables = [infantry_equipment_2]
     stats for category_light_infantry { softAttack = 5% }
     stats for infantry { maxOrganisation = 2 }
-    allowed (originalTag == BEL)
+    allowed (originalTag(BEL))
 }
 
 technology AlbertCanalPlans {
