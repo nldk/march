@@ -26,6 +26,8 @@ pub mod preview;
 mod setup;
 mod spirit;
 pub mod start;
+mod tech_data;
+mod technology;
 pub mod templates;
 mod testing;
 mod traits;
@@ -177,6 +179,7 @@ impl GamePack for Hoi4Pack {
             "opinionModifier" => Some(&opinion::OpinionModifierHook),
             "setup" => Some(&setup::SetupHook),
             "onAction" => Some(&on_action::OnActionHook),
+            "technology" => Some(&technology::TechnologyHook),
             "option" | "focus" | "test" | "expect" | "decision" | "characterRole" | "flag"
             | "bonus" | "armyPart" | "setupPart" => Some(&event::ChildHook),
             _ => None,
@@ -243,6 +246,12 @@ impl GamePack for Hoi4Pack {
         Some(&self.checks)
     }
 
+    /// The technology hook places new technologies and checks that the
+    /// research screen shows them (crates/march-hoi4/src/technology.rs).
+    fn hook_object_kinds(&self) -> &[&str] {
+        technology::OBJECT_KINDS
+    }
+
     /// Database files wrap their entries, once per file (vanilla never
     /// repeats the wrapper): `ideas = { country = { … } }`, `characters =
     /// { … }`, `leader_traits = { … }`, `opinion_modifiers = { … }`, `on_actions = { on_startup = { effect = { … } } }` and the
@@ -256,6 +265,10 @@ impl GamePack for Hoi4Pack {
             || path.starts_with("common/opinion_modifiers/")
         {
             1
+        } else if path.starts_with("common/technologies/") {
+            // `technologies = { <tech> = { … } }`: a new technology's
+            // `path` to the one after it merges into its block.
+            2
         } else if path.starts_with("common/on_actions/") {
             3
         } else if path.starts_with("common/decisions/") && !path.contains("/categories/") {

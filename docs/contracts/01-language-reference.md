@@ -395,6 +395,12 @@ type name (`State(6)`), never a general expression. After the `for` path(s),
 `when (!atWar)` as a clause; `State(6)` is a call because `State` directly
 follows `for`/the type.
 
+A construct declared `for Ident` takes one bare name as its target, kept as
+the name itself (`IrScopeRef::Literal`), not resolved as a scope: the
+HOI4 technology child `stats for category_light_infantry { … }` (the pack's
+hook checks the name). A path of more than one part, or a call, is E0603
+"`kw` is for one name".
+
 ### 8.2a Parser decisions for ambiguous body entries
 The parser never consults schemas. It always produces:
 
@@ -462,7 +468,10 @@ schema_entry    = "name" ( "id" ( "numeric" | "prefixed" ) | "text" | "none" | "
 - `body: patch` — the declaration changes a game object instead of making
   one: no field is required and none gets a default; `f = v` replaces,
   `f += [a, b]` / `f -= [a]` on a `List` field add or remove items (an
-  `IrBlock::Entries` under the field's name, contract 3). A second
+  `IrBlock::Entries` under the field's name, contract 3). On a `block b:
+  modifier`, `b -= [name, …]` removes the game object's modifiers of
+  those names (`IrModifier::Remove`; each name must be a modifier, E0606
+  for `=`/`+=`), while `b { … }` sets modifiers key by key. A second
   top-level `body: patch` declaration naming the same object (in the
   project or a library) is **error E0612**, labelled at the first.
 - `form extend` — this schema is the keyword's **extend form**: the one

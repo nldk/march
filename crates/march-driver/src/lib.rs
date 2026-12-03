@@ -164,13 +164,14 @@ pub fn load_game_data(pack: &dyn GamePack, game: &GameSource) -> (GameData, Vec<
 }
 
 /// What lowering hooks learn about the build (`march_ir::BuildContext`):
-/// the project's `requires_dlc` and the game objects that need a DLC.
-pub fn build_context(project: &Project, game: &GameData) -> march_ir::BuildContext {
-    march_ir::BuildContext {
-        requires_dlc: project.manifest.r#mod.requires_dlc.clone(),
-        dlc_objects: game.dlc_objects(),
-        game_data: !game.objects.is_empty(),
-    }
+/// the project's `requires_dlc`, the game objects that need a DLC and the
+/// game objects the pack's hooks read (`GameData::build_context`).
+pub fn build_context(
+    project: &Project,
+    game: &GameData,
+    pack: &dyn GamePack,
+) -> march_ir::BuildContext {
+    game.build_context(pack, project.manifest.r#mod.requires_dlc.clone())
 }
 
 /// Code generation input of a checked program with the build's context.
@@ -280,7 +281,7 @@ pub fn check_project_full(
     game: GameData,
     assets: &BuiltAssets,
 ) -> Checked {
-    let build = build_context(project, &game);
+    let build = build_context(project, &game, pack);
     let mut checked = check_project(project, variant, pack, game, assets);
     if checked.has_errors() {
         return checked;
@@ -340,7 +341,7 @@ impl Driver {
         assets: &BuiltAssets,
     ) -> CompileResult {
         let (game, game_diags) = load_game_data(pack, &self.game);
-        let build = build_context(project, &game);
+        let build = build_context(project, &game, pack);
         let mut checked = check_project(project, variant, pack, game, assets);
         checked.diagnostics.splice(0..0, game_diags);
         let mod_id = &project.manifest.r#mod.id;

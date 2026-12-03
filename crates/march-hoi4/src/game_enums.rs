@@ -419,7 +419,18 @@ pub(crate) fn load(
     let mut techs = entries_of(&common.join("technologies"), "technologies");
     technology_folders(&common.join("technologies"), &mut techs, loc);
     localise(&mut techs, loc);
+    let research = crate::tech_data::read(install);
+    research.annotate(&mut techs);
+    objects.insert("TechFolder".into(), research.folders(install));
+    objects.insert("VisibleTechnology".into(), research.visible_objects());
     objects.insert("Technology".into(), techs);
+    objects.insert(
+        "UnitCategory".into(),
+        listed(&common.join("unit_tags"), "sub_unit_categories"),
+    );
+    let mut modules = entries_of(&common.join("units/equipment/modules"), "equipment_modules");
+    modules.retain(|m| m.id != "limit");
+    objects.insert("EquipmentModule".into(), modules);
     objects.insert(
         "Character".into(),
         entries_of(&common.join("characters"), "characters"),

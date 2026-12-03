@@ -174,7 +174,7 @@ impl<'a> Walker<'_, 'a> {
             None => (String::new(), None, false),
         };
         let head = Head {
-            keyword: d.keyword.text.clone(),
+            keyword: crate::decl_key(d),
             name,
             name_span,
             string_name,

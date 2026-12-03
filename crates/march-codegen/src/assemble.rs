@@ -7,10 +7,11 @@ use march_diagnostics::{Diagnostic, Span};
 use march_gamepack::{GamePack, OutputKind};
 use march_ir::construct::{ConstructRegistry, Lowering};
 use march_ir::ir::{IrArg, IrDecl, IrEffect, IrLoc, OutputFile};
-use march_ir::{LoweringInput, LoweringOutput};
+use march_ir::{BuildContext, LoweringInput, LoweringOutput};
 use march_pdx::{LocFile, PdxNode, PdxValue, line_count, write_loc, write_script};
 use march_project::paths::{SourceMap, SourceMapEntry};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::Arc;
 
 /// Generates all output files for one mod. See the crate docs.
 pub fn generate(
@@ -31,6 +32,8 @@ pub fn generate(
         .collect();
     let (plan, plan_diags) = FnPlan::new(&input.functions, &decls);
     diags.extend(plan_diags);
+    let build = build_with_declared(input, &decls, constructs, pack);
+    check_all(&decls, constructs, pack, &build, &mut diags);
 
     let mut files: BTreeMap<String, FileAcc> = BTreeMap::new();
     let mut loc = LocAcc::default();
@@ -51,11 +54,11 @@ pub fn generate(
                 decl,
                 loc: decl_loc,
             } => {
-                let Some((mut output, replaces_loc)) =
-                    lower_decl(decl, decl_loc, input, constructs, pack, &plan, &mut diags)
-                        .map_err(|d| diags.extend(d))
-                        .ok()
-                else {
+                let Some((mut output, replaces_loc)) = lower_decl(
+                    decl, decl_loc, input, &build, constructs, pack, &plan, &mut diags,
+                )
+                .map_err(|d| diags.extend(d))
+                .ok() else {
                     continue;
                 };
                 if !replaces_loc {
@@ -264,10 +267,67 @@ fn effect_span(e: &IrEffect) -> Span {
 /// Calls the hook the declaration's construct schema names (its warnings go
 /// to `warnings`). Returns the output and whether it replaces the checker's
 /// localisation (`LoweringHook::replaces_loc`).
+/// The build's context for the hooks, with the declarations of the build
+/// by reference kind (`BuildContext::declared`).
+fn build_with_declared(
+    input: &CodegenInput,
+    decls: &[&IrDecl],
+    constructs: &ConstructRegistry,
+    pack: &dyn GamePack,
+) -> BuildContext {
+    let mut declared: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for d in decls.iter().filter(|d| d.form.is_plain()) {
+        if let Some(kind) = constructs
+            .resolve_form(&[pack.id()], &d.construct, d.form)
+            .and_then(|s| s.defines.as_ref())
+        {
+            declared
+                .entry(kind.clone())
+                .or_default()
+                .insert(d.generated_id.clone());
+        }
+    }
+    BuildContext {
+        declared: Arc::new(declared),
+        ..input.build.clone()
+    }
+}
+
+/// `LoweringHook::check_all` once per hook, with the top-level
+/// declarations it lowers (both forms), in source order.
+fn check_all(
+    decls: &[&IrDecl],
+    constructs: &ConstructRegistry,
+    pack: &dyn GamePack,
+    build: &BuildContext,
+    diags: &mut Vec<Diagnostic>,
+) {
+    let mut by_hook: Vec<(&str, Vec<&IrDecl>)> = Vec::new();
+    for d in decls {
+        let Some(Lowering::Hook(name)) = constructs
+            .resolve_form(&[pack.id()], &d.construct, d.form)
+            .map(|s| &s.lowering)
+        else {
+            continue;
+        };
+        match by_hook.iter_mut().find(|(n, _)| *n == name.as_str()) {
+            Some((_, ds)) => ds.push(d),
+            None => by_hook.push((name.as_str(), vec![d])),
+        }
+    }
+    for (name, ds) in by_hook {
+        if let Some(hook) = pack.hook(name) {
+            diags.extend(hook.check_all(&ds, build));
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn lower_decl(
     decl: &IrDecl,
     loc: &[IrLoc],
     input: &CodegenInput,
+    build: &BuildContext,
     constructs: &ConstructRegistry,
     pack: &dyn GamePack,
     plan: &FnPlan,
@@ -297,7 +357,7 @@ fn lower_decl(
         decl: plan.inline_decl(decl),
         loc: loc.to_vec(),
         mod_id: input.mod_id.clone(),
-        build: input.build.clone(),
+        build: build.clone(),
     };
     let output = hook.lower(&hook_input)?;
     warnings.extend(hook.lint(&hook_input));

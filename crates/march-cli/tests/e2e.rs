@@ -116,11 +116,16 @@ fn new_build_install() {
     );
 }
 
-/// Whether an example declares a `setup`: building one changes the game's
-/// own history files, so it needs the install (E0909/E0910 without it) and
-/// is built by `corpus_with_the_real_game` instead.
+/// Whether an example changes the game's own files (a `setup`, a
+/// technology after a game technology, an `extend technology`): building
+/// it needs the install (E0909/E0910 without it), so it is built by
+/// `corpus_with_the_real_game` instead.
 fn needs_game(file: &Path) -> bool {
-    read(file).lines().any(|l| l.starts_with("setup "))
+    read(file).lines().any(|l| {
+        l.starts_with("setup ")
+            || l.starts_with("technology ")
+            || l.starts_with("extend technology ")
+    })
 }
 
 /// Each valid example alone, in the default build and with `--variant kr

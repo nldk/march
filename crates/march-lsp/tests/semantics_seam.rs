@@ -128,3 +128,52 @@ fn checker_definition_and_hover_win() {
     assert!(m.value.contains("Add political power"), "{}", m.value);
     c.shutdown();
 }
+
+/// No diagnostics; the game has two technologies.
+struct WithTechnologies;
+
+impl Semantics for WithTechnologies {
+    fn check(&mut self, _: &[ParsedFile<'_>], _: Option<&dyn GamePack>) -> Vec<Diagnostic> {
+        Vec::new()
+    }
+
+    fn game(&self, _pack: &str) -> Option<std::sync::Arc<march_gamepack::GameData>> {
+        let tech = |id: &str| march_gamepack::GameObject {
+            id: id.into(),
+            name: id.into(),
+            props: Default::default(),
+        };
+        let mut game = march_gamepack::GameData::default();
+        game.objects.insert(
+            "Technology".into(),
+            vec![tech("infantry_weapons1"), tech("basic_machine_tools")],
+        );
+        Some(std::sync::Arc::new(game))
+    }
+}
+
+/// After `extend technology ` completion offers the game's technologies
+/// (the `name object` enum of the extend schema), nothing else.
+#[test]
+fn completion_after_extend_technology_offers_game_technologies() {
+    let tmp = tempfile::tempdir().unwrap();
+    let a = uri(&tmp.path().join("a.march"));
+    let mut c = Client::start_with(Config {
+        semantics: || Box::new(WithTechnologies),
+        ..Config::new(HOI4)
+    });
+    c.open(&a, "extend technology inf\n");
+    assert!(c.wait_diagnostics(&a).diagnostics.is_empty());
+    let labels = completion_labels(&mut c, &a, 0, 21);
+    assert!(
+        labels.iter().any(|l| l == "infantry_weapons1"),
+        "{labels:?}"
+    );
+    assert!(
+        labels.iter().any(|l| l == "basic_machine_tools"),
+        "{labels:?}"
+    );
+    assert!(!labels.iter().any(|l| l == "event"), "{labels:?}");
+    assert!(!labels.iter().any(|l| l == "technology"), "{labels:?}");
+    c.shutdown();
+}

@@ -1,0 +1,33 @@
+# Technologies (packs/hoi4/lib/technology.march, language gaps 2 track B).
+# Values read from the installed game (crates/march-hoi4/src/game_enums.rs);
+# without the game any name is accepted with W0301. `Technology` and
+# `Building` are in setup.toml, `SubUnit` in army.toml, `ResearchCategory`
+# and `EquipmentType` in bonuses.toml.
+
+# Research screen folders: `technology_folders` of
+# common/technology_tags/*.txt (`infantry_folder`, …). Objects carry
+# `rows`: the folder's year rows (`1936:2 1938:4`, the `@1936 = 2`
+# constants of the file holding most of its technologies).
+[[enum]]
+name = "TechFolder"
+objects = "TechFolder"
+
+# Sub-unit categories: `sub_unit_categories` of common/unit_tags/*.txt
+# (`category_light_infantry`, …).
+[[enum]]
+name = "UnitCategory"
+objects = "UnitCategory"
+
+# Equipment modules: the entries of `equipment_modules` in
+# common/units/equipment/modules (`tank_heavy_machine_gun`, …).
+[[enum]]
+name = "EquipmentModule"
+objects = "EquipmentModule"
+
+# Technologies the research screen shows: those with a `<tech>_tree` grid
+# box in interface/countrytechtreeview.gui and every technology reached
+# from one by `leads_to_tech` in the same folder. Objects carry `folders`
+# (space-separated): where they are shown.
+[[enum]]
+name = "VisibleTechnology"
+objects = "VisibleTechnology"

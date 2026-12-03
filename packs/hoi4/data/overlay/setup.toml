@@ -24,10 +24,12 @@ objects = "OpinionModifier"
 declared = { kind = "OpinionModifier" }
 ints = true
 
-# Technologies of common/technologies.
+# Technologies of common/technologies, and the mod's `technology`s
+# (packs/hoi4/lib/technology.march).
 [[enum]]
 name = "Technology"
 objects = "Technology"
+declared = { kind = "Technology" }
 
 # Characters of common/characters, and the mod's `character`s.
 [[enum]]

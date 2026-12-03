@@ -222,6 +222,11 @@ pub fn compile_files_with(
             }
         })
         .collect();
+    // What hooks read of the game (technologies, their folders).
+    let objects = {
+        use march_gamepack::GamePack;
+        std::sync::Arc::new(game.facts(pack.hook_object_kinds()))
+    };
     let input = march_sema::CheckInput {
         mod_id: "m".into(),
         files,
@@ -237,11 +242,9 @@ pub fn compile_files_with(
     let mut files = std::collections::BTreeMap::new();
     let mut patches = Vec::new();
     if !diagnostics.iter().any(|d| d.severity == Severity::Error) {
-        let output = march_codegen::generate(
-            &checked.codegen_input("m"),
-            &checked.construct_registry(),
-            &pack,
-        );
+        let mut codegen = checked.codegen_input("m");
+        codegen.build.objects = objects;
+        let output = march_codegen::generate(&codegen, &checked.construct_registry(), &pack);
         diagnostics.extend(output.diagnostics);
         for f in output.files {
             files.insert(f.path, String::from_utf8(f.bytes).unwrap());

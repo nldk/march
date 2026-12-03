@@ -127,6 +127,20 @@ pub(crate) fn spec() -> AssetSpec {
                         vec![],
                     )],
                 ),
+                // Technology icons: `icons/technologies/BelgianRifle.png`
+                // → `GFX_<mod_id>__BelgianRifle_medium`, the sprite the
+                // research screen looks up for technology
+                // `<mod_id>__BelgianRifle` (`GFX_<tech>_medium`, as the
+                // game's interface/Technologies.gfx).
+                group(
+                    "technologies",
+                    "gfx/interface/technologies/{mod_id}",
+                    vec![sprite(
+                        "interface/{mod_id}_technologies.gfx",
+                        "GFX_{name}_medium",
+                        vec![],
+                    )],
+                ),
                 // Character portraits (156 × 210 like the game's):
                 // `portrait = <name>` → `GFX_<name>` once resolved.
                 group(

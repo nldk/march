@@ -120,14 +120,17 @@ pub fn key_text(v: &PdxValue) -> String {
 
 /// Lowers effects (statements) to Paradox effect nodes.
 /// A modifier block's entries: `game_name = value`, raw text as written.
+/// Removals (`modifiers -= [x]` of a `body: patch` declaration) are
+/// changes for the hook, not entries: they are left out.
 pub fn lower_modifiers(modifiers: &[IrModifier]) -> Vec<PdxNode> {
     modifiers
         .iter()
-        .map(|m| match m {
+        .filter_map(|m| match m {
             IrModifier::Set {
                 game_name, value, ..
-            } => PdxNode::new(game_name.clone(), value.clone()),
-            IrModifier::Raw { text, .. } => PdxNode::raw(dedent(text)),
+            } => Some(PdxNode::new(game_name.clone(), value.clone())),
+            IrModifier::Raw { text, .. } => Some(PdxNode::raw(dedent(text))),
+            IrModifier::Remove { .. } => None,
         })
         .collect()
 }
