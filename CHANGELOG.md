@@ -13,6 +13,9 @@ stop with E0906.
 
 ### Language
 
+- `+50%`, `+5`, `+1.5`: a `+` before a number literal is accepted (it is the
+  literal itself), as modifier values are shown in the game and Studio.
+
 - Braces for blocks, conditions in parentheses with `&&`, `||`, `!`;
   newline-terminated statements with optional `;`; nested block comments.
 - Types with units: `Int`, `Fixed`, `Percent` (`5%`), `Days` (`70 days`),
@@ -390,6 +393,9 @@ stop with E0906.
 
 ### Studio
 
+- Reload project (⟳ in the toolbar, File menu, Ctrl+R): reads the sources,
+  mod.toml and the game data again from disk; asks first about unsaved
+  changes.
 - Spirit editor (`march-studio-spirit`): double-click a national spirit to
   see it drawn like the game's tooltip, with click-to-edit name,
   description and modifier values, modifier values coloured good/bad the

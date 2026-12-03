@@ -31,6 +31,18 @@ fn unary_operators() {
     assert_eq!(ex("!this.isReady()"), "(! (call (. this isReady)))");
 }
 
+/// `+50%` as the game and Studio show modifier values: a leading `+` on a
+/// number literal is the literal itself; on anything else it stays an error.
+#[test]
+fn plus_before_a_number_literal_is_the_literal() {
+    assert_eq!(ex("+50%"), "pct:500");
+    assert_eq!(ex("+5"), "5");
+    assert_eq!(ex("+1.5"), "dec:1500");
+    assert_eq!(ex("[+5%, -5%]"), "[pct:50 (neg pct:50)]");
+    assert_eq!(ex("a + +5"), "(+ a 5)");
+    assert_eq!(codes("const X = +a"), vec!["E0102"]);
+}
+
 #[test]
 fn literals() {
     assert_eq!(
