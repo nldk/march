@@ -1,0 +1,178 @@
+// Technologies, new and changed. Lowered by the pack's Rust hook
+// "technology" (crates/march-hoi4/src/technology.rs).
+//
+// A new technology goes into `technologies = { <id> = { … } }` of
+// common/technologies/<mod>_technologies.txt, with localisation `<id>`
+// and `<id>_desc`:
+//
+//     technology BelgianRifle {
+//         name = "Belgian Rifle"
+//         desc = "The FN Model 1938."
+//         folder = infantry_folder
+//         x = 2
+//         y = 1938                 // a year: the folder's `@1938` row
+//         cost = 1.5
+//         year = 1938
+//         after = [infantry_weapons1]
+//         categories = [infantry_weapons]
+//         enables = [infantry_equipment_1]
+//         stats for category_light_infantry { softAttack = 5% }
+//     }
+//
+// The research screen draws a technology in its `folder` at `x`, `y` and
+// draws it only when it is reached from a technology shown in that folder:
+// `after` must lead (directly or through other new technologies of the
+// same folder) to one of the game's visible technologies of the folder
+// (E1351), unless the technology is `hidden` (granted by effects, never on
+// the research screen). `after` on a game technology adds `path = {
+// leads_to_tech = <id> research_cost_coeff = 1 }` to that technology in
+// the game's own file (the file is patched, everything else kept).
+//
+// Icon: `icons/technologies/BelgianRifle.png` becomes the sprite the
+// research screen looks for, `GFX_<id>_medium`.
+//
+// A game technology is changed with `extend technology <name> { … }`
+// (the second schema below).
+construct technology {
+    name id prefixed
+    defines Technology
+
+    // Localisation `<id>` and `<id>_desc`.
+    field name: String
+    field desc: String = ""
+    // Granted by effects (`setTechnology`), never shown on the research
+    // screen: needs no folder and no `after`.
+    field hidden: Bool = false
+    // The research screen tab it is drawn in (common/technology_tags
+    // `technology_folders`: `infantry_folder`, `support_folder`,
+    // `armour_folder`, `artillery_folder`, `naval_folder`,
+    // `air_techs_folder`, `electronics_folder`, `industry_folder`, …;
+    // E1350 when unknown or missing).
+    field folder: Ident = none
+    // Grid position in the folder: column `x`, row `y`. A `y` of 1900 or
+    // more is a year, the folder's row for it (the game's `@1938`
+    // constants; E1354 when the folder has none for that year).
+    field x: Int = 0
+    field y: Int = 0
+    // `research_cost` and `start_year`.
+    field cost: Fixed = 1
+    field year: Int = 1936
+    // The technologies it follows: each gets `path = { leads_to_tech =
+    // <id> research_cost_coeff = 1 }` (game technologies in their own
+    // file). `afterCost { infantry_weapons1 = 0.5 }` sets a path's
+    // `research_cost_coeff` (and makes it a predecessor).
+    field after: List<Technology> = []
+    block afterCost: map Technology -> Fixed
+    // `categories = { … }` (research bonuses apply by category).
+    field categories: List<ResearchCategory> = []
+    // `enable_equipments`, `enable_subunits`, `enable_equipment_modules`.
+    field enables: List<EquipmentType> = []
+    field enablesUnits: List<SubUnit> = []
+    field enablesEquipmentModules: List<EquipmentModule> = []
+    // `enable_building = { building = fuel_silo level = 3 }`.
+    block enablesBuildings: map Building -> Int
+    // `XOR = { … }`: researching one blocks the others (list it on both).
+    field xor: List<Technology> = []
+    // `dependencies = { x = 1 }`: needs these researched too.
+    field dependencies: List<Technology> = []
+    // Country modifiers while researched (`researchSpeed = 3%`).
+    block modifiers: modifier
+    // Unit stat changes: `stats for category_light_infantry { softAttack
+    // = 5% }` → `category_light_infantry = { soft_attack = 0.05 }`.
+    child stats many
+    // `allow`, `allow_branch`: who can research it / see its branch.
+    clause allowed: trigger in Country
+    clause allowBranch: trigger in Country
+    // `ai_will_do = { factor = N }`
+    field aiWeight: Fixed = 1
+    // `on_research_complete`
+    block onResearchComplete: effect in Country
+
+    lower with hook "technology"
+}
+
+// `extend technology infantry_weapons1 { … }`: changes to a game
+// technology, written as the game's file with only those changes. `f = v`
+// replaces the game's value; `f += [..]` / `f -= [..]` add or remove list
+// items; `modifiers { k = v }` sets each modifier and keeps the others,
+// `modifiers -= [k]` removes one; `stats for c { … }` sets those stats of
+// `c` and keeps the rest; `after += [t]` adds a path to `t`.
+construct technology {
+    form extend
+    name object Technology
+    body: patch
+
+    field cost: Fixed
+    field year: Int
+    field after: List<Technology>
+    block afterCost: map Technology -> Fixed
+    field categories: List<ResearchCategory>
+    field enables: List<EquipmentType>
+    field enablesUnits: List<SubUnit>
+    field enablesEquipmentModules: List<EquipmentModule>
+    block enablesBuildings: map Building -> Int
+    field xor: List<Technology>
+    field dependencies: List<Technology>
+    block modifiers: modifier
+    child stats many
+    clause allowed: trigger in Country
+    clause allowBranch: trigger in Country
+    field aiWeight: Fixed
+    block onResearchComplete: effect in Country
+
+    lower with hook "technology"
+}
+
+// Unit stats of a technology: `stats for <sub-unit or category> { … }`
+// (common/units sub-units such as `infantry`, common/unit_tags
+// categories such as `category_light_infantry`; E1353 when unknown). Only
+// the stats written are changed. Percent stats are the game's factors
+// (`softAttack = 5%` → `soft_attack = 0.05`), the others plain numbers.
+construct stats for Ident {
+    name none
+    body: patch
+
+    field softAttack: Percent
+    field hardAttack: Percent
+    field apAttack: Percent
+    field airAttack: Percent
+    field breakthrough: Percent
+    field defense: Percent
+    field lgAttack: Percent
+    field hgAttack: Percent
+    field lgArmorPiercing: Percent
+    field hgArmorPiercing: Percent
+    field torpedoAttack: Percent
+    field subDetection: Percent
+    field maximumSpeed: Percent
+    field reliability: Percent
+    field initiative: Percent
+    field recovery: Percent
+    field casualtyTrickleback: Percent
+    field minesPlanting: Percent
+    field minesSweeping: Percent
+    field airAgility: Percent
+    field airRange: Percent
+    field combatWidth: Percent
+    field defaultMorale: Percent
+    field supplyConsumptionFactor: Percent
+    field fuelConsumptionFactor: Percent
+    field reliabilityFactor: Percent
+    field suppressionFactor: Percent
+    field experienceLossFactor: Percent
+    field equipmentCaptureFactor: Percent
+    field navalTorpedoHitChanceFactor: Percent
+    field acclimatizationHotClimateGainFactor: Percent
+    field acclimatizationColdClimateGainFactor: Percent
+    field maxOrganisation: Fixed
+    field maxStrength: Fixed
+    field recon: Fixed
+    field entrenchment: Fixed
+    field hardness: Fixed
+    field suppression: Fixed
+    field supplyConsumption: Fixed
+    field fuelConsumption: Fixed
+    field airDefence: Fixed
+
+    lower with hook "bonus"
+}

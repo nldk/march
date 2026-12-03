@@ -288,9 +288,30 @@ stop with E0906.
   `ideology`). E1360 (colour), E1361 (a name the game's ideologies or
   sub-ideologies use), E1362 (unknown rule, with a suggestion), W1360 (no
   sub-ideology). For packs: `GamePack::hook_objects` and
-  `BuildContext::objects` give hooks the ids of game objects they check
-  against; map keys of an `[[enum]] declared` take the mod's
+  `BuildContext::objects` give hooks the game objects they check
+  against (with their props); map keys of an `[[enum]] declared` take the mod's
   declarations.
+- Technologies: `technology X { name folder x y cost year after
+  categories enables … stats for category_light_infantry { softAttack =
+  5% } allowed (…) }` written to
+  `common/technologies/<mod>_technologies.txt` with its localisation and
+  icon (`icons/technologies/X.png`); `y = 1938` is the folder's 1938 row,
+  read from the game's `@1938` constants. `after = [infantry_weapons1]`
+  adds the path to the new technology inside the game's own file, which
+  is patched once with every change to it. `extend technology
+  infantry_weapons2 { cost = 1.4  modifiers -= [researchSpeed]  stats for
+  infantry { softAttack = 10% } }` changes a game technology key by key.
+  A new technology must hang off one the research screen shows in its
+  folder (E1351; `hidden = true` for one granted by effects), have a
+  folder (E1350) and a year the folder has (E1354), not come after itself
+  (E1352); `stats for` names a sub-unit or unit category (E1353); `extend`
+  cannot replace or remove paths (E1355); two technologies on one cell
+  warn (W1350), a year without the game installed too (W1351). A
+  construct declared `for Ident` takes one bare name. Hooks get game
+  facts and the mod's own ids (`BuildContext::objects` / `declared`) and
+  a check over all their declarations (`LoweringHook::check_all`). The
+  editor completes the game's technologies after `extend technology `,
+  and the Inspector edits an `extend`'s fields.
 
 ### Tool
 

@@ -460,7 +460,11 @@ impl Parser<'_> {
                 self.bump();
                 let name = self.ident()?;
                 self.expect(TokenKind::Colon)?;
+                let mut scope = None;
                 let kind = if self.eat(&TokenKind::Kw(Keyword::Trigger)) {
+                    if self.eat(&TokenKind::Kw(Keyword::In)) {
+                        scope = Some(self.type_expr()?);
+                    }
                     ClauseSchemaKind::Trigger
                 } else {
                     self.expect_word("refs")?;
@@ -472,7 +476,7 @@ impl Parser<'_> {
                         ClauseSchemaKind::Refs(self.type_expr()?)
                     }
                 };
-                SchemaEntryKind::Clause { name, kind }
+                SchemaEntryKind::Clause { name, kind, scope }
             }
             "block" => {
                 self.bump();

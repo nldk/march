@@ -8,8 +8,8 @@
 use crate::analysis::Document;
 use crate::calls::{CallSite, Sig};
 use crate::pack::{
-    ATTRIBUTES, BUILTIN_TYPES, KEYWORDS, PREDECLARED, PackInfo, call_markdown, call_signature,
-    property_markdown, property_type,
+    ATTRIBUTES, BUILTIN_TYPES, ConstructInfo, KEYWORDS, PREDECLARED, PackInfo, call_markdown,
+    call_signature, property_markdown, property_type,
 };
 use crate::walk::decl_chain;
 use lsp_types::{
@@ -170,6 +170,65 @@ fn after_extend(doc: &Document, offset: u32) -> bool {
         .is_some_and(|t| matches!(&t.kind, TokenKind::Kw(k) if k.as_str() == "extend"))
 }
 
+/// The extendable construct whose game object the cursor's word names
+/// (`extend technology inf|`).
+fn extend_target<'p>(doc: &Document, offset: u32, pack: &'p PackInfo) -> Option<&'p ConstructInfo> {
+    let bytes = doc.text.as_bytes();
+    let mut start = (offset as usize).min(bytes.len());
+    while start > 0 && is_ident_byte(bytes[start - 1]) {
+        start -= 1;
+    }
+    let (tokens, _) = lex(FileId(0), &doc.text);
+    let mut before = tokens
+        .iter()
+        .filter(|t| !t.kind.is_trivia() && t.span.end as usize <= start)
+        .rev();
+    let TokenKind::Ident(keyword) = &before.next()?.kind else {
+        return None;
+    };
+    if !matches!(&before.next()?.kind, TokenKind::Kw(k) if k.as_str() == "extend") {
+        return None;
+    }
+    pack.extendable().find(|c| c.keyword == *keyword)
+}
+
+/// After `extend <keyword>`: the game objects it can change, the values of
+/// its `name object` enum (`extend technology infantry_weapons1`).
+fn extend_object_items(
+    items: &mut Items,
+    construct: &ConstructInfo,
+    pack: &PackInfo,
+    game: Option<&GameData>,
+) {
+    let Some(ty) = construct.name_object.as_deref() else {
+        return;
+    };
+    for e in pack.data().enums.iter().filter(|e| e.name == ty) {
+        for (v, g) in &e.values {
+            items.add(
+                v,
+                CompletionItemKind::ENUM_MEMBER,
+                format!("{ty} ({g})"),
+                None,
+            );
+        }
+        let objects = e
+            .objects
+            .as_ref()
+            .and_then(|kind| game?.objects.get(kind))
+            .into_iter()
+            .flatten();
+        for o in objects {
+            let detail = if o.name != o.id {
+                format!("{ty} {}", o.name)
+            } else {
+                ty.to_owned()
+            };
+            items.add(&o.id, CompletionItemKind::CONSTANT, detail, None);
+        }
+    }
+}
+
 /// After `extend`: the constructs that can be extended (`extend technology
 /// <game object> { … }`) and the scope types (`extend Country { var … }`).
 fn extend_items(items: &mut Items, pack: Option<&PackInfo>) {
@@ -229,6 +288,13 @@ pub fn complete(env: &Env<'_>, offset: u32) -> Vec<CompletionItem> {
         && let Some(objects) = object_ids(env, offset)
     {
         return objects;
+    }
+    if ctx == Ctx::General
+        && let Some(pack) = env.pack
+        && let Some(construct) = extend_target(doc, offset, pack)
+    {
+        extend_object_items(&mut items, construct, pack, env.game);
+        return items.out;
     }
     if ctx == Ctx::General && after_extend(doc, offset) {
         extend_items(&mut items, env.pack);

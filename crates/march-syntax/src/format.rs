@@ -573,8 +573,11 @@ impl<'a> Formatter<'a> {
                 }
                 s
             }
-            SchemaEntryKind::Clause { name, kind } => match kind {
-                ClauseSchemaKind::Trigger => format!("clause {}: trigger", name.text),
+            SchemaEntryKind::Clause { name, kind, scope } => match kind {
+                ClauseSchemaKind::Trigger => match scope {
+                    Some(t) => format!("clause {}: trigger in {}", name.text, self.ty(t)),
+                    None => format!("clause {}: trigger", name.text),
+                },
                 ClauseSchemaKind::Refs(t) => format!("clause {}: refs {}", name.text, self.ty(t)),
                 ClauseSchemaKind::RefsAny(t) => {
                     format!("clause {}: refs any {}", name.text, self.ty(t))

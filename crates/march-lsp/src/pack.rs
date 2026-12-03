@@ -193,9 +193,12 @@ fn construct_info(c: &ast::ConstructDecl, doc: String) -> ConstructInfo {
                 info.fields
                     .push((name.text.clone(), type_text(ty), default.is_some()));
             }
-            SchemaEntryKind::Clause { name, kind } => {
+            SchemaEntryKind::Clause { name, kind, scope } => {
                 let k = match kind {
-                    ClauseSchemaKind::Trigger => "trigger".to_owned(),
+                    ClauseSchemaKind::Trigger => match scope {
+                        Some(t) => format!("trigger in {}", type_text(t)),
+                        None => "trigger".to_owned(),
+                    },
                     ClauseSchemaKind::Refs(t) => format!("refs {}", type_text(t)),
                     ClauseSchemaKind::RefsAny(t) => format!("refs any {}", type_text(t)),
                 };

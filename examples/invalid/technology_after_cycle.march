@@ -1,0 +1,16 @@
+// expect: E1352 a technology that comes after itself
+technology Carbine {
+    name = "Carbine"
+    folder = infantry_folder
+    x = 3
+    y = 2
+    after = [infantry_weapons1, Rifle]
+}
+
+technology Rifle {
+    name = "Rifle"
+    folder = infantry_folder
+    x = 3
+    y = 4
+    after = [Carbine]
+}

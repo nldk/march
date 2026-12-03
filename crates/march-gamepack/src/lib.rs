@@ -13,7 +13,7 @@ use data::PackData;
 use data::PackError;
 use march_diagnostics::Diagnostic;
 use march_ir::ir::{IrDecl, IrLoc};
-use march_ir::{LoweringInput, LoweringOutput};
+use march_ir::{BuildContext, LoweringInput, LoweringOutput};
 use march_pdx::PdxOp;
 use march_preview::TreePreview;
 use march_project::Manifest;
@@ -54,6 +54,15 @@ pub trait LoweringHook: Send + Sync {
     /// Warnings about a declaration this hook lowers, called by code
     /// generation with the same input as [`LoweringHook::lower`].
     fn lint(&self, _input: &LoweringInput) -> Vec<Diagnostic> {
+        Vec::new()
+    }
+
+    /// Checks across every top-level declaration this hook lowers in the
+    /// build (both forms of its constructs), in source order: what no
+    /// single declaration shows (a cycle, two objects in one place).
+    /// Called once per hook by code generation, before lowering; errors
+    /// fail the build like a lowering's.
+    fn check_all(&self, _decls: &[&IrDecl], _build: &BuildContext) -> Vec<Diagnostic> {
         Vec::new()
     }
 }
@@ -119,6 +128,40 @@ pub struct GameData {
 }
 
 impl GameData {
+    /// The objects of `kinds` as hooks see them
+    /// (`march_ir::BuildContext::objects`): kind → id → props.
+    pub fn facts(&self, kinds: &[&str]) -> march_ir::ir::GameFacts {
+        kinds
+            .iter()
+            .filter_map(|k| {
+                let objs = self.objects.get(*k)?;
+                let by_id = objs
+                    .iter()
+                    .map(|o| (o.id.clone(), o.props.clone()))
+                    .collect();
+                Some(((*k).to_owned(), by_id))
+            })
+            .collect()
+    }
+
+    /// What lowering hooks learn about the build from the game
+    /// (`march_ir::BuildContext`): whether data was loaded, the objects
+    /// that need a DLC, and the objects of the kinds `pack`'s hooks read
+    /// (`GamePack::hook_objects`).
+    pub fn build_context(
+        &self,
+        pack: &dyn GamePack,
+        requires_dlc: Vec<String>,
+    ) -> march_ir::BuildContext {
+        march_ir::BuildContext {
+            requires_dlc,
+            dlc_objects: self.dlc_objects(),
+            game_data: !self.objects.is_empty(),
+            objects: std::sync::Arc::new(self.facts(pack.hook_objects())),
+            declared: Default::default(),
+        }
+    }
+
     /// Objects that need a DLC (prop `dlc`), keyed `<Kind>:<id>` → the
     /// DLC's name (`march_ir::BuildContext::dlc_objects`).
     pub fn dlc_objects(&self) -> BTreeMap<String, String> {
@@ -129,19 +172,6 @@ impl GameData {
                     let dlc = o.props.get("dlc").filter(|d| !d.is_empty())?;
                     Some((format!("{kind}:{}", o.id), dlc.clone()))
                 })
-            })
-            .collect()
-    }
-
-    /// The ids of the objects of `kinds`, by kind
-    /// (`march_ir::BuildContext::objects`); kinds without objects are left
-    /// out.
-    pub fn ids_of(&self, kinds: &[&str]) -> BTreeMap<String, Vec<String>> {
-        kinds
-            .iter()
-            .filter_map(|k| {
-                let objs = self.objects.get(*k)?;
-                Some((k.to_string(), objs.iter().map(|o| o.id.clone()).collect()))
             })
             .collect()
     }
@@ -263,9 +293,10 @@ pub trait GamePack: Send + Sync {
         None
     }
 
-    /// Kinds of [`GameData::objects`] whose ids lowering hooks receive in
-    /// `march_ir::BuildContext::objects` (to check a new object against the
-    /// game's of its kind). Default: none.
+    /// Kinds of [`GameData::objects`] lowering hooks receive, with their
+    /// props, in `march_ir::BuildContext::objects` (to check a new object
+    /// against the game's of its kind, to place a technology on the
+    /// research screen). Default: none.
     fn hook_objects(&self) -> &[&str] {
         &[]
     }

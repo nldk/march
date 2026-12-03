@@ -165,19 +165,14 @@ pub fn load_game_data(pack: &dyn GamePack, game: &GameSource) -> (GameData, Vec<
 
 /// What lowering hooks learn about the build (`march_ir::BuildContext`):
 /// the project's `requires_dlc`, the game objects that need a DLC and the
-/// ids of the kinds of game objects the pack's hooks read
-/// (`GamePack::hook_objects`).
+/// game objects the pack's hooks read (`GamePack::hook_objects`,
+/// `GameData::build_context`).
 pub fn build_context(
     project: &Project,
     pack: &dyn GamePack,
     game: &GameData,
 ) -> march_ir::BuildContext {
-    march_ir::BuildContext {
-        requires_dlc: project.manifest.r#mod.requires_dlc.clone(),
-        dlc_objects: game.dlc_objects(),
-        game_data: !game.objects.is_empty(),
-        objects: game.ids_of(pack.hook_objects()),
-    }
+    game.build_context(pack, project.manifest.r#mod.requires_dlc.clone())
 }
 
 /// Code generation input of a checked program with the build's context.

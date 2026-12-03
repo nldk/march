@@ -115,7 +115,11 @@ impl<'a> Checker<'a> {
     }
 
     /// The `[[modifier]]` named `name` in MARCH; E0611 otherwise.
-    fn modifier_def(&mut self, name: &str, span: march_diagnostics::Span) -> Option<ModifierDef> {
+    pub(crate) fn modifier_def(
+        &mut self,
+        name: &str,
+        span: march_diagnostics::Span,
+    ) -> Option<ModifierDef> {
         let mods = &self.data.modifiers;
         if let Some(m) = mods.iter().find(|m| m.march_name == name) {
             return Some(m.clone());

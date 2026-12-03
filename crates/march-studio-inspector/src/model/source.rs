@@ -131,6 +131,15 @@ impl<'a> Node<'a> {
             Node::Unnamed { keyword, .. } => &keyword.text,
         }
     }
+    /// The keyword the node's schema goes by in [`Schemas`]: `extend
+    /// technology` for `extend technology infantry_weapons1 { … }`
+    /// ([`schema_key`], `march_edit::decl_key`).
+    pub fn key(&self) -> String {
+        match self {
+            Node::Decl { decl, .. } => march_edit::decl_key(decl),
+            Node::Unnamed { keyword, .. } => keyword.text.clone(),
+        }
+    }
 }
 
 /// One attribute: `@name` (args `None`) or `@name(args)`.
@@ -405,7 +414,7 @@ impl<'a> Walker<'_, 'a, '_> {
             decl: d,
             span,
         };
-        let i = self.push(d.keyword.text.clone(), name, node, parent);
+        let i = self.push(march_edit::decl_key(d), name, node, parent);
         for e in d.body.iter().flatten() {
             self.entry(e, Some(i));
         }
@@ -604,7 +613,7 @@ fn inner_between(text: &str, start: usize, end: usize) -> String {
 
 fn describe(text: &str, node: Node, schemas: &Schemas) -> DeclView {
     let mut v = DeclView {
-        keyword: node.keyword().to_owned(),
+        keyword: node.key(),
         text: dedent(
             slice(text, node.span()),
             column(text, node.span().start as usize),

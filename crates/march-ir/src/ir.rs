@@ -6,7 +6,8 @@ use crate::types::{Constness, Type};
 use march_diagnostics::Span;
 use march_pdx::{PdxOp, PdxValue};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 /// A value with its type, constness and source location.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -248,6 +249,10 @@ pub enum IrModifier {
     },
     /// A `paradox { … }` block, passed through.
     Raw { text: String, span: Span },
+    /// `modifiers -= [x]` in a `body: patch` declaration (`extend
+    /// technology t { modifiers -= [researchSpeed] }`): the change removes
+    /// the modifier from the game object.
+    Remove { game_name: String, span: Span },
 }
 
 /// A resolved generic declaration (one construct instance).
@@ -453,14 +458,42 @@ pub struct BuildContext {
     /// Whether game data was loaded; `false` (degraded mode): what needs a
     /// DLC is unknown.
     pub game_data: bool,
-    /// Ids of the game's objects of the kinds the pack's hooks read
-    /// (`GamePack::hook_objects`), by kind (`SubIdeology` →
-    /// `["conservatism", …]`); empty without game data.
-    #[serde(default)]
-    pub objects: BTreeMap<String, Vec<String>>,
+    /// Game objects of the kinds the pack's hooks read
+    /// (`GamePack::hook_objects`): kind → id → props (`SubIdeology` →
+    /// `conservatism` → {}). Empty without game data. Shared, so cloning the context per declaration is cheap.
+    #[serde(skip)]
+    pub objects: Arc<GameFacts>,
+    /// The build's own top-level declarations by reference kind (a
+    /// construct's `defines`): kind → generated IDs. Filled by code
+    /// generation, so a hook can tell the mod's objects from the game's
+    /// (`after = [BelgianRifle]` vs `after = [infantry_weapons1]`).
+    #[serde(skip)]
+    pub declared: Arc<BTreeMap<String, BTreeSet<String>>>,
 }
 
+/// [`BuildContext::objects`]: kind → id → props.
+pub type GameFacts = BTreeMap<String, BTreeMap<String, BTreeMap<String, String>>>;
+
 impl BuildContext {
+    /// The props of game object `id` of `kind`, if the game has it.
+    pub fn game_object(&self, kind: &str, id: &str) -> Option<&BTreeMap<String, String>> {
+        self.objects.get(kind)?.get(id)
+    }
+
+    /// The game objects of `kind` (id, props), by id.
+    pub fn game_objects(
+        &self,
+        kind: &str,
+    ) -> impl Iterator<Item = (&String, &BTreeMap<String, String>)> {
+        self.objects.get(kind).into_iter().flatten()
+    }
+
+    /// Whether the build declares `id` as a `kind` (a construct's
+    /// `defines`).
+    pub fn is_declared(&self, kind: &str, id: &str) -> bool {
+        self.declared.get(kind).is_some_and(|ids| ids.contains(id))
+    }
+
     /// The DLC object `id` of `kind` needs, if any.
     pub fn dlc_of(&self, kind: &str, id: &str) -> Option<&str> {
         self.dlc_objects
@@ -471,8 +504,6 @@ impl BuildContext {
     /// Whether the game has an object `id` of `kind` (one of the kinds in
     /// [`BuildContext::objects`]).
     pub fn has_object(&self, kind: &str, id: &str) -> bool {
-        self.objects
-            .get(kind)
-            .is_some_and(|ids| ids.iter().any(|i| i == id))
+        self.game_object(kind, id).is_some()
     }
 }

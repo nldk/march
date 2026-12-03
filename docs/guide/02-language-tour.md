@@ -22,16 +22,17 @@ friendly version.
 9. [Opinion modifiers](#opinion-modifiers)
 10. [Ideologies](#ideologies)
 11. [When things happen: `on`](#when-things-happen-on)
-12. [Functions](#functions)
-13. [Classes](#classes)
-14. [Variables on countries and states: `extend`](#variables-on-countries-and-states-extend)
-15. [Compile-time code: `const`, `comptime`, `static assert`](#compile-time-code)
-16. [Attributes](#attributes)
-17. [Things defined elsewhere: `extern`](#things-defined-elsewhere-extern)
-18. [Build variants: `@if`](#build-variants-if)
-19. [Raw Paradox script: `paradox { }`](#raw-paradox-script-paradox--)
-20. [Modules and imports](#modules-and-imports)
-21. [Text and localisation](#text-and-localisation)
+12. [Technologies](#technologies)
+13. [Functions](#functions)
+14. [Classes](#classes)
+15. [Variables on countries and states: `extend`](#variables-on-countries-and-states-extend)
+16. [Compile-time code: `const`, `comptime`, `static assert`](#compile-time-code)
+17. [Attributes](#attributes)
+18. [Things defined elsewhere: `extern`](#things-defined-elsewhere-extern)
+19. [Build variants: `@if`](#build-variants-if)
+20. [Raw Paradox script: `paradox { }`](#raw-paradox-script-paradox--)
+21. [Modules and imports](#modules-and-imports)
+22. [Text and localisation](#text-and-localisation)
 
 ## Syntax basics
 
@@ -1030,6 +1031,78 @@ on monthly for BEL {        // on_monthly_BEL: Belgium only
   declaration order, after what characters (`recruitAtStart`) and
   `extend` variables set at the start of a game. The game merges that
   file with its own on_actions and other mods', so nothing is replaced.
+
+## Technologies
+
+A new technology sits in one of the research screen's folders and hangs
+off a technology already there:
+
+```march
+technology BelgianRifle {
+    name = "FN Model 1938"
+    desc = "A Belgian bolt-action rifle."
+    folder = infantry_folder
+    x = 2                        // column
+    y = 1938                     // the folder's 1938 row (or a row number)
+    cost = 1.5
+    year = 1938
+    after = [infantry_weapons1]  // the game's technology it follows
+    categories = [infantry_weapons]
+    enables = [infantry_equipment_2]
+    stats for category_light_infantry { softAttack = 5% }
+    stats for infantry { maxOrganisation = 2 }
+    allowed (originalTag(BEL))
+}
+
+technology AlbertCanalPlans {
+    name = "Albert Canal Plans"
+    hidden = true                // given by an effect, not researched
+    modifiers { researchSpeed = 2% }
+}
+```
+
+- The screen only shows a technology that a shown technology of the same
+  folder leads to. A new technology whose `after` chain reaches none is
+  error E1351; the help names some shown ones to hang it off. A
+  technology given only by effects says `hidden = true` and needs no
+  folder; any other needs one (E1350).
+- `after = [infantry_weapons1]` writes the path inside the game's
+  `infantry.txt` (only that change: the rest of the file is the game's).
+  `afterCost { infantry_weapons1 = 0.5 }` sets that path's cost factor.
+  `after` may name the mod's own technologies too; one that comes after
+  itself is error E1352.
+- A `y` from 1900 on is a year: the folder's row for it, read from the
+  installed game (E1354 if the folder has no such year; without the game
+  it is row 0 with warning W1351, so give the row number then). Two
+  technologies on one cell get warning W1350.
+- `stats for X { … }` changes the stats of the sub-unit or unit category
+  `X` (E1353 for anything else); the editor completes the stat names.
+- Also: `enablesUnits`, `enablesEquipmentModules`, `enablesBuildings {
+  radar_station = 1 }`, `xor`, `dependencies`, `allowBranch (…)`,
+  `onResearchComplete { … }`, `aiWeight`. The technology's id is
+  `<mod>__BelgianRifle`; its icon is `icons/technologies/BelgianRifle.png`.
+
+The game's own technologies are changed with `extend`, key by key;
+everything not mentioned stays as the game has it:
+
+```march
+extend technology infantry_weapons2 {
+    cost = 1.4
+    stats for category_light_infantry { softAttack = 10% }
+}
+
+extend technology basic_machine_tools {
+    modifiers { researchSpeed = 1% }
+    modifiers -= [productionFactoryMaxEfficiency]
+    categories += [infantry_weapons]
+    after += [BelgianRifle]          // a new path from it
+}
+```
+
+All changes to one game file (several `extend`s, new technologies'
+paths) end up in one patched copy of it. Replacing or removing the
+game's paths (`after =`, `after -=`) is error E1355. The editor completes
+the game's technologies after `extend technology `.
 
 ## Starting positions
 

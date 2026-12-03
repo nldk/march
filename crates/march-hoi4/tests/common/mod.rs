@@ -216,7 +216,7 @@ pub fn compile_files_with_pack(
 ) -> Compiled {
     use march_diagnostics::{FileId, Severity};
     use march_gamepack::GamePack;
-    let objects = game.ids_of(pack.hook_objects());
+    let objects = std::sync::Arc::new(game.facts(pack.hook_objects()));
     let (pack_lib, lib_diags) = march_sema::load_pack_lib(pack, FileId(80));
     assert!(lib_diags.is_empty(), "{lib_diags:#?}");
     let files = files

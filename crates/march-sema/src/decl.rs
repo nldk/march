@@ -13,8 +13,8 @@ use march_ir::construct::{
     BlockCtx, BodyCtx, ClauseKind, FieldSchema, ForKind, MapTypes, NameKind,
 };
 use march_ir::ir::{
-    DeclForm, EntryOp, IrArg, IrBlock, IrClause, IrDecl, IrEffect, IrEntry, IrLoc, IrScopeRef,
-    IrTrigger, LayoutHint, RefExpr, Typed,
+    DeclForm, EntryOp, IrArg, IrBlock, IrClause, IrDecl, IrEffect, IrEntry, IrLoc, IrModifier,
+    IrScopeRef, IrTrigger, LayoutHint, RefExpr, Typed,
 };
 use march_ir::types::{Constness, Type};
 use march_pdx::PdxValue;
@@ -663,6 +663,14 @@ impl<'a> Checker<'a> {
             }
         };
         let Some(fs) = acc.info.field(&field.text).cloned() else {
+            if acc
+                .info
+                .block(&field.text)
+                .is_some_and(|b| b.ctx == BlockCtx::Modifier)
+            {
+                self.patch_remove_modifiers(acc, &field.text, op, value, s.span);
+                return;
+            }
             self.error(
                 codes::NOT_ALLOWED,
                 format!("`{kw}` has no field `{}`", field.text),
@@ -720,6 +728,67 @@ impl<'a> Checker<'a> {
                 acc.decl
                     .blocks
                     .insert(fs.name.clone(), IrBlock::Entries(entries));
+            }
+        }
+    }
+
+    /// `modifiers -= [a, b]` on a modifier block of a `body: patch`
+    /// construct: the named modifiers are removed from the game object
+    /// ([`IrModifier::Remove`] in the block).
+    fn patch_remove_modifiers(
+        &mut self,
+        acc: &mut BodyAcc<'a>,
+        block: &str,
+        op: &AssignOp,
+        value: &Expr,
+        span: Span,
+    ) {
+        if *op != AssignOp::SubAssign {
+            self.error(
+                codes::NOT_ALLOWED,
+                format!(
+                    "`{block}` takes `{block} {{ name = value }}` to set modifiers and \
+                     `{block} -= [name]` to remove them"
+                ),
+                span,
+            );
+            return;
+        }
+        let items: Vec<&Expr> = match &value.kind {
+            ExprKind::List(items) => items.iter().collect(),
+            _ => vec![value],
+        };
+        let mut removed = Vec::new();
+        for item in items {
+            let ExprKind::Path(p) = &item.kind else {
+                self.error(
+                    codes::NOT_ALLOWED,
+                    "write the modifier's name: `modifiers -= [researchSpeed]`",
+                    item.span,
+                );
+                continue;
+            };
+            let [name] = p.as_slice() else {
+                self.error(
+                    codes::NOT_ALLOWED,
+                    "write the modifier's name: `modifiers -= [researchSpeed]`",
+                    item.span,
+                );
+                continue;
+            };
+            if let Some(def) = self.modifier_def(&name.text, name.span) {
+                removed.push(IrModifier::Remove {
+                    game_name: def.game_name,
+                    span: item.span,
+                });
+            }
+        }
+        match acc.decl.blocks.get_mut(block) {
+            Some(IrBlock::Modifiers(v)) => v.extend(removed),
+            _ => {
+                acc.decl
+                    .blocks
+                    .insert(block.to_owned(), IrBlock::Modifiers(removed));
             }
         }
     }
@@ -896,6 +965,25 @@ impl<'a> Checker<'a> {
                 fc.span,
             );
             return (None, None, parent_scope);
+        }
+        // `for Ident`: the target is a bare name, passed to the hook as it
+        // is (a pack's `stats for category_light_infantry`).
+        if kind == ForKind::Target(Type::Ident) {
+            return match (fc.path.as_slice(), &fc.target) {
+                ([name], None) => (
+                    None,
+                    Some(IrScopeRef::Literal(name.text.clone())),
+                    parent_scope,
+                ),
+                _ => {
+                    self.error(
+                        codes::WRONG_FOR,
+                        format!("`{kw}` is for one name: `{kw} for <name> {{ … }}`"),
+                        fc.span,
+                    );
+                    (None, None, parent_scope)
+                }
+            };
         }
         let path: Vec<&str> = fc.path.iter().map(|i| i.text.as_str()).collect();
         let (ty_name, target): (Option<String>, Option<Expr>) =
@@ -1333,7 +1421,14 @@ impl<'a> Checker<'a> {
         };
         let new = match &cs.kind {
             ClauseKind::Trigger => {
-                let saved = cx.enter_mode(Mode::Trigger);
+                // `clause allowed: trigger in Country`: checked in that
+                // scope; otherwise in the declaration's.
+                let saved = match &cs.scope {
+                    Some(scope) => {
+                        cx.enter_scope(Some(scope.clone()), acc.root_ty.clone(), Mode::Trigger)
+                    }
+                    None => cx.enter_mode(Mode::Trigger),
+                };
                 let t = self.cond_expr(cx, value);
                 cx.leave(saved);
                 IrClause::Trigger(t)

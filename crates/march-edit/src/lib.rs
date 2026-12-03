@@ -51,7 +51,20 @@ use std::time::{Duration, Instant};
 /// Unsaved edits older than this make [`Workspace::autosave_due`] true.
 pub const AUTOSAVE_AFTER: Duration = Duration::from_secs(120);
 
-/// A declaration: file plus the chain of (keyword, name) from the top level.
+/// The keyword a declaration goes by in a [`DeclPath`] segment and in the
+/// schemas: its construct keyword, or `extend <keyword>` for a change to a
+/// game object (`extend technology infantry_weapons1 { … }`, the keyword's
+/// `form extend` schema).
+pub fn decl_key(d: &GenericDecl) -> String {
+    if d.extend {
+        format!("extend {}", d.keyword.text)
+    } else {
+        d.keyword.text.clone()
+    }
+}
+
+/// A declaration: file plus the chain of (keyword, name) from the top level
+/// (the keyword as [`decl_key`] gives it).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DeclPath {
     /// Project-relative path.
@@ -876,7 +889,7 @@ impl GeneratedIds {
             output.symbols.defs.iter().find(|x| {
                 x.span.file == file
                     && x.name == f.name
-                    && matches!(&x.kind, march_sema::symbols::DefKind::Declaration(k) if *k == f.keyword)
+                    && matches!(&x.kind, march_sema::symbols::DefKind::Declaration(k) if *k == f.keyword.trim_start_matches("extend "))
             })
         })?;
         def.generated_ids.first().cloned()

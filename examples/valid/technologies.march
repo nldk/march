@@ -1,0 +1,50 @@
+// New technologies and changes to the game's own (language gaps 2).
+// A new technology hangs off one the research screen shows in its folder;
+// `after` on a game technology adds the path to it in the game's file.
+technology BelgianRifle {
+    name = "FN Model 1938"
+    desc = "A Belgian bolt-action rifle for the army of 1938."
+    folder = infantry_folder
+    x = 2
+    y = 1938                     // the folder's 1938 row
+    cost = 1.5
+    year = 1938
+    after = [infantry_weapons1]
+    categories = [infantry_weapons]
+    stats for category_light_infantry { softAttack = 5% }
+    allowed (originalTag(BEL))
+}
+
+// Reached through BelgianRifle, so it is shown too.
+technology BelgianRifleSights {
+    name = "Telescopic Sights"
+    folder = infantry_folder
+    x = 2
+    y = 1939
+    year = 1939
+    after = [BelgianRifle]
+    afterCost { BelgianRifle = 0.5 }
+    categories = [infantry_weapons]
+    stats for category_light_infantry { breakthrough = 5% }
+    stats for infantry { maxOrganisation = 2 }
+    allowed (originalTag(BEL))
+}
+
+// Granted by an effect (`setTechnology`), never on the research screen.
+technology AlbertCanalPlans {
+    name = "Albert Canal Plans"
+    hidden = true
+    modifiers { researchSpeed = 2% }
+}
+
+// The game's own technologies, changed key by key.
+extend technology infantry_weapons2 {
+    cost = 1.4
+    stats for category_light_infantry { softAttack = 10% }
+}
+
+extend technology basic_machine_tools {
+    modifiers { researchSpeed = 1% }
+    modifiers -= [productionFactoryMaxEfficiency]
+    categories += [infantry_weapons]
+}

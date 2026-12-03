@@ -560,6 +560,11 @@ names map to `GameData::objects` kinds through `GamePack::comptime_lists()`
 | — | `GameDecisionCategory` | each top-level key of `common/decisions/categories/*.txt` (`political_actions`) | the id | — |
 | — | `OpinionModifier` | each key of `opinion_modifiers` in `common/opinion_modifiers/*.txt` (`large_increase`; vanilla's two `guarantee`s once) | the id | — |
 | — | `ResearchCategory` | each item of `technology_categories = { … }` in `common/technology_tags/*.txt` (`industry`) | the id | — |
+| — | `Technology` | each key of `technologies` in `common/technologies/*.txt` (`infantry_weapons1`) | the id | `cells` (`folder:x:row …`, one per `folder = { name position }`; `@1938`-style constants of the tech's file resolved) |
+| — | `TechFolder` | each key of `technology_folders` in `common/technology_tags/*.txt` (`infantry_folder`) | the id | `rows` (`year:row …`, the `@<year> = N` constants of the file holding most of the folder's technologies; none for folders without them) |
+| — | `VisibleTechnology` | the technologies the research screen shows: those with a `<tech>_tree` gridbox in `interface/countrytechtreeview.gui`, and every technology reached from one by `path { leads_to_tech }` while staying in the folder | the id | `folders` (the folders it is shown in) |
+| — | `UnitCategory` | each item of `sub_unit_categories` in `common/unit_tags/*.txt` (`category_light_infantry`) | the id | — |
+| — | `EquipmentModule` | each key of `equipment_modules` in `common/units/equipment/modules/*.txt` except `limit` | the id | — |
 | — | `EquipmentType` | each key of `equipments` in `common/units/equipment/*.txt` (types and archetypes: `infantry_equipment`, `light_tank_chassis`), then each top-level key of `common/equipment_groups/*.txt` (`mio_cat_eq_all_small_plane`) | the id | — |
 
 The kinds after `provinces` back the enums of the same names (§4.6
@@ -609,10 +614,11 @@ pub trait GamePack: Send + Sync {
     fn new_game_version(&self, installed: Option<&str>) -> Option<String> { None }
     fn steam_app_id(&self) -> Option<u64> { None }
     fn asset_spec(&self) -> Option<march_assets::AssetSpec> { None }
-    /// Kinds of `GameData::objects` whose ids lowering hooks receive in
-    /// `BuildContext::objects` (contract 4 §2), to check a new object
-    /// against the game's of its kind (HOI4: `PartyIdeology`,
-    /// `SubIdeology` for E1361).
+    /// Kinds of `GameData::objects` lowering hooks receive, with their
+    /// props, in `BuildContext::objects` (contract 4 §3, `GameData::facts`),
+    /// to check a new object against the game's of its kind (HOI4:
+    /// `PartyIdeology`, `SubIdeology` for E1361) or place one (`Technology`,
+    /// `TechFolder`, `VisibleTechnology`, `SubUnit`, `UnitCategory`).
     fn hook_objects(&self) -> &[&str] { &[] }
     /// Descriptor `key=value` entries the launcher adds and `march install`
     /// keeps (HOI4: `remote_file_id`; contract 3 §6).
@@ -655,6 +661,9 @@ pub trait LoweringHook: Send + Sync {
     fn replaces_loc(&self) -> bool { false }
     /// Warnings about the declaration (same input as `lower`).
     fn lint(&self, input: &LoweringInput) -> Vec<Diagnostic> { vec![] }
+    /// Checks across all declarations this hook lowers (HOI4 technologies:
+    /// cycles, unshown chains, shared cells), once per build.
+    fn check_all(&self, decls: &[&IrDecl], build: &BuildContext) -> Vec<Diagnostic> { vec![] }
 }
 ```
 
@@ -674,6 +683,12 @@ pub trait LoweringHook: Send + Sync {
   added after the input's.
 - `lint` warnings are added to the build's diagnostics after a successful
   `lower` (e.g. HOI4 W1316).
+- `check_all` gets every declaration (plain and extend) whose schema names
+  the hook, in source order, after all are lowered; its diagnostics are
+  added to the build's. Game data reaches hooks through
+  `LoweringInput::build`: `objects` holds the props of the
+  `hook_objects()` kinds (`GameData::facts`), `declared` the ids the
+  mod's own declarations define (contract 4 §3).
 - `load_game(None)` returns empty `GameData` (degraded mode). `GameData` holds
   the game version and objects by kind (`Country` → tags, `State` → states with
   props such as `owner`), used to resolve `BEL`/`State(6)` and for comptime
@@ -896,6 +911,10 @@ writes, those vanilla passes to `set_rule`, and the other rule keys the
 1.20 executable lists with them (`can_create_factions`,
 `can_join_factions`, `can_occupy_non_war`, `can_boost_own_ideology`,
 `contributes_operatives`, `units_deployed_to_overlord`, …).
+Enums (`technology.toml`): `TechFolder`, `UnitCategory`, `EquipmentModule`,
+`VisibleTechnology` backed by game data (§5); `Technology` (`setup.toml`)
+takes the mod's `technology`s too (`declared = { kind = "Technology" }`),
+so a setup's `research` and a technology's `after` name either.
 Every name is checked against the 1.20 documentation by an ignored
 test (`crates/march-hoi4/tests/overlay.rs`), game values against
 `dynamic_variables_documentation.md` (the part before `@`, in the scope
@@ -1157,6 +1176,50 @@ body entry, which the checker reinterprets as the `name none` child
   `Ideology` (`hasGovernment(Monarchism)`, `government == Monarchism`)
   and `PartyIdeology` (a setup's `ruling`, `popularity`), its
   sub-ideologies of `SubIdeology` (a country leader's `ideology`).
+- `technology` (`packs/hoi4/lib/technology.march`; hook `technology`,
+  `replaces_loc`). New: `name id prefixed`, `defines Technology`; fields
+  `name`, `desc = ""`, `hidden = false`, `folder: Ident`, `x`/`y: Int = 0`
+  (`y` from 1900 on is a year: the folder's row for it, `TechFolder`
+  prop `rows`), `cost: Fixed = 1`, `year: Int = 1936`, `after:
+  List<Technology>`, `categories: List<ResearchCategory>`, `enables:
+  List<EquipmentType>`, `enablesUnits: List<SubUnit>`,
+  `enablesEquipmentModules: List<EquipmentModule>`, `xor`/`dependencies:
+  List<Technology>`, `aiWeight: Fixed = 1`; blocks `afterCost` (`map
+  Technology -> Fixed`, the path's `research_cost_coeff`, default 1),
+  `enablesBuildings` (`map Building -> Int`), `modifiers`,
+  `onResearchComplete` (effect in Country); clauses `allowed`,
+  `allowBranch`; children `stats for <sub-unit or unit category> { … }`
+  (construct `stats`, `name none`, `body: patch`, typed stat fields,
+  e.g. `softAttack: Fixed(Percent)`, `maxOrganisation: Fixed`; hook
+  `bonus` → empty). → `common/technologies/<mod_id>_technologies.txt`
+  (merge depth 2): `technologies = { <id> = { enable_equipments
+  enable_subunits enable_equipment_modules enable_building = { building
+  level } <modifiers> <stats target> = { <key> = v … } dependencies = {
+  t = 1 } XOR allow allow_branch research_cost start_year folder = { name
+  position = { x y } } categories on_research_complete ai_will_do = {
+  factor } } }`; empty lists and blocks are left out. Loc `<id>`,
+  `<id>_desc`. Each `after` (and `afterCost` key) adds `path = {
+  leads_to_tech = <id> research_cost_coeff = c }` to the predecessor: in
+  the mod's file for the mod's own technology (`BuildContext::is_declared`),
+  else as a `Holder` patch of the game technology (§8.1). Icon
+  `icons/technologies/<Name>.png` → `GFX_<id>_medium`
+  (`interface/<mod_id>_technologies.gfx`).
+  Extend (`extend technology <Technology> { … }`, `form extend`, `body:
+  patch`): `cost`, `year`, the lists (`+=`/`-=`/`=`), `dependencies`,
+  `xor`, `enablesBuildings` (`+=`/`=`), `modifiers { … }` (key by key),
+  `modifiers -= [name]`, `stats for X { … }` (key by key), the clauses,
+  `onResearchComplete`, `aiWeight`, `after += [T]` (a path to `T`) →
+  `PatchStep`s within `["technologies", <tech>]` of a `Holder` patch.
+  **E1350**: no `folder` on a technology that is not `hidden` (or one the
+  game lacks). **E1351** (`check_all`): no chain of `after` reaches a
+  `VisibleTechnology` of the technology's folder (without game data any
+  game technology counts); the help names up to three shown technologies
+  of the folder. **E1352**: an `after` cycle. **E1353**: `stats for` with
+  no target or one that is not a `SubUnit`/`UnitCategory`. **E1354**: a
+  year the folder has no row for (help lists its years). **E1355**:
+  `after =`/`after -=` or `enablesBuildings -=` in an extend. **W1350**:
+  two technologies (the mod's, or the mod's and the game's) on one cell.
+  **W1351**: a year without game data (written as row 0).
 - `option`, `focus`, `decision`, the character roles (hook
   `characterRole`), the bonus children (hook `bonus`) → empty output
   (lowered by their parent).

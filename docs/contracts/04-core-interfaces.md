@@ -176,12 +176,24 @@ snippets) is track E/H's job; `LineIndex` maps offsets to line/column.
   keywords with several constructs (contract 1 §8.2). `build: BuildContext { requires_dlc, dlc_objects, game_data, objects }`:
   the mod's `[mod] requires_dlc`, the game objects only a DLC unlocks
   (`"<Kind>:<id>"` → `"; "`-joined DLC names, from the objects' `dlc` prop;
-  `BuildContext::dlc_of(kind, id)`), whether game data was loaded, and the
-  ids of the game objects of the kinds the pack's hooks read (`kind` →
-  ids, `GameData::ids_of(GamePack::hook_objects())`;
-  `BuildContext::has_object(kind, id)`); the driver fills it
-  (`march_driver::build_context(project, pack, game)`), `CodegenInput::build`
-  carries it.
+  `BuildContext::dlc_of(kind, id)`) and whether game data was loaded; the
+  driver fills it (`march_driver::build_context(project, pack, game)`,
+  through `GameData::build_context`), `CodegenInput::build` carries it.
+  Two more members, not serialised: `objects: Arc<GameFacts>`, the game
+  objects of the kinds the pack's hooks read (kind → id → props, the
+  kinds of `GamePack::hook_objects()`, from `GameData::facts`; read with
+  `has_object(kind, id)`, `game_object(kind, id)`, `game_objects(kind)`),
+  and `declared: Arc<BTreeMap<kind, BTreeSet<generated id>>>`, the ids the
+  mod's own plain declarations define (`defines` kind of their schema),
+  filled by code generation (`march_codegen::assemble::build_with_declared`;
+  read with `is_declared(kind, id)`): a hook tells the mod's objects from
+  the game's.
+- `LoweringHook::check_all(decls, build)` (default none): checks across
+  every declaration lowered by one hook (cycles, cells), called once per
+  hook after lowering (`march_codegen::assemble::check_all`).
+- `ir::IrModifier::Remove { game_name, span }` — `modifiers -= [name]` in a
+  `body: patch` (an `extend`): the modifier goes from the game object;
+  plain lowering skips it.
 - `ir::IrTrigger::CompareVar` — comparing a Paradox variable; written with the
   pack's `VariableSyntax`.
 - `ir::IrArg::GameValue { name, scope }` — a game value read like a
@@ -309,6 +321,14 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E1371 | HOI4 `on … for TAG` on an on_action other than `daily`/`weekly`/`monthly` (only those have per-country `on_<x>_TAG` forms) | 2 §7 |
 | E1380 | HOI4 `opinionModifier` with more than one of `days`, `months`, `years` | 2 §7 |
 | W1380 | HOI4 `opinionModifier` with `value = 0` (it changes nothing) | 2 §7 |
+| E1350 | HOI4 `technology`: no `folder` on a technology that is not `hidden`, or a folder the game does not have | 2 §7 |
+| E1351 | HOI4 `technology` the research screen does not show: no chain of `after` reaches a technology the game shows in its folder (set `hidden = true` for one granted by effects) | 2 §7 |
+| E1352 | HOI4 `technology` that comes after itself (an `after` cycle) | 2 §7 |
+| E1353 | HOI4 `stats for X` in a technology: no target, or `X` is no sub-unit or unit category of the game | 2 §7 |
+| E1354 | HOI4 `technology`: `y` is a year (1900 or later) the folder has no row for | 2 §7 |
+| E1355 | HOI4 `extend technology`: a change the game file cannot take (`after =`/`after -=`, `enablesBuildings -=`) | 2 §7 |
+| W1350 | HOI4 `technology` on the same cell of its folder as another technology (the mod's or the game's) | 2 §7 |
+| W1351 | HOI4 `technology`: `y` given as a year without the game's data (written as row 0) | 2 §7 |
 | E0306 | `-=` (or `+=` with a negative constant) on an `add_only` property (track B) | 2 §4.3 |
 | E0202 | item, declaration, `extend` method or variable is private to its module (`pub` missing): "`x` is private to module `m`; mark it `pub`" | 1 §3.1 |
 | E0203 | name defined twice in one module (among items active in this build) | 1 §3 |

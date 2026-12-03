@@ -120,6 +120,7 @@ fn asset_spec_has_the_hoi4_values() {
                 "decision_categories",
                 "gfx/interface/decisions/categories/{mod_id}"
             ),
+            ("technologies", "gfx/interface/technologies/{mod_id}"),
             ("portraits", "gfx/leaders/{mod_id}"),
             ("ideologies", "gfx/interface/ideologies/{mod_id}"),
         ]
@@ -161,15 +162,24 @@ fn asset_spec_has_the_hoi4_values() {
             "GFX_decision_category_{name}"
         )]
     );
+    // Technology icons: `GFX_<tech id>_medium`, as the research screen
+    // reads them.
+    assert_eq!(
+        sprites(5),
+        [pair(
+            "interface/{mod_id}_technologies.gfx",
+            "GFX_{name}_medium"
+        )]
+    );
     // Character portraits: `portrait = x` → `GFX_<mod>__x` (the character
     // hook adds `GFX_` to the resolved name).
     assert_eq!(
-        sprites(5),
+        sprites(6),
         [pair("interface/{mod_id}_portraits.gfx", "GFX_{name}")]
     );
     // Ideology icons: the game's `GFX_ideology_<id>_group`.
     assert_eq!(
-        sprites(6),
+        sprites(7),
         [pair(
             "interface/{mod_id}_ideologies.gfx",
             "GFX_ideology_{name}_group"

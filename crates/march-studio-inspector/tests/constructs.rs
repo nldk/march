@@ -429,4 +429,102 @@ fn ideology_fields_blocks_and_children_show_and_edit() {
     let (_, s) = actions::load(&env, &sub).unwrap();
     assert_eq!(s.field("canBeRandomlySelected"), Some("false"));
     march_studio_inspector::model::source::Doc::parse(&env.text("src/i.march")).unwrap();
+
+    // `extend ideology democratic`: its block and its new sub-ideology
+    // show and edit under the `extend ideology` key.
+    let dem = path("src/i.march", &[("extend ideology", "democratic")]);
+    let (_, v) = actions::load(&env, &dem).unwrap();
+    assert_eq!(v.keyword, "extend ideology");
+    assert_eq!(v.block("rules"), Some("canPuppet = true"));
+    assert!(actions::set_statements(
+        &mut env,
+        &dem,
+        "rules",
+        "canPuppet = false"
+    ));
+    let cd = path(
+        "src/i.march",
+        &[
+            ("extend ideology", "democratic"),
+            ("subIdeology", "christianDemocracy"),
+        ],
+    );
+    assert!(actions::set_field(
+        &mut env,
+        &cd,
+        "name",
+        Some("\"Christian Democrats\"".into())
+    ));
+    assert!(env.errors.is_empty(), "{:?}", env.errors);
+    let (_, v) = actions::load(&env, &dem).unwrap();
+    assert_eq!(v.block("rules"), Some("canPuppet = false"));
+    let (_, s) = actions::load(&env, &cd).unwrap();
+    assert_eq!(s.field("name"), Some("\"Christian Democrats\""));
+}
+
+/// `technology` and `extend technology` (language gaps 2, track B): the
+/// fields of both show and edit through the generic field editing, typed
+/// from their own schema; an `extend` goes by `extend technology` in its
+/// path and in the schemas.
+#[test]
+fn technology_and_extend_fields_show_and_edit() {
+    let mut env = WsEnv::new("t.march", &example("technologies.march"));
+    let rifle = path("src/t.march", &[("technology", "BelgianRifle")]);
+    let (_, v) = actions::load(&env, &rifle).unwrap();
+    assert_eq!(v.field("folder"), Some("infantry_folder"));
+    assert_eq!(v.field("y"), Some("1938"));
+    assert_eq!(v.field("after"), Some("[infantry_weapons1]"));
+    let schemas = schemas();
+    let kind = |key: &str, name: &str| {
+        let ty = &schemas[key]
+            .fields
+            .iter()
+            .find(|f| f.name == name)
+            .unwrap_or_else(|| panic!("no field {name} in {key}"))
+            .ty;
+        kind_of_type(ty)
+    };
+    assert!(matches!(kind("technology", "x"), ValueKind::Int(_)));
+    assert!(matches!(kind("technology", "hidden"), ValueKind::Bool));
+    assert!(matches!(
+        kind("extend technology", "cost"),
+        ValueKind::Fixed(_)
+    ));
+    assert!(
+        !schemas["extend technology"]
+            .fields
+            .iter()
+            .any(|f| f.name == "name"),
+        "the extend schema is its own"
+    );
+    assert!(actions::set_field(&mut env, &rifle, "x", Some("3".into())));
+
+    let iw2 = path("src/t.march", &[("extend technology", "infantry_weapons2")]);
+    let (_, v) = actions::load(&env, &iw2).unwrap();
+    assert_eq!(v.keyword, "extend technology");
+    assert_eq!(v.field("cost"), Some("1.4"));
+    assert!(actions::set_field(
+        &mut env,
+        &iw2,
+        "cost",
+        Some("1.2".into())
+    ));
+    assert!(actions::set_field(
+        &mut env,
+        &iw2,
+        "year",
+        Some("1937".into())
+    ));
+    assert!(env.errors.is_empty(), "{:?}", env.errors);
+    let (_, v) = actions::load(&env, &iw2).unwrap();
+    assert_eq!(v.field("cost"), Some("1.2"));
+    assert_eq!(v.field("year"), Some("1937"));
+    let (_, v) = actions::load(&env, &rifle).unwrap();
+    assert_eq!(v.field("x"), Some("3"));
+    let text = env.text("src/t.march");
+    march_studio_inspector::model::source::Doc::parse(&text).unwrap();
+    assert!(
+        text.contains("extend technology infantry_weapons2 {\n    cost = 1.2\n"),
+        "{text}"
+    );
 }

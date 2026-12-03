@@ -27,6 +27,8 @@ pub mod preview;
 mod setup;
 mod spirit;
 pub mod start;
+mod tech_data;
+mod technology;
 pub mod templates;
 mod testing;
 mod traits;
@@ -166,6 +168,20 @@ pub(crate) const VARIABLES: VariableSyntax = VariableSyntax {
 /// HOI4 script only uses `<`, `>` and `=` (checked against the 1.20 game files).
 pub(crate) const COMPARE_OPS: [PdxOp; 3] = [PdxOp::Lt, PdxOp::Gt, PdxOp::Eq];
 
+/// The game objects the hooks read (`GamePack::hook_objects`): the
+/// ideology hook's (`PartyIdeology`, `SubIdeology`) and the technology
+/// hook's (technologies, their folders and the shown ones, the units
+/// `stats for` names).
+const HOOK_OBJECTS: &[&str] = &[
+    "PartyIdeology",
+    "SubIdeology",
+    "Technology",
+    "TechFolder",
+    "VisibleTechnology",
+    "SubUnit",
+    "UnitCategory",
+];
+
 impl GamePack for Hoi4Pack {
     fn id(&self) -> &str {
         &self.manifest.id
@@ -193,6 +209,7 @@ impl GamePack for Hoi4Pack {
             "setup" => Some(&setup::SetupHook),
             "onAction" => Some(&on_action::OnActionHook),
             "ideology" => Some(&self.ideology),
+            "technology" => Some(&technology::TechnologyHook),
             "option" | "focus" | "test" | "expect" | "decision" | "characterRole" | "flag"
             | "bonus" | "armyPart" | "setupPart" | "ideologyPart" => Some(&event::ChildHook),
             _ => None,
@@ -274,6 +291,10 @@ impl GamePack for Hoi4Pack {
             || path.starts_with("common/ideologies/")
         {
             1
+        } else if path.starts_with("common/technologies/") {
+            // `technologies = { <tech> = { … } }`: a new technology's
+            // `path` to the one after it merges into its block.
+            2
         } else if path.starts_with("common/on_actions/") {
             3
         } else if path.starts_with("common/decisions/") && !path.contains("/categories/") {
@@ -346,9 +367,10 @@ impl GamePack for Hoi4Pack {
     }
 
     /// The ideology hook checks new ideologies and sub-ideologies against
-    /// the game's (E1361).
+    /// the game's (E1361); the technology hook places new technologies and
+    /// checks that the research screen shows them (`technology.rs`).
     fn hook_objects(&self) -> &[&str] {
-        &["PartyIdeology", "SubIdeology"]
+        HOOK_OBJECTS
     }
 
     /// `pack.toml [startup]`: `on_actions = { on_startup = { effect = { … } } }`

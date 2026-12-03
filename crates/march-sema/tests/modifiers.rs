@@ -16,6 +16,9 @@ fn mods(out: &march_sema::CheckOutput) -> Vec<(String, PdxValue)> {
                     game_name, value, ..
                 } => (game_name.clone(), value.clone()),
                 IrModifier::Raw { text, .. } => ("<raw>".into(), PdxValue::Str(text.trim().into())),
+                IrModifier::Remove { game_name, .. } => {
+                    (format!("-{game_name}"), PdxValue::Ident(String::new()))
+                }
             })
             .collect(),
         other => panic!("no modifier block: {other:?}"),
