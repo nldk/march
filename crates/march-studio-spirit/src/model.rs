@@ -402,6 +402,30 @@ mod tests {
         assert_eq!(on_add.modifiers, None);
     }
 
+    /// `stability = +50%` (a `+` as the game shows it): the value and its
+    /// span include the `+`, so editing it replaces the whole value.
+    #[test]
+    fn plus_signed_value_is_read_whole_and_replaced_whole() {
+        let text = "spirit Plus {\n    name = \"P\"\n    modifiers {\n        stability = +50%\n    }\n}\n";
+        let m = SpiritModel::read(text, &path("Plus")).unwrap();
+        let e = &m.modifiers("modifiers")[0];
+        assert_eq!(e.value, "+50%");
+        assert_eq!(slice(text, e.value_span.0, e.value_span.1), "+50%");
+        let Some(march_edit::EditOp::ReplaceText {
+            start,
+            end,
+            text: new,
+            ..
+        }) = crate::ops::set_modifier_value(&m, "modifiers", 0, "+60%")
+        else {
+            panic!("no edit");
+        };
+        let after = format!("{}{new}{}", &text[..start as usize], &text[end as usize..]);
+        assert!(after.contains("stability = +60%\n"), "{after}");
+        let (_, diags) = march_syntax::parse(FileId(0), &after);
+        assert!(diags.is_empty(), "{diags:?}");
+    }
+
     #[test]
     fn missing_spirit_reads_as_none() {
         assert!(SpiritModel::read(EXAMPLE, &path("Nope")).is_none());
