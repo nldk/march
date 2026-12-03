@@ -30,6 +30,12 @@ event BelgiumPeace for Country BEL {
 > assets, translations, checks, in-game tests, the focus tree preview and
 > the language server.
 
+## How this was made
+
+march was my idea, and I designed its syntax together with Claude: braces and a simpler, more familiar syntax
+instead of indentation. Claude Code agents built the rest: the compiler, type checker, build tool, language server,
+the Studio editor and these docs. Commits made with Claude are marked `Co-Authored-By: Claude`.
+
 ## Quick start
 
 ```sh
