@@ -174,13 +174,13 @@ fn setup_provinces_plus_minus() {
 
 #[test]
 fn setup_provinces_assign_is_e1397() {
-    // The checker accepts it as a patch entry; the states hook refuses it
-    // when lowering.
+    // The checker accepts it as a field; the setup hook refuses it when
+    // lowering.
     let src = "setup State(6) {\n    provinces = [Province(11506)]\n}\n";
     let (decls, diags) = check(&[("map", src)], game());
     clean(&diags);
     let pack = march_hoi4::Hoi4Pack::bundled().unwrap();
-    let hook = march_gamepack::GamePack::hook(&pack, "states").expect("states hook");
+    let hook = march_gamepack::GamePack::hook(&pack, "setup").expect("setup hook");
     let input = march_ir::LoweringInput {
         decl: decls[0].clone(),
         loc: Vec::new(),

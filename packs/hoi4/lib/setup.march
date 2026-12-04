@@ -112,10 +112,10 @@ construct setup {
     // state that names them). Only `+=` and `-=` (E1397): the game needs
     // every state, so a game state keeps at least one province (E1392).
     // A moved province takes its victory points and province buildings
-    // along (lowered by hook "states", crates/march-hoi4/src/states.rs).
+    // along (crates/march-hoi4/src/states.rs).
     field provinces: List<Province>
 
-    lower with hook "states"
+    lower with hook "setup"
 }
 
 // `politics { … }` in a country setup: `set_politics` and
@@ -228,7 +228,7 @@ construct state {
     block resources: map Resource -> Int
     child provinceBuildings many
 
-    lower with hook "states"
+    lower with hook "setup"
 }
 
 // A change to a province of the game: `province Province(6446) { terrain
@@ -239,5 +239,5 @@ construct province {
     body: patch
     // The terrain category (common/terrain `categories`).
     field terrain: Terrain
-    lower with hook "states"
+    lower with hook "setup"
 }

@@ -181,7 +181,8 @@ fn new_state_without_category_is_e1395() {
 
 #[test]
 fn terrain_twice_is_e1396() {
-    let src = "province Province(1) { terrain = forest }\nprovince Province(1) { terrain = hills }\n";
+    let src =
+        "province Province(1) { terrain = forest }\nprovince Province(1) { terrain = hills }\n";
     let checked = check(&[("map", src)], game());
     let decls: Vec<&march_ir::ir::IrDecl> = checked.decls.iter().map(|(d, _)| d).collect();
     let (l, diags) = resolve(&map(), &decls);
@@ -221,5 +222,9 @@ fn the_build_checks_the_layout_on_its_game_files() {
     let install = fake_install("check-all");
     let src = "state Kempen {\n    name = \"Kempen\"\n    provinces = [Province(516), Province(3576), Province(6446), Province(6560)]\n    category = rural\n    owner = BEL\n}\n";
     let built = build(src, fake_game(), Some(&install));
-    assert!(codes(&built.diagnostics).contains(&"E1392"), "{:#?}", built.diagnostics);
+    assert!(
+        codes(&built.diagnostics).contains(&"E1392"),
+        "{:#?}",
+        built.diagnostics
+    );
 }

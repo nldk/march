@@ -399,3 +399,9 @@ impl march_pdx::patch::CondEval for NoDlc {
         false
     }
 }
+
+/// `text` with every run of whitespace one space (blocks of numbers are
+/// written one item per line).
+pub fn flat(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}

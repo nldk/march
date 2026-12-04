@@ -200,7 +200,10 @@ impl MapFacts {
                     _ => Vec::new(),
                 };
                 facts.states.entry(id).or_insert(provinces);
-                facts.state_files.entry(id).or_insert((rel.clone(), path.clone()));
+                facts
+                    .state_files
+                    .entry(id)
+                    .or_insert((rel.clone(), path.clone()));
             }
         }
         Some(facts)
@@ -359,10 +362,10 @@ pub fn resolve(map: &MapFacts, decls: &[&IrDecl]) -> (StateLayout, Vec<Diagnosti
     let mut removals: Vec<(ProvinceId, StateId, Span)> = Vec::new();
     let mut terrain_spans: BTreeMap<ProvinceId, Span> = BTreeMap::new();
     let claim = |p: ProvinceId,
-                     to: StateId,
-                     span: Span,
-                     claims: &mut BTreeMap<ProvinceId, (StateId, Span)>,
-                     diags: &mut Vec<Diagnostic>| {
+                 to: StateId,
+                 span: Span,
+                 claims: &mut BTreeMap<ProvinceId, (StateId, Span)>,
+                 diags: &mut Vec<Diagnostic>| {
         match map.kinds.get(&p) {
             Some(ProvinceKind::Sea) => {
                 diags.push(Diagnostic::error(
@@ -521,7 +524,11 @@ pub fn resolve(map: &MapFacts, decls: &[&IrDecl]) -> (StateLayout, Vec<Diagnosti
                 .find(|(_, from, _)| from == id)
                 .and_then(|(p, _, _)| claims.get(p).map(|c| c.1))
                 .or_else(|| decls.first().map(|d| d.span))
-                .unwrap_or(march_diagnostics::Span::new(march_diagnostics::FileId(0), 0, 0));
+                .unwrap_or(march_diagnostics::Span::new(
+                    march_diagnostics::FileId(0),
+                    0,
+                    0,
+                ));
             diags.push(
                 Diagnostic::error(
                     GAME_STATE_EMPTY,
@@ -559,7 +566,11 @@ pub fn resolve(map: &MapFacts, decls: &[&IrDecl]) -> (StateLayout, Vec<Diagnosti
                             .find(|(_, from, to)| from == id || to == id)
                             .and_then(|(p, _, _)| claims.get(p).map(|c| c.1))
                     })
-                    .unwrap_or(march_diagnostics::Span::new(march_diagnostics::FileId(0), 0, 0));
+                    .unwrap_or(march_diagnostics::Span::new(
+                        march_diagnostics::FileId(0),
+                        0,
+                        0,
+                    ));
                 (*id, span)
             }))
             .collect();

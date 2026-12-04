@@ -26,9 +26,10 @@ mod opinion;
 pub mod preview;
 mod setup;
 mod spirit;
+pub mod start;
 pub mod states;
 pub mod states_layout;
-pub mod start;
+mod states_lower;
 mod tech_data;
 mod technology;
 pub mod templates;
@@ -182,6 +183,8 @@ const HOOK_OBJECTS: &[&str] = &[
     "VisibleTechnology",
     "SubUnit",
     "UnitCategory",
+    // A new state's MARCH name (its file name).
+    "State",
 ];
 
 impl GamePack for Hoi4Pack {
@@ -208,8 +211,9 @@ impl GamePack for Hoi4Pack {
             "character" => Some(&character::CharacterHook),
             "trait" => Some(&traits::TraitHook),
             "opinionModifier" => Some(&opinion::OpinionModifierHook),
-            "setup" => Some(&setup::SetupHook),
-            "states" => Some(&states::StatesHook),
+            // Setups, new states and province changes: one hook, as the
+            // state layout is decided for all of them at once.
+            "setup" => Some(&states::StatesHook),
             "onAction" => Some(&on_action::OnActionHook),
             "ideology" => Some(&self.ideology),
             "technology" => Some(&technology::TechnologyHook),

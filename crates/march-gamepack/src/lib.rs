@@ -78,6 +78,7 @@ pub trait LoweringHook: Send + Sync {
     fn lower_all(
         &self,
         _decls: &[(&IrDecl, &[march_ir::ir::IrLoc])],
+        _mod_id: &str,
         _build: &BuildContext,
     ) -> Result<LoweringOutput, Vec<Diagnostic>> {
         Ok(LoweringOutput::default())

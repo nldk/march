@@ -44,7 +44,7 @@ pub fn generate(
         let Some(first) = ds.first().map(|(d, _)| *d) else {
             continue;
         };
-        match hook.lower_all(&ds, &build) {
+        match hook.lower_all(&ds, &input.mod_id, &build) {
             Ok(mut output) => {
                 patches.append(&mut output.patches);
                 add_output(&mut files, output, first.span, pack, &mut loc, &mut diags);

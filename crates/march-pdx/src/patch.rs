@@ -55,6 +55,17 @@ pub enum PatchOp {
     /// Nodes appended at top level as they are (e.g. a `has_dlc` `if` from
     /// `withDlc`, scoped diplomacy effects).
     Raw(Vec<PdxNode>),
+    /// Remove every node at `path` wherever it is: at top level, in every
+    /// date block and in every `if` / `else_if` / `else`, whatever its
+    /// condition, at any depth. With `first`, only blocks whose first
+    /// item is `first` (`victory_points = { 6560 5 }`). A block emptied
+    /// by the removal goes (a date block too). Used for something that
+    /// leaves the file entirely, history included; nothing removed: no
+    /// note.
+    RemoveEverywhere {
+        path: Vec<String>,
+        first: Option<PdxValue>,
+    },
 }
 
 /// Something the Studio should tell the user about a patch, e.g. "the game
@@ -137,9 +148,70 @@ pub fn apply(nodes: &mut Vec<PdxNode>, ops: &[PatchOp], cond: &dyn CondEval) -> 
                 let at = insertion_point(nodes);
                 nodes.splice(at..at, raw.iter().cloned());
             }
+            PatchOp::RemoveEverywhere { path, first } => {
+                remove_everywhere(nodes, path, first.as_ref());
+            }
         }
     }
     notes
+}
+
+/// [`PatchOp::RemoveEverywhere`]: returns the number of nodes removed.
+fn remove_everywhere(nodes: &mut Vec<PdxNode>, path: &[String], first: Option<&PdxValue>) -> usize {
+    let mut removed = remove_matching(nodes, path, first);
+    nodes.retain_mut(|node| {
+        let scope =
+            date_of(node).is_some() || ["if", "else_if", "else"].iter().any(|k| key_is(node, k));
+        if !scope {
+            return true;
+        }
+        let PdxValue::Block(body) = &mut node.value else {
+            return true;
+        };
+        let n = remove_everywhere(body, path, first);
+        removed += n;
+        !(n > 0 && body.is_empty())
+    });
+    removed
+}
+
+/// [`remove_path`] that, with `first`, removes only blocks whose first
+/// item is `first`.
+fn remove_matching(nodes: &mut Vec<PdxNode>, path: &[String], first: Option<&PdxValue>) -> usize {
+    match path {
+        [] => 0,
+        [key] => {
+            let before = nodes.len();
+            nodes.retain(|n| {
+                if !key_is(n, key) {
+                    return true;
+                }
+                match (first, &n.value) {
+                    (None, _) => false,
+                    (Some(f), PdxValue::Block(body)) => !body
+                        .first()
+                        .is_some_and(|b| b.key.is_empty() && same(&b.value, f)),
+                    (Some(_), _) => true,
+                }
+            });
+            before - nodes.len()
+        }
+        [head, rest @ ..] => {
+            let mut removed = 0;
+            nodes.retain_mut(|node| {
+                if !key_is(node, head) {
+                    return true;
+                }
+                let PdxValue::Block(body) = &mut node.value else {
+                    return true;
+                };
+                let n = remove_matching(body, rest, first);
+                removed += n;
+                !(n > 0 && body.is_empty())
+            });
+            removed
+        }
+    }
 }
 
 /// Removes re-sets of `path` in date blocks later than `from` (a change made

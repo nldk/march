@@ -1,15 +1,15 @@
-//! Hook "states" (Studio part 5, packs/hoi4/lib/setup.march): a state's
-//! setup (`setup State(6) { … }`, lowered by the setup hook, plus its
-//! `provinces += / -=`), a new state (`state Kempen { … }`) and a
-//! province change (`province Province(6446) { terrain = forest }`).
-//!
-//! Province membership is decided for the whole build at once (one
-//! [`StateLayout`], checked in `check_all`) and written by `lower_all`.
+//! Hook "setup" (packs/hoi4/lib/setup.march): setups (`setup BEL { … }`,
+//! `setup State(6) { … }`, lowered by crate::setup) and, Studio part 5,
+//! a state setup's `provinces += / -=`, new states (`state Kempen { … }`)
+//! and province changes (`province Province(6446) { terrain = forest }`).
+//! They share one hook because province membership is decided for the
+//! whole build at once: one [`crate::states_layout::StateLayout`], checked
+//! in `check_all` and written by `lower_all` (crate::states_lower).
 
 use crate::states_layout::{MapFacts, resolve};
 use march_diagnostics::Diagnostic;
 use march_gamepack::LoweringHook;
-use march_ir::ir::{BuildContext, EntryOp, IrBlock, IrDecl};
+use march_ir::ir::{BuildContext, EntryOp, IrBlock, IrDecl, IrLoc};
 use march_ir::{LoweringInput, LoweringOutput};
 
 /// `provinces = [...]` in a game state's setup, or `provinces` inside
@@ -25,9 +25,15 @@ impl LoweringHook for StatesHook {
         true
     }
 
+    fn lint(&self, input: &LoweringInput) -> Vec<Diagnostic> {
+        crate::setup::SetupHook.lint(input)
+    }
+
     fn lower(&self, input: &LoweringInput) -> Result<LoweringOutput, Vec<Diagnostic>> {
         let decl = &input.decl;
+        let state_setup = decl.generated_id.bytes().all(|b| b.is_ascii_digit());
         match decl.construct.as_str() {
+            "setup" if !state_setup => crate::setup::SetupHook.lower(input),
             "setup" => {
                 let mut errors = Vec::new();
                 provinces_ops(decl, true, &mut errors);
@@ -61,7 +67,49 @@ impl LoweringHook for StatesHook {
         let empty = MapFacts::default();
         resolve(map.as_deref().unwrap_or(&empty), decls).1
     }
+
+    /// Changed game states (patches), new state files with `STATE_<id>`,
+    /// and the map files that follow. Needs the game install (E0909);
+    /// nothing when the layout has errors (`check_all` reported them).
+    fn lower_all(
+        &self,
+        decls: &[(&IrDecl, &[IrLoc])],
+        mod_id: &str,
+        build: &BuildContext,
+    ) -> Result<LoweringOutput, Vec<Diagnostic>> {
+        let tops: Vec<&IrDecl> = decls.iter().map(|(d, _)| *d).collect();
+        if !touches_layout(&tops) {
+            return Ok(LoweringOutput::default());
+        }
+        let Some(map) = MapFacts::cached(&build.game_files) else {
+            let first = tops
+                .iter()
+                .find(|d| touches_layout(std::slice::from_ref(d)))
+                .map(|d| d.span)
+                .unwrap_or(tops[0].span);
+            return Err(vec![
+                Diagnostic::error(
+                    WITHOUT_INSTALL,
+                    "changing which provinces states have rewrites the game's state and map files, so the build needs the game install, and none is configured",
+                    first,
+                )
+                .with_help("pass `--game-dir <folder>` or install the game where MARCH finds it"),
+            ]);
+        };
+        let (layout, diags) = resolve(&map, &tops);
+        if diags
+            .iter()
+            .any(|d| d.severity == march_diagnostics::Severity::Error)
+        {
+            return Ok(LoweringOutput::default());
+        }
+        crate::states_lower::lower_layout(decls, mod_id, build, &map, &layout)
+    }
 }
+
+/// The game's files are needed and there is no install (the build's code
+/// for the same case with setups).
+const WITHOUT_INSTALL: &str = "E0909";
 
 /// Whether the declarations change provinces or terrain at all.
 pub(crate) fn touches_layout(decls: &[&IrDecl]) -> bool {
