@@ -21,6 +21,7 @@ mod install;
 pub mod layout;
 mod manifest;
 mod map;
+mod map_files;
 mod on_action;
 mod opinion;
 pub mod preview;

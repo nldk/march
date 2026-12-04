@@ -424,5 +424,7 @@ pub(crate) fn lower_layout(
     if !errors.is_empty() {
         return Err(errors);
     }
+    out.files
+        .extend(crate::map_files::files(build, map, layout));
     Ok(out)
 }
