@@ -26,6 +26,7 @@ mod opinion;
 pub mod preview;
 mod setup;
 mod spirit;
+pub mod states;
 pub mod start;
 mod tech_data;
 mod technology;
@@ -207,6 +208,7 @@ impl GamePack for Hoi4Pack {
             "trait" => Some(&traits::TraitHook),
             "opinionModifier" => Some(&opinion::OpinionModifierHook),
             "setup" => Some(&setup::SetupHook),
+            "states" => Some(&states::StatesHook),
             "onAction" => Some(&on_action::OnActionHook),
             "ideology" => Some(&self.ideology),
             "technology" => Some(&technology::TechnologyHook),
