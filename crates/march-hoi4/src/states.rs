@@ -8,9 +8,11 @@
 
 use crate::states_layout::{MapFacts, resolve};
 use march_diagnostics::Diagnostic;
-use march_gamepack::LoweringHook;
+use march_gamepack::{GameData, LoweringHook};
 use march_ir::ir::{BuildContext, EntryOp, FilePatch, IrBlock, IrDecl, IrLoc, PatchTarget};
 use march_ir::{LoweringInput, LoweringOutput};
+use march_map::{ProvinceId, ProvinceKind, StateId};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// `provinces = [...]` in a game state's setup, or `provinces` inside
 /// `at` / `withDlc` (a state's provinces are not history).
@@ -72,7 +74,7 @@ impl LoweringHook for StatesHook {
         }
     }
 
-    /// The layout's checks (E1390–E1396, W1390, W1391), on the map as the
+    /// The layout's checks (E1390–E1396, E1399, E1323, E1324, W1390–W1393), on the map as the
     /// build sees the game files; without an install, the checks that need
     /// no map.
     fn check_all(&self, decls: &[&IrDecl], build: &BuildContext) -> Vec<Diagnostic> {
@@ -182,4 +184,99 @@ fn provinces_ops(decl: &IrDecl, top: bool, errors: &mut Vec<Diagnostic>) {
             provinces_ops(child, false, errors);
         }
     }
+}
+
+/// The game data after the state layout (`GamePack::game_after_declarations`),
+/// for compile-time reads: each province's `state` is the state it ends
+/// in, and each changed or new state's `coastal` and `continent` follow
+/// its provinces (as `crate::game` derives them). Read from the game
+/// data alone (its provinces' `state` and `lake`), without the map;
+/// `None` when nothing moves.
+pub(crate) fn game_after(game: &GameData, decls: &[&IrDecl]) -> Option<GameData> {
+    if !touches_layout(decls) {
+        return None;
+    }
+    let mut map = MapFacts::default();
+    // Per province: lake, coastal, continent.
+    let mut info: BTreeMap<ProvinceId, (bool, bool, Option<String>)> = BTreeMap::new();
+    for o in game.objects.get("Province")? {
+        let Ok(p) = o.id.parse::<ProvinceId>() else {
+            continue;
+        };
+        let yes = |k: &str| o.props.get(k).is_some_and(|v| v == "yes");
+        map.kinds.insert(
+            p,
+            if yes("lake") {
+                ProvinceKind::Lake
+            } else {
+                ProvinceKind::Land
+            },
+        );
+        if let Some(s) = o.props.get("state").and_then(|s| s.parse().ok()) {
+            map.states.entry(s).or_default().push(p);
+        }
+        info.insert(
+            p,
+            (
+                yes("lake"),
+                yes("coastal"),
+                o.props.get("continent").cloned(),
+            ),
+        );
+    }
+    let (layout, _) = resolve(&map, decls);
+    if layout.changed.is_empty() && layout.new_states.is_empty() {
+        return None;
+    }
+    let mut game = game.clone();
+    for o in game.objects.get_mut("Province").into_iter().flatten() {
+        let Ok(p) = o.id.parse::<ProvinceId>() else {
+            continue;
+        };
+        match layout.state_of.get(&p) {
+            Some(s) => {
+                o.props.insert("state".to_owned(), s.to_string());
+            }
+            None => {
+                o.props.remove("state");
+            }
+        }
+    }
+    let touched: BTreeSet<StateId> = layout
+        .changed
+        .iter()
+        .copied()
+        .chain(layout.new_states.iter().map(|n| n.id))
+        .collect();
+    for s in game.objects.get_mut("State").into_iter().flatten() {
+        let Some(id) =
+            s.id.parse::<StateId>()
+                .ok()
+                .filter(|id| touched.contains(id))
+        else {
+            continue;
+        };
+        let land: Vec<&(bool, bool, Option<String>)> = layout
+            .provinces_of(&map, id)
+            .iter()
+            .filter_map(|p| info.get(p))
+            .filter(|i| !i.0)
+            .collect();
+        if !land.is_empty() {
+            let coastal = land.iter().any(|i| i.1);
+            s.props.insert("coastal".to_owned(), yes_no(coastal));
+            match land.iter().find_map(|i| i.2.clone()) {
+                Some(c) => s.props.insert("continent".to_owned(), c),
+                None => s.props.remove("continent"),
+            };
+        }
+        s.props
+            .entry("coastal".to_owned())
+            .or_insert_with(|| yes_no(false));
+    }
+    Some(game)
+}
+
+fn yes_no(b: bool) -> String {
+    if b { "yes" } else { "no" }.to_owned()
 }

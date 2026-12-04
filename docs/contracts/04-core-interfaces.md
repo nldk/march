@@ -313,17 +313,22 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E1320 | HOI4 `targetedModifier` without its `for` country | 2 §7 |
 | E1321 | HOI4 `trait`: unit leader skills or `traitType` on a country leader trait, or bonuses on a unit leader trait | 2 §7 |
 | E1322 | HOI4 `setup`: a change the history file cannot express (a state-block field inside `at`/`withDlc`, `-=` with no undoing effect at a date, `puppet -=`, `+=` on a level) | 2 §8.2 |
+| E1323 | HOI4 `province`: a water terrain category (`ocean`, `lakes`, any `is_water = yes`) on a land province, or a land category on a sea or lake province | 2 §8.3 |
+| E1324 | HOI4 state layout: a state's `victoryPoints` or `provinceBuildings` (also in `at` / `withDlc`) for a province that ends in another state (moved out); the message names the state it is in | 2 §8.3 |
 | E1390 | HOI4 state layout: a province put in two states (two new states, or a new state and a setup's `provinces +=`) | 2 §8.3 |
 | E1391 | HOI4 state layout: a land province taken out of its state (`provinces -=`) and put in no other | 2 §8.3 |
-| E1392 | HOI4 state layout: a game state left without provinces (the game needs every state number) | 2 §8.3 |
-| E1393 | HOI4 `state`: a new state without provinces | 2 §8.3 |
+| E1392 | HOI4 state layout: a game state left without provinces, or with only lakes (the game needs every state number, and a state of lakes has nothing to build on or move into) | 2 §8.3 |
+| E1393 | HOI4 `state`: a new state without provinces, or with only lakes (the game has no lake-only state: nothing to build on or move into) | 2 §8.3 |
 | E1394 | HOI4 state layout: a sea province (or one the map lacks) in a state | 2 §8.3 |
 | E1395 | HOI4 `state`: a new state without `category` | 2 §8.3 |
 | E1396 | HOI4 `province`: a province given its terrain twice | 2 §8.3 |
 | E1397 | HOI4 `setup State(n)`: `provinces = [...]` (only `+=` / `-=`), or `provinces` inside `at` / `withDlc` | 2 §8.3 |
 | E1398 | HOI4 `setup State(n)` of one of the mod's new states (its setup goes in its `state` declaration) | 2 §8.3 |
-| W1390 | HOI4 state layout: the provinces of a changed or new state do not all touch | 2 §8.3 |
+| E1399 | HOI4 `state`: `provinces -= [...]` in a new state (its list is written whole with `provinces = [...]`) | 2 §8.3 |
+| W1390 | HOI4 state layout: the provinces of a new state do not all touch, or the mod's changes split a game state into more groups of touching provinces than the game has (a state the game already splits, an island, is not warned about as such) | 2 §8.3 |
 | W1391 | HOI4 `state`: a new state without `owner` | 2 §8.3 |
+| W1392 | HOI4 `setup State(n)`: `provinces -= [Province(p)]` of a province state n does not hold (it takes nothing out); the message names the state it is in | 2 §8.3 |
+| W1393 | HOI4 `state`: a new state without `name` (its MARCH name is written as its localisation `STATE_<id>`) | 2 §8.3 |
 | E1360 | HOI4 `ideology`: no colour, or a colour that is not three values 0–255 | 2 §7 |
 | E1361 | HOI4 `ideology`/`subIdeology` named like one of the game's ideologies or sub-ideologies (its key, or its MARCH name, which would hide the game's) | 2 §7 |
 | E1362 | HOI4 `ideology` `rules { … }`: a name that is not one of the game's rules (`IdeologyRule`) | 2 §7 |

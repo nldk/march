@@ -1,7 +1,8 @@
 //! The state layout of a build (Studio part 5): which state every
 //! province ends up in, from the game's assignment and the mod's `state`
 //! declarations, `provinces += / -=` of game state setups and `province`
-//! changes, with its checks (E1390–E1396, W1390, W1391).
+//! changes, with its checks (E1390–E1396, E1399, E1323, E1324,
+//! W1390–W1393).
 
 use march_codegen::lower_arg;
 use march_diagnostics::{Diagnostic, FileId, Span};
@@ -17,9 +18,9 @@ use std::sync::{Arc, Mutex, OnceLock};
 pub const IN_TWO_STATES: &str = "E1390";
 /// A land province left in no state.
 pub const IN_NO_STATE: &str = "E1391";
-/// A game state left with no provinces.
+/// A game state left with no provinces, or only lakes.
 pub const GAME_STATE_EMPTY: &str = "E1392";
-/// A new state with no provinces.
+/// A new state with no provinces, or only lakes.
 pub const NEW_STATE_EMPTY: &str = "E1393";
 /// A sea province in a state.
 pub const SEA_IN_STATE: &str = "E1394";
@@ -31,6 +32,17 @@ pub const TERRAIN_TWICE: &str = "E1396";
 pub const NOT_TOUCHING: &str = "W1390";
 /// A new state without `owner`.
 pub const NO_OWNER: &str = "W1391";
+/// `provinces -= [...]` of a province the game state does not hold.
+pub const NOT_IN_STATE: &str = "W1392";
+/// A new state without `name`.
+pub const NO_NAME: &str = "W1393";
+/// `provinces -= [...]` in a new state.
+pub const NEW_STATE_MINUS: &str = "E1399";
+/// Water terrain on a land province, or land terrain on a sea or lake.
+pub const TERRAIN_KIND: &str = "E1323";
+/// Victory points or province buildings in a state for a province that is
+/// not in it (moved out).
+pub const NOT_ITS_PROVINCE: &str = "E1324";
 
 /// What the layout needs to know about the game's map.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -48,6 +60,10 @@ pub struct MapFacts {
     pub raster: Option<Raster>,
     /// The definitions file's name in `map/` (`definition.csv`).
     pub definitions: String,
+    /// Terrain categories for water provinces: `is_water = yes` in
+    /// `common/terrain`, and those the definitions give sea and lake
+    /// provinces (`ocean`, `lakes`).
+    pub water_terrain: BTreeSet<String>,
 }
 
 /// Province ids by pixel, rows from the top.
@@ -153,6 +169,27 @@ impl MapFacts {
             }
             facts.kinds.insert(d.id, d.kind);
             by_colour.entry(d.color).or_insert(d.id);
+            if d.kind != ProvinceKind::Land && !d.terrain.is_empty() {
+                facts.water_terrain.insert(d.terrain.clone());
+            }
+        }
+        for (_, path) in files.folder("common/terrain") {
+            let Some(text) = crate::game::read_text(&path) else {
+                continue;
+            };
+            let nodes = march_pdx::reader::read_script(&text, FileId(0)).0;
+            let Some(PdxValue::Block(categories)) = crate::game::child(&nodes, "categories") else {
+                continue;
+            };
+            for c in categories {
+                if let PdxValue::Block(body) = &c.value
+                    && crate::game::child(body, "is_water")
+                        .and_then(crate::game::scalar)
+                        .is_some_and(|v| v == "yes")
+                {
+                    facts.water_terrain.insert(c.key.clone());
+                }
+            }
         }
         let mut neighbours: BTreeMap<ProvinceId, BTreeSet<ProvinceId>> = BTreeMap::new();
         let mut touch = |a: ProvinceId, b: ProvinceId| {
@@ -429,6 +466,14 @@ pub fn resolve(map: &MapFacts, decls: &[&IrDecl]) -> (StateLayout, Vec<Diagnosti
                 let mut provinces = Vec::new();
                 for (op, ids, span) in provinces_entries(d) {
                     if op == EntryOp::Sub {
+                        diags.push(
+                            Diagnostic::error(
+                                NEW_STATE_MINUS,
+                                "a new state's provinces are listed whole: `provinces -= [...]` takes nothing out of it",
+                                span,
+                            )
+                            .with_help("write the list it has: `provinces = [Province(…), …]`; a province leaves the state it was in by being listed in another"),
+                        );
                         continue;
                     }
                     for p in ids {
@@ -444,6 +489,16 @@ pub fn resolve(map: &MapFacts, decls: &[&IrDecl]) -> (StateLayout, Vec<Diagnosti
                         "a new state needs its category: `category = rural` (common/state_category)",
                         d.span,
                     ));
+                }
+                if !d.fields.contains_key("name") {
+                    diags.push(
+                        Diagnostic::warning(
+                            NO_NAME,
+                            "this new state has no name: the game shows its MARCH name",
+                            d.span,
+                        )
+                        .with_help("add `name = \"…\"` (its localisation `STATE_<id>`)"),
+                    );
                 }
                 if !d.fields.contains_key("owner") {
                     diags.push(
@@ -493,12 +548,47 @@ pub fn resolve(map: &MapFacts, decls: &[&IrDecl]) -> (StateLayout, Vec<Diagnosti
                 }
                 terrain_spans.insert(p, t.span);
                 let v = lower_arg(&t.node, &crate::util::ctx());
-                layout.terrain.insert(p, march_codegen::key_text(&v));
+                let terrain = march_codegen::key_text(&v);
+                if !map.water_terrain.is_empty() {
+                    let water = map.water_terrain.contains(&terrain);
+                    let wrong = match map.kinds.get(&p) {
+                        Some(ProvinceKind::Land) if water => {
+                            Some("a land province: its terrain is a land category")
+                        }
+                        Some(ProvinceKind::Sea | ProvinceKind::Lake) if !water => Some(
+                            "a water province: its terrain is a water category (`ocean`, `lakes`)",
+                        ),
+                        _ => None,
+                    };
+                    if let Some(why) = wrong {
+                        diags.push(Diagnostic::error(
+                            TERRAIN_KIND,
+                            format!("terrain `{terrain}` does not fit province {p}: it is {why}"),
+                            t.span,
+                        ));
+                    }
+                }
+                layout.terrain.insert(p, terrain);
             }
             _ => {}
         }
     }
     for (p, from, span) in removals {
+        if game.get(&p) != Some(&from) {
+            let where_ = match game.get(&p) {
+                Some(s) => format!("state {s}"),
+                None => "no state".to_owned(),
+            };
+            diags.push(
+                Diagnostic::warning(
+                    NOT_IN_STATE,
+                    format!("province {p} is not in state {from} but in {where_}: `-=` takes nothing out"),
+                    span,
+                )
+                .with_help("name the state the province is in, or drop it from the list"),
+            );
+            continue;
+        }
         if claims.contains_key(&p) {
             continue;
         }
@@ -537,9 +627,19 @@ pub fn resolve(map: &MapFacts, decls: &[&IrDecl]) -> (StateLayout, Vec<Diagnosti
             layout.changed.insert(*from);
         }
     }
-    // Every game state keeps a province.
+    // Every state has land: one of only lakes is of no use to the game
+    // (nothing to build on or move into; the game has none). Without the
+    // map, any province counts.
+    let land = |ps: &[ProvinceId]| {
+        map.kinds.is_empty()
+            || ps
+                .iter()
+                .any(|p| map.kinds.get(p) == Some(&ProvinceKind::Land))
+    };
+    // Every game state keeps a land province.
     for id in &layout.changed {
-        if layout.provinces_of(map, *id).is_empty() {
+        let ps = layout.provinces_of(map, *id);
+        if ps.is_empty() || !land(&ps) {
             let span = layout
                 .moved
                 .iter()
@@ -554,7 +654,11 @@ pub fn resolve(map: &MapFacts, decls: &[&IrDecl]) -> (StateLayout, Vec<Diagnosti
             diags.push(
                 Diagnostic::error(
                     GAME_STATE_EMPTY,
-                    format!("state {id} of the game is left without provinces"),
+                    if ps.is_empty() {
+                        format!("state {id} of the game is left without provinces")
+                    } else {
+                        format!("state {id} of the game is left with only lakes")
+                    },
                     span,
                 )
                 .with_help("the game needs every state number: move a province back, or merge the other way (move the other state's provinces into this one)"),
@@ -568,6 +672,22 @@ pub fn resolve(map: &MapFacts, decls: &[&IrDecl]) -> (StateLayout, Vec<Diagnosti
                 "a new state needs at least one province: `provinces = [Province(…)]`",
                 n.span,
             ));
+        } else if !land(&n.provinces) {
+            diags.push(
+                Diagnostic::error(
+                    NEW_STATE_EMPTY,
+                    "a new state needs a land province: a state of only lakes has nothing to build on or move into",
+                    n.span,
+                )
+                .with_help("add a land province; lakes can join the state beside it"),
+            );
+        }
+    }
+    for d in decls {
+        if matches!(d.construct.as_str(), "state" | "setup")
+            && let Some(id) = state_id(d)
+        {
+            foreign_provinces(d, id, &layout, &mut diags);
         }
     }
     // Provinces of a changed or new state should touch.
@@ -598,7 +718,10 @@ pub fn resolve(map: &MapFacts, decls: &[&IrDecl]) -> (StateLayout, Vec<Diagnosti
             .collect();
         for (id, span) in states {
             let ps = layout.provinces_of(map, id);
-            if !touching(map, &ps) {
+            // A game state the game itself splits (islands) warns only
+            // when the mod splits it further.
+            let before = map.states.get(&id).map_or(1, |g| groups(map, g).max(1));
+            if groups(map, &ps) > before {
                 diags.push(
                     Diagnostic::warning(
                         NOT_TOUCHING,
@@ -613,20 +736,62 @@ pub fn resolve(map: &MapFacts, decls: &[&IrDecl]) -> (StateLayout, Vec<Diagnosti
     (layout, diags)
 }
 
-/// Whether `ps` form one connected group (empty and single: yes).
-fn touching(map: &MapFacts, ps: &[ProvinceId]) -> bool {
-    let Some(first) = ps.first() else {
-        return true;
-    };
+/// How many groups of touching provinces `ps` form (empty: none).
+fn groups(map: &MapFacts, ps: &[ProvinceId]) -> usize {
     let set: BTreeSet<ProvinceId> = ps.iter().copied().collect();
-    let mut seen = BTreeSet::from([*first]);
-    let mut stack = vec![*first];
-    while let Some(p) = stack.pop() {
-        for n in map.neighbours.get(&p).into_iter().flatten() {
-            if set.contains(n) && seen.insert(*n) {
-                stack.push(*n);
+    let mut seen = BTreeSet::new();
+    let mut count = 0;
+    for first in &set {
+        if !seen.insert(*first) {
+            continue;
+        }
+        count += 1;
+        let mut stack = vec![*first];
+        while let Some(p) = stack.pop() {
+            for n in map.neighbours.get(&p).into_iter().flatten() {
+                if set.contains(n) && seen.insert(*n) {
+                    stack.push(*n);
+                }
             }
         }
     }
-    seen.len() == set.len()
+    count
+}
+
+/// E1324: the victory points and province buildings a state's
+/// declaration (and its `at` / `withDlc` sections) gives provinces that
+/// end in another state.
+fn foreign_provinces(d: &IrDecl, id: StateId, layout: &StateLayout, diags: &mut Vec<Diagnostic>) {
+    let check = |p: ProvinceId, what: &str, span: Span, diags: &mut Vec<Diagnostic>| {
+        if let Some(now) = layout.state_of.get(&p).filter(|s| **s != id) {
+            diags.push(
+                Diagnostic::error(
+                    NOT_ITS_PROVINCE,
+                    format!(
+                        "province {p} is in state {now}, not in state {id}: its {what} belong there"
+                    ),
+                    span,
+                )
+                .with_help(format!("give them in the declaration of state {now}")),
+            );
+        }
+    };
+    if let Some(IrBlock::Entries(entries)) = d.blocks.get("victoryPoints") {
+        for e in entries.iter().filter(|e| e.op == EntryOp::Set) {
+            for p in province_ids(&e.key) {
+                check(p, "victory points", e.span, diags);
+            }
+        }
+    }
+    for c in &d.children {
+        match c.construct.as_str() {
+            "provinceBuildings" => {
+                if let Ok(p) = c.generated_id.parse() {
+                    check(p, "province buildings", c.span, diags);
+                }
+            }
+            "at" | "withDlc" | "withoutDlc" => foreign_provinces(c, id, layout, diags),
+            _ => {}
+        }
+    }
 }

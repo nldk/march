@@ -218,6 +218,15 @@ pub trait GamePack: Send + Sync {
     /// mod's own numbered objects (contract 2 §5) are numbered after them.
     /// Default: nothing.
     fn add_mod_objects(&self, _game: &mut GameData, _files: &march_ir::GameFiles) {}
+    /// The game data as the program's declarations leave it, for
+    /// compile-time reads (contract 2 §5): given the data a first check
+    /// used (numbered objects included) and that check's top-level
+    /// declarations, `Some` changed data makes the checker check the
+    /// program again with it; `None` (the default) keeps the first check.
+    /// The second check's declarations are not given back to this hook.
+    fn game_after_declarations(&self, _game: &GameData, _decls: &[&IrDecl]) -> Option<GameData> {
+        None
+    }
     /// Where core-owned output goes, relative to the mod folder.
     fn output_path(&self, kind: &OutputKind, mod_id: &str) -> String;
     fn variables(&self) -> &VariableSyntax;
