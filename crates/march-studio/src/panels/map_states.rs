@@ -226,6 +226,8 @@ impl StatesMode {
                     }
                     None => self.selected.push(p),
                 },
+                // Esc closes the name prompt first, then stops painting.
+                ProvinceEvent::Stop if self.naming.is_some() => self.naming = None,
                 ProvinceEvent::Stop => self.painting = None,
             }
         }
@@ -261,12 +263,18 @@ impl StatesMode {
         }
         let world = setup.world().clone();
         let (ident, moved) = states::new_state(&world, &map, &name, &provinces);
+        let left_out = left_out(&map, &moved.refused, provinces.len());
         if moved.write.is_empty() {
-            cx.toasts
-                .warning("None of these provinces can go into a new state.".to_owned());
+            cx.toasts.warning(format!(
+                "None of these provinces can go into a new state.{}",
+                left_out.map(|l| format!(" {l}")).unwrap_or_default()
+            ));
             return;
         }
         self.write(ui, cx, view, setup, &moved.write);
+        if let Some(l) = left_out {
+            cx.toasts.warning(format!("{name}: {l}"));
+        }
         self.selected.clear();
         self.painting = Some(Target::New(ident.clone()));
         // The Inspector shows the new state.
@@ -420,6 +428,11 @@ impl StatesMode {
                                     n => format!("New state from {n} provinces"),
                                 };
                                 ui.label(RichText::new(what).font(theme.strong_font(12.0)).color(p.text));
+                                // Esc in the field cancels the prompt (not
+                                // the painting).
+                                if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+                                    cancel = true;
+                                }
                                 let resp = widgets::text_input(ui, name, "Name of the new state");
                                 if self.focus_name {
                                     resp.request_focus();
@@ -519,6 +532,50 @@ impl StatesMode {
     pub fn card_rect(&self) -> Option<egui::Rect> {
         self.card_rect.filter(|_| self.overlay_on)
     }
+}
+
+/// Why some of `total` provinces stayed where they were (`None`: none
+/// did): "2 of the 3 provinces were left out: 1 is sea …".
+pub fn left_out(map: &march_map::Map, refused: &[ProvinceId], total: usize) -> Option<String> {
+    if refused.is_empty() {
+        return None;
+    }
+    let sea = refused
+        .iter()
+        .filter(|p| {
+            map.province(**p)
+                .is_some_and(|q| q.kind() == ProvinceKind::Sea)
+        })
+        .count();
+    let unknown = refused
+        .iter()
+        .filter(|p| map.province(**p).is_none())
+        .count();
+    let last = refused.len() - sea - unknown;
+    let is = |n: usize| if n == 1 { "is" } else { "are" };
+    let mut why = Vec::new();
+    if sea > 0 {
+        why.push(format!("{sea} {} sea (sea is in no state)", is(sea)));
+    }
+    if last > 0 {
+        why.push(format!(
+            "{last} would leave a state of the game empty (the game needs every \
+             state number)"
+        ));
+    }
+    if unknown > 0 {
+        why.push(format!("{unknown} {} not on the map", is(unknown)));
+    }
+    let n = refused.len();
+    let what = if total == 1 {
+        "The province was left out".to_owned()
+    } else {
+        format!(
+            "{n} of the {total} provinces {} left out",
+            if n == 1 { "was" } else { "were" }
+        )
+    };
+    Some(format!("{what}: {}.", why.join("; ")))
 }
 
 /// The painted state: a colour swatch, its name and a caret.

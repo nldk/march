@@ -470,3 +470,65 @@ fn gesture_over_two_files_is_one_undo_step() {
     h.run_steps(3);
     assert_eq!(state_of(&h, 2), Some(13));
 }
+
+fn naming(h: &Harness<'_, Studio>) -> bool {
+    let panel = h.state().project().unwrap().map_panel();
+    panel.states().naming.is_some()
+}
+
+/// Esc while typing a new state's name cancels the name prompt and keeps
+/// painting; the next Esc stops painting.
+#[test]
+fn esc_while_naming_cancels_the_name_only() {
+    let p = map_project(START);
+    let mut h = open_states(p.path());
+    paint_into(&mut h, Some(Target::Game(12)));
+    h.get_by_label("New state").click();
+    h.run_steps(3);
+    h.event(Event::Text("Kem".into()));
+    h.run_steps(2);
+    assert!(naming(&h));
+    h.key_press(Key::Escape);
+    h.run_steps(3);
+    assert!(!naming(&h), "the prompt is gone");
+    assert_eq!(painting(&h), Some(Target::Game(12)), "still painting");
+    assert_eq!(text(&h), START);
+    h.key_press(Key::Escape);
+    h.run_steps(3);
+    assert_eq!(painting(&h), None);
+    // Without painting, Esc cancels the prompt too.
+    h.get_by_label("New state").click();
+    h.run_steps(3);
+    assert!(naming(&h));
+    h.key_press(Key::Escape);
+    h.run_steps(3);
+    assert!(!naming(&h));
+}
+
+/// "New state from N provinces" says how many provinces it left out, and
+/// why.
+#[test]
+fn new_state_says_which_provinces_were_left_out() {
+    let p = map_project(START);
+    let mut h = open_states(p.path());
+    // Flanders' 1, Wallonia's only province 3, the sea 5.
+    h.state_mut()
+        .project_mut()
+        .unwrap()
+        .map_panel_mut()
+        .states_mut()
+        .selected = vec![1, 3, 5];
+    h.run_steps(2);
+    h.get_by_label_contains("New state from 3 provinces")
+        .click();
+    h.run_steps(3);
+    h.event(Event::Text("Kempen".into()));
+    h.run_steps(2);
+    h.get_by_label("Create").click();
+    h.run_steps(4);
+    let t = text(&h);
+    assert!(t.contains("    provinces = [Province(1)]\n"), "{t}");
+    h.get_by_label_contains("2 of the 3 provinces were left out");
+    h.get_by_label_contains("1 is sea");
+    h.get_by_label_contains("1 would leave a state of the game empty");
+}
