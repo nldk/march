@@ -541,7 +541,7 @@ pub struct ProvinceDecl {
 pub struct Setups {
     pub states: BTreeMap<u32, StateSetup>,
     pub duplicates: Vec<StateSetup>,
-    /// `state X { … }` declarations, by file path then position (the
+    /// `state X { … }` declarations, by module then position (the
     /// order the build numbers them in when it has no stored order).
     pub new_states: Vec<NewState>,
     /// `province Province(n) { … }` declarations, by province (the first).
@@ -572,7 +572,7 @@ impl Setups {
             }
         }
         out.new_states
-            .sort_by(|a, b| a.file.cmp(&b.file).then(a.span.start.cmp(&b.span.start)));
+            .sort_by_cached_key(|s| (module_of(&s.file), s.span.start));
         out
     }
 
@@ -1765,16 +1765,9 @@ pub fn new_state_key(s: &NewState) -> String {
 /// the project's id registry: its stored order for keys still declared,
 /// new keys after (what the build does); without one: the declared order.
 fn numbered(ids: Option<&IdRegistry>, declared: &[String]) -> Vec<(String, u32)> {
-    // STAND-IN until `IdRegistry::numbered` (track A, task 1) is on main.
-    let _ = (ids, NUMBERED_KIND);
-    match Option::<&IdRegistry>::None {
-        Some(_) => unreachable!(),
-        None => declared
-            .iter()
-            .enumerate()
-            .map(|(i, k)| (k.clone(), i as u32 + 1))
-            .collect(),
-    }
+    // A copy: Studio reads the order, the build writes it.
+    let mut reg = ids.cloned().unwrap_or_default();
+    reg.numbered(NUMBERED_KIND, declared)
 }
 
 /// The project's state setups as the Map tab sees them, published each

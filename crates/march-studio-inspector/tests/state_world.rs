@@ -144,4 +144,17 @@ fn world_numbers_new_states_like_the_build() {
         w.new_state_keys(),
         vec!["a::Alpha".to_owned(), "a::Beta".into(), "b::Gamma".into()]
     );
+    // The order the last build stored comes first; a key no longer
+    // declared drops out and the later ones move down (no gap).
+    let ids = march_project::ids::IdRegistry::load(
+        "[numbered]\nState = [\"b::Gamma\", \"a::Gone\", \"a::Beta\"]\n",
+    )
+    .unwrap();
+    let docs = [(Path::new("src/b.march"), b), (Path::new("src/a.march"), a)];
+    let w = SetupWorld::build(docs, Some(&map), Some(&ids));
+    assert_eq!(w.new_state_id("Gamma"), Some(13));
+    assert_eq!(w.new_state_id("Beta"), Some(14));
+    assert_eq!(w.new_state_id("Alpha"), Some(15));
+    // The registry itself is not changed (the build writes it).
+    assert_eq!(ids.numbered_keys("State").len(), 3);
 }
