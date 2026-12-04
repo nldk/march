@@ -185,14 +185,23 @@ pub fn parse_current(text: &str, kind: PickKind) -> Option<Picked> {
     }
 }
 
+/// Whether `name` is an unlocalised key rather than a name: one word of
+/// identifier characters holding the object's number (`STATE_6`).
+fn is_key(name: &str, id: &str) -> bool {
+    name.contains(id)
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+}
+
 /// Names of the installed game's states, provinces (`Flanders, province
 /// 1234`, as the map picker names them) and countries. Unlocalised state
-/// keys (`STATE_6`) are left out.
+/// names (the key itself, whatever the game's key format) are left out.
 pub fn names_from_game(game: &GameData) -> PickNames {
     let list = |k: &str| game.objects.get(k).map(Vec::as_slice).unwrap_or_default();
     let states: HashMap<u32, String> = list("State")
         .iter()
-        .filter(|o| !o.name.is_empty() && !o.name.starts_with("STATE_"))
+        .filter(|o| !o.name.is_empty() && !is_key(&o.name, &o.id))
         .filter_map(|o| Some((o.id.parse().ok()?, o.name.clone())))
         .collect();
     let provinces = list("Province")
@@ -457,7 +466,12 @@ mod tests {
         let mut game = GameData::default();
         game.objects.insert(
             "State".into(),
-            vec![obj("6", "Flanders", &[]), obj("7", "STATE_7", &[])],
+            vec![
+                obj("6", "Flanders", &[]),
+                obj("7", "STATE_7", &[]),
+                obj("8", "region-8.name", &[]),
+                obj("9", "Zone 9", &[]),
+            ],
         );
         game.objects.insert(
             "Province".into(),
@@ -471,6 +485,8 @@ mod tests {
         let n = names_from_game(&game);
         assert_eq!(n.states.get(&6).map(String::as_str), Some("Flanders"));
         assert!(!n.states.contains_key(&7));
+        assert!(!n.states.contains_key(&8), "any key format");
+        assert_eq!(n.states.get(&9).map(String::as_str), Some("Zone 9"));
         assert_eq!(
             n.provinces.get(&6555).map(String::as_str),
             Some("Flanders, province 6555")
