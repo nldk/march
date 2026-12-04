@@ -274,6 +274,20 @@ impl<'a> Checker<'a> {
                     None => return,
                 }
             }
+            NameKind::Ident => {
+                let Some((text, nspan)) = &name else {
+                    self.error(
+                        codes::MISSING_FIELD,
+                        format!("a `{kw}` needs a name: `{kw} Name …`"),
+                        g.keyword.span,
+                    );
+                    return;
+                };
+                match self.ident_decl_id(cx, &info, parent.is_some(), text, *nspan, attrs) {
+                    Some(id) => id,
+                    None => return,
+                }
+            }
             NameKind::Text => {
                 let Some((text, nspan)) = &name else {
                     self.error(

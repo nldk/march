@@ -128,18 +128,7 @@ pub fn check_mods(project: &Project, search: &ModSearch) -> (Vec<ModStatus>, Vec
 /// hides the files of that folder from the game and the mods before it
 /// (only that folder, not its subfolders).
 pub fn game_file_layers(install: &Path, variant_mods: &[PathBuf], rel: &Path) -> Option<PathBuf> {
-    let folder = slashed(rel.parent().unwrap_or(Path::new("")));
-    for dir in variant_mods.iter().rev() {
-        let path = dir.join(rel);
-        if path.is_file() {
-            return Some(path);
-        }
-        if replace_paths(dir).contains(&folder) {
-            return None;
-        }
-    }
-    let path = install.join(rel);
-    path.is_file().then_some(path)
+    march_ir::game_files::file_layers(install, variant_mods, rel)
 }
 
 /// The script files (`.txt`) of game folder `dir` (`common/technologies`)
@@ -154,55 +143,5 @@ pub fn game_folder_layers(
     variant_mods: &[PathBuf],
     dir: &str,
 ) -> Vec<(String, PathBuf)> {
-    let dir = slashed(Path::new(dir));
-    let mut files: std::collections::BTreeMap<String, PathBuf> = Default::default();
-    let add = |root: &Path, files: &mut std::collections::BTreeMap<String, PathBuf>| {
-        let Ok(entries) = fs::read_dir(root.join(&dir)) else {
-            return;
-        };
-        for e in entries.flatten() {
-            let path = e.path();
-            let script = path
-                .extension()
-                .is_some_and(|x| x.eq_ignore_ascii_case("txt"));
-            if script && path.is_file() {
-                files.insert(e.file_name().to_string_lossy().into_owned(), path);
-            }
-        }
-    };
-    add(install, &mut files);
-    for m in variant_mods {
-        if replace_paths(m).contains(&dir) {
-            files.clear();
-        }
-        add(m, &mut files);
-    }
-    files
-        .into_iter()
-        .map(|(name, path)| (format!("{dir}/{name}"), path))
-        .collect()
-}
-
-/// A relative path with `/` separators and no trailing `/`.
-fn slashed(path: &Path) -> String {
-    let text = path.to_string_lossy().replace('\\', "/");
-    text.trim_matches('/').to_owned()
-}
-
-/// `replace_path = "…"` entries of a mod folder's `descriptor.mod`.
-fn replace_paths(dir: &Path) -> Vec<String> {
-    let Ok(text) = fs::read_to_string(dir.join("descriptor.mod")) else {
-        return Vec::new();
-    };
-    let (nodes, _) = march_pdx::reader::read_script(&text, FileId(0));
-    nodes
-        .into_iter()
-        .filter(|n| n.key == "replace_path")
-        .filter_map(|n| match n.value {
-            march_pdx::PdxValue::Str(s) | march_pdx::PdxValue::Ident(s) => {
-                Some(slashed(Path::new(&s)))
-            }
-            _ => None,
-        })
-        .collect()
+    march_ir::game_files::folder_layers(install, variant_mods, dir)
 }

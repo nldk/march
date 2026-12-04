@@ -352,7 +352,9 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E0611 | unknown modifier in a modifier block (`block x: modifier`) | 1 §8.4, 2 §4.8 |
 | E0612 | a second `body: patch` declaration of the same game object (`setup BEL` twice, in the project or a library); labelled at the first | 1 §8.2 |
 | E0613 | date literal out of range (month 1–12, day 1–31) | 1 §2.4 |
-| E0704 | `@id`/`@renamedFrom` argument of the wrong kind (`@id("x")` on a numeric ID, …) | 3 §4–§5 |
+| E0704 | `@id`/`@renamedFrom` argument of the wrong kind (`@id("x")` on a numeric ID, `@id` on a numbered object, …) | 3 §4–§5 |
+| E0705 | a numbered mod object (`adds object T numbered`, a new state) in a build that writes output without game data to number it after the game's own | 2 §5, 3 §4 |
+| W0705 | a numbered mod object's number differs from the last build's (`<mod_id>.ids.json`): saves made before do not match | 3 §4 |
 | E0901 | invalid `mod.toml`, `march.lock`, `march.ids.toml` or library manifest | 3 §2–§4 |
 | E0902 | `mod.game` names a game pack this `march` does not have | 3 §2 |
 | E0903 | unknown `--variant`, or `--with` key not in `[mods]` | 3 §2 |

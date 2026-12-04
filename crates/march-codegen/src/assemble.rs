@@ -4,7 +4,7 @@ use crate::functions::{FnBody, FnPlan};
 use crate::lower::{LowerCtx, SNode, dedent, lower_effects_spanned, lower_trigger_spanned};
 use crate::{CodegenInput, CodegenOutput, GeneratedFile, Item};
 use march_diagnostics::{Diagnostic, Span};
-use march_gamepack::{GamePack, OutputKind};
+use march_gamepack::{GamePack, LoweringHook, OutputKind};
 use march_ir::construct::{ConstructRegistry, Lowering};
 use march_ir::ir::{IrArg, IrDecl, IrEffect, IrLoc, OutputFile};
 use march_ir::{BuildContext, LoweringInput, LoweringOutput};
@@ -22,14 +22,15 @@ pub fn generate(
     let ctx = LowerCtx::from_pack(pack);
     let mut diags = Vec::new();
 
-    let decls: Vec<&IrDecl> = input
+    let decl_locs: Vec<(&IrDecl, &[IrLoc])> = input
         .items
         .iter()
         .filter_map(|i| match i {
-            Item::Decl { decl, .. } => Some(decl),
+            Item::Decl { decl, loc } => Some((decl, loc.as_slice())),
             _ => None,
         })
         .collect();
+    let decls: Vec<&IrDecl> = decl_locs.iter().map(|(d, _)| *d).collect();
     let (plan, plan_diags) = FnPlan::new(&input.functions, &decls);
     diags.extend(plan_diags);
     let build = build_with_declared(input, &decls, constructs, pack);
@@ -38,6 +39,19 @@ pub fn generate(
     let mut files: BTreeMap<String, FileAcc> = BTreeMap::new();
     let mut loc = LocAcc::default();
     let mut patches = Vec::new();
+    for (hook, indices) in by_hook(&decls, constructs, pack) {
+        let ds: Vec<(&IrDecl, &[IrLoc])> = indices.iter().map(|&i| decl_locs[i]).collect();
+        let Some(first) = ds.first().map(|(d, _)| *d) else {
+            continue;
+        };
+        match hook.lower_all(&ds, &build) {
+            Ok(mut output) => {
+                patches.append(&mut output.patches);
+                add_output(&mut files, output, first.span, pack, &mut loc, &mut diags);
+            }
+            Err(d) => diags.extend(d),
+        }
+    }
 
     // First, so lowerings writing the same startup blocks (a pack's
     // start-of-game on-action) merge into it (`GamePack::merge_depth`).
@@ -293,6 +307,33 @@ fn build_with_declared(
     }
 }
 
+/// The top-level declarations (both forms, as indices into `decls`) of
+/// each hook that lowers any, in source order, hooks in order of their
+/// first declaration.
+fn by_hook<'p>(
+    decls: &[&IrDecl],
+    constructs: &ConstructRegistry,
+    pack: &'p dyn GamePack,
+) -> Vec<(&'p dyn LoweringHook, Vec<usize>)> {
+    let mut by_name: Vec<(String, Vec<usize>)> = Vec::new();
+    for (i, d) in decls.iter().enumerate() {
+        let Some(Lowering::Hook(name)) = constructs
+            .resolve_form(&[pack.id()], &d.construct, d.form)
+            .map(|s| &s.lowering)
+        else {
+            continue;
+        };
+        match by_name.iter_mut().find(|(n, _)| n == name) {
+            Some((_, ds)) => ds.push(i),
+            None => by_name.push((name.clone(), vec![i])),
+        }
+    }
+    by_name
+        .into_iter()
+        .filter_map(|(name, ds)| Some((pack.hook(&name)?, ds)))
+        .collect()
+}
+
 /// `LoweringHook::check_all` once per hook, with the top-level
 /// declarations it lowers (both forms), in source order.
 fn check_all(
@@ -302,23 +343,9 @@ fn check_all(
     build: &BuildContext,
     diags: &mut Vec<Diagnostic>,
 ) {
-    let mut by_hook: Vec<(&str, Vec<&IrDecl>)> = Vec::new();
-    for d in decls {
-        let Some(Lowering::Hook(name)) = constructs
-            .resolve_form(&[pack.id()], &d.construct, d.form)
-            .map(|s| &s.lowering)
-        else {
-            continue;
-        };
-        match by_hook.iter_mut().find(|(n, _)| *n == name.as_str()) {
-            Some((_, ds)) => ds.push(d),
-            None => by_hook.push((name.as_str(), vec![d])),
-        }
-    }
-    for (name, ds) in by_hook {
-        if let Some(hook) = pack.hook(name) {
-            diags.extend(hook.check_all(&ds, build));
-        }
+    for (hook, indices) in by_hook(decls, constructs, pack) {
+        let ds: Vec<&IrDecl> = indices.iter().map(|&i| decls[i]).collect();
+        diags.extend(hook.check_all(&ds, build));
     }
 }
 

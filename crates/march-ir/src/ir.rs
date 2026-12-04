@@ -469,6 +469,11 @@ pub struct BuildContext {
     /// (`after = [BelgianRifle]` vs `after = [infantry_weapons1]`).
     #[serde(skip)]
     pub declared: Arc<BTreeMap<String, BTreeSet<String>>>,
+    /// The game's own files as this build sees them (the install, then
+    /// the variant's `[mods]`), for hooks that derive output from them
+    /// (HOI4: the state layout). Empty without an install.
+    #[serde(skip)]
+    pub game_files: crate::game_files::GameFiles,
 }
 
 /// [`BuildContext::objects`]: kind → id → props.

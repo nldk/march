@@ -53,6 +53,7 @@ mod ids;
 mod items;
 mod lowering;
 mod modifier;
+mod numbered;
 mod object_scopes;
 mod recursion;
 mod schema;
@@ -62,6 +63,7 @@ mod types;
 mod value;
 
 pub use march_ir::types::{Type, UnitKind};
+pub use numbered::{MOD_OBJECT, numbered_props};
 pub use symbols::SymbolTable;
 
 use march_codegen::{CodegenInput, FnDef, Item};
@@ -145,6 +147,9 @@ pub struct CheckOutput {
     pub files: BTreeMap<FileId, String>,
     /// The ID registry after assigning IDs: write back to `march.ids.toml`.
     pub ids: IdRegistry,
+    /// The numbered mod objects (contract 2 §5) this check added to the
+    /// game data, in source order per kind.
+    pub numbered: Vec<march_project::ids::NumberedObject>,
     /// Construct schemas of the game pack (see [`CheckOutput::construct_registry`]).
     pub constructs: Vec<ConstructSchema>,
     /// Every `@allow(…)` on an active item, declaration or function.
@@ -218,13 +223,13 @@ pub fn check(input: &CheckInput, pack: &dyn GamePack) -> CheckOutput {
         let worker = std::thread::Builder::new()
             .name("march-check".into())
             .stack_size(STACK)
-            .spawn_scoped(s, || checker::Checker::new(input, pack).run());
+            .spawn_scoped(s, || numbered::check(input, pack));
         match worker {
             Ok(handle) => handle
                 .join()
                 .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
             // No thread available: run here with whatever stack we have.
-            Err(_) => checker::Checker::new(input, pack).run(),
+            Err(_) => numbered::check(input, pack),
         }
     })
 }

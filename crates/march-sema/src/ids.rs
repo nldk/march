@@ -141,6 +141,62 @@ impl<'a> Checker<'a> {
         Some(id)
     }
 
+    /// The generated ID of a `name ident` declaration: the identifier, or
+    /// for a construct that `adds object T numbered` the number it got
+    /// (`crate::numbered`). Numbered declarations are top-level only and
+    /// take no `@id` (their numbers follow the mod's list, without gaps).
+    pub fn ident_decl_id(
+        &mut self,
+        cx: &Ctx,
+        info: &SchemaInfo<'a>,
+        nested: bool,
+        name: &str,
+        name_span: Span,
+        attrs: &[Attribute],
+    ) -> Option<String> {
+        let kw = &info.schema.keyword;
+        let Some(kind) = &info.adds_numbered else {
+            return Some(name.to_owned());
+        };
+        if let Some(a) = find_attr(attrs, "id") {
+            self.error(
+                codes::BAD_ID_ATTR,
+                format!(
+                    "`@id` is not allowed on a `{kw}`: its {kind} number follows the mod's list in `march.ids.toml` so the numbers have no gaps"
+                ),
+                a.span,
+            );
+        }
+        let key = format!("{}::{name}", self.modules[cx.id_module].path);
+        let found = self
+            .numbered
+            .iter()
+            .find(|o| o.key == key && !nested && cx.instance.is_empty())
+            .map(|o| (o.number, o.degraded));
+        let Some((number, degraded)) = found else {
+            self.error(
+                codes::CONSTRUCT_PLACEMENT,
+                format!("a `{kw}` must be a top-level declaration: it adds a {kind} to the game"),
+                name_span,
+            );
+            return None;
+        };
+        if degraded {
+            self.warn(
+                codes::UNCHECKED_OBJECT,
+                format!(
+                    "{kind} `{name}` gets no number: no game data (game not installed?); a build needs the game's {kind}s to number it after them"
+                ),
+                name_span,
+            );
+        }
+        let id = number.to_string();
+        if let Err(d) = self.decl_names.insert(id.clone(), name_span) {
+            self.push(d);
+        }
+        Some(id)
+    }
+
     /// Phase 3: IDs and names of top-level declarations (and their nested
     /// ones), in source order.
     pub fn collect_decl_names(&mut self) {

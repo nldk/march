@@ -26,6 +26,10 @@ pub struct SavedIds {
     /// `march.ids.toml` keys this build used (`Program::used_id_keys`).
     #[serde(default)]
     pub used_keys: BTreeSet<String>,
+    /// Numbered mod objects (contract 2 §5): kind → `[numbered]` key →
+    /// the number this build gave it (`"State": { "map::Kempen": 1082 }`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub numbered: BTreeMap<String, BTreeMap<String, u32>>,
 }
 
 /// `<mod_id>.ids.json`, next to the source map in `target/<variant>/`.
@@ -78,6 +82,7 @@ impl SavedIds {
         SavedIds {
             ids,
             used_keys: program.used_id_keys.clone(),
+            numbered: BTreeMap::new(),
         }
     }
 
