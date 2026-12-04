@@ -65,7 +65,9 @@ pub fn show(ui: &mut Ui, env: &mut dyn InspectorEnv, selection: &Selection) -> b
         .show(ui, |ui| {
             ui.add_space(4.0);
             match (selection, map.as_ref(), editing) {
-                (Selection::State(id), Some(m), Some(w)) if m.state(*id).is_some() => {
+                (Selection::State(id), Some(m), Some(w))
+                    if m.state(*id).is_some() || w.new_state_at(*id).is_some() =>
+                {
                     super::world_setup::card(ui, env, m, w, &[*id]);
                 }
                 (Selection::States(ids), Some(m), Some(w)) => {
@@ -627,12 +629,12 @@ fn province_card(
         ProvinceKind::Sea => "Sea",
         ProvinceKind::Lake => "Lake",
     };
-    let state = map
-        .state_of(id)
-        .and_then(|s| layered(map, world).state(s))
-        .cloned();
+    let l = layered(map, world);
+    let state = l.state_of(id).and_then(|s| l.state(s)).cloned();
     let owner = state.as_ref().and_then(|s| s.owner.clone());
-    let terrain = readable(&p.def.terrain);
+    let terrain_id = l.terrain(id).unwrap_or(&p.def.terrain).to_owned();
+    let terrain = readable(&terrain_id);
+    let editing = world.filter(|w| w.editing);
     let mut subline = format!("{kind} province · {terrain}");
     if p.coastal && !p.kind().is_water() {
         subline.push_str(" · coastal");
@@ -677,7 +679,52 @@ fn province_card(
                 Some(o) => country_chip(ui, env, Some(map), o),
                 None => none(ui, "none"),
             });
-            field_row(ui, "Terrain", None, |ui| value(ui, &terrain));
+            match editing {
+                // Setup and States mode: the terrain can be changed.
+                Some(w) if !p.kind().is_water() => {
+                    let changed = w.setups.terrain(id).is_some();
+                    field_row(ui, "Terrain", None, |ui| {
+                        let mut kinds: Vec<String> = map
+                            .provinces()
+                            .iter()
+                            .filter(|q| !q.kind().is_water())
+                            .map(|q| q.def.terrain.clone())
+                            .collect::<std::collections::BTreeSet<_>>()
+                            .into_iter()
+                            .collect();
+                        if !kinds.contains(&terrain_id) {
+                            kinds.push(terrain_id.clone());
+                        }
+                        let mut picked = None;
+                        egui::ComboBox::from_id_salt(("world-province-terrain", id))
+                            .selected_text(&terrain)
+                            .show_ui(ui, |ui| {
+                                for k in &kinds {
+                                    if ui.selectable_label(*k == terrain_id, readable(k)).clicked()
+                                    {
+                                        picked = Some(k.clone());
+                                    }
+                                }
+                            });
+                        if changed
+                            && ui
+                                .small_button(march_studio_ui::icons::ARROW_COUNTER_CLOCKWISE)
+                                .on_hover_text(format!(
+                                    "Back to the game's terrain ({})",
+                                    readable(&p.def.terrain)
+                                ))
+                                .clicked()
+                        {
+                            picked = Some(p.def.terrain.clone());
+                        }
+                        if let Some(t) = picked.filter(|t| *t != terrain_id) {
+                            let write = crate::model::state_ops::set_terrain(w, map, id, Some(&t));
+                            super::world_setup::commit_write(env, map, w, &write);
+                        }
+                    });
+                }
+                _ => field_row(ui, "Terrain", None, |ui| value(ui, &terrain)),
+            }
             field_row(ui, "Coastal", None, |ui| {
                 value(ui, if p.coastal { "yes" } else { "no" })
             });

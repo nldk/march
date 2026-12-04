@@ -16,12 +16,15 @@
 //! `march_studio_map::MapOverlay` slot. **Setup** (track F, `map_setup`)
 //! redraws the 1936 map; **Army** (track E) shows a setup's divisions as
 //! counters to drag, select and place (`march_studio_army::ArmyLayer`).
+//! Part 5 adds **States** (`map_states`): moving provinces between states,
+//! new states, terrain.
 
 use crate::layout::STATE_DIR;
 use crate::panels::map_setup::{self, SetupMode};
+use crate::panels::map_states::{self, StatesMode};
 use egui::{Rect, Ui, pos2};
 use march_gamepack::GamePack;
-use march_map::{Map, ProvinceId};
+use march_map::{Layered, Map, ProvinceId};
 use march_studio_map::{Loaded, MapMode, MapSelection, MapSpec, MapView};
 use march_studio_ui::{Selection, StudioCtx};
 use serde::{Deserialize, Serialize};
@@ -98,10 +101,12 @@ pub fn provinces_box(map: &Map, provinces: impl IntoIterator<Item = ProvinceId>)
     r
 }
 
-/// The provinces of what a selection or highlight names.
-fn provinces_of(map: &Map, sel: &Selection) -> Vec<ProvinceId> {
+/// The provinces of what a selection or highlight names (states as the
+/// mod has them).
+fn provinces_of(layered: Layered<'_>, sel: &Selection) -> Vec<ProvinceId> {
+    let map = layered.map;
     match sel {
-        Selection::State(s) => map
+        Selection::State(s) => layered
             .state(*s)
             .map(|s| s.provinces.clone())
             .unwrap_or_default(),
@@ -142,20 +147,24 @@ fn is_map_selection(sel: &Selection) -> bool {
     )
 }
 
-/// What the map edits (Studio part 4), the toolbar layer that is on:
-/// nothing (the map modes only), the 1936 setup, or a setup's army.
+/// What the map edits (Studio parts 4 and 5), the toolbar layer that is
+/// on: nothing (the map modes only), the 1936 setup, a setup's army, or
+/// the states.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum MapEdit {
     #[default]
     View,
     Setup,
     Army,
+    States,
 }
 
 /// Index of the Army layer in the map's toolbar (after Setup).
 pub const ARMY_LAYER: usize = map_setup::SETUP_LAYER + 1;
+/// Index of the States layer in the map's toolbar (after Army).
+pub const STATES_LAYER: usize = ARMY_LAYER + 1;
 
-/// The toolbar's layer buttons: Setup, then Army.
+/// The toolbar's layer buttons: Setup, Army, States.
 pub fn layers() -> Vec<march_studio_map::MapLayer> {
     let mut layers = map_setup::layers();
     debug_assert_eq!(layers.len(), ARMY_LAYER);
@@ -166,6 +175,8 @@ pub fn layers() -> Vec<march_studio_map::MapLayer> {
               edit them, place new ones"
             .into(),
     });
+    debug_assert_eq!(layers.len(), STATES_LAYER);
+    layers.push(map_states::layer());
     layers
 }
 
@@ -221,6 +232,8 @@ pub struct MapPanel {
     fit_box: Option<Rect>,
     /// The Setup mode: redrawing the 1936 map (Studio part 4).
     setup: SetupMode,
+    /// The States mode: moving provinces, new states (Studio part 5).
+    states: StatesMode,
 }
 
 impl MapPanel {
@@ -250,6 +263,7 @@ impl MapPanel {
             fly: false,
             fit_box: None,
             setup: SetupMode::new(),
+            states: StatesMode::new(),
         }
     }
 
@@ -270,6 +284,7 @@ impl MapPanel {
         match self.view.layer() {
             Some(map_setup::SETUP_LAYER) => MapEdit::Setup,
             Some(ARMY_LAYER) => MapEdit::Army,
+            Some(STATES_LAYER) => MapEdit::States,
             _ => MapEdit::View,
         }
     }
@@ -281,6 +296,7 @@ impl MapPanel {
             MapEdit::View => None,
             MapEdit::Setup => Some(map_setup::SETUP_LAYER),
             MapEdit::Army => Some(ARMY_LAYER),
+            MapEdit::States => Some(STATES_LAYER),
         });
     }
 
@@ -310,7 +326,7 @@ impl MapPanel {
         if on {
             self.view
                 .set_overlay(Some(Box::new(self.army.overlay.clone())));
-        } else if self.edit() != MapEdit::Setup {
+        } else if !matches!(self.edit(), MapEdit::Setup | MapEdit::States) {
             self.view.set_overlay(None);
         }
     }
@@ -341,6 +357,14 @@ impl MapPanel {
         &mut self.setup
     }
 
+    pub fn states(&self) -> &StatesMode {
+        &self.states
+    }
+
+    pub fn states_mut(&mut self) -> &mut StatesMode {
+        &mut self.states
+    }
+
     /// Turns the Setup mode on or off (the toolbar's "Setup" button).
     pub fn set_setup_mode(&mut self, on: bool) {
         self.view.set_layer(on.then_some(map_setup::SETUP_LAYER));
@@ -354,6 +378,8 @@ impl MapPanel {
     /// on the map and for the Inspector (see `map_setup`).
     pub fn sync_setup(&mut self, ctx: &egui::Context, ws: &march_edit::Workspace) {
         self.setup.sync(ctx, ws, &mut self.view);
+        let world = self.setup.world().clone();
+        self.states.sync(ctx, &mut self.view, &world);
     }
 
     /// Every frame, shown or not: starts and polls loading, publishes the
@@ -405,10 +431,11 @@ impl MapPanel {
     fn apply(&mut self, sel: &Selection) {
         // Several states are drawn as selected (Setup mode).
         let marked = match sel {
-            Selection::States(states) => self.view.map().map(|m| {
+            Selection::States(states) => self.view.scene().map(|sc| {
+                let l = sc.layered();
                 states
                     .iter()
-                    .filter_map(|s| m.state(*s))
+                    .filter_map(|s| l.state(*s))
                     .flat_map(|s| s.provinces.iter().copied())
                     .collect()
             }),
@@ -459,6 +486,8 @@ impl MapPanel {
         let alt = ui.input(|i| i.modifiers.alt);
         self.view.ui(ui, cx);
         self.setup.after_ui(ui, cx, &mut self.view);
+        self.states
+            .after_ui(ui, cx, &mut self.view, &mut self.setup);
         let ready = self.view.map().is_some() && self.view.view_rect().is_positive();
         if !ready {
             return;
@@ -506,7 +535,8 @@ impl MapPanel {
         if self.fly {
             self.fly = false;
             let map = self.view.map().expect("ready").clone();
-            self.fit_box = provinces_box(&map, provinces_of(&map, &self.synced));
+            let scene = self.view.scene().expect("ready");
+            self.fit_box = provinces_box(&map, provinces_of(scene.layered(), &self.synced));
         }
         if let Some(b) = self.fit_box.take() {
             let view = self.view.view_rect();

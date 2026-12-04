@@ -129,6 +129,7 @@ impl egui_dock::TabViewer for Viewer<'_> {
                         shown: self.ws.pack().map_source().is_some(),
                         map: self.map.map(),
                         loading: self.map.view().is_loading(),
+                        world: Some(self.map.setup().world()),
                     },
                     self.actions,
                 ),

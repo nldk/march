@@ -94,6 +94,8 @@ pub struct MapView {
     /// "Setup", "Army"), and the one that is on.
     layers: Vec<MapLayer>,
     layer: Option<usize>,
+    /// Province borders from a lower zoom (an editing mode about provinces).
+    province_borders: bool,
 }
 
 /// A toggle button in the map's toolbar after the modes, for an editing
@@ -180,6 +182,7 @@ impl MapView {
             map_overlay: None,
             layers: Vec::new(),
             layer: None,
+            province_borders: false,
         }
     }
 
@@ -265,6 +268,16 @@ impl MapView {
     /// The layer that is on (index into [`MapView::set_layers`]'s list).
     pub fn layer(&self) -> Option<usize> {
         self.layer
+    }
+
+    /// Shows province borders from a lower zoom than usual (a mode that
+    /// edits provinces).
+    pub fn set_province_borders(&mut self, on: bool) {
+        self.province_borders = on;
+    }
+
+    pub fn province_borders(&self) -> bool {
+        self.province_borders
     }
 
     pub fn set_layer(&mut self, layer: Option<usize>) {
@@ -912,7 +925,11 @@ impl MapView {
             t * t * (3.0 - 2.0 * t)
         };
         let state_fade = smooth(0.22, 0.6, zoom);
-        let province_fade = smooth(2.2, 4.5, zoom);
+        let province_fade = if self.province_borders {
+            smooth(0.5, 1.4, zoom).max(0.35)
+        } else {
+            smooth(2.2, 4.5, zoom)
+        };
         let country_w = (1.3 + zoom * 0.35).clamp(1.5, 3.0);
         Uniforms {
             center_zoom: [self.camera.center.x, self.camera.center.y, zoom * ppp, time],

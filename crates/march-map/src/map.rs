@@ -391,7 +391,7 @@ impl Map {
 }
 
 /// A stable, mid-bright colour for a state id.
-pub(crate) fn state_color(id: StateId) -> [u8; 4] {
+pub fn state_color(id: StateId) -> [u8; 4] {
     let h = id.wrapping_mul(2_654_435_761).rotate_left(13) ^ 0x9e37_79b9;
     let c = |s: u32| 60 + ((h >> s) & 0xff) as u8 % 160;
     [c(0), c(8), c(16), 255]

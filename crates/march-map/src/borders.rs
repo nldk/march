@@ -66,6 +66,13 @@ impl Map {
             .collect()
     }
 
+    /// The outline of a set of provinces (boundaries between a province in
+    /// it and one outside; the edge of the map is not included).
+    pub fn provinces_outline(&self, provinces: &[ProvinceId]) -> Vec<Segment> {
+        let set: std::collections::HashSet<ProvinceId> = provinces.iter().copied().collect();
+        self.outline(|p| set.contains(&p))
+    }
+
     /// The outline of a state (boundaries with any other province; the edge
     /// of the map is not included).
     pub fn state_outline(&self, id: StateId) -> Vec<Segment> {

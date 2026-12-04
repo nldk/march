@@ -9,6 +9,7 @@ pub mod pick;
 pub mod rows;
 pub mod source;
 pub mod state_card;
+pub mod state_ops;
 pub mod state_setup;
 pub mod text;
 pub mod used_in;

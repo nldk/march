@@ -58,6 +58,19 @@ fn state_and_country_outlines() {
 }
 
 #[test]
+fn provinces_outline_is_the_set_boundary() {
+    let map = map();
+    // A set of provinces as a state: the same outline.
+    assert_eq!(
+        length(&map.provinces_outline(&[1, 2])),
+        length(&map.state_outline(10))
+    );
+    // Province 1 alone: its boundaries with 2 and 3 (not the map's edge).
+    assert_eq!(length(&map.provinces_outline(&[1])), 4);
+    assert!(map.provinces_outline(&[]).is_empty());
+}
+
+#[test]
 fn wrapped_maps_have_the_seam_border_on_both_edges() {
     use ProvinceKind::*;
     let map = Map::build(MapInput {

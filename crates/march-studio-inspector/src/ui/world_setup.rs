@@ -10,12 +10,13 @@
 use super::style::Palette;
 use super::widgets::{LABEL_WIDTH, add_button, section};
 use super::world::{
-    Header, color_of, country_name, header, no_map_banner, none, number, province_chip, readable,
-    state_chip, thousands, used_in_section, value, wrap,
+    Header, color_of, country_name, header, layered, no_map_banner, none, number, province_chip,
+    readable, state_chip, thousands, used_in_section, value, wrap,
 };
 use crate::env::InspectorEnv;
 use crate::model::state_card::{CardEdit, CardState, Shared, card_write, common};
-use crate::model::state_setup::{Field, SetupWorld};
+use crate::model::state_ops::{self, Target};
+use crate::model::state_setup::{Field, SetupWorld, Write};
 use egui::{
     Align, Color32, CornerRadius, Id, Layout, Margin, Response, RichText, Sense, Stroke,
     StrokeKind, Ui, vec2,
@@ -50,11 +51,14 @@ pub fn card(
     }
     let mut edits: Vec<CardEdit> = Vec::new();
     let mut picks: Vec<(PickKind, Option<Picked>, PickFor)> = Vec::new();
+    let mut writes: Vec<Write> = Vec::new();
     let mut cx = Cx {
         map,
+        world,
         states: &states,
         edits: &mut edits,
         picks: &mut picks,
+        writes: &mut writes,
     };
     if states.len() == 1 {
         one_state(ui, env, &mut cx);
@@ -64,6 +68,9 @@ pub fn card(
     let ids: Vec<StateId> = states.iter().map(|s| s.id).collect();
     for edit in edits {
         commit(env, map, world, &ids, &edit);
+    }
+    for w in writes {
+        commit_write(env, map, world, &w);
     }
     for (kind, current, what) in picks {
         let (world, map, ids) = (world.clone(), map.clone(), ids.clone());
@@ -157,9 +164,12 @@ impl PickFor {
 
 struct Cx<'a> {
     map: &'a Arc<Map>,
+    world: &'a SetupWorld,
     states: &'a [CardState],
     edits: &'a mut Vec<CardEdit>,
     picks: &'a mut Vec<(PickKind, Option<Picked>, PickFor)>,
+    /// Writes made directly (a new state's name, merging it away).
+    writes: &'a mut Vec<Write>,
 }
 
 /// The current text of every file a write may touch (for a map pick,
@@ -170,6 +180,7 @@ fn snapshot(env: &dyn InspectorEnv, world: &SetupWorld) -> HashMap<PathBuf, Stri
         .states
         .values()
         .map(|s| s.file.clone())
+        .chain(world.setups.new_states.iter().map(|s| s.file.clone()))
         .collect();
     files.insert(world.setups.target_file());
     files
@@ -187,7 +198,12 @@ fn commit(
     edit: &CardEdit,
 ) {
     let w = card_write(world, map, ids, edit);
-    if w.states.is_empty() {
+    commit_write(env, map, world, &w);
+}
+
+/// Writes `w` (one undo step per file).
+pub(crate) fn commit_write(env: &mut dyn InspectorEnv, map: &Map, world: &SetupWorld, w: &Write) {
+    if w.is_empty() {
         return;
     }
     let ops = w.ops(&world.setups, &|p| env.text(p), &|s| {
@@ -680,7 +696,9 @@ fn one_state(ui: &mut Ui, env: &mut dyn InspectorEnv, cx: &mut Cx<'_>) {
         Some(o) => format!("Owned by {}", country_name(Some(map), o)),
         None => "No owner".into(),
     };
-    if !ch.is_empty() {
+    if s.new.is_some() {
+        subline.push_str(" · new, added by the mod");
+    } else if !ch.is_empty() || cx.world.is_changed(s.id) {
         subline.push_str(" · changed from the game");
     }
     let flag = owner.as_deref().and_then(|o| env.flag_sprite(o));
@@ -688,7 +706,11 @@ fn one_state(ui: &mut Ui, env: &mut dyn InspectorEnv, cx: &mut Cx<'_>) {
         ui,
         env,
         Header {
-            kind: "State",
+            kind: if s.new.is_some() {
+                "New state"
+            } else {
+                "State"
+            },
             id: s.id.to_string(),
             name: s.name.clone(),
             subline,
@@ -714,6 +736,16 @@ fn one_state(ui: &mut Ui, env: &mut dyn InspectorEnv, cx: &mut Cx<'_>) {
         None,
         true,
         |ui| {
+            if let Some(ident) = &s.new
+                && let Some(name) = name_row(ui, ident, &s.name)
+                && let Some(n) = cx.world.setups.new_state(ident)
+            {
+                let mut d = n.decl();
+                d.name = Some(name);
+                let mut w = Write::default();
+                w.new_states.insert(ident.clone(), Some(d));
+                cx.writes.push(w);
+            }
             let m = mark(
                 Field::Owner,
                 country_text(map, s.game.owner.as_deref(), "no owner"),
@@ -825,7 +857,7 @@ fn one_state(ui: &mut Ui, env: &mut dyn InspectorEnv, cx: &mut Cx<'_>) {
             }) {
                 cx.edits.push(CardEdit::Reset(Field::Manpower));
             }
-            let region = map
+            let region = layered(map, Some(cx.world))
                 .state(id)
                 .and_then(|b| b.provinces.iter().find_map(|p| map.region_of(*p)))
                 .map(|r| r.name.clone())
@@ -916,25 +948,49 @@ fn one_state(ui: &mut Ui, env: &mut dyn InspectorEnv, cx: &mut Cx<'_>) {
             }
         },
     );
-    if let Some(base) = map.state(id) {
+    let shown = layered(map, Some(cx.world)).state(id).cloned();
+    let new = s.new.clone();
+    if let Some(base) = &shown {
         section(
             ui,
             Id::unique(("world-setup-state", "provinces")),
             icon::HEXAGON,
             "Provinces",
             Some(base.provinces.len()),
-            false,
+            // Open when the provinces are what changed.
+            new.is_some() || cx.world.reshaped.contains(&id),
             |ui| {
                 wrap(ui, |ui| {
                     for p in &base.provinces {
-                        let vp = start.victory_points.get(p).copied();
+                        let vp = base.victory_points.iter().find(|v| v.0 == *p).map(|v| v.1);
                         province_chip(ui, env, *p, vp);
                     }
                 });
+                let pal = Palette::of(ui.visuals());
+                match &new {
+                    Some(ident) => {
+                        if let Some(to) = merge_menu(ui, map, cx.world, id) {
+                            cx.writes
+                                .push(state_ops::merge_into(cx.world, map, ident, &to));
+                        }
+                    }
+                    None => {
+                        ui.label(
+                            RichText::new(
+                                "A state of the game can't be emptied or merged away: \
+                                 the game needs every state number. It keeps at least \
+                                 one province.",
+                            )
+                            .size(11.5)
+                            .color(pal.weak),
+                        );
+                    }
+                }
             },
         );
     }
-    if !ch.is_empty() && reset_all_button(ui, &format!("Reset {} to game", s.name)) {
+    if new.is_none() && !ch.is_empty() && reset_all_button(ui, &format!("Reset {} to game", s.name))
+    {
         cx.edits.push(CardEdit::ResetState);
     }
     used_in_section(ui, env, "State", &id.to_string());
@@ -1192,4 +1248,83 @@ fn several_states(ui: &mut Ui, env: &mut dyn InspectorEnv, cx: &mut Cx<'_>) {
             cx.edits.push(CardEdit::ResetState);
         }
     }
+}
+
+// ---- new states ---------------------------------------------------------------
+
+/// A new state's name, edited in place; the new name when Enter is
+/// pressed or the field is left.
+fn name_row(ui: &mut Ui, ident: &str, name: &str) -> Option<String> {
+    let id = Id::unique(("world-setup-state-name", ident));
+    let mut text: String = ui
+        .data(|d| d.get_temp::<String>(id))
+        .unwrap_or_else(|| name.to_owned());
+    let mut done = None;
+    setup_row(ui, "Name", &Mark::Game, |ui| {
+        let resp = ui.add(
+            egui::TextEdit::singleline(&mut text)
+                .desired_width(ui.available_width().min(200.0))
+                .hint_text("The state's name"),
+        );
+        if resp.lost_focus() {
+            let t = text.trim().to_owned();
+            if !t.is_empty() && t != name {
+                done = Some(t);
+            }
+            ui.data_mut(|d| d.remove::<String>(id));
+        } else if resp.has_focus() {
+            ui.data_mut(|d| d.insert_temp(id, text.clone()));
+        }
+    });
+    done
+}
+
+/// "Merge into…": every other state (by name); the one picked.
+fn merge_menu(ui: &mut Ui, map: &Map, world: &SetupWorld, id: StateId) -> Option<Target> {
+    let l = layered(map, Some(world));
+    let mut states: Vec<(StateId, String)> = l
+        .states()
+        .filter(|s| s.id != id)
+        .map(|s| (s.id, s.name.clone()))
+        .collect();
+    states.sort_by(|a, b| {
+        a.1.to_lowercase()
+            .cmp(&b.1.to_lowercase())
+            .then(a.0.cmp(&b.0))
+    });
+    // Neighbours first: the states its provinces touch.
+    let near: BTreeSet<StateId> = l
+        .state(id)
+        .map(|s| {
+            s.provinces
+                .iter()
+                .filter_map(|p| map.province(*p))
+                .flat_map(|p| p.neighbours.iter().filter_map(|n| l.state_of(*n)))
+                .filter(|n| *n != id)
+                .collect()
+        })
+        .unwrap_or_default();
+    states.sort_by_key(|(s, _)| !near.contains(s));
+    let mut picked = None;
+    ui.add_space(4.0);
+    ui.menu_button(format!("{}  Merge into…", icon::ARROWS_MERGE), |ui| {
+        ui.label(
+            RichText::new("Its provinces go to the state picked; this state is removed.")
+                .size(11.5),
+        );
+        egui::ScrollArea::vertical()
+            .max_height(260.0)
+            .show(ui, |ui| {
+                for (s, name) in &states {
+                    if ui.button(format!("{name}  ({s})")).clicked() {
+                        picked = Some(match world.new_state_at(*s) {
+                            Some(n) => Target::New(n.ident.clone()),
+                            None => Target::Game(*s),
+                        });
+                        ui.close();
+                    }
+                }
+            });
+    });
+    picked
 }

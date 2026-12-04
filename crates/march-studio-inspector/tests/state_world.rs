@@ -119,6 +119,21 @@ fn reads_moves_new_states_and_terrain() {
     assert!(w.is_changed(10) && w.is_changed(11) && !w.is_changed(12));
 }
 
+/// The state cards show victory points where the provinces are now.
+#[test]
+fn cards_show_victory_points_with_their_province() {
+    use march_studio_inspector::model::state_card::CardState;
+    let map = map();
+    let text = "state Kempen {\n    name = \"Kempen\"\n    provinces = [Province(3)]\n}\n";
+    let w = world(&[("src/map.march", text)], &map);
+    let flanders = CardState::of(&w, &map, 10).unwrap();
+    assert!(flanders.start.victory_points.is_empty());
+    let kempen = CardState::of(&w, &map, 13).unwrap();
+    assert_eq!(kempen.start.victory_points.get(&3), Some(&5.0));
+    // Not a change written in the new state: it came with the province.
+    assert!(kempen.changes.victory_points.is_empty());
+}
+
 #[test]
 fn provinces_minus_takes_a_province_out() {
     let map = map();
