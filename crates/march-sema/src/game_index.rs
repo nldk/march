@@ -89,7 +89,7 @@ impl<'a> GameIndex<'a> {
 /// A checker's index: its own, or one shared by several evaluations
 /// ([`crate::filter::GameQuery`]).
 pub(crate) enum GameIndexRef<'a> {
-    Owned(GameIndex<'a>),
+    Owned(Box<GameIndex<'a>>),
     Shared(&'a GameIndex<'a>),
 }
 

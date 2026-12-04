@@ -51,10 +51,10 @@ pub fn numbered_props(o: &NumberedObject) -> BTreeMap<String, String> {
     .into()
 }
 
-fn game_object(o: &NumberedObject, display: &str) -> GameObject {
+fn game_object(o: &NumberedObject) -> GameObject {
     GameObject {
         id: o.number.to_string(),
-        name: display.to_owned(),
+        name: o.display.clone(),
         props: numbered_props(o),
     }
 }
@@ -162,11 +162,7 @@ impl<'a> Checker<'a> {
 /// (renames first) and each key gets the game's highest id of that kind
 /// plus its place. A key declared twice is numbered once (the check
 /// reports the duplicate).
-fn assign(
-    ids: &mut IdRegistry,
-    game: &GameData,
-    planned: &[Planned],
-) -> Vec<(NumberedObject, String)> {
+fn assign(ids: &mut IdRegistry, game: &GameData, planned: &[Planned]) -> Vec<NumberedObject> {
     let mut by_kind: BTreeMap<&str, Vec<&Planned>> = BTreeMap::new();
     for p in planned {
         by_kind.entry(p.kind.as_str()).or_default().push(p);
@@ -197,17 +193,15 @@ fn assign(
                 continue;
             }
             let place = places.get(&p.key).copied().unwrap_or_default();
-            out.push((
-                NumberedObject {
-                    kind: kind.to_owned(),
-                    key: p.key.clone(),
-                    name: p.name.clone(),
-                    number: base.unwrap_or(0) + place,
-                    span: p.span,
-                    degraded: base.is_none(),
-                },
-                p.display.clone(),
-            ));
+            out.push(NumberedObject {
+                kind: kind.to_owned(),
+                key: p.key.clone(),
+                name: p.name.clone(),
+                display: p.display.clone(),
+                number: base.unwrap_or(0) + place,
+                span: p.span,
+                degraded: base.is_none(),
+            });
         }
     }
     out
@@ -226,15 +220,23 @@ pub(crate) fn check(input: &CheckInput, pack: &dyn GamePack) -> CheckOutput {
     }
     let mut ids = input.ids.clone();
     let numbered = assign(&mut ids, &input.game, &planned);
-    let mut game = input.game.clone();
-    for (o, display) in &numbered {
+    let game = with_numbered(&input.game, &numbered);
+    let mut checker = Checker::with_game(input, pack, &game);
+    checker.ids = ids;
+    checker.numbered = numbered;
+    checker.run()
+}
+
+/// `game` with the numbered mod objects of a check
+/// ([`crate::CheckOutput::numbered`]) added, as the checker saw it (for
+/// editors: completion and hover know a new state by name and number).
+pub fn with_numbered(game: &GameData, numbered: &[NumberedObject]) -> GameData {
+    let mut game = game.clone();
+    for o in numbered {
         game.objects
             .entry(o.kind.clone())
             .or_default()
-            .push(game_object(o, display));
+            .push(game_object(o));
     }
-    let mut checker = Checker::with_game(input, pack, &game);
-    checker.ids = ids;
-    checker.numbered = numbered.into_iter().map(|(o, _)| o).collect();
-    checker.run()
+    game
 }

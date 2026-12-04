@@ -126,6 +126,8 @@ fn needs_game(file: &Path) -> bool {
     read(file).lines().any(|l| {
         [
             "setup ",
+            "state ",
+            "province ",
             "ideology ",
             "extend ideology ",
             "technology ",

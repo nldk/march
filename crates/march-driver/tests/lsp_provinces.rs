@@ -228,3 +228,54 @@ fn hover_on_state_literal() {
     assert!(md.contains("Category: metropolis"), "{md}");
     c.shutdown();
 }
+
+const NEW_STATE: &str = "state Kempen {
+    name = \"Kempen\"
+    provinces = [Province(3576)]
+    owner = BEL
+}
+const home = State(8)
+const there = Kempen
+const other = Fla
+";
+
+/// A new state (Studio part 5) is a State like the game's: numbered after
+/// them (8 here), offered in `State(…)` and by name, and hovered.
+#[test]
+fn new_state_is_offered_and_hovered_with_its_number() {
+    let tmp = tempfile::tempdir().unwrap();
+    let game = install(tmp.path());
+    let proj = project("hoi4", &[("main.march", NEW_STATE)]);
+    let main = uri(&proj.path().join("src/main.march"));
+    let mut c = Client::start_with(march_lsp::Config {
+        packs: REAL_HOI4,
+        semantics: || Box::new(SemaSemantics::default()),
+        game_dir: Some(game),
+        cache_dir: Some(tmp.path().join("cache")),
+    });
+    c.open(&main, NEW_STATE);
+    let diags = c.wait_diagnostics(&main).diagnostics;
+    let errors: Vec<_> = diags
+        .iter()
+        .filter(|d| d.severity == Some(lsp_types::DiagnosticSeverity::ERROR))
+        // `Fla` is being typed.
+        .filter(|d| d.range.start.line != 7)
+        .collect();
+    assert!(errors.is_empty(), "{errors:?}");
+    let items = complete(&mut c, &main, 5, 19);
+    let kempen = items.iter().find(|i| i.label == "8").expect("state 8");
+    assert!(
+        kempen.detail.as_deref().unwrap_or("").contains("Kempen"),
+        "{kempen:?}"
+    );
+    let labels: Vec<String> = complete(&mut c, &main, 7, 17)
+        .into_iter()
+        .map(|i| i.label)
+        .collect();
+    assert!(labels.iter().any(|l| l == "Flanders"), "{labels:?}");
+    assert!(labels.iter().any(|l| l == "Kempen"), "{labels:?}");
+    let md = hover(&mut c, &main, 6, 16);
+    assert!(md.contains("State(8)"), "{md}");
+    assert!(md.contains("Kempen"), "{md}");
+    c.shutdown();
+}

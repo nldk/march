@@ -23,16 +23,17 @@ friendly version.
 10. [Ideologies](#ideologies)
 11. [When things happen: `on`](#when-things-happen-on)
 12. [Technologies](#technologies)
-13. [Functions](#functions)
-14. [Classes](#classes)
-15. [Variables on countries and states: `extend`](#variables-on-countries-and-states-extend)
-16. [Compile-time code: `const`, `comptime`, `static assert`](#compile-time-code)
-17. [Attributes](#attributes)
-18. [Things defined elsewhere: `extern`](#things-defined-elsewhere-extern)
-19. [Build variants: `@if`](#build-variants-if)
-20. [Raw Paradox script: `paradox { }`](#raw-paradox-script-paradox--)
-21. [Modules and imports](#modules-and-imports)
-22. [Text and localisation](#text-and-localisation)
+13. [States and provinces](#states-and-provinces)
+14. [Functions](#functions)
+15. [Classes](#classes)
+16. [Variables on countries and states: `extend`](#variables-on-countries-and-states-extend)
+17. [Compile-time code: `const`, `comptime`, `static assert`](#compile-time-code)
+18. [Attributes](#attributes)
+19. [Things defined elsewhere: `extern`](#things-defined-elsewhere-extern)
+20. [Build variants: `@if`](#build-variants-if)
+21. [Raw Paradox script: `paradox { }`](#raw-paradox-script-paradox--)
+22. [Modules and imports](#modules-and-imports)
+23. [Text and localisation](#text-and-localisation)
 
 ## Syntax basics
 
@@ -1103,6 +1104,69 @@ All changes to one game file (several `extend`s, new technologies'
 paths) end up in one patched copy of it. Replacing or removing the
 game's paths (`after =`, `after -=`) is error E1355. The editor completes
 the game's technologies after `extend technology `.
+
+## States and provinces
+
+A mod can draw the map's states anew. A **new state** gets the number
+after the game's highest state, so code never writes its number: it names
+it, like the game's own named states.
+
+```march
+state Kempen {
+    name = "Kempen"
+    provinces = [Province(6446), Province(11506)]
+    category = rural                 // state_category (required)
+    manpower = 120000
+    owner = BEL
+    cores += [BEL]
+    buildings { infrastructure = 3 }
+    victoryPoints { Province(6446) = 5 }
+    at 1939.1.1 { owner = GER }
+}
+
+setup BEL { capital = Kempen }
+effect claimIt() { Kempen.addCoreOf(NED) }
+```
+
+A new state takes everything a state's `setup` takes (see
+[Starting positions](#starting-positions)), plus its `name` and its
+`provinces`. A province is in exactly one state: listing it in a new state
+takes it out of the state it was in, **with its victory points and
+province buildings**, including those the game adds at a later date.
+
+The game's own states change provinces in their setup, with `+=` (moved
+in, from wherever they were) and `-=` (moved out; then another state must
+take them):
+
+```march
+setup State(6) { provinces -= [Province(3576)] }
+setup State(7) { provinces += [Province(3576)] }
+```
+
+`provinces = [...]` is not allowed on a game state (E1397): the game needs
+every state number, so a game state keeps at least one province (E1392).
+A province's terrain is a `province` change:
+
+```march
+province Province(6446) { terrain = forest }
+```
+
+The build checks the whole map at once: a province in two states (E1390),
+a land province in none (E1391), a sea province in a state (E1394), a new
+state without provinces (E1393) or `category` (E1395), and warns when a
+state's provinces do not touch (W1390) or a new state has no owner
+(W1391). It writes the changed state files, the new ones, and the map files
+that follow the states: `map/buildings.txt` (every state keeps one air
+base, one radar, six factory slots, …), `map/definition.csv` (terrain) and
+the supply areas. Those map files are written whole, so two mods that both
+change states clash.
+
+**Numbers stay put.** The numbers of new states are kept in
+`march.ids.toml` under `[numbered]`, in order: removing a state moves the
+later ones down (no gaps), and the build warns (W0705) when a number
+changes, as saves made before no longer match. Rename one with
+`@renamedFrom(OldName)` to keep its number. A build needs the game's data
+to number new states (E0705 without it).
 
 ## Starting positions
 

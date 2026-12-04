@@ -34,6 +34,8 @@ pub struct NumberedObject {
     pub key: String,
     /// The declaration's MARCH name (`Kempen`).
     pub name: String,
+    /// What it is called (its `name = "…"` field), else [`Self::name`].
+    pub display: String,
     /// The game's highest number of `kind` plus the key's place in the list.
     pub number: u32,
     /// The declaration's name.

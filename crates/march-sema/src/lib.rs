@@ -63,7 +63,7 @@ mod types;
 mod value;
 
 pub use march_ir::types::{Type, UnitKind};
-pub use numbered::{MOD_OBJECT, numbered_props};
+pub use numbered::{MOD_OBJECT, numbered_props, with_numbered};
 pub use symbols::SymbolTable;
 
 use march_codegen::{CodegenInput, FnDef, Item};

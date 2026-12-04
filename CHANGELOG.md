@@ -79,6 +79,13 @@ stop with E0906.
   one parse of it, in declaration order, and the file written once
   (E0910 "the game has no `x` to change in <dir>").
 
+- For pack authors: `name ident` and `adds object T numbered` in a
+  construct schema (numbered mod objects, contract 2 §5);
+  `LoweringHook::lower_all` (output from all of a hook's declarations
+  together) and `BuildContext::game_files` (the game's files after the
+  variant's mods); `PatchOp::RemoveEverywhere` (date blocks and every
+  branch).
+
 ### Language: fixes from the showcase
 
 - Declarations of every construct kind can be imported by name
@@ -235,6 +242,21 @@ stop with E0906.
   (`setup State(6)`), and for pack authors `body: patch`,
   `block x: map K -> V`, `section kw: T` and several constructs per
   keyword told apart by `name object T`.
+- States and provinces (Studio part 5): `state Kempen { … }` makes a new
+  state, numbered after the game's highest (`march.ids.toml [numbered]`,
+  gap-free, W0705 when a number changes, E0705 without game data) and
+  named by its MARCH name wherever a State is expected; `setup State(6) {
+  provinces += […]; provinces -= […] }` moves provinces between game
+  states (E1397 for `=`); `province Province(6446) { terrain = forest }`.
+  A moved province takes its victory points and province buildings
+  along, dated ones included. The build checks the whole layout (E1390
+  province in two states, E1391 in none, E1392 game state left empty,
+  E1393 new state without provinces, E1394 sea province, E1395 no
+  category, E1396 terrain twice; W1390 provinces that do not touch, W1391
+  no owner) and writes the patched and new state files with `STATE_<id>`,
+  and, whole and only when changed, `map/buildings.txt` (every state keeps
+  the game's per-state building positions), `map/definition.csv` and the
+  supply areas.
 - Starting armies (Studio part 4): `army { … }` inside `setup BEL { … }`
   with division templates (at most 5×5 regiments and 5 support companies,
   E1340), divisions (named, or by `nameOrder` from the names group), air

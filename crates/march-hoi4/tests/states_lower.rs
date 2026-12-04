@@ -111,13 +111,15 @@ fn province_back_home_writes_nothing() {
 }
 
 #[test]
-fn without_install_a_layout_change_is_e0909() {
+fn without_install_checking_is_fine_and_the_build_says_e0909() {
     let built = build(&kempen("Province(6560)"), fake_game(), None);
-    assert!(
-        codes(&built.diagnostics).contains(&"E0909"),
-        "{:#?}",
-        built.diagnostics
-    );
+    clean(&built.diagnostics);
+    assert!(!built.files.keys().any(|p| p.starts_with("history/")));
+    let pack = march_hoi4::Hoi4Pack::bundled().unwrap();
+    let env = march_build::build::CheckEnv::default();
+    let (files, diags) = march_build::game_patch::patched_files(&built.patches, &pack, &env);
+    assert!(files.is_empty());
+    assert!(codes(&diags).contains(&"E0909"), "{diags:#?}");
 }
 
 /// The real game: province 6446 leaves state 6 for a new state; the

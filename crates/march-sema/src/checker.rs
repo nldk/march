@@ -100,7 +100,11 @@ impl<'a> Checker<'a> {
         game: &'a march_gamepack::GameData,
     ) -> Checker<'a> {
         let index = crate::game_index::GameIndex::new(game, pack.data());
-        Checker::with_index(input, pack, crate::game_index::GameIndexRef::Owned(index))
+        Checker::with_index(
+            input,
+            pack,
+            crate::game_index::GameIndexRef::Owned(Box::new(index)),
+        )
     }
 
     /// A checker reading game objects through `game`.

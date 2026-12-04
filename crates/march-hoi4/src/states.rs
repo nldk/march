@@ -9,7 +9,7 @@
 use crate::states_layout::{MapFacts, resolve};
 use march_diagnostics::Diagnostic;
 use march_gamepack::LoweringHook;
-use march_ir::ir::{BuildContext, EntryOp, IrBlock, IrDecl, IrLoc};
+use march_ir::ir::{BuildContext, EntryOp, FilePatch, IrBlock, IrDecl, IrLoc, PatchTarget};
 use march_ir::{LoweringInput, LoweringOutput};
 
 /// `provinces = [...]` in a game state's setup, or `provinces` inside
@@ -69,8 +69,9 @@ impl LoweringHook for StatesHook {
     }
 
     /// Changed game states (patches), new state files with `STATE_<id>`,
-    /// and the map files that follow. Needs the game install (E0909);
-    /// nothing when the layout has errors (`check_all` reported them).
+    /// and the map files that follow; nothing when the layout has errors
+    /// (`check_all` reported them). Without an install, one empty patch of
+    /// a map file per declaration, which the build reports as E0909.
     fn lower_all(
         &self,
         decls: &[(&IrDecl, &[IrLoc])],
@@ -82,19 +83,27 @@ impl LoweringHook for StatesHook {
             return Ok(LoweringOutput::default());
         }
         let Some(map) = MapFacts::cached(&build.game_files) else {
-            let first = tops
-                .iter()
-                .find(|d| touches_layout(std::slice::from_ref(d)))
-                .map(|d| d.span)
-                .unwrap_or(tops[0].span);
-            return Err(vec![
-                Diagnostic::error(
-                    WITHOUT_INSTALL,
-                    "changing which provinces states have rewrites the game's state and map files, so the build needs the game install, and none is configured",
-                    first,
-                )
-                .with_help("pass `--game-dir <folder>` or install the game where MARCH finds it"),
-            ]);
+            // No install: a change to the game's files the build reports
+            // (E0909), as it does for setups; checking alone is fine.
+            return Ok(LoweringOutput {
+                patches: tops
+                    .iter()
+                    .filter(|d| touches_layout(std::slice::from_ref(d)))
+                    .map(|d| FilePatch {
+                        target: PatchTarget::File(
+                            if d.construct == "province" {
+                                "map/definition.csv"
+                            } else {
+                                "map/buildings.txt"
+                            }
+                            .into(),
+                        ),
+                        steps: Vec::new(),
+                        span: d.span,
+                    })
+                    .collect(),
+                ..LoweringOutput::default()
+            });
         };
         let (layout, diags) = resolve(&map, &tops);
         if diags
@@ -106,10 +115,6 @@ impl LoweringHook for StatesHook {
         crate::states_lower::lower_layout(decls, mod_id, build, &map, &layout)
     }
 }
-
-/// The game's files are needed and there is no install (the build's code
-/// for the same case with setups).
-const WITHOUT_INSTALL: &str = "E0909";
 
 /// Whether the declarations change provinces or terrain at all.
 pub(crate) fn touches_layout(decls: &[&IrDecl]) -> bool {

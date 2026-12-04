@@ -1,0 +1,14 @@
+// expect: E1390 a province is in exactly one state
+state Kempen {
+    name = "Kempen"
+    provinces = [Province(6446)]
+    category = rural
+    owner = BEL
+}
+
+state Brabant {
+    name = "Brabant"
+    provinces = [Province(6446), Province(6560)]
+    category = rural
+    owner = BEL
+}

@@ -313,6 +313,16 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E1320 | HOI4 `targetedModifier` without its `for` country | 2 §7 |
 | E1321 | HOI4 `trait`: unit leader skills or `traitType` on a country leader trait, or bonuses on a unit leader trait | 2 §7 |
 | E1322 | HOI4 `setup`: a change the history file cannot express (a state-block field inside `at`/`withDlc`, `-=` with no undoing effect at a date, `puppet -=`, `+=` on a level) | 2 §8.2 |
+| E1390 | HOI4 state layout: a province put in two states (two new states, or a new state and a setup's `provinces +=`) | 2 §8.3 |
+| E1391 | HOI4 state layout: a land province taken out of its state (`provinces -=`) and put in no other | 2 §8.3 |
+| E1392 | HOI4 state layout: a game state left without provinces (the game needs every state number) | 2 §8.3 |
+| E1393 | HOI4 `state`: a new state without provinces | 2 §8.3 |
+| E1394 | HOI4 state layout: a sea province (or one the map lacks) in a state | 2 §8.3 |
+| E1395 | HOI4 `state`: a new state without `category` | 2 §8.3 |
+| E1396 | HOI4 `province`: a province given its terrain twice | 2 §8.3 |
+| E1397 | HOI4 `setup State(n)`: `provinces = [...]` (only `+=` / `-=`), or `provinces` inside `at` / `withDlc` | 2 §8.3 |
+| W1390 | HOI4 state layout: the provinces of a changed or new state do not all touch | 2 §8.3 |
+| W1391 | HOI4 `state`: a new state without `owner` | 2 §8.3 |
 | E1360 | HOI4 `ideology`: no colour, or a colour that is not three values 0–255 | 2 §7 |
 | E1361 | HOI4 `ideology`/`subIdeology` named like one of the game's ideologies or sub-ideologies (its key, or its MARCH name, which would hide the game's) | 2 §7 |
 | E1362 | HOI4 `ideology` `rules { … }`: a name that is not one of the game's rules (`IdeologyRule`) | 2 §7 |
@@ -363,7 +373,7 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E0906 | compile stage not available in this build of `march` | 4 §2 |
 | E0907 | locked git library does not match its `march.lock` checksum | 3 §3 |
 | E0908 | generated output path is absolute, escapes the mod folder or is duplicated | 3 §6 |
-| E0909 | a change on top of a game file (`setup`) without a game install to read it from (or a pack without `StartData`) | 2 §8.2 |
+| E0909 | a change on top of a game file (`setup`, a state's provinces, a province's terrain) without a game install to read it from (or a pack without `StartData`) | 2 §8.2–8.3 |
 | E0910 | the game file a `setup` changes doesn't exist in the game (or the variant's `[mods]`) | 2 §8.2 |
 | W0904 | a `setup` removes (`-=`) something the game file doesn't have | 2 §8.2 |
 | W0905 | a state setup gives the state to a country without a core on it while it was a core of the previous owner | 2 §8.2 |
