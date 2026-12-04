@@ -1591,12 +1591,20 @@ fn body_indent(text: &str, span: &Range<usize>, body: &Range<usize>, entries: &[
 }
 
 /// The text of a file after `w`, for the declarations it already holds
-/// (`None`: remove the declaration).
-fn rewrite_file(text: &str, path: &Path, w: &Write) -> String {
+/// (`None`: remove the declaration). Of several declarations of one state
+/// or province, only the one `setups` reads (the first) is written.
+fn rewrite_file(text: &str, path: &Path, w: &Write, setups: &Setups) -> String {
     let m = code_mask(text);
     let mut edits = Vec::new();
     let found = scan(path, text);
+    let mut seen_states = std::collections::BTreeSet::new();
+    let mut seen_new = std::collections::BTreeSet::new();
+    let mut seen_provinces = std::collections::BTreeSet::new();
     for s in &found.setups {
+        let live = setups.get(s.state).is_some_and(|l| l.file == path);
+        if !seen_states.insert(s.state) || !live {
+            continue;
+        }
         let Some(want) = w.states.get(&s.state) else {
             continue;
         };
@@ -1617,6 +1625,10 @@ fn rewrite_file(text: &str, path: &Path, w: &Write) -> String {
         }
     }
     for s in &found.new_states {
+        let live = setups.new_state(&s.ident).is_some_and(|l| l.file == path);
+        if !seen_new.insert(s.ident.clone()) || !live {
+            continue;
+        }
         let Some(want) = w.new_states.get(&s.ident) else {
             continue;
         };
@@ -1637,6 +1649,10 @@ fn rewrite_file(text: &str, path: &Path, w: &Write) -> String {
         }
     }
     for s in &found.provinces {
+        let live = setups.provinces.get(&s.province).is_some_and(|l| l.file == path);
+        if !seen_provinces.insert(s.province) || !live {
+            continue;
+        }
         let Some(want) = w.terrain.get(&s.province) else {
             continue;
         };
@@ -1789,7 +1805,7 @@ impl Write {
         let mut target_done = false;
         for file in &files {
             let Some(old) = text(file) else { continue };
-            let mut out = rewrite_file(&old, file, self);
+            let mut out = rewrite_file(&old, file, self, setups);
             if *file == target {
                 out = append_decls(&out, &new);
                 target_done = true;

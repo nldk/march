@@ -324,3 +324,33 @@ fn merge_removes_the_declarations_attributes() {
     let out = written(text, &write, &w, &map);
     assert_eq!(out, "// head\n\n// tail\n");
 }
+
+/// Two declarations of one state in a file: only the first (the one read
+/// as the state's) is written.
+#[test]
+fn duplicate_declarations_only_the_first_is_written() {
+    let map = map();
+    let text = "setup State(11) {\n    owner = HOL\n}\n\nsetup State(11) {\n    owner = GER\n}\n\n\
+        state Kempen {\n    provinces = [Province(2)]\n}\n\nstate Kempen {\n    provinces = [Province(1)]\n}\n\n\
+        province Province(4) {\n    terrain = forest\n}\n\nprovince Province(4) {\n    terrain = hills\n}\n";
+    let w = world(text, &map);
+    assert_eq!(w.setups.states[&11].changes.owner.as_deref(), Some("HOL"));
+    let moved = states::move_provinces(&w, &map, &[3], &Target::Game(11));
+    let out = written(text, &moved.write, &w, &map);
+    assert!(
+        out.contains("setup State(11) {\n    owner = HOL\n    provinces += [Province(3)]\n}\n\nsetup State(11) {\n    owner = GER\n}\n"),
+        "{out}"
+    );
+    let moved = states::move_provinces(&w, &map, &[3], &Target::New("Kempen".into()));
+    let out = written(text, &moved.write, &w, &map);
+    assert!(
+        out.contains("state Kempen {\n    provinces = [Province(2), Province(3)]\n}\n\nstate Kempen {\n    provinces = [Province(1)]\n}\n"),
+        "{out}"
+    );
+    let write = states::set_terrain(&w, &map, 4, Some("jungle"));
+    let out = written(text, &write, &w, &map);
+    assert!(
+        out.contains("terrain = jungle\n}\n\nprovince Province(4) {\n    terrain = hills\n}\n"),
+        "{out}"
+    );
+}
