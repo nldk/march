@@ -184,3 +184,20 @@ fn world_numbers_new_states_like_the_build() {
     // The registry itself is not changed (the build writes it).
     assert_eq!(ids.numbered_keys("State").len(), 3);
 }
+
+/// The province card's terrain list is made once per map, not every frame.
+#[test]
+fn land_terrains_are_cached_per_map() {
+    use march_studio_inspector::ui::world::land_terrains;
+    use std::sync::Arc;
+    let ctx = egui::Context::default();
+    let map = Arc::new(map());
+    let a = land_terrains(&ctx, &map);
+    assert_eq!(*a, vec!["plains".to_string()], "land only, once each");
+    let b = land_terrains(&ctx, &map);
+    assert!(Arc::ptr_eq(&a, &b), "the same list the second time");
+    // Another map: its own list.
+    let other = Arc::new(self::map());
+    let c = land_terrains(&ctx, &other);
+    assert!(!Arc::ptr_eq(&a, &c));
+}

@@ -596,6 +596,30 @@ fn state_card(
     used_in_section(ui, env, "State", &id.to_string());
 }
 
+/// The terrains of the map's land provinces, sorted, once each: what the
+/// province card's terrain dropdown offers. Made once per map (kept in
+/// `ctx`'s memory), not every frame.
+pub fn land_terrains(ctx: &egui::Context, map: &Arc<Map>) -> Arc<Vec<String>> {
+    type Cached = (std::sync::Weak<Map>, Arc<Vec<String>>);
+    let id = Id::unique("march-inspector-land-terrains");
+    if let Some((of, list)) = ctx.data(|d| d.get_temp::<Cached>(id))
+        && of.upgrade().is_some_and(|m| Arc::ptr_eq(&m, map))
+    {
+        return list;
+    }
+    let list: Arc<Vec<String>> = Arc::new(
+        map.provinces()
+            .iter()
+            .filter(|q| !q.kind().is_water())
+            .map(|q| q.def.terrain.clone())
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect(),
+    );
+    ctx.data_mut(|d| d.insert_temp::<Cached>(id, (Arc::downgrade(map), list.clone())));
+    list
+}
+
 fn province_card(
     ui: &mut Ui,
     env: &mut dyn InspectorEnv,
@@ -684,22 +708,15 @@ fn province_card(
                 Some(w) if !p.kind().is_water() => {
                     let changed = w.setups.terrain(id).is_some();
                     field_row(ui, "Terrain", None, |ui| {
-                        let mut kinds: Vec<String> = map
-                            .provinces()
-                            .iter()
-                            .filter(|q| !q.kind().is_water())
-                            .map(|q| q.def.terrain.clone())
-                            .collect::<std::collections::BTreeSet<_>>()
-                            .into_iter()
-                            .collect();
+                        let mut kinds = land_terrains(ui.ctx(), map);
                         if !kinds.contains(&terrain_id) {
-                            kinds.push(terrain_id.clone());
+                            Arc::make_mut(&mut kinds).push(terrain_id.clone());
                         }
                         let mut picked = None;
                         egui::ComboBox::from_id_salt(("world-province-terrain", id))
                             .selected_text(&terrain)
                             .show_ui(ui, |ui| {
-                                for k in &kinds {
+                                for k in kinds.iter() {
                                     if ui.selectable_label(*k == terrain_id, readable(k)).clicked()
                                     {
                                         picked = Some(k.clone());
