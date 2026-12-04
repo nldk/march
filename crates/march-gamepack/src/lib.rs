@@ -213,6 +213,11 @@ pub trait GamePack: Send + Sync {
     fn detect_install(&self) -> Option<PathBuf>;
     /// Reads game data from an install; `None` → empty data (degraded mode).
     fn load_game(&self, install: Option<&Path>) -> Result<GameData, PackError>;
+    /// Adds to `game` (read from the install) the numbered objects a build
+    /// variant's `[mods]` add (`files`: the install, then the mods), so the
+    /// mod's own numbered objects (contract 2 §5) are numbered after them.
+    /// Default: nothing.
+    fn add_mod_objects(&self, _game: &mut GameData, _files: &march_ir::GameFiles) {}
     /// Where core-owned output goes, relative to the mod folder.
     fn output_path(&self, kind: &OutputKind, mod_id: &str) -> String;
     fn variables(&self) -> &VariableSyntax;

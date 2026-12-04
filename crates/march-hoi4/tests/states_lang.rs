@@ -233,3 +233,53 @@ event E for Country BEL {{
     let (_, diags) = check(&[("map", &src)], game());
     clean(&diags);
 }
+
+/// Review focus 3 with the build's own lookup: a variant whose mod adds
+/// states 11 and 12 numbers the first new state 13; without the mod, 11.
+#[test]
+fn a_variant_mod_adds_states_numbered_after_them() {
+    let dir = std::env::temp_dir().join(format!("march-states-variant-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let (install, m) = (dir.join("game"), dir.join("bigger_map"));
+    std::fs::create_dir_all(install.join("history/states")).unwrap();
+    std::fs::create_dir_all(m.join("history/states")).unwrap();
+    for id in [11, 12] {
+        std::fs::write(
+            m.join(format!("history/states/{id}-New.txt")),
+            format!("state = {{ id = {id} name = \"STATE_{id}\" provinces = {{ }} }}\n"),
+        )
+        .unwrap();
+    }
+    let pack = march_hoi4::Hoi4Pack::bundled().unwrap();
+    let mut with_mod = game();
+    march_gamepack::GamePack::add_mod_objects(
+        &pack,
+        &mut with_mod,
+        &march_ir::GameFiles::new(Some(install.clone()), vec![m]),
+    );
+    let (decls, diags) = check(&[("map", KEMPEN)], with_mod);
+    clean(&diags);
+    assert_eq!(
+        decls
+            .iter()
+            .find(|d| d.construct == "state")
+            .unwrap()
+            .generated_id,
+        "13"
+    );
+    let mut without = game();
+    march_gamepack::GamePack::add_mod_objects(
+        &pack,
+        &mut without,
+        &march_ir::GameFiles::new(Some(install), Vec::new()),
+    );
+    let (decls, _) = check(&[("map", KEMPEN)], without);
+    assert_eq!(
+        decls
+            .iter()
+            .find(|d| d.construct == "state")
+            .unwrap()
+            .generated_id,
+        "11"
+    );
+}

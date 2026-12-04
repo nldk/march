@@ -99,6 +99,28 @@ impl Raster {
     }
 }
 
+/// The ids of the states in `history/states` as the build sees the game
+/// files (after the variant's mods).
+pub fn state_ids(files: &GameFiles) -> Vec<StateId> {
+    let mut out = Vec::new();
+    for (_, path) in files.folder("history/states") {
+        let Some(text) = crate::game::read_text(&path) else {
+            continue;
+        };
+        for node in march_pdx::reader::read_script(&text, FileId(0)).0 {
+            if let PdxValue::Block(body) = &node.value
+                && node.key.eq_ignore_ascii_case("state")
+                && let Some(id) = crate::game::child(body, "id")
+                    .and_then(crate::game::scalar)
+                    .and_then(|s| s.parse::<StateId>().ok())
+            {
+                out.push(id);
+            }
+        }
+    }
+    out
+}
+
 impl MapFacts {
     /// Reads the map as the build sees the game files: `map/default.map`
     /// names the definitions, province map and adjacencies;

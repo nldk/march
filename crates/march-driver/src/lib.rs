@@ -358,8 +358,11 @@ pub fn check_project_full_at(
     assets: &BuiltAssets,
     install: Option<PathBuf>,
 ) -> Checked {
+    let mut game = game;
+    let files = game_files(project, variant, pack, install);
+    pack.add_mod_objects(&mut game, &files);
     let mut build = build_context(project, pack, &game);
-    build.game_files = game_files(project, variant, pack, install);
+    build.game_files = files;
     let mut checked = check_project(project, variant, pack, game, assets);
     if checked.has_errors() {
         return checked;
@@ -419,9 +422,11 @@ impl Driver {
         pack: &dyn GamePack,
         assets: &BuiltAssets,
     ) -> CompileResult {
-        let (game, game_diags) = load_game_data(pack, &self.game);
+        let (mut game, game_diags) = load_game_data(pack, &self.game);
+        let files = game_files(project, variant, pack, install_of(pack, &self.game));
+        pack.add_mod_objects(&mut game, &files);
         let mut build = build_context(project, pack, &game);
-        build.game_files = game_files(project, variant, pack, install_of(pack, &self.game));
+        build.game_files = files;
         let mut checked = check_project(project, variant, pack, game, assets);
         checked.diagnostics.splice(0..0, game_diags);
         let mod_id = &project.manifest.r#mod.id;
