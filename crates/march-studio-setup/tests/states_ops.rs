@@ -285,3 +285,31 @@ fn merge_into_a_new_state_by_number_uses_its_list() {
         "{out}"
     );
 }
+
+/// A name with quotes and backslashes is written as a MARCH string once,
+/// read back as typed, and left as it is by later writes.
+#[test]
+fn names_with_quotes_and_backslashes_round_trip() {
+    let map = map();
+    let name = r#"Gent "Oost" \ Zuid"#;
+    let (ident, moved) = states::new_state(&world("", &map), &map, name, &[2]);
+    let out = written("", &moved.write, &world("", &map), &map);
+    assert!(
+        out.contains(r#"    name = "Gent \"Oost\" \\ Zuid""#),
+        "{out}"
+    );
+    let w = world(&out, &map);
+    let s = w.setups.new_state(&ident).unwrap();
+    assert_eq!(s.name.as_deref(), Some(name), "read back as typed");
+    // A later write of the declaration (a move) leaves the name alone.
+    let moved = states::move_provinces(&w, &map, &[1], &Target::New(ident.clone()));
+    let out2 = written(&out, &moved.write, &w, &map);
+    assert!(out2.contains(r#"    name = "Gent \"Oost\" \\ Zuid""#), "{out2}");
+    // The card writing the same name again: nothing changes.
+    let w2 = world(&out2, &map);
+    let mut d = w2.setups.new_state(&ident).unwrap().decl();
+    d.name = Some(name.to_owned());
+    let mut write = Write::default();
+    write.new_states.insert(ident.clone(), Some(d));
+    assert_eq!(written(&out2, &write, &w2, &map), out2);
+}

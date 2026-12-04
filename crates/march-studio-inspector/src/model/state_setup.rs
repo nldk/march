@@ -786,7 +786,14 @@ fn scan(path: &Path, text: &str) -> Scanned {
                 {
                     let v = value_text(text, value);
                     match key.as_str() {
-                        field::NAME => name = Some(v.trim_matches('"').to_owned()),
+                        // As typed: escapes resolved (written back with
+                        // `quote`, so a round trip is stable).
+                        field::NAME => {
+                            name = Some(
+                                super::text::unquote(v)
+                                    .unwrap_or_else(|| v.trim_matches('"').to_owned()),
+                            )
+                        }
                         field::PROVINCES => {
                             provinces = list_items(v)
                                 .iter()
@@ -1180,7 +1187,7 @@ fn wanted_new(d: &NewStateDecl) -> Vec<(String, Op, Want)> {
         (
             NAME.into(),
             Op::Set,
-            Want::Value(d.name.as_ref().map(|n| format!("{n:?}"))),
+            Want::Value(d.name.as_deref().map(super::text::quote)),
         ),
         (PROVINCES.into(), Op::Set, province_list(&d.provinces)),
     ];
