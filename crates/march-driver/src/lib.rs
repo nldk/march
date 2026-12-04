@@ -343,7 +343,23 @@ pub fn check_project_full(
     game: GameData,
     assets: &BuiltAssets,
 ) -> Checked {
+    check_project_full_at(project, variant, pack, game, assets, None)
+}
+
+/// [`check_project_full`] with the game install `game` was loaded from:
+/// code generation then reads the game's files as a build of `variant`
+/// does ([`game_files`]), so hooks that derive output from them check the
+/// same way.
+pub fn check_project_full_at(
+    project: &Project,
+    variant: &Variant,
+    pack: &dyn GamePack,
+    game: GameData,
+    assets: &BuiltAssets,
+    install: Option<PathBuf>,
+) -> Checked {
     let mut build = build_context(project, pack, &game);
+    build.game_files = game_files(project, variant, pack, install);
     let mut checked = check_project(project, variant, pack, game, assets);
     if checked.has_errors() {
         return checked;
