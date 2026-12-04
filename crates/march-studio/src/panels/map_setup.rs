@@ -100,7 +100,11 @@ impl SetupMode {
             .documents()
             .map(|d| (d.path.as_path(), d.text.as_str()))
             .collect();
-        let mut w = SetupWorld::build(docs, view.map().map(|m| &**m));
+        // New states are numbered in the order the last build kept.
+        let ids = std::fs::read_to_string(ws.root().join(march_build::project::IDS_FILE))
+            .ok()
+            .and_then(|t| march_project::ids::IdRegistry::load(&t).ok());
+        let mut w = SetupWorld::build(docs, view.map().map(|m| &**m), ids.as_ref());
         w.editing = editing;
         self.world = Arc::new(w);
         let map = view.map().map_or(0, |m| Arc::as_ptr(m) as usize);

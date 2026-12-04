@@ -37,6 +37,7 @@
 
 use march_edit::EditOp;
 use march_gamepack::start::StateStart;
+use march_project::ids::IdRegistry;
 use std::collections::BTreeMap;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -50,6 +51,12 @@ pub const STATE_CALL: &str = "State";
 pub const PROVINCE_CALL: &str = "Province";
 /// Where new state setups go when the project has none yet.
 pub const DEFAULT_FILE: &str = "src/map.march";
+/// The construct keyword of a new state: `state Kempen { … }` (Studio
+/// part 5).
+pub const NEW_STATE_KEYWORD: &str = "state";
+/// The construct keyword of a province change: `province Province(6446) {
+/// terrain = forest }`.
+pub const PROVINCE_KEYWORD: &str = "province";
 
 /// Field names of a state setup.
 pub mod field {
@@ -62,6 +69,13 @@ pub mod field {
     pub const BUILDINGS: &str = "buildings";
     pub const RESOURCES: &str = "resources";
     pub const VICTORY_POINTS: &str = "victoryPoints";
+    /// `provinces += [Province(a)]` / `-=` in a setup, `provinces = [...]`
+    /// in a new state.
+    pub const PROVINCES: &str = "provinces";
+    /// A new state's name (`name = "Kempen"`).
+    pub const NAME: &str = "name";
+    /// A province's terrain.
+    pub const TERRAIN: &str = "terrain";
 }
 
 /// A field of the state card, for "changed" marks and per-field reset.
@@ -76,6 +90,7 @@ pub enum Field {
     Building(String),
     Resource(String),
     VictoryPoints(u32),
+    Provinces,
 }
 
 /// What a setup changes, as written.
@@ -92,6 +107,11 @@ pub struct Changes {
     pub buildings: BTreeMap<String, u32>,
     pub resources: BTreeMap<String, f64>,
     pub victory_points: BTreeMap<u32, f64>,
+    /// Provinces moved into the state (`provinces += […]`).
+    pub provinces_add: Vec<u32>,
+    /// Provinces taken out of it (`provinces -= […]`; Studio never writes
+    /// these, but keeps them).
+    pub provinces_remove: Vec<u32>,
 }
 
 impl Changes {
@@ -112,6 +132,7 @@ impl Changes {
             Field::Building(b) => self.buildings.contains_key(b),
             Field::Resource(r) => self.resources.contains_key(r),
             Field::VictoryPoints(p) => self.victory_points.contains_key(p),
+            Field::Provinces => !self.provinces_add.is_empty() || !self.provinces_remove.is_empty(),
         }
     }
 
@@ -138,6 +159,10 @@ impl Changes {
             }
             Field::VictoryPoints(p) => {
                 self.victory_points.remove(p);
+            }
+            Field::Provinces => {
+                self.provinces_add.clear();
+                self.provinces_remove.clear();
             }
         }
     }
@@ -456,12 +481,71 @@ impl StateSetup {
     }
 }
 
+/// One `state Kempen { … }` declaration: a state the mod adds (Studio
+/// part 5). Its fields are a state setup's, against an empty state.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NewState {
+    /// The identifier code refers to it by (`Kempen`).
+    pub ident: String,
+    pub file: PathBuf,
+    /// The declaration, `state` to `}`.
+    pub span: Range<usize>,
+    body: Range<usize>,
+    entries: Vec<Entry>,
+    /// `name = "…"`, unquoted.
+    pub name: Option<String>,
+    /// `provinces = [Province(a), …]`, in the written order.
+    pub provinces: Vec<u32>,
+    /// Owner, cores, category, buildings… as written.
+    pub changes: Changes,
+    /// Entries kept as written.
+    pub kept: usize,
+}
+
+impl NewState {
+    /// What it says, as a [`Write`] wants it.
+    pub fn decl(&self) -> NewStateDecl {
+        NewStateDecl {
+            name: self.name.clone(),
+            provinces: self.provinces.clone(),
+            changes: self.changes.clone(),
+        }
+    }
+
+    /// The line the declaration starts on (1-based).
+    pub fn line(&self, text: &str) -> usize {
+        text[..self.span.start.min(text.len())]
+            .matches('\n')
+            .count()
+            + 1
+    }
+}
+
+/// One `province Province(n) { … }` declaration.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProvinceDecl {
+    pub province: u32,
+    pub file: PathBuf,
+    pub span: Range<usize>,
+    body: Range<usize>,
+    entries: Vec<Entry>,
+    /// `terrain = forest`.
+    pub terrain: Option<String>,
+    pub kept: usize,
+}
+
 /// Every state setup of some documents, by state (the first one when a
-/// state has several; [`Setups::duplicates`] lists the others).
+/// state has several; [`Setups::duplicates`] lists the others), the new
+/// states and the province changes.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Setups {
     pub states: BTreeMap<u32, StateSetup>,
     pub duplicates: Vec<StateSetup>,
+    /// `state X { … }` declarations, by file path then position (the
+    /// order the build numbers them in when it has no stored order).
+    pub new_states: Vec<NewState>,
+    /// `province Province(n) { … }` declarations, by province (the first).
+    pub provinces: BTreeMap<u32, ProvinceDecl>,
 }
 
 impl Setups {
@@ -469,7 +553,8 @@ impl Setups {
     pub fn read<'a>(docs: impl IntoIterator<Item = (&'a Path, &'a str)>) -> Setups {
         let mut out = Setups::default();
         for (path, text) in docs {
-            for s in read_file(path, text) {
+            let found = scan(path, text);
+            for s in found.setups {
                 match out.states.entry(s.state) {
                     std::collections::btree_map::Entry::Occupied(_) => out.duplicates.push(s),
                     std::collections::btree_map::Entry::Vacant(v) => {
@@ -477,7 +562,17 @@ impl Setups {
                     }
                 }
             }
+            for n in found.new_states {
+                if !out.new_states.iter().any(|o| o.ident == n.ident) {
+                    out.new_states.push(n);
+                }
+            }
+            for d in found.provinces {
+                out.provinces.entry(d.province).or_insert(d);
+            }
         }
+        out.new_states
+            .sort_by(|a, b| a.file.cmp(&b.file).then(a.span.start.cmp(&b.span.start)));
         out
     }
 
@@ -485,11 +580,27 @@ impl Setups {
         self.states.get(&state)
     }
 
+    /// The new state named `ident`.
+    pub fn new_state(&self, ident: &str) -> Option<&NewState> {
+        self.new_states.iter().find(|n| n.ident == ident)
+    }
+
+    /// A province's terrain as the mod sets it.
+    pub fn terrain(&self, province: u32) -> Option<&str> {
+        self.provinces.get(&province)?.terrain.as_deref()
+    }
+
     /// Where a new state setup goes: the file with the most of them, else
     /// [`DEFAULT_FILE`].
     pub fn target_file(&self) -> PathBuf {
         let mut count: BTreeMap<&Path, usize> = BTreeMap::new();
         for s in self.states.values() {
+            *count.entry(&s.file).or_default() += 1;
+        }
+        for s in &self.new_states {
+            *count.entry(&s.file).or_default() += 1;
+        }
+        for s in self.provinces.values() {
             *count.entry(&s.file).or_default() += 1;
         }
         count
@@ -576,31 +687,72 @@ fn skip_blank(m: &[u8], mut i: usize) -> usize {
     i
 }
 
-/// The state setups of one file.
-fn read_file(path: &Path, text: &str) -> Vec<StateSetup> {
+/// The declarations of one file this module reads.
+#[derive(Default)]
+struct Scanned {
+    setups: Vec<StateSetup>,
+    new_states: Vec<NewState>,
+    provinces: Vec<ProvinceDecl>,
+}
+
+/// Which declaration an entry is in (what fields it knows).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DeclKind {
+    Setup,
+    New,
+    Province,
+}
+
+/// Whether the keyword `kw` starts at `i` (a whole word).
+fn keyword_at(m: &[u8], i: usize, kw: &str) -> bool {
+    let kw = kw.as_bytes();
+    m[i..].starts_with(kw)
+        && (i == 0 || !is_ident(m[i - 1]))
+        && m.get(i + kw.len()).is_some_and(|c| !is_ident(*c))
+}
+
+/// `Kempen {` after the keyword: the identifier and the `{`.
+fn ident_header(m: &[u8], text: &str, at: usize) -> Option<(String, usize)> {
+    let i = skip_blank(m, at);
+    if !m
+        .get(i)
+        .is_some_and(|c| c.is_ascii_alphabetic() || *c == b'_')
+    {
+        return None;
+    }
+    let end = i + m[i..].iter().take_while(|c| is_ident(**c)).count();
+    let open = skip_blank(m, end);
+    (m.get(open) == Some(&b'{')).then(|| (text[i..end].to_owned(), open))
+}
+
+/// The state setups, new states and province changes of one file.
+fn scan(path: &Path, text: &str) -> Scanned {
     let m = code_mask(text);
-    let mut out = Vec::new();
+    let mut out = Scanned::default();
     let mut depth = 0usize;
     let mut i = 0;
-    let kw = KEYWORD.as_bytes();
     while i < m.len() {
         match m[i] {
             b'{' => depth += 1,
             b'}' => depth = depth.saturating_sub(1),
             _ => {}
         }
-        if depth == 0
-            && m[i..].starts_with(kw)
-            && (i == 0 || !is_ident(m[i - 1]))
-            && m.get(i + kw.len()).is_some_and(|c| !is_ident(*c))
-            && let Some((state, open)) = header(&m, text, i + kw.len())
+        if depth != 0 {
+            i += 1;
+            continue;
+        }
+        if keyword_at(&m, i, KEYWORD)
+            && let Some((state, open)) = header(&m, text, i + KEYWORD.len(), STATE_CALL)
             && let Some(close) = matching(&m, open)
         {
             let body = open + 1..close;
             let entries = entries(&m, text, body.clone());
             let changes = changes_of(text, &entries);
-            let kept = entries.iter().filter(|e| !is_known(e)).count();
-            out.push(StateSetup {
+            let kept = entries
+                .iter()
+                .filter(|e| !is_known(e, DeclKind::Setup))
+                .count();
+            out.setups.push(StateSetup {
                 state,
                 file: path.to_owned(),
                 span: i..close + 1,
@@ -612,15 +764,94 @@ fn read_file(path: &Path, text: &str) -> Vec<StateSetup> {
             i = close + 1;
             continue;
         }
+        if keyword_at(&m, i, NEW_STATE_KEYWORD)
+            && let Some((ident, open)) = ident_header(&m, text, i + NEW_STATE_KEYWORD.len())
+            && let Some(close) = matching(&m, open)
+        {
+            let body = open + 1..close;
+            let entries = entries(&m, text, body.clone());
+            let changes = changes_of(text, &entries);
+            let kept = entries
+                .iter()
+                .filter(|e| !is_known(e, DeclKind::New))
+                .count();
+            let mut name = None;
+            let mut provinces = Vec::new();
+            for e in &entries {
+                if let Kind::Assign {
+                    key,
+                    op: Op::Set,
+                    value,
+                } = &e.kind
+                {
+                    let v = value_text(text, value);
+                    match key.as_str() {
+                        field::NAME => name = Some(v.trim_matches('"').to_owned()),
+                        field::PROVINCES => {
+                            provinces = list_items(v)
+                                .iter()
+                                .filter_map(|k| province_key(k))
+                                .collect();
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            out.new_states.push(NewState {
+                ident,
+                file: path.to_owned(),
+                span: i..close + 1,
+                body,
+                entries,
+                name,
+                provinces,
+                changes,
+                kept,
+            });
+            i = close + 1;
+            continue;
+        }
+        if keyword_at(&m, i, PROVINCE_KEYWORD)
+            && let Some((province, open)) =
+                header(&m, text, i + PROVINCE_KEYWORD.len(), PROVINCE_CALL)
+            && let Some(close) = matching(&m, open)
+        {
+            let body = open + 1..close;
+            let entries = entries(&m, text, body.clone());
+            let kept = entries
+                .iter()
+                .filter(|e| !is_known(e, DeclKind::Province))
+                .count();
+            let terrain = entries.iter().find_map(|e| match &e.kind {
+                Kind::Assign {
+                    key,
+                    op: Op::Set,
+                    value,
+                } if key == field::TERRAIN => Some(value_text(text, value).to_owned()),
+                _ => None,
+            });
+            out.provinces.push(ProvinceDecl {
+                province,
+                file: path.to_owned(),
+                span: i..close + 1,
+                body,
+                entries,
+                terrain,
+                kept,
+            });
+            i = close + 1;
+            continue;
+        }
         i += 1;
     }
     out
 }
 
-/// `State(6) {` after the keyword: the state and the `{`.
-fn header(m: &[u8], text: &str, at: usize) -> Option<(u32, usize)> {
+/// `State(6) {` after the keyword (`call`: `State` or `Province`): the
+/// number and the `{`.
+fn header(m: &[u8], text: &str, at: usize, call: &str) -> Option<(u32, usize)> {
     let i = skip_blank(m, at);
-    let call = STATE_CALL.as_bytes();
+    let call = call.as_bytes();
     if !m[i..].starts_with(call) {
         return None;
     }
@@ -723,12 +954,17 @@ fn entry(m: &[u8], text: &str, span: Range<usize>) -> Entry {
     }
 }
 
-fn is_known(e: &Entry) -> bool {
+fn is_known(e: &Entry, kind: DeclKind) -> bool {
     use field::*;
+    if kind == DeclKind::Province {
+        return matches!(&e.kind, Kind::Assign { key, op: Op::Set, .. } if key == TERRAIN);
+    }
     match &e.kind {
         Kind::Assign { key, op, .. } => match key.as_str() {
             OWNER | CONTROLLER | CATEGORY | MANPOWER => *op == Op::Set,
             CORES | CLAIMS => *op != Op::Set,
+            PROVINCES => (*op == Op::Set) == (kind == DeclKind::New),
+            NAME => kind == DeclKind::New && *op == Op::Set,
             _ => false,
         },
         Kind::Block { key, .. } => matches!(key.as_str(), BUILDINGS | RESOURCES | VICTORY_POINTS),
@@ -795,6 +1031,12 @@ fn changes_of(text: &str, entries: &[Entry]) -> Changes {
                     (CORES, Op::Remove) => ch.cores_remove.extend(list_items(v)),
                     (CLAIMS, Op::Add) => ch.claims_add.extend(list_items(v)),
                     (CLAIMS, Op::Remove) => ch.claims_remove.extend(list_items(v)),
+                    (PROVINCES, Op::Add) => ch
+                        .provinces_add
+                        .extend(list_items(v).iter().filter_map(|k| province_key(k))),
+                    (PROVINCES, Op::Remove) => ch
+                        .provinces_remove
+                        .extend(list_items(v).iter().filter_map(|k| province_key(k))),
                     _ => {}
                 }
             }
@@ -844,10 +1086,25 @@ fn list_text(items: &[String]) -> String {
     format!("[{}]", items.join(", "))
 }
 
+/// `Province(6446)`.
+pub fn province_text(p: u32) -> String {
+    format!("{PROVINCE_CALL}({p})")
+}
+
+fn province_list(ps: &[u32]) -> Want {
+    Want::List(ps.iter().map(|p| province_text(*p)).collect())
+}
+
 /// Field values as written, in the order new entries are written.
 fn wanted(ch: &Changes) -> Vec<(String, Op, Want)> {
     use field::*;
     let mut v = Vec::new();
+    v.push((PROVINCES.into(), Op::Add, province_list(&ch.provinces_add)));
+    v.push((
+        PROVINCES.into(),
+        Op::Remove,
+        province_list(&ch.provinces_remove),
+    ));
     let scalar = |s: &Option<String>| Want::Value(s.clone());
     v.push((OWNER.into(), Op::Set, scalar(&ch.owner)));
     v.push((CONTROLLER.into(), Op::Set, scalar(&ch.controller)));
@@ -894,6 +1151,26 @@ fn wanted(ch: &Changes) -> Vec<(String, Op, Want)> {
         ),
     ));
     v
+}
+
+/// A new state's entries as written: its name and provinces, then its
+/// setup fields.
+fn wanted_new(d: &NewStateDecl) -> Vec<(String, Op, Want)> {
+    use field::*;
+    let mut v = vec![
+        (
+            NAME.into(),
+            Op::Set,
+            Want::Value(d.name.as_ref().map(|n| format!("{n:?}"))),
+        ),
+        (PROVINCES.into(), Op::Set, province_list(&d.provinces)),
+    ];
+    v.extend(wanted(&d.changes));
+    v
+}
+
+fn wanted_province(terrain: &Option<String>) -> Vec<(String, Op, Want)> {
+    vec![(field::TERRAIN.into(), Op::Set, Want::Value(terrain.clone()))]
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1140,12 +1417,31 @@ fn inner_wants(
 
 /// A new declaration for `state` saying `ch`.
 pub fn new_decl(state: u32, name: Option<&str>, ch: &Changes) -> String {
-    let mut s = format!("{KEYWORD} {STATE_CALL}({state}) {{");
-    if let Some(n) = name.filter(|n| !n.is_empty()) {
+    decl_text(format!("{KEYWORD} {STATE_CALL}({state})"), name, wanted(ch))
+}
+
+/// A new `state <ident> { … }` declaration.
+pub fn new_state_decl(ident: &str, d: &NewStateDecl) -> String {
+    decl_text(format!("{NEW_STATE_KEYWORD} {ident}"), None, wanted_new(d))
+}
+
+/// A new `province Province(n) { terrain = … }` declaration.
+pub fn province_decl(p: u32, terrain: &str) -> String {
+    decl_text(
+        format!("{PROVINCE_KEYWORD} {}", province_text(p)),
+        None,
+        wanted_province(&Some(terrain.to_owned())),
+    )
+}
+
+/// `header {` (with ` // comment`), the wanted entries, `}`.
+fn decl_text(header: String, comment: Option<&str>, want: Vec<(String, Op, Want)>) -> String {
+    let mut s = format!("{header} {{");
+    if let Some(n) = comment.filter(|n| !n.is_empty()) {
         s.push_str(&format!(" // {n}"));
     }
     s.push('\n');
-    for (key, op, w) in wanted(ch) {
+    for (key, op, w) in want {
         match w {
             Want::Value(Some(v)) => s.push_str(&format!("    {key} {} {v}\n", op_text(op))),
             Want::List(l) if !l.is_empty() => {
@@ -1213,23 +1509,28 @@ fn decl_delete_range(text: &str, span: &Range<usize>) -> Range<usize> {
     s..le
 }
 
-/// The text of a file after setting the changes of the given states, which
-/// already have a setup in this file (`None`: remove the setup).
-fn rewrite_file(text: &str, path: &Path, edits_for: &BTreeMap<u32, Option<Changes>>) -> String {
+/// The indentation of a declaration's entries.
+fn body_indent(text: &str, span: &Range<usize>, body: &Range<usize>, entries: &[Entry]) -> String {
+    entries
+        .first()
+        .map(|e| indent_at(text, e.span.start).to_owned())
+        .filter(|_| !one_line(text, body))
+        .unwrap_or_else(|| format!("{}    ", indent_at(text, span.start)))
+}
+
+/// The text of a file after `w`, for the declarations it already holds
+/// (`None`: remove the declaration).
+fn rewrite_file(text: &str, path: &Path, w: &Write) -> String {
     let m = code_mask(text);
     let mut edits = Vec::new();
-    for s in read_file(path, text) {
-        let Some(want) = edits_for.get(&s.state) else {
+    let found = scan(path, text);
+    for s in &found.setups {
+        let Some(want) = w.states.get(&s.state) else {
             continue;
         };
         match want {
             Some(ch) if !ch.is_empty() || s.kept > 0 => {
-                let indent = s
-                    .entries
-                    .first()
-                    .map(|e| indent_at(text, e.span.start).to_owned())
-                    .filter(|_| !one_line(text, &s.body))
-                    .unwrap_or_else(|| format!("{}    ", indent_at(text, s.span.start)));
+                let indent = body_indent(text, &s.span, &s.body, &s.entries);
                 reconcile(
                     text,
                     &m,
@@ -1241,6 +1542,45 @@ fn rewrite_file(text: &str, path: &Path, edits_for: &BTreeMap<u32, Option<Change
                 );
             }
             _ => edits.push((decl_delete_range(text, &s.span), String::new())),
+        }
+    }
+    for s in &found.new_states {
+        let Some(want) = w.new_states.get(&s.ident) else {
+            continue;
+        };
+        match want {
+            Some(d) => {
+                let indent = body_indent(text, &s.span, &s.body, &s.entries);
+                reconcile(
+                    text,
+                    &m,
+                    &s.body,
+                    &s.entries,
+                    &wanted_new(d),
+                    &indent,
+                    &mut edits,
+                );
+            }
+            None => edits.push((decl_delete_range(text, &s.span), String::new())),
+        }
+    }
+    for s in &found.provinces {
+        let Some(want) = w.terrain.get(&s.province) else {
+            continue;
+        };
+        if want.is_some() || s.kept > 0 {
+            let indent = body_indent(text, &s.span, &s.body, &s.entries);
+            reconcile(
+                text,
+                &m,
+                &s.body,
+                &s.entries,
+                &wanted_province(want),
+                &indent,
+                &mut edits,
+            );
+        } else {
+            edits.push((decl_delete_range(text, &s.span), String::new()));
         }
     }
     apply_edits(text, edits)
@@ -1293,14 +1633,30 @@ pub fn replace_op(file: &Path, old: &str, new: &str) -> Option<EditOp> {
     })
 }
 
+/// What a new state's declaration says.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct NewStateDecl {
+    pub name: Option<String>,
+    pub provinces: Vec<u32>,
+    pub changes: Changes,
+}
+
 /// What one gesture writes: the new changes of some states (`None` or
-/// empty: back to the game, the setup goes).
+/// empty: back to the game, the setup goes), new states (`None`: the
+/// declaration goes) and province terrain (`None`: back to the game).
 #[derive(Debug, Clone, Default)]
 pub struct Write {
     pub states: BTreeMap<u32, Option<Changes>>,
+    pub new_states: BTreeMap<String, Option<NewStateDecl>>,
+    pub terrain: BTreeMap<u32, Option<String>>,
 }
 
 impl Write {
+    /// Nothing to write.
+    pub fn is_empty(&self) -> bool {
+        self.states.is_empty() && self.new_states.is_empty() && self.terrain.is_empty()
+    }
+
     pub fn set(&mut self, state: u32, ch: Changes) {
         self.states.insert(state, Some(ch));
     }
@@ -1318,15 +1674,12 @@ impl Write {
         text: &dyn Fn(&Path) -> Option<String>,
         name: &dyn Fn(u32) -> Option<String>,
     ) -> Vec<EditOp> {
-        let mut by_file: BTreeMap<PathBuf, BTreeMap<u32, Option<Changes>>> = BTreeMap::new();
+        let mut files: std::collections::BTreeSet<PathBuf> = Default::default();
         let mut new: Vec<String> = Vec::new();
         for (state, ch) in &self.states {
             match setups.get(*state) {
                 Some(s) => {
-                    by_file
-                        .entry(s.file.clone())
-                        .or_default()
-                        .insert(*state, ch.clone());
+                    files.insert(s.file.clone());
                 }
                 None => {
                     if let Some(ch) = ch.as_ref().filter(|c| !c.is_empty()) {
@@ -1335,12 +1688,36 @@ impl Write {
                 }
             }
         }
+        for (ident, d) in &self.new_states {
+            match setups.new_state(ident) {
+                Some(s) => {
+                    files.insert(s.file.clone());
+                }
+                None => {
+                    if let Some(d) = d {
+                        new.push(new_state_decl(ident, d));
+                    }
+                }
+            }
+        }
+        for (p, t) in &self.terrain {
+            match setups.provinces.get(p) {
+                Some(d) => {
+                    files.insert(d.file.clone());
+                }
+                None => {
+                    if let Some(t) = t {
+                        new.push(province_decl(*p, t));
+                    }
+                }
+            }
+        }
         let target = setups.target_file();
         let mut ops = Vec::new();
         let mut target_done = false;
-        for (file, states) in &by_file {
+        for file in &files {
             let Some(old) = text(file) else { continue };
-            let mut out = rewrite_file(&old, file, states);
+            let mut out = rewrite_file(&old, file, self);
             if *file == target {
                 out = append_decls(&out, &new);
                 target_done = true;
@@ -1363,38 +1740,186 @@ impl Write {
 
 // ---- the setup world, shared with the Inspector ------------------------------
 
+/// The kind new states are numbered as (`[numbered] State = [...]` in
+/// `march.ids.toml`).
+pub const NUMBERED_KIND: &str = "State";
+
+/// The module of a project file (`src/events/belgium.march` →
+/// `events.belgium`), as the build's keys use it.
+pub fn module_of(file: &Path) -> String {
+    let rel = file.strip_prefix("src").unwrap_or(file);
+    let parts: Vec<String> = rel
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect();
+    let joined = parts.join(".");
+    joined.strip_suffix(".march").unwrap_or(&joined).to_owned()
+}
+
+/// The key the build numbers a new state under (`map::Kempen`).
+pub fn new_state_key(s: &NewState) -> String {
+    format!("{}::{}", module_of(&s.file), s.ident)
+}
+
+/// The order the build numbers new states in (1-based positions). With
+/// the project's id registry: its stored order for keys still declared,
+/// new keys after (what the build does); without one: the declared order.
+fn numbered(ids: Option<&IdRegistry>, declared: &[String]) -> Vec<(String, u32)> {
+    // STAND-IN until `IdRegistry::numbered` (track A, task 1) is on main.
+    let _ = (ids, NUMBERED_KIND);
+    match Option::<&IdRegistry>::None {
+        Some(_) => unreachable!(),
+        None => declared
+            .iter()
+            .enumerate()
+            .map(|(i, k)| (k.clone(), i as u32 + 1))
+            .collect(),
+    }
+}
+
 /// The project's state setups as the Map tab sees them, published each
 /// time they change (`publish`), read by the Inspector (`current`).
 #[derive(Debug, Clone, Default)]
 pub struct SetupWorld {
     pub setups: Setups,
-    /// The states as the mod starts them (only states with a setup).
+    /// The states as the mod starts them: states with a setup, states
+    /// whose provinces changed, and new states; and province terrain.
     pub effective: Arc<march_map::StateOverride>,
     /// The Map tab's "Setup" mode is on: the state card is editable.
     pub editing: bool,
+    /// New states' numbers, by identifier.
+    pub numbers: BTreeMap<String, u32>,
+    /// Game states whose provinces changed.
+    pub reshaped: std::collections::BTreeSet<u32>,
 }
 
 impl SetupWorld {
     /// Reads the documents and computes the effective states over `map`.
+    /// New states are numbered after the map's highest state, in the order
+    /// `ids` (the project's `march.ids.toml`) keeps.
     pub fn build<'a>(
         docs: impl IntoIterator<Item = (&'a Path, &'a str)>,
         map: Option<&march_map::Map>,
+        ids: Option<&IdRegistry>,
     ) -> SetupWorld {
         let setups = Setups::read(docs);
-        let mut effective = march_map::StateOverride::new();
-        if let Some(map) = map {
-            for (id, s) in &setups.states {
-                if let Some(base) = map.state(*id) {
-                    let start = apply(&start_of(base), &s.changes);
-                    effective.insert(*id, to_map_state(base, &start));
+        let mut world = SetupWorld {
+            setups,
+            ..SetupWorld::default()
+        };
+        let Some(map) = map else {
+            return world;
+        };
+        let highest = map.states().map(|s| s.id).max().unwrap_or(0);
+        let keys = world.new_state_keys();
+        let order = numbered(ids, &keys);
+        for (s, key) in world.setups.new_states.iter().zip(&keys) {
+            if let Some((_, n)) = order.iter().find(|(k, _)| k == key) {
+                world.numbers.insert(s.ident.clone(), highest + n);
+            }
+        }
+        // The states as set up, before provinces move.
+        let mut states: BTreeMap<u32, march_map::State> = BTreeMap::new();
+        for (id, s) in &world.setups.states {
+            if let Some(base) = map.state(*id) {
+                let start = apply(&start_of(base), &s.changes);
+                states.insert(*id, to_map_state(base, &start));
+            }
+        }
+        for s in &world.setups.new_states {
+            let Some(&id) = world.numbers.get(&s.ident) else {
+                continue;
+            };
+            let base = march_map::State {
+                id,
+                key: format!("STATE_{id}"),
+                name: s.name.clone().unwrap_or_else(|| s.ident.clone()),
+                ..march_map::State::default()
+            };
+            let start = apply(&StateStart::default(), &s.changes);
+            let mut st = to_map_state(&base, &start);
+            st.manpower = start.manpower.map_or(0, |m| m as i64);
+            states.insert(id, st);
+        }
+        // Where each mentioned province ends: taken out first, then put in.
+        let mut moved: BTreeMap<u32, Option<u32>> = BTreeMap::new();
+        for (id, s) in &world.setups.states {
+            for &p in &s.changes.provinces_remove {
+                if map.state_of(p) == Some(*id) {
+                    moved.insert(p, None);
                 }
             }
         }
-        SetupWorld {
-            setups,
-            effective: Arc::new(effective),
-            editing: false,
+        for (id, s) in &world.setups.states {
+            for &p in &s.changes.provinces_add {
+                moved.insert(p, Some(*id));
+            }
         }
+        for s in &world.setups.new_states {
+            if let Some(&id) = world.numbers.get(&s.ident) {
+                for &p in &s.provinces {
+                    moved.insert(p, Some(id));
+                }
+            }
+        }
+        for (&p, &to) in &moved {
+            let from = map.state_of(p);
+            if from == to || map.province(p).is_none() {
+                continue;
+            }
+            let take = |id: u32, states: &mut BTreeMap<u32, march_map::State>| {
+                if !states.contains_key(&id)
+                    && let Some(base) = map.state(id)
+                {
+                    states.insert(id, base.clone());
+                }
+            };
+            if let Some(f) = from {
+                take(f, &mut states);
+                world.reshaped.insert(f);
+            }
+            if let Some(t) = to {
+                take(t, &mut states);
+                if map.state(t).is_some() {
+                    world.reshaped.insert(t);
+                }
+            }
+            // Its victory points and province buildings go with it.
+            let (mut vps, mut buildings) = (Vec::new(), None);
+            if let Some(old) = from.and_then(|f| states.get_mut(&f)) {
+                old.provinces.retain(|q| *q != p);
+                old.victory_points.retain(|v| {
+                    let here = v.0 == p;
+                    if here {
+                        vps.push(*v);
+                    }
+                    !here
+                });
+                buildings = old.province_buildings.remove(&p);
+            }
+            if let Some(new) = to.and_then(|t| states.get_mut(&t)) {
+                if !new.provinces.contains(&p) {
+                    new.provinces.push(p);
+                    new.provinces.sort_unstable();
+                }
+                for v in vps {
+                    if !new.victory_points.iter().any(|w| w.0 == p) {
+                        new.victory_points.push(v);
+                    }
+                }
+                if let Some(b) = buildings {
+                    new.province_buildings.entry(p).or_insert(b);
+                }
+            }
+        }
+        let mut over: march_map::StateOverride = states.into_iter().collect();
+        for (p, d) in &world.setups.provinces {
+            if let Some(t) = &d.terrain {
+                over.set_terrain(*p, Some(t.clone()));
+            }
+        }
+        world.effective = Arc::new(over);
+        world
     }
 
     /// The changes written for a state (empty when it has no setup).
@@ -1403,6 +1928,32 @@ impl SetupWorld {
             .get(state)
             .map(|s| s.changes.clone())
             .unwrap_or_default()
+    }
+
+    /// The number of new state `ident`.
+    pub fn new_state_id(&self, ident: &str) -> Option<u32> {
+        self.numbers.get(ident).copied()
+    }
+
+    /// The new state numbered `id`.
+    pub fn new_state_at(&self, id: u32) -> Option<&NewState> {
+        let ident = self
+            .numbers
+            .iter()
+            .find(|(_, n)| **n == id)
+            .map(|(i, _)| i)?;
+        self.setups.new_state(ident)
+    }
+
+    /// The keys the build numbers the new states under, in declared order.
+    pub fn new_state_keys(&self) -> Vec<String> {
+        self.setups.new_states.iter().map(new_state_key).collect()
+    }
+
+    /// A game state the mod changes: it has a setup, or its provinces
+    /// changed.
+    pub fn is_changed(&self, state: u32) -> bool {
+        self.setups.states.contains_key(&state) || self.reshaped.contains(&state)
     }
 }
 

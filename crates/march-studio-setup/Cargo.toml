@@ -7,6 +7,7 @@ license.workspace = true
 [dependencies]
 egui.workspace = true
 march-edit.workspace = true
+march-map.workspace = true
 march-studio-ui.workspace = true
 march-studio-inspector.workspace = true
 march-diagnostics.workspace = true

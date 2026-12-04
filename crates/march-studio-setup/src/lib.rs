@@ -21,6 +21,7 @@ pub mod host;
 pub mod model;
 pub mod ops;
 pub mod popularity;
+pub mod states;
 pub mod view;
 mod widgets;
 
