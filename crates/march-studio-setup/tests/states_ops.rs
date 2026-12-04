@@ -252,3 +252,36 @@ fn terrain_set_and_reset() {
     let write = states::set_terrain(&w, &map, 4, None);
     assert_eq!(written(&out, &write, &w, &map), "");
 }
+
+/// A new state named by its number is still written in its declaration,
+/// never as `setup State(n)` (E1398).
+#[test]
+fn moves_into_a_new_state_by_number_use_its_list() {
+    let map = map();
+    let text = "state Kempen {\n    provinces = [Province(2)]\n}\n";
+    let w = world(text, &map);
+    let id = w.new_state_id("Kempen").unwrap();
+    let moved = states::move_provinces(&w, &map, &[1], &Target::Game(id));
+    let out = written(text, &moved.write, &w, &map);
+    assert_eq!(
+        out,
+        "state Kempen {\n    provinces = [Province(2), Province(1)]\n}\n"
+    );
+}
+
+/// Merging into a new state named by its number: the same.
+#[test]
+fn merge_into_a_new_state_by_number_uses_its_list() {
+    let map = map();
+    let text = "state Kempen {\n    provinces = [Province(2)]\n}\n\n\
+        state Limburg {\n    provinces = [Province(1)]\n}\n";
+    let w = world(text, &map);
+    let id = w.new_state_id("Kempen").unwrap();
+    let write = states::merge_into(&w, &map, "Limburg", &Target::Game(id));
+    let out = written(text, &write, &w, &map);
+    assert!(!out.contains("setup State("), "{out}");
+    assert!(
+        out.contains("provinces = [Province(2), Province(1)]"),
+        "{out}"
+    );
+}

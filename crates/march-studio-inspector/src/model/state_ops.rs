@@ -80,6 +80,18 @@ impl<'a> Work<'a> {
 
     /// Moves `provinces` into `to`; `refused` gets those left alone.
     fn move_into(&mut self, provinces: &[ProvinceId], to: &Target, refused: &mut Vec<ProvinceId>) {
+        // A new state is changed in its declaration, never with a
+        // `setup State(n)` (E1398), even when named by its number.
+        let to = &match to {
+            Target::Game(s) if self.map.state(*s).is_none() => match self.world.new_state_at(*s) {
+                Some(n) => Target::New(n.ident.clone()),
+                None => {
+                    refused.extend_from_slice(provinces);
+                    return;
+                }
+            },
+            t => t.clone(),
+        };
         let target = self.target_id(to);
         for &p in provinces {
             let Some(prov) = self.map.province(p) else {

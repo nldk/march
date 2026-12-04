@@ -361,3 +361,35 @@ fn shift_drag_box_selects_states() {
     // Nothing was written.
     assert_eq!(text(&h), SETUP_START);
 }
+
+/// A mod's new state is edited in its `state X { … }` declaration, never
+/// with a `setup State(n)` (the build rejects that, E1398): the owner brush
+/// and the state card.
+#[test]
+fn setup_brush_on_new_state_edits_its_declaration() {
+    let p = map_project();
+    let kempen = "\nstate Kempen {\n    name = \"Kempen\"\n    provinces = [Province(2)]\n";
+    std::fs::write(
+        p.path().join(SETUP_FILE),
+        format!("{SETUP_START}{kempen}}}\n"),
+    )
+    .unwrap();
+    let mut h = open_setup(p.path());
+    set_brush(&mut h, Some("HOL"));
+    let b = province_pos(&h, 2);
+    drag(&mut h, &[b], Modifiers::NONE);
+    assert_eq!(
+        text(&h),
+        format!("{SETUP_START}{kempen}    owner = HOL\n    cores += [HOL]\n}}\n")
+    );
+    // The state card (number 13): a core taken away by its ×.
+    set_brush(&mut h, None);
+    h.state_mut().project_mut().unwrap().selection = Selection::State(13);
+    h.run_steps(4);
+    h.get_by_label_contains("new, added by the mod");
+    h.get_by_label("Remove Netherlands").click();
+    h.run_steps(4);
+    let t = text(&h);
+    assert!(!t.contains("setup State(13)"), "{t}");
+    assert_eq!(t, format!("{SETUP_START}{kempen}    owner = HOL\n}}\n"));
+}
