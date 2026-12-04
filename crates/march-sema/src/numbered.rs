@@ -40,6 +40,8 @@ pub(crate) struct Planned {
     pub display: String,
     /// `@renamedFrom`: the old key.
     pub renamed_from: Option<String>,
+    /// Plain top-level values (`owner = BEL`, `manpower = 5`), by field.
+    pub values: BTreeMap<String, String>,
     pub span: Span,
 }
 
@@ -47,11 +49,10 @@ pub(crate) struct Planned {
 /// `march_name` (its MARCH name) and [`MOD_OBJECT`]. Lowering hooks get
 /// the same props in `BuildContext::objects` (`march_driver`).
 pub fn numbered_props(o: &NumberedObject) -> BTreeMap<String, String> {
-    [
-        ("march_name".to_owned(), o.name.clone()),
-        (MOD_OBJECT.to_owned(), "yes".to_owned()),
-    ]
-    .into()
+    let mut props = o.props.clone();
+    props.insert("march_name".to_owned(), o.name.clone());
+    props.insert(MOD_OBJECT.to_owned(), "yes".to_owned());
+    props
 }
 
 fn game_object(o: &NumberedObject) -> GameObject {
@@ -110,6 +111,27 @@ fn display_name(g: &GenericDecl) -> Option<String> {
     })
 }
 
+/// The plain top-level `key = value` fields of a declaration whose value
+/// is a name, a whole number or plain text (`owner = BEL`), by key.
+fn plain_values(g: &GenericDecl) -> BTreeMap<String, String> {
+    g.body
+        .iter()
+        .flatten()
+        .filter_map(|e| match &e.kind {
+            BodyEntryKind::Field { key, value } => {
+                let v = match &value.kind {
+                    ExprKind::Path(p) if p.len() == 1 => Some(p[0].text.clone()),
+                    ExprKind::Int(n) => Some(n.to_string()),
+                    ExprKind::Str(s) => plain_text(s),
+                    _ => None,
+                }?;
+                Some((key.text.clone(), v))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
 impl<'a> Checker<'a> {
     /// The top-level declarations of numbered constructs, active or not,
     /// in source order (module order, then position). Runs the phases that decide
@@ -152,6 +174,7 @@ impl<'a> Checker<'a> {
                 name: name.text.clone(),
                 display: display_name(g).unwrap_or_else(|| name.text.clone()),
                 renamed_from,
+                values: plain_values(g),
                 span: name.span,
             });
         }
@@ -205,6 +228,16 @@ fn assign(ids: &mut IdRegistry, game: &GameData, planned: &[Planned]) -> Vec<Num
                 .filter_map(|o| o.id.parse::<u32>().ok())
                 .max()
         });
+        // Prop names the game's objects of this kind use: only those of a
+        // declaration's values become props.
+        let prop_names: HashSet<&str> = game
+            .objects
+            .get(kind)
+            .into_iter()
+            .flatten()
+            .filter(|o| !o.props.contains_key(MOD_OBJECT))
+            .flat_map(|o| o.props.keys().map(String::as_str))
+            .collect();
         let mut seen = HashSet::new();
         for p in decls {
             if !p.active || !seen.insert(p.key.as_str()) {
@@ -217,6 +250,12 @@ fn assign(ids: &mut IdRegistry, game: &GameData, planned: &[Planned]) -> Vec<Num
                 name: p.name.clone(),
                 display: p.display.clone(),
                 number: base.unwrap_or(0) + place,
+                props: p
+                    .values
+                    .iter()
+                    .filter(|(k, _)| prop_names.contains(k.as_str()))
+                    .map(|(k, v)| (k.clone(), v.clone()))
+                    .collect(),
                 span: p.span,
                 degraded: base.is_none(),
             });

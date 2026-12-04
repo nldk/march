@@ -38,6 +38,10 @@ pub struct NumberedObject {
     pub display: String,
     /// The game's highest number of `kind` plus the key's place in the list.
     pub number: u32,
+    /// Plain top-level values of the declaration (`owner = BEL`) whose
+    /// names the game's objects of `kind` use as props, so compile-time
+    /// code reads them like a game object's (`s.owner`).
+    pub props: std::collections::BTreeMap<String, String>,
     /// The declaration's name.
     pub span: Span,
     /// The build had no game objects of `kind` to number after: `number`

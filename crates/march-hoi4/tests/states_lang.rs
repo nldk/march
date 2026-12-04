@@ -283,3 +283,19 @@ fn a_variant_mod_adds_states_numbered_after_them() {
         "11"
     );
 }
+
+/// A compile-time loop over `states` reads a new state's own plain values
+/// (`owner`) like a game state's.
+#[test]
+fn new_state_in_compile_time_loop_has_its_owner() {
+    let src = format!(
+        "{KEMPEN}
+event E for Country BEL {{
+    title = \"t\"
+    option \"o\" {{ for (s in states where (s.owner == BEL)) {{ s.addCoreOf(NED) }} }}
+}}
+"
+    );
+    let (_, diags) = check(&[("map", &src)], game());
+    clean(&diags);
+}

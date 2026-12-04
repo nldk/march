@@ -19,6 +19,7 @@ fn state(name: &str, number: u32, degraded: bool) -> NumberedObject {
         key: format!("map::{name}"),
         name: name.into(),
         number,
+        props: Default::default(),
         span: Span::new(FileId(1), number, number + 1),
         degraded,
     }
