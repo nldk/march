@@ -225,12 +225,14 @@ impl Worker {
                 .unwrap_or_default(),
         );
 
-        let checked = march_driver::check_project_full(
+        let install = march_driver::install_of(pack.as_ref(), &req.options.game);
+        let checked = march_driver::check_project_full_at(
             &project,
             &variant,
             pack.as_ref(),
             GameData::clone(&game),
             &assets,
+            install,
         );
         diags.extend(checked.all_diagnostics());
         CheckSnapshot {

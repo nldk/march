@@ -21,12 +21,16 @@ mod install;
 pub mod layout;
 mod manifest;
 mod map;
+mod map_files;
 mod on_action;
 mod opinion;
 pub mod preview;
 mod setup;
 mod spirit;
 pub mod start;
+pub mod states;
+pub mod states_layout;
+mod states_lower;
 mod tech_data;
 mod technology;
 pub mod templates;
@@ -180,6 +184,8 @@ const HOOK_OBJECTS: &[&str] = &[
     "VisibleTechnology",
     "SubUnit",
     "UnitCategory",
+    // A new state's MARCH name (its file name).
+    "State",
 ];
 
 impl GamePack for Hoi4Pack {
@@ -206,7 +212,9 @@ impl GamePack for Hoi4Pack {
             "character" => Some(&character::CharacterHook),
             "trait" => Some(&traits::TraitHook),
             "opinionModifier" => Some(&opinion::OpinionModifierHook),
-            "setup" => Some(&setup::SetupHook),
+            // Setups, new states and province changes: one hook, as the
+            // state layout is decided for all of them at once.
+            "setup" => Some(&states::StatesHook),
             "onAction" => Some(&on_action::OnActionHook),
             "ideology" => Some(&self.ideology),
             "technology" => Some(&technology::TechnologyHook),
@@ -242,6 +250,29 @@ impl GamePack for Hoi4Pack {
             return Ok(GameData::default());
         };
         game::load(dir)
+    }
+
+    /// States the variant's mods add (`history/states` after the mods).
+    fn add_mod_objects(&self, game: &mut GameData, files: &march_ir::GameFiles) {
+        if files.mods.is_empty() {
+            return;
+        }
+        let states = game.objects.entry("State".into()).or_default();
+        let known: std::collections::HashSet<String> =
+            states.iter().map(|s| s.id.clone()).collect();
+        let mut added: Vec<u32> = states_layout::state_ids(files)
+            .into_iter()
+            .filter(|id| !known.contains(&id.to_string()))
+            .collect();
+        added.sort_unstable();
+        added.dedup();
+        for id in added {
+            states.push(march_gamepack::GameObject {
+                id: id.to_string(),
+                name: format!("STATE_{id}"),
+                props: [("coastal".to_string(), "no".to_string())].into(),
+            });
+        }
     }
 
     fn output_path(&self, kind: &OutputKind, mod_id: &str) -> String {

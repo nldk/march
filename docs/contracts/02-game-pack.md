@@ -686,6 +686,11 @@ pub trait LoweringHook: Send + Sync {
     /// Checks across all declarations this hook lowers (HOI4 technologies:
     /// cycles, unshown chains, shared cells), once per build.
     fn check_all(&self, decls: &[&IrDecl], build: &BuildContext) -> Vec<Diagnostic> { vec![] }
+    /// Output that comes from all of them together (HOI4: the state
+    /// layout), once per build, after `check_all`, before the
+    /// declarations are lowered one by one; each with its localisation.
+    fn lower_all(&self, decls: &[(&IrDecl, &[IrLoc])], mod_id: &str, build: &BuildContext)
+        -> Result<LoweringOutput, Vec<Diagnostic>> { Ok(Default::default()) }
 }
 ```
 
@@ -710,7 +715,14 @@ pub trait LoweringHook: Send + Sync {
   added to the build's. Game data reaches hooks through
   `LoweringInput::build`: `objects` holds the props of the
   `hook_objects()` kinds (`GameData::facts`), `declared` the ids the
-  mod's own declarations define (contract 4 §3).
+  mod's own declarations define (contract 4 §3), `game_files` the game's
+  files as the build sees them (`GameFiles { install, mods }`: `file(rel)`
+  and `folder(dir)` look through the variant's `[mods]` first, honouring
+  `replace_path`; empty without an install).
+- `lower_all` output merges like a lowering's (files, localisation,
+  patches). A hook that derives output from game files reports a missing
+  install by returning patches of those files: the build turns them into
+  E0909, while checking alone (editors) stays quiet.
 - `load_game(None)` returns empty `GameData` (degraded mode). `GameData` holds
   the game version and objects by kind (`Country` → tags, `State` → states with
   props such as `owner`), used to resolve `BEL`/`State(6)` and for comptime
@@ -1487,6 +1499,12 @@ is the pack's: `trait CondEval { is_dlc_branch(limit), takes(limit) }`
   date (numeric compare), else before the first later one, else after the
   last date block, else at the end.
 - `Raw(nodes)`: new top-level content, in order.
+- `RemoveEverywhere { path, first }`: every node at `path` wherever it is,
+  at top level, in every date block and in every `if`/`else_if`/`else`
+  whatever its condition, at any depth; with `first`, only blocks whose
+  first bare item is `first` (`victory_points = { 6560 5 }`). Emptied
+  blocks go, date blocks too. For something leaving the file entirely,
+  history included (a province moving to another state). No note.
 - `drop_later_resets(nodes, path, from)`: removes `path` from every date
   block later than `from`, inside any `if`/`else_if`/`else` there too
   (whatever the condition); emptied parent blocks go, the date block stays;
@@ -1651,3 +1669,69 @@ E0909 without install or `StartData`, E0910 without the file, W0904 for a
 `RemoveItem` note, W0905 when the owner changed (at the first bookmark,
 every DLC) to a country without a core while the state was a core of the
 previous owner.
+
+### 8.3 States and provinces (HOI4, Studio part 5)
+
+Spec `2026-12-03-march-studio-part5-states-design.md`. Three constructs of
+`packs/hoi4/lib/setup.march` share hook `"setup"`, because which state a
+province is in is decided for the whole build at once:
+
+- `setup State(n) { provinces += [Province(p)]; provinces -= [...] }` —
+  moves provinces into / out of a game state. `provinces = [...]` and
+  `provinces` inside `at` / `withDlc` are E1397; a `setup` of one of the
+  mod's new states is E1398 (its setup goes in its `state`).
+- `state Kempen { name; provinces; category; … }` — a new state
+  (`name ident`, `adds object State numbered`, §5): numbered after the
+  game's highest state, named by its MARCH name wherever a `State` is
+  expected; everything a state setup takes, plus `name` (`STATE_<id>`) and
+  `provinces`.
+- `province Province(p) { terrain = t }` — a province's terrain (enum
+  `Terrain`: `common/terrain` `categories`).
+
+**Layout** (`crates/march-hoi4/src/states_layout.rs`): from the game's
+assignment (`history/states`, read through `BuildContext::game_files`), a
+province named in a new state or a `+=` goes there; a `-=` takes it out
+(and must be named elsewhere, unless it is a lake). A province in no game
+state (most lakes) can be added to a state the same way. Checked in
+`check_all`: E1390–E1396, W1390, W1391 (contract 4). The map
+(`map/default.map`, the definitions, `provinces.bmp`, adjacencies) is read
+once per process.
+
+**Lowering** (`lower_all`, `crates/march-hoi4/src/states_lower.rs`):
+
+- each game state whose provinces changed: a `FilePatch` of the file the
+  layout read it from (`PatchTarget::File`, so a state a variant's mod adds
+  or renames is found):
+  `Set provinces` within `["state"]`; for a province that left,
+  `RemoveEverywhere victory_points` (first item the province) and
+  `buildings.<p>`; for one that came, its victory points (`Raw`) and
+  province buildings (`Set buildings.p.b`) from its old state's file, and
+  those in date blocks as `AppendDateBlock` of the same date. Those in an
+  `if` / `else_if` / `else` branch go as an `if` whose `limit` is that
+  branch's (with `NOT` of the earlier branches' limits);
+- each new state: `history/states/<id>-<mod>_<Name>.txt` (`id`,
+  `name = "STATE_<id>"`, `manpower`, `provinces`, `history` with the moved
+  provinces' victory points and buildings, top level and dated), then its
+  setup entries applied as on a game state; `STATE_<id>` in the mod's
+  localisation;
+- a province put back in its own game state writes nothing.
+
+**Map files**, written whole and only when their content changes (two mods
+writing one of them clash: the later one wins):
+
+- `map/buildings.txt`: each line (`state;type;x;y;z;rotation;sea`) takes
+  the final state of the province under pixel (`x`, `z`; `z` counts rows
+  from the bottom); a line outside its state's provinces (a floating
+  harbour at sea) follows the nearest of them. Every changed or new state
+  then has exactly the game's per-state count of each type every game
+  state has the same number of (`air_base` 1, `arms_factory` 6, …):
+  extra lines that moved in go; missing ones are copied from the state it
+  took most provinces from (a game state: its own) to the centre of its
+  largest province. First line: a `#` comment naming the game version.
+- the definitions file (`map/definition.csv`): the terrain column of each
+  `province`.
+- `map/supplyareas/*`: a new state joins the area of the state it took most
+  provinces from.
+
+Without an install, each such declaration lowers to an empty patch of a
+map file, which the build reports as E0909.

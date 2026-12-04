@@ -67,7 +67,7 @@ pub trait LoweringHook: Send + Sync {
     }
 
     /// Output that comes from every top-level declaration this hook
-    /// lowers together rather than from one (HOI4: the state layout, which
+    /// lowers together rather than from one (e.g. a game's state layout, which
     /// rewrites state files and whole map files): files, localisation and
     /// game-file patches, merged like a lowering's output. Called once per
     /// hook by code generation, after [`LoweringHook::check_all`] and
@@ -78,6 +78,7 @@ pub trait LoweringHook: Send + Sync {
     fn lower_all(
         &self,
         _decls: &[(&IrDecl, &[march_ir::ir::IrLoc])],
+        _mod_id: &str,
         _build: &BuildContext,
     ) -> Result<LoweringOutput, Vec<Diagnostic>> {
         Ok(LoweringOutput::default())
@@ -212,6 +213,11 @@ pub trait GamePack: Send + Sync {
     fn detect_install(&self) -> Option<PathBuf>;
     /// Reads game data from an install; `None` → empty data (degraded mode).
     fn load_game(&self, install: Option<&Path>) -> Result<GameData, PackError>;
+    /// Adds to `game` (read from the install) the numbered objects a build
+    /// variant's `[mods]` add (`files`: the install, then the mods), so the
+    /// mod's own numbered objects (contract 2 §5) are numbered after them.
+    /// Default: nothing.
+    fn add_mod_objects(&self, _game: &mut GameData, _files: &march_ir::GameFiles) {}
     /// Where core-owned output goes, relative to the mod folder.
     fn output_path(&self, kind: &OutputKind, mod_id: &str) -> String;
     fn variables(&self) -> &VariableSyntax;

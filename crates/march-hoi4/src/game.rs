@@ -110,15 +110,18 @@ pub(crate) fn pascal_name(display: &str) -> Option<String> {
         .then_some(name)
 }
 
-/// A land province of `map/definition.csv`.
+/// A land (or lake) province of `map/definition.csv`.
 struct LandProvince {
+    /// A lake: it may be in a state (the game has lakes in states), but has
+    /// no buildings or victory points.
+    lake: bool,
     coastal: bool,
     terrain: String,
     continent: Option<String>,
 }
 
-/// Land provinces by id (sea and lake provinces have no buildings or
-/// victory points).
+/// Land and lake provinces by id (sea provinces are in no state; lakes
+/// may be).
 fn land_provinces(install: &Path) -> BTreeMap<u32, LandProvince> {
     let names = crate::map::map_files(install);
     let map = install.join("map");
@@ -126,7 +129,13 @@ fn land_provinces(install: &Path) -> BTreeMap<u32, LandProvince> {
     let mut warnings = Vec::new();
     crate::map::read_definitions(&map.join(&names.definitions), &mut warnings)
         .into_iter()
-        .filter(|d| d.id > 0 && d.kind == march_map::ProvinceKind::Land)
+        .filter(|d| {
+            d.id > 0
+                && matches!(
+                    d.kind,
+                    march_map::ProvinceKind::Land | march_map::ProvinceKind::Lake
+                )
+        })
         .map(|d| {
             let continent = (d.continent as usize)
                 .checked_sub(1)
@@ -134,6 +143,7 @@ fn land_provinces(install: &Path) -> BTreeMap<u32, LandProvince> {
             (
                 d.id,
                 LandProvince {
+                    lake: d.kind == march_map::ProvinceKind::Lake,
                     coastal: d.coastal.unwrap_or(false),
                     terrain: d.terrain,
                     continent,
@@ -147,9 +157,10 @@ fn yes_no(b: bool) -> String {
     if b { "yes" } else { "no" }.to_string()
 }
 
-/// Provinces (land provinces of `map/definition.csv`): id, the English
-/// victory point name (`VICTORY_POINTS_<id>`) or the id, props `coastal`
-/// (`yes`/`no`), `terrain`, `continent` and `state` (the state it is in).
+/// Provinces (land and lake provinces of `map/definition.csv`): id, the
+/// English victory point name (`VICTORY_POINTS_<id>`) or the id, props
+/// `coastal` (`yes`/`no`), `terrain`, `continent`, `state` (the state it
+/// is in) and, for a lake, `lake = yes`.
 fn provinces(
     land: &BTreeMap<u32, LandProvince>,
     loc: &HashMap<String, String>,
@@ -160,6 +171,9 @@ fn provinces(
             let mut props = BTreeMap::new();
             props.insert("coastal".to_string(), yes_no(p.coastal));
             props.insert("terrain".to_string(), p.terrain.clone());
+            if p.lake {
+                props.insert("lake".to_string(), yes_no(true));
+            }
             if let Some(c) = &p.continent {
                 props.insert("continent".to_string(), c.clone());
             }
@@ -228,7 +242,11 @@ fn states(
                 for p in &ids {
                     state_of.entry(*p).or_insert_with(|| id.to_string());
                 }
-                let known: Vec<&LandProvince> = ids.iter().filter_map(|p| land.get(p)).collect();
+                let known: Vec<&LandProvince> = ids
+                    .iter()
+                    .filter_map(|p| land.get(p))
+                    .filter(|p| !p.lake)
+                    .collect();
                 if !known.is_empty() {
                     props.insert(
                         "coastal".to_string(),

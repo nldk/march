@@ -979,3 +979,64 @@ fn view_takes_nested_else_members() {
         ["set_oob = \"C\"", "set_air_oob = \"E\"", "set_oob = \"G\""]
     );
 }
+
+// ---------------------------------------------------------------- RemoveEverywhere
+
+const HISTORY: &str = r#"owner = BEL
+victory_points = { 516 30 }
+victory_points = { 6560 5 }
+buildings = {
+	infrastructure = 3
+	6560 = { naval_base = 3 }
+}
+if = {
+	limit = { has_dlc = "Arms" }
+	victory_points = { 6560 2 }
+}
+1939.1.1 = {
+	buildings = { 6560 = { naval_base = 5 } }
+}
+1940.1.1 = {
+	owner = GER
+	buildings = { 516 = { bunker = 1 } 6560 = { bunker = 1 } }
+}
+"#;
+
+#[test]
+fn remove_everywhere_reaches_dates_and_branches() {
+    let (out, notes) = patched(
+        HISTORY,
+        &[
+            PatchOp::RemoveEverywhere {
+                path: path(&["victory_points"]),
+                first: Some(PdxValue::Int(6560)),
+            },
+            PatchOp::RemoveEverywhere {
+                path: path(&["buildings", "6560"]),
+                first: None,
+            },
+        ],
+    );
+    assert!(notes.is_empty());
+    assert!(!out.contains("6560"), "{out}");
+    let flat = out.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(flat.contains("victory_points = { 516 30 }"), "{out}");
+    assert!(out.contains("infrastructure = 3"), "{out}");
+    assert!(out.contains("516 = {"), "{out}");
+    // Emptied blocks go: the 1939 date block; the DLC `if` keeps its limit.
+    assert!(!out.contains("1939.1.1"), "{out}");
+    assert!(out.contains("1940.1.1"), "{out}");
+}
+
+#[test]
+fn remove_everywhere_of_nothing_changes_nothing() {
+    let before = write_script(&read(HISTORY));
+    let (out, _) = patched(
+        HISTORY,
+        &[PatchOp::RemoveEverywhere {
+            path: path(&["victory_points"]),
+            first: Some(PdxValue::Int(1)),
+        }],
+    );
+    assert_eq!(out, before);
+}

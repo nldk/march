@@ -14,6 +14,7 @@ use std::fs;
 
 fn state(name: &str, number: u32, degraded: bool) -> NumberedObject {
     NumberedObject {
+        display: name.into(),
         kind: "State".into(),
         key: format!("map::{name}"),
         name: name.into(),

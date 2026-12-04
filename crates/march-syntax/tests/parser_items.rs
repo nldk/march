@@ -13,6 +13,33 @@ fn decl0(src: &str) -> String {
     }
 }
 
+#[test]
+fn construct_schema_name_ident_and_adds_object() {
+    let it = item0("construct state {\n name ident\n adds object State numbered\n body: patch\n}");
+    let ItemKind::Construct(c) = it.kind else {
+        panic!()
+    };
+    assert!(matches!(
+        c.entries[0].kind,
+        SchemaEntryKind::Name(SchemaName::Ident)
+    ));
+    assert!(matches!(
+        &c.entries[1].kind,
+        SchemaEntryKind::AddsObject { kind, numbered: true } if kind.text == "State"
+    ));
+}
+
+#[test]
+fn a_state_declaration_and_a_state_variable() {
+    // `state` is a construct keyword only where a declaration starts.
+    assert!(matches!(
+        item0("state Kempen { name = \"Kempen\" }").kind,
+        ItemKind::Declaration(_)
+    ));
+    let it = item0("effect f() { let state = BEL.capital\n state.addCoreOf(NED) }");
+    assert!(matches!(it.kind, ItemKind::Function(_)));
+}
+
 // --- §8.2a parser decisions --------------------------------------------------
 
 #[test]

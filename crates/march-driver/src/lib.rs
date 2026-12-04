@@ -343,7 +343,26 @@ pub fn check_project_full(
     game: GameData,
     assets: &BuiltAssets,
 ) -> Checked {
+    check_project_full_at(project, variant, pack, game, assets, None)
+}
+
+/// [`check_project_full`] with the game install `game` was loaded from:
+/// code generation then reads the game's files as a build of `variant`
+/// does ([`game_files`]), so hooks that derive output from them check the
+/// same way.
+pub fn check_project_full_at(
+    project: &Project,
+    variant: &Variant,
+    pack: &dyn GamePack,
+    game: GameData,
+    assets: &BuiltAssets,
+    install: Option<PathBuf>,
+) -> Checked {
+    let mut game = game;
+    let files = game_files(project, variant, pack, install);
+    pack.add_mod_objects(&mut game, &files);
     let mut build = build_context(project, pack, &game);
+    build.game_files = files;
     let mut checked = check_project(project, variant, pack, game, assets);
     if checked.has_errors() {
         return checked;
@@ -403,9 +422,11 @@ impl Driver {
         pack: &dyn GamePack,
         assets: &BuiltAssets,
     ) -> CompileResult {
-        let (game, game_diags) = load_game_data(pack, &self.game);
+        let (mut game, game_diags) = load_game_data(pack, &self.game);
+        let files = game_files(project, variant, pack, install_of(pack, &self.game));
+        pack.add_mod_objects(&mut game, &files);
         let mut build = build_context(project, pack, &game);
-        build.game_files = game_files(project, variant, pack, install_of(pack, &self.game));
+        build.game_files = files;
         let mut checked = check_project(project, variant, pack, game, assets);
         checked.diagnostics.splice(0..0, game_diags);
         let mod_id = &project.manifest.r#mod.id;

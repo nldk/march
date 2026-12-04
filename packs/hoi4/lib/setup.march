@@ -107,6 +107,14 @@ construct setup {
 
     child provinceBuildings many
 
+    // Provinces moved into this state (`provinces += [Province(6446)]`,
+    // taken from the state they were in) or out of it (`-=`, into the
+    // state that names them). Only `+=` and `-=` (E1397): the game needs
+    // every state, so a game state keeps at least one province (E1392).
+    // A moved province takes its victory points and province buildings
+    // along (crates/march-hoi4/src/states.rs).
+    field provinces: List<Province>
+
     lower with hook "setup"
 }
 
@@ -174,4 +182,62 @@ construct provinceBuildings {
     name object Province
     body: map Building -> Int
     lower with hook "setupPart"
+}
+
+// A new state (Studio part 5): `state Kempen { … }`.
+//
+//     state Kempen {
+//         name = "Kempen"
+//         provinces = [Province(6446), Province(11506)]
+//         category = rural
+//         manpower = 120000
+//         owner = BEL
+//         cores += [BEL]
+//         buildings { infrastructure = 3 }
+//     }
+//
+// It gets the number after the game's highest state (and the states
+// before it in the mod's list, march.ids.toml `[numbered]`), so the
+// numbers have no gaps; code names it by name everywhere a State is
+// expected (`capital = Kempen`, `Kempen.addCore(...)`). Written as a new
+// `history/states/<id>-<mod>_<Name>.txt` with localisation `STATE_<id>`.
+// A province is in exactly one state: listing it here takes it out of the
+// state it was in, with its victory points and province buildings.
+construct state {
+    name ident
+    adds object State numbered
+    body: patch
+    section at: Date
+    section withDlc: Dlc
+    section withoutDlc: Dlc
+
+    // The state's name (localisation `STATE_<id>`).
+    field name: String
+    // Its provinces (at least one, land or lake; E1393, E1394).
+    field provinces: List<Province>
+    // Everything a `setup State(n)` takes:
+    field owner: Country
+    field controller: Country
+    field cores: List<Country>
+    field claims: List<Country>
+    // `state_category` (required, E1395).
+    field category: StateCategory
+    field manpower: Int
+    block buildings: map Building -> Int
+    block victoryPoints: map Province -> Fixed
+    block resources: map Resource -> Int
+    child provinceBuildings many
+
+    lower with hook "setup"
+}
+
+// A change to a province of the game: `province Province(6446) { terrain
+// = forest }` (its line in map/definition.csv; the build writes that
+// file whole, so two mods changing it clash).
+construct province {
+    name object Province
+    body: patch
+    // The terrain category (common/terrain `categories`).
+    field terrain: Terrain
+    lower with hook "setup"
 }

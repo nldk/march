@@ -1,0 +1,41 @@
+// States and provinces (Studio part 5): a new state carved out of the
+// game's Flanders, a province moved between game states, a province's
+// terrain. (Building this needs the game install: MARCH reads the game's
+// state and map files from there and writes back the ones that change.)
+
+// A new state: its number comes after the game's highest state, so
+// code names it by name.
+state Kempen {
+    name = "Kempen"
+    provinces = [Province(6446), Province(11506)]
+    category = rural
+    manpower = 120000
+    owner = BEL
+    cores += [BEL]
+    buildings { infrastructure = 3 }
+    victoryPoints { Province(6446) = 5 }
+    at 1939.1.1 { buildings { infrastructure = 4 } }
+}
+
+// A game state gives a province to another: `-=` here, `+=` there.
+setup State(6) {
+    provinces -= [Province(3576)]
+}
+
+setup State(7) {
+    provinces += [Province(3576)]
+}
+
+province Province(6446) {
+    terrain = forest
+}
+
+setup BEL {
+    capital = Kempen
+}
+
+effect claimKempen() {
+    if (Kempen.owner == BEL) {
+        Kempen.addCoreOf(NED)
+    }
+}

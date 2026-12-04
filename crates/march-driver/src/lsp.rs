@@ -47,6 +47,9 @@ pub struct SemaSemantics {
     projects: HashMap<PathBuf, ProjectInfo>,
     /// The resolution table of the last check.
     last: Option<Arc<SymbolTable>>,
+    /// The game data of the last check per pack, with the program's
+    /// numbered objects (new states) when it has any.
+    checked_games: HashMap<String, Arc<GameData>>,
 }
 
 impl Default for SemaSemantics {
@@ -63,6 +66,7 @@ impl SemaSemantics {
             installs: HashMap::new(),
             games: HashMap::new(),
             last: None,
+            checked_games: HashMap::new(),
         }
     }
 
@@ -229,6 +233,13 @@ impl Semantics for SemaSemantics {
         let checked: BTreeSet<FileId> = files.iter().map(|f| f.id).collect();
         let mut out = march_sema::check(&input, pack);
         self.last = Some(Arc::new(std::mem::take(&mut out.symbols)));
+        if out.numbered.is_empty() {
+            self.checked_games.remove(pack.id());
+        } else {
+            let game = march_sema::with_numbered(&input.game, &out.numbered);
+            self.checked_games
+                .insert(pack.id().to_owned(), Arc::new(game));
+        }
         let mut diags = std::mem::take(&mut out.diagnostics);
         if let Some(root) = &root
             && !out.has_errors()
@@ -255,6 +266,9 @@ impl Semantics for SemaSemantics {
     }
 
     fn game(&self, pack: &str) -> Option<Arc<GameData>> {
+        if let Some(game) = self.checked_games.get(pack) {
+            return Some(game.clone());
+        }
         self.games.get(pack).map(|(_, data)| data.clone())
     }
 }

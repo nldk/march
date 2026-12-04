@@ -69,3 +69,10 @@ objects = "AutonomyLevel"
 [[enum]]
 name = "Dlc"
 objects = "Dlc"
+
+# Terrain categories of common/terrain (`plains`, `forest`, `lakes`, …):
+# a province's terrain in map/definition.csv (`province Province(n) {
+# terrain = forest }`, Studio part 5).
+[[enum]]
+name = "Terrain"
+objects = "Terrain"

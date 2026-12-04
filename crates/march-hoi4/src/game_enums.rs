@@ -447,6 +447,12 @@ pub(crate) fn load(
         "Resource".into(),
         entries_of(&common.join("resources"), "resources"),
     );
+    // Terrain categories (`categories = { plains = { … } }`): a province's
+    // terrain in map/definition.csv.
+    objects.insert(
+        "Terrain".into(),
+        entries_of(&common.join("terrain"), "categories"),
+    );
     objects.insert(
         "FactionTemplate".into(),
         top_level_blocks(&common.join("factions/templates")),
