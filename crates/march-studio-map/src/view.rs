@@ -51,6 +51,9 @@ pub struct MapView {
     tables_mode: Option<MapMode>,
     tables_selection: Option<MapSelection>,
     tables_version: u64,
+    /// The infrastructure building every scene is told
+    /// ([`MapView::set_infrastructure`]).
+    infrastructure: Option<String>,
     selection: Option<MapSelection>,
     hovered: Option<ProvinceId>,
     view: Rect,
@@ -157,6 +160,7 @@ impl MapView {
             tables_mode: None,
             tables_selection: None,
             tables_version: 0,
+            infrastructure: None,
             selection: None,
             hovered: None,
             view: Rect::NOTHING,
@@ -218,7 +222,9 @@ impl MapView {
     fn set_map(&mut self, map: Arc<Map>, look: Option<Arc<LookImages>>) {
         self.camera = MapCamera::new(vec2(map.width() as f32, map.height() as f32), map.wraps_x());
         self.framed = false;
-        self.scene = Some(Scene::new(map));
+        let mut scene = Scene::new(map);
+        scene.infrastructure = self.infrastructure.clone();
+        self.scene = Some(scene);
         self.look = look;
         self.tables = None;
         self.tables_mode = None;
@@ -232,6 +238,25 @@ impl MapView {
         self.hovered = None;
         self.measured.clear();
         self.status = Status::Ready;
+    }
+
+    /// The state-wide building that is a state's infrastructure (shown by
+    /// the Supply mode), from the game's pack info; `None`: none.
+    pub fn set_infrastructure(&mut self, building: Option<String>) {
+        if self.infrastructure == building {
+            return;
+        }
+        if let Some(scene) = &mut self.scene {
+            scene.infrastructure = building.clone();
+        }
+        self.infrastructure = building;
+        self.tables = None;
+        self.tables_mode = None;
+    }
+
+    /// The infrastructure building the view was told.
+    pub fn infrastructure(&self) -> Option<&str> {
+        self.infrastructure.as_deref()
     }
 
     /// The scene tab: loads the map of the project's game the first time.

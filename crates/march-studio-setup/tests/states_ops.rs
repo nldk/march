@@ -12,6 +12,9 @@ use march_studio_setup::states::{self, Target};
 use std::path::Path;
 
 const F: &str = "src/map.march";
+/// The building that is a state's infrastructure in this map's data (the
+/// Studio is told by the game's pack info).
+const INFRA: Option<&str> = Some("infrastructure");
 
 /// ```text
 /// 1 2 3 | 4 5 | 6     land; 7 sea below
@@ -203,7 +206,7 @@ fn new_state_copies_from_main_donor() {
     let w = world(text, &map);
     // Two provinces from Flanders (as the mod starts it: HOL's), one from
     // Wallonia: Flanders is the donor.
-    let (ident, moved) = states::new_state(&w, &map, "de kempen", &[2, 3, 4]);
+    let (ident, moved) = states::new_state(&w, &map, "de kempen", &[2, 3, 4], INFRA);
     assert_eq!(ident, "DeKempen");
     assert!(moved.refused.is_empty());
     let out = written(text, &moved.write, &w, &map);
@@ -216,8 +219,20 @@ fn new_state_copies_from_main_donor() {
     assert!(!out.contains("manpower") && !out.contains("arms_factory"));
     // The name is made unique.
     let w = world(&out, &map);
-    let (ident, _) = states::new_state(&w, &map, "De Kempen", &[1]);
+    let (ident, _) = states::new_state(&w, &map, "De Kempen", &[1], INFRA);
     assert_eq!(ident, "DeKempen2");
+}
+
+/// Without an infrastructure building named (a game without one), a new
+/// state copies no building.
+#[test]
+fn new_state_copies_no_building_without_an_infrastructure() {
+    let map = map();
+    let w = world("", &map);
+    let (_, moved) = states::new_state(&w, &map, "Kempen", &[2], None);
+    let out = written("", &moved.write, &w, &map);
+    assert!(out.contains("owner = BEL"), "{out}");
+    assert!(!out.contains("buildings"), "{out}");
 }
 
 #[test]
@@ -292,7 +307,7 @@ fn merge_into_a_new_state_by_number_uses_its_list() {
 fn names_with_quotes_and_backslashes_round_trip() {
     let map = map();
     let name = r#"Gent "Oost" \ Zuid"#;
-    let (ident, moved) = states::new_state(&world("", &map), &map, name, &[2]);
+    let (ident, moved) = states::new_state(&world("", &map), &map, name, &[2], INFRA);
     let out = written("", &moved.write, &world("", &map), &map);
     assert!(
         out.contains(r#"    name = "Gent \"Oost\" \\ Zuid""#),

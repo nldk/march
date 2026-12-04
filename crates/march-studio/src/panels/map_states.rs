@@ -17,6 +17,7 @@ use crate::panels::map_setup::{self, SetupMode};
 use egui::{Color32, RichText, Sense, Stroke, Ui, vec2};
 use march_map::{Layered, ProvinceId, ProvinceKind, StateId};
 use march_studio_inspector::model::state_setup::{SetupWorld, Write};
+use march_studio_map::card::readable;
 use march_studio_map::style::MapStyle;
 use march_studio_map::{MapMode, MapView, ProvinceEvent, ProvinceTool, SharedProvinceTool};
 use march_studio_setup::states::{self, Target};
@@ -66,6 +67,10 @@ pub struct StatesMode {
     marked: Option<Vec<ProvinceId>>,
     search: String,
     card_rect: Option<egui::Rect>,
+    /// The building a new state copies from the state that gave most of
+    /// its provinces, besides owner, cores and category (the game's pack
+    /// info names it).
+    pub infrastructure: Option<String>,
 }
 
 impl StatesMode {
@@ -262,7 +267,13 @@ impl StatesMode {
             return;
         }
         let world = setup.world().clone();
-        let (ident, moved) = states::new_state(&world, &map, &name, &provinces);
+        let (ident, moved) = states::new_state(
+            &world,
+            &map,
+            &name,
+            &provinces,
+            self.infrastructure.as_deref(),
+        );
         let left_out = left_out(&map, &moved.refused, provinces.len());
         if moved.write.is_empty() {
             cx.toasts.warning(format!(
@@ -467,11 +478,18 @@ impl StatesMode {
                                     };
                                     if widgets::secondary_button(ui, Some(icons::PLUS), &text)
                                         .on_hover_text(if n == 0 {
-                                            "A new, empty state to paint provinces into"
+                                            "A new, empty state to paint provinces into".to_owned()
                                         } else {
-                                            "A new state of the selected provinces (owner, cores, \
-                                             category and infrastructure from the state that \
-                                             gave most of them)"
+                                            let infra = self
+                                                .infrastructure
+                                                .as_deref()
+                                                .map(|b| format!(" and {}", readable(b)))
+                                                .unwrap_or_default();
+                                            format!(
+                                                "A new state of the selected provinces (owner, \
+                                                 cores, category{infra} from the state that \
+                                                 gave most of them)"
+                                            )
                                         })
                                         .clicked()
                                     {

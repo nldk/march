@@ -246,22 +246,16 @@ pub fn ident_for(name: &str, taken: &[&str]) -> String {
         .expect("a free name")
 }
 
-/// The building that is a state's infrastructure, if the data has one.
-fn infrastructure(buildings: &BTreeMap<String, i64>) -> Option<(&String, i64)> {
-    buildings
-        .iter()
-        .find(|(k, _)| k.contains("infrastructure"))
-        .map(|(k, v)| (k, *v))
-}
-
 /// A new state named `name` made of `provinces` (one gesture): it copies
-/// owner, controller, cores, category and infrastructure from the state
+/// owner, controller, cores, category and the `infrastructure` building
+/// (the game's pack info names it; `None`: none is copied) from the state
 /// that gave most of its provinces. Returns its identifier.
 pub fn new_state(
     world: &SetupWorld,
     map: &Map,
     name: &str,
     provinces: &[ProvinceId],
+    infrastructure: Option<&str>,
 ) -> (String, Moved) {
     let taken: Vec<&str> = world
         .setups
@@ -287,8 +281,8 @@ pub fn new_state(
         changes.controller = d.controller.clone().filter(|c| Some(c) != d.owner.as_ref());
         changes.cores_add = d.cores.clone();
         changes.category = d.category.clone();
-        if let Some((k, v)) = infrastructure(&d.buildings) {
-            changes.buildings.insert(k.clone(), v.max(0) as u32);
+        if let Some((k, v)) = infrastructure.and_then(|b| d.buildings.get_key_value(b)) {
+            changes.buildings.insert(k.clone(), (*v).max(0) as u32);
         }
     }
     let mut work = Work::new(world, map);

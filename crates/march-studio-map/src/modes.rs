@@ -319,12 +319,13 @@ fn main_resource(state: &march_map::State) -> Option<(&str, f64)> {
         .map(|(k, v)| (k.as_str(), *v))
 }
 
+/// The infrastructure building, when the scene was told one and the data
+/// has it.
 fn infrastructure_key(scene: &Scene) -> Option<&str> {
     scene
-        .buildings
-        .iter()
-        .find(|b| b.contains("infrastructure"))
-        .map(String::as_str)
+        .infrastructure
+        .as_deref()
+        .filter(|b| scene.buildings.iter().any(|x| x == b))
 }
 
 fn vp_max(scene: &Scene) -> f64 {

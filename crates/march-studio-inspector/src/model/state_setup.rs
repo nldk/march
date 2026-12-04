@@ -2109,6 +2109,18 @@ fn numbered(ids: Option<&IdRegistry>, declared: &[String]) -> Vec<(String, u32)>
     reg.numbered(NUMBERED_KIND, declared)
 }
 
+/// The name key of state `id` written the way the game writes its states'
+/// keys: a game state's key with its number in it, that number replaced
+/// (`None` when no key holds its state's number). The Studio knows no
+/// game's key format; the map data shows it.
+fn key_like_the_game(map: &march_map::Map, id: u32) -> Option<String> {
+    map.states().find_map(|s| {
+        let n = s.id.to_string();
+        let at = s.key.rfind(&n)?;
+        Some(format!("{}{id}{}", &s.key[..at], &s.key[at + n.len()..]))
+    })
+}
+
 /// The project's state setups as the Map tab sees them, published each
 /// time they change (`publish`), read by the Inspector (`current`).
 #[derive(Debug, Clone, Default)]
@@ -2164,7 +2176,7 @@ impl SetupWorld {
             };
             let base = march_map::State {
                 id,
-                key: format!("STATE_{id}"),
+                key: key_like_the_game(map, id).unwrap_or_else(|| s.ident.clone()),
                 name: s.name.clone().unwrap_or_else(|| s.ident.clone()),
                 ..march_map::State::default()
             };

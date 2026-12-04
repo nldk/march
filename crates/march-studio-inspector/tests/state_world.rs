@@ -15,6 +15,10 @@ use std::path::Path;
 /// state 12 "Holland" = {6} HOL
 /// ```
 fn map() -> Map {
+    Map::build(map_input())
+}
+
+fn map_input() -> MapInput {
     let ids = [1u32, 2, 3, 4, 5, 6];
     let color = |id: u32| [id as u8 * 20, 7, 9];
     let mut pixels = Vec::new();
@@ -57,7 +61,7 @@ fn map() -> Map {
     let mut provinces: Vec<ProvinceDef> =
         ids.iter().map(|&id| def(id, ProvinceKind::Land)).collect();
     provinces.push(def(7, ProvinceKind::Sea));
-    Map::build(MapInput {
+    MapInput {
         image: RgbImage {
             width: 12,
             height: 3,
@@ -70,7 +74,7 @@ fn map() -> Map {
             state(12, "Holland", &[6], "HOL"),
         ],
         ..MapInput::default()
-    })
+    }
 }
 
 fn world(files: &[(&str, &str)], map: &Map) -> SetupWorld {
@@ -183,6 +187,32 @@ fn world_numbers_new_states_like_the_build() {
     assert_eq!(w.new_state_id("Alpha"), Some(15));
     // The registry itself is not changed (the build writes it).
     assert_eq!(ids.numbered_keys("State").len(), 3);
+}
+
+/// A new state's name key follows the game's keys (its states' keys with
+/// their number), else it is the state's identifier: the Studio knows no
+/// game's key format.
+#[test]
+fn new_state_key_follows_the_games_keys() {
+    let text = "state Kempen {\n    name = \"Kempen\"\n    provinces = [Province(2)]\n}\n";
+    let key = |map: &Map| {
+        let w = world(&[("src/map.march", text)], map);
+        let l = Layered::new(map, Some(&w.effective));
+        l.state(13).unwrap().key.clone()
+    };
+    assert_eq!(key(&map()), "STATE_13");
+    let rekey = |f: &dyn Fn(u32) -> String| {
+        let mut input = map_input();
+        for s in &mut input.states {
+            s.key = f(s.id);
+        }
+        Map::build(input)
+    };
+    assert_eq!(
+        key(&rekey(&|id| format!("region-{id}-name"))),
+        "region-13-name"
+    );
+    assert_eq!(key(&rekey(&|_| "same".into())), "Kempen");
 }
 
 /// The province card's terrain list is made once per map, not every frame.

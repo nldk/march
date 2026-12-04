@@ -72,6 +72,10 @@ pub struct Scene {
     pub region_index: Vec<u32>,
     /// Building names in the data, the most widespread first.
     pub buildings: Vec<String>,
+    /// The state-wide building that is a state's infrastructure (the
+    /// Supply mode shows it), as the game's pack info names it; `None`: the
+    /// game has none, or the Studio was not told.
+    pub infrastructure: Option<String>,
     /// States replaced by a mod's setup (Studio part 4).
     over: Option<Arc<StateOverride>>,
     /// For placing country labels again when owners change.
@@ -129,6 +133,7 @@ impl Scene {
             labels,
             region_index,
             buildings,
+            infrastructure: None,
             over: None,
             moments,
         }

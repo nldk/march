@@ -6,7 +6,10 @@ use march_studio_map::Scene;
 use march_studio_map::modes::{self, MapMode, MarkerKind, ramp};
 
 fn scene() -> Scene {
-    Scene::new(common::rich_map())
+    let mut scene = Scene::new(common::rich_map());
+    // The game's pack info names it (the Studio knows no game's buildings).
+    scene.infrastructure = Some("infrastructure".into());
+    scene
 }
 
 #[test]
@@ -93,4 +96,13 @@ fn supply_and_victory_point_overlays() {
             .markers
             .is_empty()
     );
+}
+
+/// Without an infrastructure building named, the Supply mode shows hubs
+/// and railways only: the Studio does not guess a game's building names.
+#[test]
+fn supply_without_an_infrastructure_building() {
+    let scene = Scene::new(common::rich_map());
+    let d = modes::detail(&scene, MapMode::Supply, 1).unwrap();
+    assert_eq!(d, "supply hub · railway level 2");
 }

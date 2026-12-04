@@ -39,6 +39,8 @@ fn view() -> MapView {
     });
     let pack = Arc::new(march_hoi4::Hoi4Pack::bundled().unwrap());
     v.set_flag_source(MapSpec::from_pack(pack).unwrap().flags());
+    // What the Studio's pack info says for this game.
+    v.set_infrastructure(Some("infrastructure".into()));
     v
 }
 

@@ -30,6 +30,10 @@ pub struct StudioPackInfo {
     /// Construct keyword opened in the country setup editor (a country's
     /// starting position); empty for a game without one.
     pub setup_keyword: &'static str,
+    /// The state-wide building that is a state's infrastructure: the Map
+    /// tab's Supply mode shows it, and a new state made from provinces
+    /// copies it from the state that gave most of them. Empty: none.
+    pub infrastructure_building: &'static str,
     /// Hierarchy groups shown first, in this order.
     pub groups: &'static [GroupInfo],
     /// Children the Hierarchy offers "+ New …" for under their parent.
@@ -73,6 +77,7 @@ impl StudioPackInfo {
         spirit_keyword: "",
         character_keyword: "",
         setup_keyword: "",
+        infrastructure_building: "",
         groups: &[],
         children: &[],
     };
@@ -163,6 +168,7 @@ static INFO: &[StudioPackInfo] = &[StudioPackInfo {
     spirit_keyword: "spirit",
     character_keyword: "character",
     setup_keyword: "setup",
+    infrastructure_building: "infrastructure",
     groups: &[
         GroupInfo {
             keyword: "focusTree",
