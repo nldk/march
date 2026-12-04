@@ -200,5 +200,26 @@ fn map_states_screenshots() {
         h.get_by_label("Create").click();
         h.run_steps(4);
         shot(&mut h, &format!("states-left-out-{t}"));
+
+        // Only a lake: no new state, and the message says why.
+        let lake = {
+            let p = h.state().project().unwrap();
+            let map = p.map_panel().map().unwrap().clone();
+            map.provinces()
+                .iter()
+                .find(|q| {
+                    q.kind() == march_map::ProvinceKind::Lake && map.state_of(q.id()).is_some()
+                })
+                .map(|q| q.id())
+                .expect("a lake in a state")
+        };
+        {
+            let panel = h.state_mut().project_mut().unwrap().map_panel_mut();
+            panel.states_mut().naming = Some(("Meer".into(), vec![lake]));
+        }
+        h.run_steps(4);
+        h.get_by_label("Create").click();
+        h.run_steps(4);
+        shot(&mut h, &format!("states-lake-{t}"));
     }
 }
