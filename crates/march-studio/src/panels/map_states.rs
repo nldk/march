@@ -274,14 +274,14 @@ impl StatesMode {
             &provinces,
             self.infrastructure.as_deref(),
         );
-        let left_out = left_out(&map, &moved.refused, provinces.len());
         if moved.write.is_empty() {
             cx.toasts.warning(format!(
-                "None of these provinces can go into a new state.{}",
-                left_out.map(|l| format!(" {l}")).unwrap_or_default()
+                "No new state was made: {}.",
+                why_left_out(&map, &moved.refused)
             ));
             return;
         }
+        let left_out = left_out(&map, &moved.refused, provinces.len());
         self.write(ui, cx, view, setup, &moved.write);
         if let Some(l) = left_out {
             cx.toasts.warning(format!("{name}: {l}"));
@@ -558,22 +558,44 @@ pub fn left_out(map: &march_map::Map, refused: &[ProvinceId], total: usize) -> O
     if refused.is_empty() {
         return None;
     }
-    let sea = refused
-        .iter()
-        .filter(|p| {
-            map.province(**p)
-                .is_some_and(|q| q.kind() == ProvinceKind::Sea)
-        })
-        .count();
+    let n = refused.len();
+    let what = if total == 1 {
+        "The province was left out".to_owned()
+    } else {
+        format!(
+            "{n} of the {total} provinces {} left out",
+            if n == 1 { "was" } else { "were" }
+        )
+    };
+    Some(format!("{what}: {}.", why_left_out(map, refused)))
+}
+
+/// Why `refused` stayed where they were: "1 is sea (…); 2 would leave a
+/// state of the game empty (…)". Lakes are refused only when a new state
+/// would have nothing else.
+pub fn why_left_out(map: &march_map::Map, refused: &[ProvinceId]) -> String {
+    let count = |kind: ProvinceKind| {
+        refused
+            .iter()
+            .filter(|p| map.province(**p).is_some_and(|q| q.kind() == kind))
+            .count()
+    };
+    let (sea, lakes) = (count(ProvinceKind::Sea), count(ProvinceKind::Lake));
     let unknown = refused
         .iter()
         .filter(|p| map.province(**p).is_none())
         .count();
-    let last = refused.len() - sea - unknown;
+    let last = refused.len() - sea - lakes - unknown;
     let is = |n: usize| if n == 1 { "is" } else { "are" };
     let mut why = Vec::new();
     if sea > 0 {
         why.push(format!("{sea} {} sea (sea is in no state)", is(sea)));
+    }
+    if lakes > 0 {
+        why.push(format!(
+            "{lakes} {} (a new state needs a land province)",
+            if lakes == 1 { "is a lake" } else { "are lakes" }
+        ));
     }
     if last > 0 {
         why.push(format!(
@@ -584,16 +606,7 @@ pub fn left_out(map: &march_map::Map, refused: &[ProvinceId], total: usize) -> O
     if unknown > 0 {
         why.push(format!("{unknown} {} not on the map", is(unknown)));
     }
-    let n = refused.len();
-    let what = if total == 1 {
-        "The province was left out".to_owned()
-    } else {
-        format!(
-            "{n} of the {total} provinces {} left out",
-            if n == 1 { "was" } else { "were" }
-        )
-    };
-    Some(format!("{what}: {}.", why.join("; ")))
+    why.join("; ")
 }
 
 /// The painted state: a colour swatch, its name and a caret.

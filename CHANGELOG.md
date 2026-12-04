@@ -628,7 +628,11 @@ stop with E0906.
   building comes from the Studio's pack registry
   (`StudioPackInfo::infrastructure_building`; also used by the Supply
   mode), a new state's name key follows the map data's key format: no
-  game's names in the Studio crates.
+  game's names in the Studio crates. A moved province takes its
+  `provinceBuildings` entry and its victory points and province buildings
+  in `at` / `withDlc` sections from the declaration it left to the one it
+  joins (never E1324); a game state keeps a land province, and a new state
+  of only lakes is refused with a message (never E1392 / E1393).
 
 ### Showcase
 

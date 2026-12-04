@@ -370,17 +370,19 @@ borders.
   select states again.
 - **What can't be painted.** Sea provinces belong to no state: the pointer
   shows a crossed ring and a tooltip says why. Lakes can be painted like
-  land. A state of the game keeps at least one province (the game needs
-  every state number): the last one stays where it is, and a message says
-  so. Move another province in first, or merge the other way.
+  land. A state of the game keeps at least one land province (the game
+  needs every state number; lakes alone don't count): the last one stays
+  where it is, and a message says so. Move another province in first, or
+  merge the other way.
 - **New state.** **Shift+click** provinces to select them (Shift+click
   again takes one out), then **New state from N provinces**; type a name
   and press Enter or **Create** (**Esc** closes the name prompt and keeps
   painting). The new state copies owner, controller, cores, category and
   infrastructure from the state that gave it most of its provinces;
   manpower, resources and factories stay where they were. Provinces that
-  can't go into it (sea, a game state's last province) stay where they
-  are, and a message says how many and why.
+  can't go into it (sea, a game state's last land province) stay where
+  they are, and a message says how many and why; a new state of only lakes
+  is not made (it needs a land province).
   **New state** with nothing selected makes an empty state to paint into.
   The Inspector then shows the new state's card, and the brush paints
   into it.
@@ -389,7 +391,11 @@ borders.
   to the state you pick, and the new state is removed. A state of the game
   can't be emptied or merged away; its card says why.
 - **Victory points and province buildings move with their province**: the
-  cards show them in the state the province is in now.
+  cards show them in the state the province is in now, and the code
+  follows: a `provinceBuildings Province(n) { … }` entry, and victory
+  points and province buildings inside `at …` / `withDlc …` sections, move
+  from the declaration of the state the province left into the one of the
+  state it joined (into the same section).
 - **Province terrain.** In Setup and States mode, the province card's
   **Terrain** is a dropdown (the terrains the map uses); ↺ puts back the
   game's.

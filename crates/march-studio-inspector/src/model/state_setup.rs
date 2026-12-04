@@ -76,7 +76,14 @@ pub mod field {
     pub const NAME: &str = "name";
     /// A province's terrain.
     pub const TERRAIN: &str = "terrain";
+    /// `provinceBuildings Province(6446) { naval_base = 3 }`.
+    pub const PROVINCE_BUILDINGS: &str = "provinceBuildings";
 }
+
+/// Section keywords of a state setup (`at 1939.1.1 { … }`, `withDlc "…" {
+/// … }`): entries in them are kept as written, but those for a province
+/// move with it.
+pub const SECTIONS: &[&str] = &["at", "withDlc", "withoutDlc"];
 
 /// A field of the state card, for "changed" marks and per-field reset.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -1838,10 +1845,393 @@ fn body_indent(text: &str, span: &Range<usize>, body: &Range<usize>, entries: &[
         .unwrap_or_else(|| format!("{}    ", indent_at(text, span.start)))
 }
 
+// ---- entries that move with their province ------------------------------------
+
+/// A declaration a province's entries belong to.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum DeclRef {
+    /// `setup State(n)`.
+    Setup(u32),
+    /// `state Ident`.
+    New(String),
+}
+
+/// An entry kept as written that names one province: it goes where the
+/// province goes.
+#[derive(Debug, Clone, PartialEq)]
+enum Carried {
+    /// `Province(p) = 5` of a `victoryPoints` block inside a section.
+    Points { key: String, value: String },
+    /// `provinceBuildings Province(p) { … }` (lines after the first without
+    /// their indentation).
+    Buildings(String),
+}
+
+/// A carried entry and the sections it was in (`at 1939.1.1`, `withDlc
+/// "…"`), outermost first.
+type CarriedAt = (Vec<String>, Carried);
+
+/// What a declaration gives up: entries for provinces that left it.
+#[derive(Default)]
+struct Gathered {
+    items: Vec<(u32, CarriedAt)>,
+    edits: Vec<(Range<usize>, String)>,
+    /// Entries of the body itself removed whole.
+    removed_top: usize,
+}
+
+fn entries_of(m: &[u8], text: &str, body: Range<usize>) -> Vec<Entry> {
+    entries(m, text, body)
+}
+
+/// `{`..`}` of an entry kept as written (`at 1939.1.1 { … }`): its header
+/// and body.
+fn other_parts(text: &str, m: &[u8], e: &Entry) -> Option<(String, Range<usize>)> {
+    let mut depth = 0i32;
+    for i in e.span.clone() {
+        match m[i] {
+            b'(' | b'[' => depth += 1,
+            b')' | b']' => depth -= 1,
+            b'{' if depth == 0 => {
+                let close = matching(m, i).filter(|c| *c < e.span.end)?;
+                return Some((text[e.span.start..i].trim().to_owned(), i + 1..close));
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// The section keyword of a header (`at`, `withDlc`, `withoutDlc`).
+fn is_section(header: &str) -> bool {
+    header
+        .split_whitespace()
+        .next()
+        .is_some_and(|k| SECTIONS.contains(&k))
+}
+
+/// The province of `provinceBuildings Province(p)`.
+fn buildings_province(header: &str) -> Option<u32> {
+    province_key(header.strip_prefix(field::PROVINCE_BUILDINGS)?)
+}
+
+/// `header` with its blanks made single, for comparing.
+fn same_header(a: &str, b: &str) -> bool {
+    a.split_whitespace().eq(b.split_whitespace())
+}
+
+/// Collects (and deletes) the entries of `entries` for provinces `leaves`
+/// says left; `path`: the sections they are in. Returns how many entries
+/// of this body were removed whole.
+fn gather(
+    text: &str,
+    m: &[u8],
+    entries: &[Entry],
+    path: &[String],
+    leaves: &dyn Fn(u32) -> bool,
+    g: &mut Gathered,
+) -> usize {
+    let mut removed = 0;
+    for e in entries {
+        match &e.kind {
+            // A section's victory points (the body's own are `Changes`).
+            Kind::Block {
+                key,
+                entries: inner,
+                ..
+            } if !path.is_empty() && key == field::VICTORY_POINTS => {
+                let mut gone = Vec::new();
+                for i in inner {
+                    if let Kind::Assign { key, value, .. } = &i.kind
+                        && let Some(p) = province_key(key)
+                        && leaves(p)
+                    {
+                        let item = Carried::Points {
+                            key: key.clone(),
+                            value: value_text(text, value).to_owned(),
+                        };
+                        g.items.push((p, (path.to_vec(), item)));
+                        gone.push(i);
+                    }
+                }
+                if !gone.is_empty() && gone.len() == inner.len() {
+                    g.edits
+                        .push((delete_range(text, m, &e.span), String::new()));
+                    removed += 1;
+                } else {
+                    for i in gone {
+                        g.edits
+                            .push((delete_range(text, m, &i.span), String::new()));
+                    }
+                }
+            }
+            Kind::Other => {
+                let Some((header, body)) = other_parts(text, m, e) else {
+                    continue;
+                };
+                if let Some(p) = buildings_province(&header) {
+                    if leaves(p) {
+                        let indent = indent_at(text, e.span.start);
+                        let own = text[e.span.clone()]
+                            .lines()
+                            .enumerate()
+                            .map(|(n, l)| {
+                                if n == 0 {
+                                    l
+                                } else {
+                                    l.strip_prefix(indent).unwrap_or(l)
+                                }
+                            })
+                            .collect::<Vec<_>>()
+                            .join("\n");
+                        g.items.push((p, (path.to_vec(), Carried::Buildings(own))));
+                        g.edits
+                            .push((delete_range(text, m, &e.span), String::new()));
+                        removed += 1;
+                    }
+                } else if is_section(&header) {
+                    let inner = entries_of(m, text, body);
+                    let mut sub = Gathered::default();
+                    let mut deeper = path.to_vec();
+                    deeper.push(header);
+                    let gone = gather(text, m, &inner, &deeper, leaves, &mut sub);
+                    g.items.extend(sub.items);
+                    if gone > 0 && gone == inner.len() {
+                        g.edits
+                            .push((delete_range(text, m, &e.span), String::new()));
+                        removed += 1;
+                    } else {
+                        g.edits.extend(sub.edits);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    removed
+}
+
+/// The lines of `items` (relative indentation): province buildings, victory
+/// points, then sections in the order first met.
+fn carried_lines(items: &[CarriedAt]) -> Vec<String> {
+    let mut out = Vec::new();
+    for (path, it) in items {
+        if let (true, Carried::Buildings(t)) = (path.is_empty(), it) {
+            out.extend(t.lines().map(str::to_owned));
+        }
+    }
+    let points: Vec<String> = items
+        .iter()
+        .filter(|(path, _)| path.is_empty())
+        .filter_map(|(_, it)| match it {
+            Carried::Points { key, value } => Some(format!("    {key} = {value}")),
+            Carried::Buildings(_) => None,
+        })
+        .collect();
+    if !points.is_empty() {
+        out.push(format!("{} {{", field::VICTORY_POINTS));
+        out.extend(points);
+        out.push("}".into());
+    }
+    let mut heads: Vec<&String> = Vec::new();
+    for (path, _) in items {
+        if let Some(h) = path.first()
+            && !heads.iter().any(|x| same_header(x, h))
+        {
+            heads.push(h);
+        }
+    }
+    for h in heads {
+        let sub: Vec<CarriedAt> = items
+            .iter()
+            .filter(|(path, _)| path.first().is_some_and(|x| same_header(x, h)))
+            .map(|(path, it)| (path[1..].to_vec(), it.clone()))
+            .collect();
+        out.push(format!("{h} {{"));
+        out.extend(carried_lines(&sub).into_iter().map(|l| format!("    {l}")));
+        out.push("}".into());
+    }
+    out
+}
+
+/// Lines written on one line: `a { b = 1; c = 2 }`.
+fn compact(lines: &[String]) -> String {
+    let mut out = String::new();
+    let mut prev = "";
+    for l in lines.iter().map(|l| l.trim()) {
+        if !out.is_empty() {
+            out.push_str(if prev.ends_with('{') || l.starts_with('}') {
+                " "
+            } else {
+                "; "
+            });
+        }
+        out.push_str(l);
+        prev = l;
+    }
+    out
+}
+
+/// Edits adding `lines` (relative indentation) at the end of `body`,
+/// whose entries are at `indent`.
+fn append_lines(
+    text: &str,
+    m: &[u8],
+    body: &Range<usize>,
+    entries: &[Entry],
+    lines: &[String],
+    indent: &str,
+    edits: &mut Vec<(Range<usize>, String)>,
+) {
+    if lines.is_empty() {
+        return;
+    }
+    if one_line(text, body) {
+        let c = compact(lines);
+        match entries.last() {
+            Some(e) => edits.push((e.span.end..e.span.end, format!("; {c}"))),
+            None => edits.push((body.clone(), format!(" {c} "))),
+        }
+        return;
+    }
+    let close_line = text[..body.end].rfind('\n').map_or(0, |i| i + 1);
+    let at = if m[close_line..body.end]
+        .iter()
+        .all(|c| c.is_ascii_whitespace())
+    {
+        close_line
+    } else {
+        body.end
+    };
+    let mut s = String::new();
+    if !text[..at].ends_with('\n') {
+        s.push('\n');
+    }
+    for l in lines {
+        s.push_str(indent);
+        s.push_str(l);
+        s.push('\n');
+    }
+    if at == body.end {
+        s.push_str(&indent[..indent.len().saturating_sub(4)]);
+    }
+    edits.push((at..at, s));
+}
+
+/// The indentation of the entries of `body` (inside a line at `outer`).
+fn inner_indent(text: &str, body: &Range<usize>, entries: &[Entry], outer: &str) -> String {
+    entries
+        .first()
+        .filter(|_| !one_line(text, body))
+        .map(|e| indent_at(text, e.span.start).to_owned())
+        .unwrap_or_else(|| format!("{outer}    "))
+}
+
+/// Edits putting `items` into `body`: into its sections and `victoryPoints`
+/// block when it has them, else appended.
+fn insert_carried(
+    text: &str,
+    m: &[u8],
+    body: &Range<usize>,
+    entries: &[Entry],
+    indent: &str,
+    items: &[CarriedAt],
+    edits: &mut Vec<(Range<usize>, String)>,
+) {
+    let mut rest: Vec<CarriedAt> = Vec::new();
+    let mut done: Vec<String> = Vec::new();
+    for (path, it) in items {
+        let Some(h) = path.first() else {
+            match it {
+                Carried::Points { .. } => {}
+                Carried::Buildings(_) => rest.push((path.clone(), it.clone())),
+            }
+            continue;
+        };
+        if done.iter().any(|d| same_header(d, h)) {
+            continue;
+        }
+        done.push(h.clone());
+        let sub: Vec<CarriedAt> = items
+            .iter()
+            .filter(|(p, _)| p.first().is_some_and(|x| same_header(x, h)))
+            .map(|(p, it)| (p[1..].to_vec(), it.clone()))
+            .collect();
+        let section = entries.iter().find_map(|e| {
+            let (header, b) = other_parts(text, m, e).filter(|_| e.kind == Kind::Other)?;
+            same_header(&header, h).then_some((e, b))
+        });
+        match section {
+            Some((e, b)) => {
+                let inner = entries_of(m, text, b.clone());
+                let ind = inner_indent(text, &b, &inner, indent_at(text, e.span.start));
+                insert_carried(text, m, &b, &inner, &ind, &sub, edits);
+            }
+            None => rest.extend(sub.into_iter().map(|(mut p, it)| {
+                p.insert(0, h.clone());
+                (p, it)
+            })),
+        }
+    }
+    // Victory points at this level: into the block when there is one.
+    let points: Vec<String> = items
+        .iter()
+        .filter(|(p, _)| p.is_empty())
+        .filter_map(|(_, it)| match it {
+            Carried::Points { key, value } => Some(format!("{key} = {value}")),
+            Carried::Buildings(_) => None,
+        })
+        .collect();
+    if !points.is_empty() {
+        let block = entries.iter().find_map(|e| match &e.kind {
+            Kind::Block {
+                key,
+                body: b,
+                entries: inner,
+            } if key == field::VICTORY_POINTS => Some((e, b, inner)),
+            _ => None,
+        });
+        match block {
+            Some((e, b, inner)) => {
+                let ind = inner_indent(text, b, inner, indent_at(text, e.span.start));
+                append_lines(text, m, b, inner, &points, &ind, edits);
+            }
+            None => rest.extend(
+                items
+                    .iter()
+                    .filter(|(p, it)| p.is_empty() && matches!(it, Carried::Points { .. }))
+                    .cloned(),
+            ),
+        }
+    }
+    append_lines(text, m, body, entries, &carried_lines(&rest), indent, edits);
+}
+
+/// `decl` (a new declaration's text) with `items` before its `}`.
+fn with_carried(decl: String, items: Option<&Vec<CarriedAt>>) -> String {
+    let Some(items) = items.filter(|i| !i.is_empty()) else {
+        return decl;
+    };
+    let mut s = decl.strip_suffix('}').unwrap_or(&decl).to_owned();
+    for l in carried_lines(items) {
+        s.push_str("    ");
+        s.push_str(&l);
+        s.push('\n');
+    }
+    s.push('}');
+    s
+}
+
 /// The text of a file after `w`, for the declarations it already holds
 /// (`None`: remove the declaration). Of several declarations of one state
 /// or province, only the one `setups` reads (the first) is written.
-fn rewrite_file(text: &str, path: &Path, w: &Write, setups: &Setups) -> String {
+fn rewrite_file(
+    text: &str,
+    path: &Path,
+    w: &Write,
+    setups: &Setups,
+    carried: &BTreeMap<DeclRef, Vec<CarriedAt>>,
+) -> String {
     let m = code_mask(text);
     let mut edits = Vec::new();
     let found = scan(path, text);
@@ -1853,21 +2243,38 @@ fn rewrite_file(text: &str, path: &Path, w: &Write, setups: &Setups) -> String {
         if !seen_states.insert(s.state) || !live {
             continue;
         }
-        let Some(want) = w.states.get(&s.state) else {
+        let me = DeclRef::Setup(s.state);
+        let mut out = Gathered::default();
+        out.removed_top = gather(text, &m, &s.entries, &[], &w.leaves(&me), &mut out);
+        let incoming = carried.get(&me).filter(|i| !i.is_empty());
+        let want = w.states.get(&s.state);
+        if want.is_none() && out.items.is_empty() && incoming.is_none() {
             continue;
+        }
+        let ch = match want {
+            Some(None) => None,
+            Some(Some(ch)) => Some(ch),
+            None => Some(&s.changes),
         };
-        match want {
-            Some(ch) if !ch.is_empty() || s.kept > 0 => {
+        let kept = s.kept - out.removed_top + usize::from(incoming.is_some());
+        match ch {
+            Some(ch) if !ch.is_empty() || kept > 0 => {
                 let indent = body_indent(text, &s.span, &s.body, &s.entries);
-                reconcile(
-                    text,
-                    &m,
-                    &s.body,
-                    &s.entries,
-                    &wanted(ch),
-                    &indent,
-                    &mut edits,
-                );
+                if let Some(items) = incoming {
+                    insert_carried(text, &m, &s.body, &s.entries, &indent, items, &mut edits);
+                }
+                edits.extend(out.edits);
+                if want.is_some() {
+                    reconcile(
+                        text,
+                        &m,
+                        &s.body,
+                        &s.entries,
+                        &wanted(ch),
+                        &indent,
+                        &mut edits,
+                    );
+                }
             }
             _ => edits.push((decl_delete_range(text, &s.span), String::new())),
         }
@@ -1877,23 +2284,34 @@ fn rewrite_file(text: &str, path: &Path, w: &Write, setups: &Setups) -> String {
         if !seen_new.insert(s.ident.clone()) || !live {
             continue;
         }
-        let Some(want) = w.new_states.get(&s.ident) else {
+        let me = DeclRef::New(s.ident.clone());
+        let mut out = Gathered::default();
+        gather(text, &m, &s.entries, &[], &w.leaves(&me), &mut out);
+        let incoming = carried.get(&me).filter(|i| !i.is_empty());
+        let want = w.new_states.get(&s.ident);
+        if want.is_none() && out.items.is_empty() && incoming.is_none() {
             continue;
-        };
+        }
         match want {
-            Some(d) => {
+            Some(None) => edits.push((decl_delete_range(text, &s.span), String::new())),
+            _ => {
                 let indent = body_indent(text, &s.span, &s.body, &s.entries);
-                reconcile(
-                    text,
-                    &m,
-                    &s.body,
-                    &s.entries,
-                    &wanted_new(d),
-                    &indent,
-                    &mut edits,
-                );
+                if let Some(items) = incoming {
+                    insert_carried(text, &m, &s.body, &s.entries, &indent, items, &mut edits);
+                }
+                edits.extend(out.edits);
+                if let Some(Some(d)) = want {
+                    reconcile(
+                        text,
+                        &m,
+                        &s.body,
+                        &s.entries,
+                        &wanted_new(d),
+                        &indent,
+                        &mut edits,
+                    );
+                }
             }
-            None => edits.push((decl_delete_range(text, &s.span), String::new())),
         }
     }
     for s in &found.provinces {
@@ -1988,12 +2406,79 @@ pub struct Write {
     pub states: BTreeMap<u32, Option<Changes>>,
     pub new_states: BTreeMap<String, Option<NewStateDecl>>,
     pub terrain: BTreeMap<u32, Option<String>>,
+    /// Provinces that changed state, and the declaration of the state they
+    /// are in now: the entries other declarations give them (province
+    /// buildings; victory points and province buildings in `at` / `withDlc`
+    /// sections) move there, as the build wants (E1324).
+    pub carry: BTreeMap<u32, DeclRef>,
 }
 
 impl Write {
     /// Nothing to write.
     pub fn is_empty(&self) -> bool {
-        self.states.is_empty() && self.new_states.is_empty() && self.terrain.is_empty()
+        self.states.is_empty()
+            && self.new_states.is_empty()
+            && self.terrain.is_empty()
+            && self.carry.is_empty()
+    }
+
+    /// The provinces whose entries leave declaration `me`.
+    fn leaves<'a>(&'a self, me: &'a DeclRef) -> impl Fn(u32) -> bool + 'a {
+        move |p| self.carry.get(&p).is_some_and(|t| t != me)
+    }
+
+    /// The entries that move, by the declaration they go to, and the files
+    /// they leave.
+    fn gather_carried(
+        &self,
+        setups: &Setups,
+        text: &dyn Fn(&Path) -> Option<String>,
+    ) -> (BTreeMap<DeclRef, Vec<CarriedAt>>, Vec<PathBuf>) {
+        let mut into: BTreeMap<DeclRef, Vec<CarriedAt>> = BTreeMap::new();
+        let mut files = Vec::new();
+        if self.carry.is_empty() {
+            return (into, files);
+        }
+        let mut all: Vec<&Path> = setups.states.values().map(|s| s.file.as_path()).collect();
+        all.extend(setups.new_states.iter().map(|s| s.file.as_path()));
+        all.sort();
+        all.dedup();
+        for file in all {
+            let Some(t) = text(file) else { continue };
+            let m = code_mask(&t);
+            let found = scan(file, &t);
+            let mut decls: Vec<(DeclRef, &Vec<Entry>)> = Vec::new();
+            let mut seen = std::collections::BTreeSet::new();
+            for s in &found.setups {
+                if setups.get(s.state).is_some_and(|l| l.file == file)
+                    && seen.insert(DeclRef::Setup(s.state))
+                {
+                    decls.push((DeclRef::Setup(s.state), &s.entries));
+                }
+            }
+            for s in &found.new_states {
+                let me = DeclRef::New(s.ident.clone());
+                if setups.new_state(&s.ident).is_some_and(|l| l.file == file)
+                    && seen.insert(me.clone())
+                {
+                    decls.push((me, &s.entries));
+                }
+            }
+            for (me, entries) in decls {
+                let mut g = Gathered::default();
+                gather(&t, &m, entries, &[], &self.leaves(&me), &mut g);
+                if g.items.is_empty() {
+                    continue;
+                }
+                files.push(file.to_owned());
+                for (p, item) in g.items {
+                    if let Some(to) = self.carry.get(&p) {
+                        into.entry(to.clone()).or_default().push(item);
+                    }
+                }
+            }
+        }
+        (into, files)
     }
 
     pub fn set(&mut self, state: u32, ch: Changes) {
@@ -2015,14 +2500,18 @@ impl Write {
     ) -> Vec<EditOp> {
         let mut files: std::collections::BTreeSet<PathBuf> = Default::default();
         let mut new: Vec<String> = Vec::new();
+        let (carried, leaving) = self.gather_carried(setups, text);
+        files.extend(leaving);
         for (state, ch) in &self.states {
             match setups.get(*state) {
                 Some(s) => {
                     files.insert(s.file.clone());
                 }
                 None => {
-                    if let Some(ch) = ch.as_ref().filter(|c| !c.is_empty()) {
-                        new.push(new_decl(*state, name(*state).as_deref(), ch));
+                    let incoming = carried.get(&DeclRef::Setup(*state));
+                    if let Some(ch) = ch.as_ref().filter(|c| !c.is_empty() || incoming.is_some()) {
+                        let d = new_decl(*state, name(*state).as_deref(), ch);
+                        new.push(with_carried(d, incoming));
                     }
                 }
             }
@@ -2034,7 +2523,29 @@ impl Write {
                 }
                 None => {
                     if let Some(d) = d {
-                        new.push(new_state_decl(ident, d));
+                        let incoming = carried.get(&DeclRef::New(ident.clone()));
+                        new.push(with_carried(new_state_decl(ident, d), incoming));
+                    }
+                }
+            }
+        }
+        // Entries going to a state whose declaration this write does not
+        // otherwise touch.
+        for (to, items) in &carried {
+            match to {
+                DeclRef::Setup(n) => match setups.get(*n) {
+                    Some(s) => {
+                        files.insert(s.file.clone());
+                    }
+                    None if !self.states.contains_key(n) => {
+                        let d = new_decl(*n, name(*n).as_deref(), &Changes::default());
+                        new.push(with_carried(d, Some(items)));
+                    }
+                    None => {}
+                },
+                DeclRef::New(ident) => {
+                    if let Some(s) = setups.new_state(ident) {
+                        files.insert(s.file.clone());
                     }
                 }
             }
@@ -2056,7 +2567,7 @@ impl Write {
         let mut target_done = false;
         for file in &files {
             let Some(old) = text(file) else { continue };
-            let mut out = rewrite_file(&old, file, self, setups);
+            let mut out = rewrite_file(&old, file, self, setups, &carried);
             if *file == target {
                 out = append_decls(&out, &new);
                 target_done = true;

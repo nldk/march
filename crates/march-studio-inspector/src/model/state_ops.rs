@@ -10,7 +10,7 @@
 //!
 //! Spec: docs/superpowers/specs/2026-12-03-march-studio-part5-states-design.md.
 
-use super::state_setup::{Changes, NewStateDecl, SetupWorld, Write};
+use super::state_setup::{Changes, DeclRef, NewStateDecl, SetupWorld, Write};
 use march_map::{Layered, Map, ProvinceId, ProvinceKind, StateId};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -24,8 +24,8 @@ pub enum Target {
 }
 
 /// A move's edits, and the provinces it left where they were: sea
-/// provinces, and the last province of a game state (the game needs every
-/// state number).
+/// provinces, the last land province of a game state (the game needs every
+/// state number), and the lakes of a new state that would have no land.
 #[derive(Debug, Clone, Default)]
 pub struct Moved {
     pub write: Write,
@@ -40,8 +40,10 @@ struct Work<'a> {
     new: BTreeMap<String, NewStateDecl>,
     touched_game: BTreeSet<StateId>,
     touched_new: BTreeSet<String>,
-    /// Provinces each current state has left during this gesture.
+    /// Land provinces each current state has left during this gesture.
     left: BTreeMap<StateId, usize>,
+    /// Provinces moved, and the declaration they belong to now.
+    carry: BTreeMap<ProvinceId, DeclRef>,
 }
 
 impl<'a> Work<'a> {
@@ -64,6 +66,7 @@ impl<'a> Work<'a> {
             touched_game: BTreeSet::new(),
             touched_new: BTreeSet::new(),
             left: BTreeMap::new(),
+            carry: BTreeMap::new(),
         }
     }
 
@@ -107,14 +110,24 @@ impl<'a> Work<'a> {
             if current.is_some() && current == target {
                 continue;
             }
-            // A game state keeps at least one province.
+            // A game state keeps at least one land province (only lakes
+            // left is as bad as none: E1392).
             if let Some(c) = current
                 && self.map.state(c).is_some()
+                && prov.kind() == ProvinceKind::Land
             {
-                let left = self
-                    .left
-                    .entry(c)
-                    .or_insert_with(|| layered.state(c).map_or(0, |s| s.provinces.len()));
+                let map = self.map;
+                let left = self.left.entry(c).or_insert_with(|| {
+                    layered.state(c).map_or(0, |s| {
+                        s.provinces
+                            .iter()
+                            .filter(|q| {
+                                map.province(**q)
+                                    .is_some_and(|q| q.kind() == ProvinceKind::Land)
+                            })
+                            .count()
+                    })
+                });
                 if *left <= 1 {
                     refused.push(p);
                     continue;
@@ -125,6 +138,13 @@ impl<'a> Work<'a> {
             // the game's: then nothing needs writing).
             let vp = self.forget(p).filter(|v| *v != self.game_vp(p));
             let home = self.map.state_of(p);
+            self.carry.insert(
+                p,
+                match to {
+                    Target::Game(s) => DeclRef::Setup(*s),
+                    Target::New(i) => DeclRef::New(i.clone()),
+                },
+            );
             match to {
                 Target::Game(s) => {
                     let ch = self.game.entry(*s).or_default();
@@ -188,7 +208,10 @@ impl<'a> Work<'a> {
     }
 
     fn write(self) -> Write {
-        let mut w = Write::default();
+        let mut w = Write {
+            carry: self.carry.clone(),
+            ..Write::default()
+        };
         for id in &self.touched_game {
             if let Some(ch) = self.game.get(id) {
                 w.set(*id, ch.clone());
@@ -297,10 +320,21 @@ pub fn new_state(
     work.touched_new.insert(ident.clone());
     let mut refused = Vec::new();
     work.move_into(provinces, &Target::New(ident.clone()), &mut refused);
-    let moved = provinces.iter().any(|p| !refused.contains(p));
-    let write = if moved || provinces.is_empty() {
+    // A new state needs a land province (E1393): lakes alone stay.
+    let land = provinces.iter().any(|p| {
+        !refused.contains(p)
+            && map
+                .province(*p)
+                .is_some_and(|q| q.kind() == ProvinceKind::Land)
+    });
+    let write = if land || provinces.is_empty() {
         work.write()
     } else {
+        for p in provinces {
+            if !refused.contains(p) {
+                refused.push(*p);
+            }
+        }
         Write::default()
     };
     (ident, Moved { write, refused })

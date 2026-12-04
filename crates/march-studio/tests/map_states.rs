@@ -44,16 +44,18 @@ fn map_project_with(text: &str, more: &[(&str, &str)]) -> tempfile::TempDir {
 
 /// Opens the map in States mode.
 fn open_states(dir: &Path) -> Harness<'static, Studio> {
+    open_states_on(dir, loaded_map())
+}
+
+/// Opens `map` in States mode.
+fn open_states_on(dir: &Path, map: march_studio_map::Loaded) -> Harness<'static, Studio> {
     let mut s = Studio::new(
         Settings::default(),
         RecentProjects::default(),
         toolchain().0,
     );
     s.open_project(dir).unwrap();
-    s.project_mut()
-        .unwrap()
-        .map_panel_mut()
-        .set_loaded(loaded_map());
+    s.project_mut().unwrap().map_panel_mut().set_loaded(map);
     let mut h = Harness::builder()
         .with_size([1600.0, 1200.0])
         .with_accessibility_check(false)
@@ -531,4 +533,37 @@ fn new_state_says_which_provinces_were_left_out() {
     h.get_by_label_contains("2 of the 3 provinces were left out");
     h.get_by_label_contains("1 is sea");
     h.get_by_label_contains("1 would leave a state of the game empty");
+}
+
+/// A new state of only lakes is an error (E1393): it is not written, and
+/// the message says why.
+#[test]
+fn new_state_of_only_lakes_is_refused_with_a_message() {
+    let p = map_project(START);
+    // Holland's province 4 is a lake here.
+    let mut input = march_studio::testing::map_input();
+    for d in &mut input.provinces {
+        if d.id == 4 {
+            d.kind = march_map::ProvinceKind::Lake;
+        }
+    }
+    let mut loaded = loaded_map();
+    loaded.map = std::sync::Arc::new(march_map::Map::build(input));
+    let mut h = open_states_on(p.path(), loaded);
+    h.state_mut()
+        .project_mut()
+        .unwrap()
+        .map_panel_mut()
+        .states_mut()
+        .selected = vec![4];
+    h.run_steps(2);
+    h.get_by_label_contains("New state from 1 province").click();
+    h.run_steps(3);
+    h.event(Event::Text("Meer".into()));
+    h.run_steps(2);
+    h.get_by_label("Create").click();
+    h.run_steps(4);
+    assert_eq!(text(&h), START, "nothing written");
+    h.get_by_label_contains("No new state");
+    h.get_by_label_contains("1 is a lake (a new state needs a land province)");
 }
