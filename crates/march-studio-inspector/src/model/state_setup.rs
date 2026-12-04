@@ -1320,7 +1320,8 @@ fn reconcile(
             }
             (Want::List(l), Some(e)) => {
                 if let Kind::Assign { value, .. } = &e.kind
-                    && list_items(value_text(text, value)) != *l
+                    && !same_items(&list_items(value_text(text, value)), l)
+                    && !list_edits(text, m, value.start, l, indent, edits)
                 {
                     let vt = value_text(text, value);
                     edits.push((value.start..value.start + vt.len(), list_text(l)));
@@ -1409,6 +1410,253 @@ fn reconcile(
         s.push_str(&indent[..indent.len().saturating_sub(4)]);
     }
     edits.push((at..at, s));
+}
+
+/// The same items, in any order.
+fn same_items(a: &[String], b: &[String]) -> bool {
+    let mut a = a.to_vec();
+    let mut b = b.to_vec();
+    a.sort();
+    b.sort();
+    a == b
+}
+
+/// An item of a written list.
+struct ListItem {
+    /// The item and block comments right after it (`Province(2) /* x */`).
+    chunk: Range<usize>,
+    /// Its key, as [`list_items`] gives it.
+    key: String,
+    /// The `,` after it, if any.
+    comma: Option<usize>,
+}
+
+/// The items of the list whose `[` is at `open`, and its `]`; `None` when
+/// it is not a list that can be edited item by item.
+fn list_parts(text: &str, m: &[u8], open: usize) -> Option<(Vec<ListItem>, usize)> {
+    if m.get(open) != Some(&b'[') {
+        return None;
+    }
+    let mut depth = 0i32;
+    let mut close = None;
+    for (i, &c) in m.iter().enumerate().skip(open) {
+        match c {
+            b'[' | b'(' | b'{' => depth += 1,
+            b']' | b')' | b'}' => {
+                depth -= 1;
+                if depth == 0 {
+                    close = Some(i);
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    let close = close.filter(|c| m[*c] == b']')?;
+    // Pieces between top-level commas.
+    let mut pieces: Vec<(usize, usize, Option<usize>)> = Vec::new();
+    let (mut depth, mut start) = (0i32, open + 1);
+    for (i, &c) in m.iter().enumerate().take(close).skip(open + 1) {
+        match c {
+            b'[' | b'(' | b'{' => depth += 1,
+            b']' | b')' | b'}' => depth -= 1,
+            b',' if depth == 0 => {
+                pieces.push((start, i, Some(i)));
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    pieces.push((start, close, None));
+    let bytes = text.as_bytes();
+    let mut items = Vec::new();
+    for (a, b, comma) in pieces {
+        let mut s = a;
+        let mut e = b;
+        while s < e && m[s].is_ascii_whitespace() {
+            s += 1;
+        }
+        while e > s && m[e - 1].is_ascii_whitespace() {
+            e -= 1;
+        }
+        if s == e {
+            // The empty piece after a trailing comma; elsewhere: not a list
+            // this can edit.
+            if comma.is_some() {
+                return None;
+            }
+            continue;
+        }
+        let keys = list_items(&text[s..e]);
+        let [key] = keys.as_slice() else {
+            return None;
+        };
+        // Block comments right after it belong to it.
+        let mut end = e;
+        loop {
+            let mut k = end;
+            while k < b && (bytes[k] == b' ' || bytes[k] == b'\t') {
+                k += 1;
+            }
+            let rest = &text[k..b];
+            match rest.starts_with("/*").then(|| rest.find("*/")).flatten() {
+                Some(j) => end = k + j + 2,
+                None => break,
+            }
+        }
+        items.push(ListItem {
+            chunk: s..end,
+            key: key.clone(),
+            comma,
+        });
+    }
+    Some((items, close))
+}
+
+/// Edits that make the list at `open` hold `want`, keeping its layout and
+/// comments: an item taken out loses its line (when alone on it) or its
+/// place, new items go after the last item kept (one per line in a list
+/// written one per line), commas follow the list's style (a trailing comma
+/// or not). `false` when the list can't be edited item by item.
+fn list_edits(
+    text: &str,
+    m: &[u8],
+    open: usize,
+    want: &[String],
+    indent: &str,
+    edits: &mut Vec<(Range<usize>, String)>,
+) -> bool {
+    let Some((items, close)) = list_parts(text, m, open) else {
+        return false;
+    };
+    let multi = text[open..close].contains('\n');
+    let trailing = items.last().is_some_and(|i| i.comma.is_some());
+    // Which items stay (each wanted key once), which are new.
+    let mut left: Vec<&String> = want.iter().collect();
+    let kept: Vec<bool> = items
+        .iter()
+        .map(|i| match left.iter().position(|k| **k == i.key) {
+            Some(p) => {
+                left.remove(p);
+                true
+            }
+            None => false,
+        })
+        .collect();
+    let new = left;
+    let total = kept.iter().filter(|k| **k).count() + new.len();
+    // Whether the n-th item of the result has a comma after it.
+    let needs_comma = |n: usize| n + 1 < total || trailing;
+    let line_start = |at: usize| text[..at].rfind('\n').map_or(0, |i| i + 1);
+    let line_end = |at: usize| text[at..].find('\n').map_or(text.len(), |i| at + i);
+    let region_end = |it: &ListItem| it.comma.map_or(it.chunk.end, |c| c + 1);
+    // The items by line.
+    let mut lines: Vec<Vec<usize>> = Vec::new();
+    for (i, it) in items.iter().enumerate() {
+        match lines.last_mut() {
+            Some(l) if line_start(items[l[0]].chunk.start) == line_start(it.chunk.start) => {
+                l.push(i)
+            }
+            _ => lines.push(vec![i]),
+        }
+    }
+    let ends = |l: &[usize]| (&items[l[0]], &items[l[l.len() - 1]]);
+    // A line holding only items (and a comment), not the `[` or `]` line.
+    let only_items = |l: &[usize]| {
+        let (first, last) = ends(l);
+        let ls = line_start(first.chunk.start);
+        let le = line_end(region_end(last));
+        multi
+            && ls > open
+            && le < close
+            && m[ls..first.chunk.start]
+                .iter()
+                .all(|c| c.is_ascii_whitespace())
+            && m[region_end(last)..le]
+                .iter()
+                .all(|c| c.is_ascii_whitespace())
+    };
+    let item_indent = lines
+        .iter()
+        .find(|l| only_items(l))
+        .map(|l| indent_at(text, items[l[0]].chunk.start).to_owned())
+        .unwrap_or_else(|| format!("{indent}    "));
+    let mut n = 0usize;
+    let mut anchor: Option<&Vec<usize>> = None;
+    for l in &lines {
+        let keep: Vec<usize> = l.iter().copied().filter(|i| kept[*i]).collect();
+        let (first, last) = ends(l);
+        if keep.is_empty() && only_items(l) {
+            let ls = line_start(first.chunk.start);
+            edits.push((ls..line_end(region_end(last)) + 1, String::new()));
+            continue;
+        }
+        let mut parts = Vec::new();
+        let mut changed = keep.len() != l.len();
+        for &i in &keep {
+            let comma = needs_comma(n);
+            changed |= comma != items[i].comma.is_some();
+            let c = if comma { "," } else { "" };
+            parts.push(format!("{}{c}", &text[items[i].chunk.clone()]));
+            n += 1;
+        }
+        if !keep.is_empty() {
+            anchor = Some(l);
+        }
+        // A one-line list: new items join its line.
+        if !multi {
+            for k in &new {
+                let c = if needs_comma(n) { "," } else { "" };
+                parts.push(format!("{k}{c}"));
+                n += 1;
+                changed = true;
+            }
+        }
+        if changed {
+            edits.push((first.chunk.start..region_end(last), parts.join(" ")));
+        }
+    }
+    if new.is_empty() || (!multi && !items.is_empty()) {
+        return true;
+    }
+    let mut add = |at: usize, own_lines: bool| {
+        let mut s = String::new();
+        for k in &new {
+            let c = if needs_comma(n) { "," } else { "" };
+            if own_lines {
+                s.push_str(&format!("{item_indent}{k}{c}\n"));
+            } else if multi {
+                s.push_str(&format!("\n{item_indent}{k}{c}"));
+            } else {
+                if !s.is_empty() {
+                    s.push(' ');
+                }
+                s.push_str(&format!("{k}{c}"));
+            }
+            n += 1;
+        }
+        edits.push((at..at, s));
+    };
+    match anchor {
+        Some(l) => {
+            let last = ends(l).1;
+            if only_items(l) {
+                add(line_end(region_end(last)) + 1, true);
+            } else {
+                add(region_end(last), false);
+            }
+        }
+        None => {
+            // After the `[` (on lines of their own when it ends its line).
+            let le = line_end(open);
+            if multi && m[open + 1..le].iter().all(|c| c.is_ascii_whitespace()) {
+                add(le + 1, true);
+            } else {
+                add(open + 1, false);
+            }
+        }
+    }
+    true
 }
 
 /// The wanted inner entries of a block (`k = v` each), matched against the
@@ -1649,7 +1897,10 @@ fn rewrite_file(text: &str, path: &Path, w: &Write, setups: &Setups) -> String {
         }
     }
     for s in &found.provinces {
-        let live = setups.provinces.get(&s.province).is_some_and(|l| l.file == path);
+        let live = setups
+            .provinces
+            .get(&s.province)
+            .is_some_and(|l| l.file == path);
         if !seen_provinces.insert(s.province) || !live {
             continue;
         }

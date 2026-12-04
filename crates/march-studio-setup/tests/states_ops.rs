@@ -304,7 +304,10 @@ fn names_with_quotes_and_backslashes_round_trip() {
     // A later write of the declaration (a move) leaves the name alone.
     let moved = states::move_provinces(&w, &map, &[1], &Target::New(ident.clone()));
     let out2 = written(&out, &moved.write, &w, &map);
-    assert!(out2.contains(r#"    name = "Gent \"Oost\" \\ Zuid""#), "{out2}");
+    assert!(
+        out2.contains(r#"    name = "Gent \"Oost\" \\ Zuid""#),
+        "{out2}"
+    );
     // The card writing the same name again: nothing changes.
     let w2 = world(&out2, &map);
     let mut d = w2.setups.new_state(&ident).unwrap().decl();
@@ -314,15 +317,65 @@ fn names_with_quotes_and_backslashes_round_trip() {
     assert_eq!(written(&out2, &write, &w2, &map), out2);
 }
 
-/// Merging a new state away takes its attributes with it.
+/// A list written one item per line keeps that layout and its comments:
+/// only the items moved are added or taken out.
 #[test]
-fn merge_removes_the_declarations_attributes() {
+fn multi_line_lists_keep_their_layout_and_comments() {
     let map = map();
-    let text = "// head\n\n@deprecated(\"old\")\n@debugOnly\nstate Kempen {\n    provinces = [Province(3)]\n}\n\n// tail\n";
+    let text = "state Kempen {\n    name = \"Kempen\"\n    provinces = [\n        Province(2), // Turnhout\n        // the east\n        Province(3),\n    ]\n}\n\n\
+        setup State(11) {\n    provinces += [\n        Province(1) // Mol\n    ]\n}\n";
     let w = world(text, &map);
-    let write = states::merge_into(&w, &map, "Kempen", &Target::Game(10));
-    let out = written(text, &write, &w, &map);
-    assert_eq!(out, "// head\n\n// tail\n");
+    // 3 leaves Kempen (its line goes, the comment above stays); 6 can't
+    // move (Holland's last); 4 into Kempen gets a line of its own.
+    let moved = states::move_provinces(&w, &map, &[4], &Target::New("Kempen".into()));
+    let out = written(text, &moved.write, &w, &map);
+    assert_eq!(
+        out,
+        "state Kempen {\n    name = \"Kempen\"\n    provinces = [\n        Province(2), // Turnhout\n        // the east\n        Province(3),\n        Province(4),\n    ]\n}\n\n\
+         setup State(11) {\n    provinces += [\n        Province(1) // Mol\n    ]\n}\n"
+    );
+    let w = world(&out, &map);
+    let moved = states::move_provinces(&w, &map, &[3], &Target::Game(11));
+    let out = written(&out, &moved.write, &w, &map);
+    assert_eq!(
+        out,
+        "state Kempen {\n    name = \"Kempen\"\n    provinces = [\n        Province(2), // Turnhout\n        // the east\n        Province(4),\n    ]\n}\n\n\
+         setup State(11) {\n    provinces += [\n        Province(1), // Mol\n        Province(3)\n    ]\n}\n"
+    );
+    // The last item of a list without a trailing comma goes: the one
+    // before loses its comma.
+    let w = world(&out, &map);
+    let moved = states::move_provinces(&w, &map, &[3], &Target::New("Kempen".into()));
+    let out = written(&out, &moved.write, &w, &map);
+    assert!(
+        out.contains("    provinces += [\n        Province(1) // Mol\n    ]\n"),
+        "{out}"
+    );
+    assert!(
+        out.contains("        Province(4),\n        Province(3),\n    ]"),
+        "{out}"
+    );
+}
+
+/// One-line lists stay on one line, comments inside them kept.
+#[test]
+fn one_line_lists_keep_their_comments() {
+    let map = map();
+    let text = "state Kempen {\n    provinces = [Province(2) /* Turnhout */, Province(3)]\n}\n";
+    let w = world(text, &map);
+    let moved = states::move_provinces(&w, &map, &[3], &Target::Game(10));
+    let out = written(text, &moved.write, &w, &map);
+    assert_eq!(
+        out,
+        "state Kempen {\n    provinces = [Province(2) /* Turnhout */]\n}\n"
+    );
+    let w = world(&out, &map);
+    let moved = states::move_provinces(&w, &map, &[4], &Target::New("Kempen".into()));
+    let out = written(&out, &moved.write, &w, &map);
+    assert_eq!(
+        out,
+        "state Kempen {\n    provinces = [Province(2) /* Turnhout */, Province(4)]\n}\n"
+    );
 }
 
 /// Two declarations of one state in a file: only the first (the one read
@@ -353,4 +406,15 @@ fn duplicate_declarations_only_the_first_is_written() {
         out.contains("terrain = jungle\n}\n\nprovince Province(4) {\n    terrain = hills\n}\n"),
         "{out}"
     );
+}
+
+/// Merging a new state away takes its attributes with it.
+#[test]
+fn merge_removes_the_declarations_attributes() {
+    let map = map();
+    let text = "// head\n\n@deprecated(\"old\")\n@debugOnly\nstate Kempen {\n    provinces = [Province(3)]\n}\n\n// tail\n";
+    let w = world(text, &map);
+    let write = states::merge_into(&w, &map, "Kempen", &Target::Game(10));
+    let out = written(text, &write, &w, &map);
+    assert_eq!(out, "// head\n\n// tail\n");
 }
