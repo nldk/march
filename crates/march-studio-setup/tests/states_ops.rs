@@ -313,3 +313,14 @@ fn names_with_quotes_and_backslashes_round_trip() {
     write.new_states.insert(ident.clone(), Some(d));
     assert_eq!(written(&out2, &write, &w2, &map), out2);
 }
+
+/// Merging a new state away takes its attributes with it.
+#[test]
+fn merge_removes_the_declarations_attributes() {
+    let map = map();
+    let text = "// head\n\n@deprecated(\"old\")\n@debugOnly\nstate Kempen {\n    provinces = [Province(3)]\n}\n\n// tail\n";
+    let w = world(text, &map);
+    let write = states::merge_into(&w, &map, "Kempen", &Target::Game(10));
+    let out = written(text, &write, &w, &map);
+    assert_eq!(out, "// head\n\n// tail\n");
+}

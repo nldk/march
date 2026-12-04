@@ -1509,15 +1509,61 @@ fn apply_edits(text: &str, mut edits: Vec<(Range<usize>, String)>) -> String {
     out
 }
 
-/// The range to delete for a whole declaration: its lines, and one blank
-/// line around it so no double blank line is left.
+/// Where the declaration starting at `start` begins with the attributes
+/// written before it (`@id(3)`, `@debugOnly`).
+fn with_attributes(text: &str, start: usize) -> usize {
+    let m = code_mask(text);
+    let mut s = start;
+    loop {
+        let mut k = s;
+        while k > 0 && m[k - 1].is_ascii_whitespace() {
+            k -= 1;
+        }
+        if k > 0 && m[k - 1] == b')' {
+            // The arguments: back to their `(`.
+            let mut depth = 0usize;
+            let mut open = None;
+            for i in (0..k).rev() {
+                match m[i] {
+                    b')' => depth += 1,
+                    b'(' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            open = Some(i);
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            match open {
+                Some(o) => k = o,
+                None => break,
+            }
+        }
+        let name_end = k;
+        while k > 0 && is_ident(m[k - 1]) {
+            k -= 1;
+        }
+        if k == name_end || k == 0 || m[k - 1] != b'@' {
+            break;
+        }
+        s = k - 1;
+    }
+    s
+}
+
+/// The range to delete for a whole declaration: its lines (with the
+/// attributes before it), and one blank line around it so no double blank
+/// line is left.
 fn decl_delete_range(text: &str, span: &Range<usize>) -> Range<usize> {
-    let ls = text[..span.start].rfind('\n').map_or(0, |i| i + 1);
+    let begin = with_attributes(text, span.start);
+    let ls = text[..begin].rfind('\n').map_or(0, |i| i + 1);
     let mut le = text[span.end..]
         .find('\n')
         .map_or(text.len(), |i| span.end + i + 1);
-    let before_blank = text[ls..span.start].trim().is_empty();
-    let start = if before_blank { ls } else { span.start };
+    let before_blank = text[ls..begin].trim().is_empty();
+    let start = if before_blank { ls } else { begin };
     // A blank line after it goes too (else the one before).
     let rest = &text[le..];
     let blank_after = rest
