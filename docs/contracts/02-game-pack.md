@@ -1700,7 +1700,10 @@ name becomes `STATE_<id>`), terrain of the wrong kind (E1323: water
 categories, `is_water = yes` in `common/terrain` or used by the
 definitions' sea and lake provinces, only on sea and lake provinces),
 victory points or province buildings given in a state for a province that
-ends in another (E1324). W1390 compares groups of touching provinces with
+ends in another (E1324), a state left with or made of only lakes (E1392,
+E1393: the game has none, and nothing could be built or moved there; every
+land province is in a game state, so every state then has a state to copy
+building positions from). W1390 compares groups of touching provinces with
 the game's: a game state the game already splits (islands) warns only when
 the mod splits it further. The map
 (`map/default.map`, the definitions, `provinces.bmp`, adjacencies) is read

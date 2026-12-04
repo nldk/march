@@ -18,9 +18,9 @@ use std::sync::{Arc, Mutex, OnceLock};
 pub const IN_TWO_STATES: &str = "E1390";
 /// A land province left in no state.
 pub const IN_NO_STATE: &str = "E1391";
-/// A game state left with no provinces.
+/// A game state left with no provinces, or only lakes.
 pub const GAME_STATE_EMPTY: &str = "E1392";
-/// A new state with no provinces.
+/// A new state with no provinces, or only lakes.
 pub const NEW_STATE_EMPTY: &str = "E1393";
 /// A sea province in a state.
 pub const SEA_IN_STATE: &str = "E1394";
@@ -627,9 +627,19 @@ pub fn resolve(map: &MapFacts, decls: &[&IrDecl]) -> (StateLayout, Vec<Diagnosti
             layout.changed.insert(*from);
         }
     }
-    // Every game state keeps a province.
+    // Every state has land: one of only lakes is of no use to the game
+    // (nothing to build on or move into; the game has none). Without the
+    // map, any province counts.
+    let land = |ps: &[ProvinceId]| {
+        map.kinds.is_empty()
+            || ps
+                .iter()
+                .any(|p| map.kinds.get(p) == Some(&ProvinceKind::Land))
+    };
+    // Every game state keeps a land province.
     for id in &layout.changed {
-        if layout.provinces_of(map, *id).is_empty() {
+        let ps = layout.provinces_of(map, *id);
+        if ps.is_empty() || !land(&ps) {
             let span = layout
                 .moved
                 .iter()
@@ -644,7 +654,11 @@ pub fn resolve(map: &MapFacts, decls: &[&IrDecl]) -> (StateLayout, Vec<Diagnosti
             diags.push(
                 Diagnostic::error(
                     GAME_STATE_EMPTY,
-                    format!("state {id} of the game is left without provinces"),
+                    if ps.is_empty() {
+                        format!("state {id} of the game is left without provinces")
+                    } else {
+                        format!("state {id} of the game is left with only lakes")
+                    },
                     span,
                 )
                 .with_help("the game needs every state number: move a province back, or merge the other way (move the other state's provinces into this one)"),
@@ -658,6 +672,15 @@ pub fn resolve(map: &MapFacts, decls: &[&IrDecl]) -> (StateLayout, Vec<Diagnosti
                 "a new state needs at least one province: `provinces = [Province(…)]`",
                 n.span,
             ));
+        } else if !land(&n.provinces) {
+            diags.push(
+                Diagnostic::error(
+                    NEW_STATE_EMPTY,
+                    "a new state needs a land province: a state of only lakes has nothing to build on or move into",
+                    n.span,
+                )
+                .with_help("add a land province; lakes can join the state beside it"),
+            );
         }
     }
     for d in decls {

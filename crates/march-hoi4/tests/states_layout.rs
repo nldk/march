@@ -159,6 +159,20 @@ fn game_state_emptied_is_e1392() {
     assert!(codes.contains(&"E1392".to_string()), "{codes:?}");
 }
 
+/// A state of only lakes has nothing the game can use (no land to build
+/// on or to move into); the game has none.
+#[test]
+fn game_state_left_with_only_lakes_is_e1392() {
+    let (_, codes) = layout(&full("Kempen", &[4, 5]));
+    assert_eq!(codes, ["E1392"]);
+}
+
+#[test]
+fn new_state_of_only_lakes_is_e1393() {
+    let (_, codes) = layout(&full("Kempen", &[6, 8]));
+    assert_eq!(codes, ["E1393"]);
+}
+
 #[test]
 fn new_state_without_provinces_is_e1393() {
     let src = "state Kempen {\n    name = \"Kempen\"\n    category = rural\n    owner = BEL\n}\n";

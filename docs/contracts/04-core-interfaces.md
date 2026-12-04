@@ -317,8 +317,8 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E1324 | HOI4 state layout: a state's `victoryPoints` or `provinceBuildings` (also in `at` / `withDlc`) for a province that ends in another state (moved out); the message names the state it is in | 2 §8.3 |
 | E1390 | HOI4 state layout: a province put in two states (two new states, or a new state and a setup's `provinces +=`) | 2 §8.3 |
 | E1391 | HOI4 state layout: a land province taken out of its state (`provinces -=`) and put in no other | 2 §8.3 |
-| E1392 | HOI4 state layout: a game state left without provinces (the game needs every state number) | 2 §8.3 |
-| E1393 | HOI4 `state`: a new state without provinces | 2 §8.3 |
+| E1392 | HOI4 state layout: a game state left without provinces, or with only lakes (the game needs every state number, and a state of lakes has nothing to build on or move into) | 2 §8.3 |
+| E1393 | HOI4 `state`: a new state without provinces, or with only lakes (the game has no lake-only state: nothing to build on or move into) | 2 §8.3 |
 | E1394 | HOI4 state layout: a sea province (or one the map lacks) in a state | 2 §8.3 |
 | E1395 | HOI4 `state`: a new state without `category` | 2 §8.3 |
 | E1396 | HOI4 `province`: a province given its terrain twice | 2 §8.3 |

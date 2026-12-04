@@ -1163,7 +1163,8 @@ Land provinces take land categories and sea and lake provinces water ones
 
 The build checks the whole map at once: a province in two states (E1390),
 a land province in none (E1391), a sea province in a state (E1394), a new
-state without provinces (E1393) or `category` (E1395), and warns when a
+state without provinces (E1393) or `category` (E1395), a state of only
+lakes (E1392, E1393: lakes can join a state, but a state needs land), and warns when a
 new state's provinces do not touch, or a change splits a game state
 (W1390: a state the game itself splits, like one with islands, is only
 warned about when the mod splits it further), or a new state has no owner

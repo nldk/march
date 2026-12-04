@@ -262,7 +262,8 @@ stop with E0906.
   new state without `name` (its MARCH name is written as `STATE_<id>`),
   E1323 water terrain on land or land terrain on sea and lakes, E1324
   victory points or province buildings given in a state the province has
-  left (names where it is now). W1390 no longer warns about states the
+  left (names where it is now), E1392/E1393 a state left with or made of
+  only lakes. W1390 no longer warns about states the
   game itself splits (islands), only when the mod splits one further.
 - Starting armies (Studio part 4): `army { … }` inside `setup BEL { … }`
   with division templates (at most 5×5 regiments and 5 support companies,
