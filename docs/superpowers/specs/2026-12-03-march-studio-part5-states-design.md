@@ -28,7 +28,7 @@ setups, compiled to changes on top of the game's files.
   ```
   state Kempen {
       name = "Kempen"                 // localisation STATE_<id>
-      provinces [Province(6446), Province(11506)]
+      provinces = [Province(6446), Province(11506)]
       category = rural
       manpower = 120000
       owner = BEL                     // and everything a `setup State(n)` takes:
