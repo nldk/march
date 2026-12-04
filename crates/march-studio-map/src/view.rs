@@ -94,6 +94,8 @@ pub struct MapView {
     /// "Setup", "Army"), and the one that is on.
     layers: Vec<MapLayer>,
     layer: Option<usize>,
+    /// Province borders from a lower zoom (an editing mode about provinces).
+    province_borders: bool,
 }
 
 /// A toggle button in the map's toolbar after the modes, for an editing
@@ -180,6 +182,7 @@ impl MapView {
             map_overlay: None,
             layers: Vec::new(),
             layer: None,
+            province_borders: false,
         }
     }
 
@@ -265,6 +268,16 @@ impl MapView {
     /// The layer that is on (index into [`MapView::set_layers`]'s list).
     pub fn layer(&self) -> Option<usize> {
         self.layer
+    }
+
+    /// Shows province borders from a lower zoom than usual (a mode that
+    /// edits provinces).
+    pub fn set_province_borders(&mut self, on: bool) {
+        self.province_borders = on;
+    }
+
+    pub fn province_borders(&self) -> bool {
+        self.province_borders
     }
 
     pub fn set_layer(&mut self, layer: Option<usize>) {
@@ -364,8 +377,9 @@ impl MapView {
     /// Selects a state (by its first province).
     pub fn select_state(&mut self, state: StateId) {
         let first = self
-            .map()
-            .and_then(|m| m.state(state))
+            .scene
+            .as_ref()
+            .and_then(|sc| sc.layered().state(state))
             .and_then(|s| s.provinces.first().copied());
         if let Some(p) = first {
             self.select_province(p);
@@ -400,6 +414,11 @@ impl MapView {
             self.marked = provinces;
             self.marks_version += 1;
         }
+    }
+
+    /// The provinces drawn as selected instead of the selection.
+    pub fn marked(&self) -> Option<&[ProvinceId]> {
+        self.marked.as_deref()
     }
 
     /// Dims the provinces whose id is `true` (`None`: nothing dimmed).
@@ -886,7 +905,7 @@ impl MapView {
         let map = &scene.map;
         let zoom = self.camera.zoom;
         let (hover_state, hover_province) = match self.hovered {
-            Some(p) => match map.state_of(p) {
+            Some(p) => match scene.layered().state_of(p) {
                 Some(s) if map.province(p).is_some_and(|q| !q.kind().is_water()) => (s, 0),
                 _ => (0, p),
             },
@@ -911,7 +930,11 @@ impl MapView {
             t * t * (3.0 - 2.0 * t)
         };
         let state_fade = smooth(0.22, 0.6, zoom);
-        let province_fade = smooth(2.2, 4.5, zoom);
+        let province_fade = if self.province_borders {
+            smooth(0.5, 1.4, zoom).max(0.35)
+        } else {
+            smooth(2.2, 4.5, zoom)
+        };
         let country_w = (1.3 + zoom * 0.35).clamp(1.5, 3.0);
         Uniforms {
             center_zoom: [self.camera.center.x, self.camera.center.y, zoom * ppp, time],
@@ -1501,8 +1524,8 @@ impl MapView {
     ) {
         // The hovered province's owner's flag.
         let owner = self.scene.as_ref().and_then(|scene| {
-            let map = &scene.map;
-            let state = scene.layered().state(map.state_of(self.hovered?)?)?;
+            let layered = scene.layered();
+            let state = layered.state(layered.state_of(self.hovered?)?)?;
             state.owner.clone()
         });
         let flag = owner.and_then(|tag| self.flags.get(ui.ctx(), &tag));

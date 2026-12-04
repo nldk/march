@@ -98,7 +98,7 @@ impl Scene {
         let moments = Moments::of(&map);
         let labels = Labels {
             countries: labels::country_spots(Layered::new(&map, None), &moments),
-            states: labels::state_spots(&map),
+            states: labels::state_spots(Layered::new(&map, None)),
         };
         let mut region_index = vec![0; map.id_bound()];
         for (i, r) in map.regions().iter().enumerate() {
@@ -162,6 +162,7 @@ impl Scene {
         }
         self.over = over;
         self.labels.countries = labels::country_spots(self.layered(), &self.moments);
+        self.labels.states = labels::state_spots(self.layered());
     }
 
     pub fn state_override(&self) -> Option<&Arc<StateOverride>> {
@@ -180,7 +181,7 @@ impl Scene {
 
     /// The provinces a selection highlights: its state's, or the province.
     pub fn highlighted(&self, sel: &MapSelection) -> Vec<ProvinceId> {
-        match sel.state.and_then(|s| self.map.state(s)) {
+        match sel.state.and_then(|s| self.layered().state(s)) {
             Some(state) => state.provinces.clone(),
             None => vec![sel.province],
         }
@@ -195,7 +196,7 @@ impl Scene {
         let groups = modes::groups(self, mode);
         for p in map.provinces() {
             let id = p.id() as usize;
-            let state = map.state_of(p.id()).unwrap_or(0);
+            let state = layered.state_of(p.id()).unwrap_or(0);
             let owner = layered.owner_of(p.id()).map_or(0, |o| self.owner_index(o));
             let mut flags = 0;
             if p.kind().is_water() {
@@ -231,7 +232,7 @@ impl Scene {
         let map = &*self.map;
         let states = |ids: &[u32]| -> Vec<ProvinceId> {
             ids.iter()
-                .filter_map(|&s| map.state(s))
+                .filter_map(|&s| self.layered().state(s))
                 .flat_map(|s| s.provinces.iter().copied())
                 .collect()
         };
@@ -284,7 +285,7 @@ impl Scene {
     pub fn select(&self, province: ProvinceId) -> MapSelection {
         MapSelection {
             province,
-            state: self.map.state_of(province),
+            state: self.layered().state_of(province),
             owner: self.layered().owner_of(province).map(str::to_owned),
         }
     }

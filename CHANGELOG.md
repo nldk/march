@@ -583,6 +583,27 @@ stop with E0906.
 - Hierarchy and other list rows cut text that doesn't fit with "…" (full
   text on hover) instead of wrapping it over the next row ("Decisions in
   game categories" in a narrow panel).
+- Map States mode (part 5, editing states): the toolbar's **▦ States**
+  layer paints provinces into a state ("Painting into: [state]", click or
+  drag, Alt+click picks, Esc stops; one drag is one undo step), writing
+  `provinces += [Province(n)]` in `setup State(n)` and
+  `state Name { name = "…"; provinces = [ … ] … }` for new states; moving
+  a province home removes every mention. Shift+click selects provinces for
+  **New state from N provinces** (asks a name; owner, controller, cores,
+  category and infrastructure from the main donor); **New state** makes
+  an empty one. Sea provinces are refused (crossed ring, tooltip); a game
+  state keeps its last province. Province borders show and the painted
+  state is outlined. New states are numbered like the build
+  (`IdRegistry::numbered` over `march.ids.toml`, declarations in module
+  order). The Inspector edits new states (name, setup, **Merge into…**),
+  explains why a game state can't be emptied, shows victory points in the
+  state their province is in now, and offers province terrain as a
+  dropdown (`province Province(n) { terrain = … }`). The Hierarchy lists
+  new states (`1082 · new`) and marks changed ones. `march_map::StateOverride`
+  now holds province membership, new states and terrain (`Layered`
+  answers `state_of`, borders and outlines from it); overlay seam
+  `march_studio_map::ProvinceTool`; ops in
+  `march_studio_inspector::model::state_ops`.
 
 ### Showcase
 

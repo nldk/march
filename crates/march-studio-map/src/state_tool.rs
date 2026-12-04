@@ -22,7 +22,7 @@ use crate::labels;
 use crate::pick::pick_drawn;
 use crate::view::MapOverlay;
 use egui::{Color32, Key, Modifiers, Pos2, Rect, Stroke, StrokeKind, pos2, vec2};
-use march_map::{Map, ProvinceId, StateId};
+use march_map::{Layered, Map, ProvinceId, StateId, StateOverride};
 use std::sync::{Arc, Mutex};
 
 /// What the user did with the tool, in order.
@@ -55,6 +55,8 @@ pub struct ToolState {
     pub stroke: Vec<StateId>,
     /// Gestures since the host last took them.
     pub events: Vec<ToolEvent>,
+    /// The states as the host shows them (moved provinces, new states).
+    pub over: Option<Arc<StateOverride>>,
     gesture: Option<Gesture>,
     last_pointer: Option<Pos2>,
 }
@@ -103,17 +105,23 @@ impl StateTool {
 }
 
 /// The land state under a screen point.
-fn state_at(map: &Map, camera: &MapCamera, rect: Rect, at: Pos2, ppp: f32) -> Option<StateId> {
+fn state_at(
+    map: Layered<'_>,
+    camera: &MapCamera,
+    rect: Rect,
+    at: Pos2,
+    ppp: f32,
+) -> Option<StateId> {
     let w = camera.to_map(rect, at)?;
-    let p: ProvinceId = pick_drawn(map, [w.x, w.y], camera.zoom, ppp)?;
-    if map.province(p)?.kind().is_water() {
+    let p: ProvinceId = pick_drawn(map.map, [w.x, w.y], camera.zoom, ppp)?;
+    if map.map.province(p)?.kind().is_water() {
         return None;
     }
     map.state_of(p)
 }
 
 /// States whose label point is inside a screen box (any copy of the map).
-pub fn states_in_box(map: &Map, camera: &MapCamera, rect: Rect, b: Rect) -> Vec<StateId> {
+pub fn states_in_box(map: Layered<'_>, camera: &MapCamera, rect: Rect, b: Rect) -> Vec<StateId> {
     let copies = camera.copies(rect);
     map.states()
         .filter(|s| {
@@ -140,7 +148,7 @@ impl MapOverlay for StateTool {
             .unwrap_or(Color32::from_rgb(0xe0, 0xb0, 0x40));
         let below = labels::state_alpha(camera.zoom) > 0.3;
         for &id in &st.marked {
-            let Some([x, y]) = map.state_label(id) else {
+            let Some([x, y]) = Layered::new(map, st.over.as_deref()).state_label(id) else {
                 continue;
             };
             let w = pos2(x as f32 + 0.5, y as f32 + 0.5);
@@ -197,6 +205,8 @@ impl MapOverlay for StateTool {
     ) -> bool {
         let ctx = resp.ctx.clone();
         let mut st = self.shared.lock().expect("tool state");
+        let over = st.over.clone();
+        let map = Layered::new(map, over.as_deref());
         let (pressed, down, released, pos, mods) = ctx.input(|i| {
             (
                 i.pointer.primary_pressed(),

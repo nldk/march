@@ -88,6 +88,7 @@ impl<'a> GameIndex<'a> {
 
 /// A checker's index: its own, or one shared by several evaluations
 /// ([`crate::filter::GameQuery`]).
+// One per checker, never in a collection: the size difference is harmless.
 #[allow(clippy::large_enum_variant)]
 pub(crate) enum GameIndexRef<'a> {
     Owned(GameIndex<'a>),

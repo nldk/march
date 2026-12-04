@@ -4,7 +4,7 @@
 
 use super::state_setup::{Changes, Field, SetupWorld, Write, apply, start_of};
 use march_gamepack::start::StateStart;
-use march_map::{Map, StateId};
+use march_map::{Layered, Map, StateId};
 
 /// One gesture on the state card, applied to every selected state.
 #[derive(Debug, Clone, PartialEq)]
@@ -58,27 +58,93 @@ impl CardEdit {
     }
 }
 
-/// The setups `edit` writes for `states` (states the map does not have
-/// are skipped; states it leaves as they are are not written).
-pub fn card_write(world: &SetupWorld, map: &Map, states: &[StateId], edit: &CardEdit) -> Write {
+/// A state's game setup and the changes written for it. A mod's new
+/// state (`state X { … }`) starts from nothing: an empty game setup.
+/// Victory points move with their province: the game's are those of the
+/// provinces the state has now (wherever the game had them).
+pub fn setup_of(world: &SetupWorld, map: &Map, s: StateId) -> Option<(StateStart, Changes)> {
+    let (mut game, changes) = match map.state(s) {
+        Some(base) => (start_of(base), world.changes(s)),
+        None => (
+            StateStart::default(),
+            world.new_state_at(s)?.changes.clone(),
+        ),
+    };
+    if world.reshaped.contains(&s) || map.state(s).is_none() {
+        let layered = Layered::new(map, Some(&world.effective));
+        game.victory_points = layered
+            .state(s)
+            .map(|st| {
+                st.provinces
+                    .iter()
+                    .filter_map(|p| {
+                        let home = map.state(map.state_of(*p)?)?;
+                        let vp = home.victory_points.iter().find(|v| v.0 == *p)?;
+                        Some((*p, vp.1))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+    }
+    Some((game, changes))
+}
+
+/// What `f` (a change to a state's changes over its game setup) writes for
+/// `states`: their setups, or the declarations of new states. States it
+/// leaves as they are are not written; unknown ones are skipped.
+pub fn write_each(
+    world: &SetupWorld,
+    map: &Map,
+    states: &[StateId],
+    f: &dyn Fn(&StateStart, &mut Changes),
+) -> Write {
     let mut w = Write::default();
     for &s in states {
-        let Some(base) = map.state(s) else { continue };
-        if *edit == CardEdit::ResetState {
-            if world.setups.get(s).is_some() {
-                w.reset(s);
-            }
+        let Some((game, mut ch)) = setup_of(world, map, s) else {
+            continue;
+        };
+        let before = ch.clone();
+        f(&game, &mut ch);
+        if ch == before {
             continue;
         }
-        let game = start_of(base);
-        let mut ch = world.changes(s);
-        let before = ch.clone();
-        edit.apply_to(&game, &mut ch);
-        if ch != before {
-            w.set(s, ch);
+        match world.new_state_at(s) {
+            Some(new) if map.state(s).is_none() => {
+                let mut d = new.decl();
+                d.changes = ch;
+                w.new_states.insert(new.ident.clone(), Some(d));
+            }
+            _ => w.set(s, ch),
         }
     }
     w
+}
+
+/// The setups `edit` writes for `states` (states the map does not have
+/// are skipped; states it leaves as they are are not written).
+pub fn card_write(world: &SetupWorld, map: &Map, states: &[StateId], edit: &CardEdit) -> Write {
+    if *edit == CardEdit::ResetState {
+        let mut w = Write::default();
+        for &s in states {
+            if map.state(s).is_some() && world.setups.get(s).is_some() {
+                w.reset(s);
+            }
+        }
+        // A new state keeps its name and provinces.
+        let rest = write_each(
+            world,
+            map,
+            &states
+                .iter()
+                .copied()
+                .filter(|s| map.state(*s).is_none())
+                .collect::<Vec<_>>(),
+            &|_, ch| *ch = Changes::default(),
+        );
+        w.new_states = rest.new_states;
+        return w;
+    }
+    write_each(world, map, states, &|game, ch| edit.apply_to(game, ch))
 }
 
 /// The value several states share (`Mixed` when they differ).
@@ -111,6 +177,8 @@ impl<T: PartialEq + Clone> Shared<T> {
 #[derive(Debug, Clone)]
 pub struct CardState {
     pub id: StateId,
+    /// A mod's new state: its identifier.
+    pub new: Option<String>,
     pub name: String,
     pub game: StateStart,
     pub changes: Changes,
@@ -119,13 +187,22 @@ pub struct CardState {
 
 impl CardState {
     pub fn of(world: &SetupWorld, map: &Map, id: StateId) -> Option<CardState> {
-        let base = map.state(id)?;
-        let game = start_of(base);
-        let changes = world.changes(id);
+        let (game, changes) = setup_of(world, map, id)?;
+        let new = map
+            .state(id)
+            .is_none()
+            .then(|| world.new_state_at(id))
+            .flatten();
+        let name = match (map.state(id), new) {
+            (Some(base), _) => base.name.clone(),
+            (None, Some(n)) => n.name.clone().unwrap_or_else(|| n.ident.clone()),
+            (None, None) => return None,
+        };
         let start = apply(&game, &changes);
         Some(CardState {
             id,
-            name: base.name.clone(),
+            new: new.map(|n| n.ident.clone()),
+            name,
             game,
             changes,
             start,

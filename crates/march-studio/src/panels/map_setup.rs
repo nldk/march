@@ -15,9 +15,8 @@
 use egui::{Align2, Color32, CornerRadius, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
 use march_edit::Workspace;
 use march_map::StateId;
-use march_studio_inspector::model::state_setup::{
-    self, Changes, SetupWorld, Write, apply, start_of, to_map_state,
-};
+use march_studio_inspector::model::state_card::{setup_of, write_each};
+use march_studio_inspector::model::state_setup::{self, SetupWorld, Write, apply, to_map_state};
 use march_studio_map::style::MapStyle;
 use march_studio_map::{MapLayer, MapMode, MapView, SharedTool, StateTool, ToolEvent};
 use march_studio_ui::widgets::{DropdownItem, filter_items};
@@ -100,7 +99,11 @@ impl SetupMode {
             .documents()
             .map(|d| (d.path.as_path(), d.text.as_str()))
             .collect();
-        let mut w = SetupWorld::build(docs, view.map().map(|m| &**m));
+        // New states are numbered in the order the last build kept.
+        let ids = std::fs::read_to_string(ws.root().join(march_build::project::IDS_FILE))
+            .ok()
+            .and_then(|t| march_project::ids::IdRegistry::load(&t).ok());
+        let mut w = SetupWorld::build(docs, view.map().map(|m| &**m), ids.as_ref());
         w.editing = editing;
         self.world = Arc::new(w);
         let map = view.map().map_or(0, |m| Arc::as_ptr(m) as usize);
@@ -112,9 +115,12 @@ impl SetupMode {
     /// as the mod starts them (and the stroke being painted) on the map.
     pub fn sync(&mut self, ctx: &egui::Context, ws: &Workspace, view: &mut MapView) {
         let editing = view.layer() == Some(SETUP_LAYER) && view.map().is_some();
+        // The state card is editable in Setup and States mode.
+        let card = (editing || view.layer() == Some(crate::panels::map::STATES_LAYER))
+            && view.map().is_some();
         let map_ptr = view.map().map_or(0, |m| Arc::as_ptr(m) as usize);
-        if self.built_from != Some((docs_version(ws), map_ptr)) || self.world.editing != editing {
-            self.rebuild(ws, view, editing);
+        if self.built_from != Some((docs_version(ws), map_ptr)) || self.world.editing != card {
+            self.rebuild(ws, view, card);
         }
         state_setup::publish(ctx, Some(self.world.clone()));
         if editing != self.overlay_on {
@@ -159,16 +165,23 @@ impl SetupMode {
                 (Some(tag), Some(map)) if !key.2.is_empty() => {
                     let mut over = (*self.world.effective).clone();
                     for &s in &key.2 {
-                        let Some(base) = map.state(s) else { continue };
-                        let game = start_of(base);
-                        let mut ch = self.world.changes(s);
+                        let Some((game, mut ch)) = setup_of(&self.world, map, s) else {
+                            continue;
+                        };
+                        let Some(shown) = over.get(s).or_else(|| map.state(s)).cloned() else {
+                            continue;
+                        };
                         ch.paint(&game, tag, self.add_core);
-                        over.insert(s, to_map_state(base, &apply(&game, &ch)));
+                        let mut st = to_map_state(&shown, &apply(&game, &ch));
+                        // Provinces, victory points and buildings as shown.
+                        st.victory_points = shown.victory_points.clone();
+                        over.insert(s, st);
                     }
                     Arc::new(over)
                 }
                 _ => self.world.effective.clone(),
             };
+            self.tool.lock().expect("tool state").over = Some(over.clone());
             view.set_state_override(Some(over));
             self.shown = Some(key);
         }
@@ -178,18 +191,19 @@ impl SetupMode {
     pub fn paint_write(&self, view: &MapView, states: &[StateId]) -> Option<Write> {
         let tag = self.brush.as_deref()?;
         let map = view.map()?;
-        let mut w = Write::default();
-        for &s in states {
-            let Some(base) = map.state(s) else { continue };
-            let game = start_of(base);
-            let mut ch: Changes = self.world.changes(s);
-            let before = ch.clone();
-            ch.paint(&game, tag, self.add_core);
-            if ch != before {
-                w.set(s, ch);
-            }
-        }
-        (!w.states.is_empty()).then_some(w)
+        let core = self.add_core;
+        let w = write_each(&self.world, map, states, &|game, ch| {
+            ch.paint(game, tag, core)
+        });
+        (!w.is_empty()).then_some(w)
+    }
+
+    /// The world from the documents at once (after an edit), and the map
+    /// following it: no frame of the old states.
+    pub fn refresh(&mut self, ctx: &egui::Context, ws: &Workspace, view: &mut MapView) {
+        let editing = self.world.editing;
+        self.rebuild(ws, view, editing);
+        self.sync(ctx, ws, view);
     }
 
     /// After the map was drawn: the tool's gestures become edits and
@@ -203,12 +217,7 @@ impl SetupMode {
             match e {
                 ToolEvent::Paint(states) => {
                     if let Some(w) = self.paint_write(view, &states) {
-                        let map = view.map().cloned();
-                        let ops = w.ops(
-                            &self.world.setups,
-                            &|p| cx.ws.document(p).map(|d| d.text.clone()),
-                            &|s| map.as_ref()?.state(s).map(|s| s.name.clone()),
-                        );
+                        let ops = write_ops(&self.world, view, cx, &w);
                         if let Err(e) = cx.ws.apply_all(ops) {
                             cx.toasts
                                 .error(format!("The states could not be written: {e}"));
@@ -222,7 +231,7 @@ impl SetupMode {
                     let owner = self
                         .world
                         .effective
-                        .get(&s)
+                        .get(s)
                         .and_then(|st| st.owner.clone())
                         .or_else(|| view.map()?.state(s)?.owner.clone());
                     if let Some(o) = owner {
@@ -453,6 +462,21 @@ impl SetupMode {
     pub fn card_rect(&self) -> Option<egui::Rect> {
         self.card_rect.filter(|_| self.overlay_on)
     }
+}
+
+/// The edits of `w` over the current documents.
+pub fn write_ops(
+    world: &SetupWorld,
+    view: &MapView,
+    cx: &StudioCtx,
+    w: &Write,
+) -> Vec<march_edit::EditOp> {
+    let map = view.map().cloned();
+    w.ops(
+        &world.setups,
+        &|p| cx.ws.document(p).map(|d| d.text.clone()),
+        &|s| map.as_ref()?.state(s).map(|s| s.name.clone()),
+    )
 }
 
 /// The states of a selection (one state, several, or none).

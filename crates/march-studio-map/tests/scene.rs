@@ -505,3 +505,32 @@ fn map_colours_follow_mod_owner() {
     assert_eq!(t.colors[1], ger);
     assert_eq!(fra_label(&scene), before);
 }
+
+#[test]
+fn moved_province_and_new_state_in_the_tables() {
+    // Province 2 leaves state 10 for a new state 99: the state id the
+    // shader draws state borders from, the selection, the state colours
+    // and the state labels follow.
+    let mut scene = Scene::new(common::map());
+    assert_eq!(scene.tables(MapMode::States, None).info[2][0], 10);
+    let mut over = march_map::StateOverride::new();
+    let mut s10 = scene.map.state(10).unwrap().clone();
+    s10.provinces.retain(|p| *p != 2);
+    let mut new = s10.clone();
+    new.id = 99;
+    new.name = "Kempen".into();
+    new.provinces = vec![2];
+    over.insert(10, s10);
+    over.insert(99, new);
+    scene.set_state_override(Some(Arc::new(over)));
+    let t = scene.tables(MapMode::States, None);
+    assert_eq!(t.info[2][0], 99);
+    assert_eq!(t.info[1][0], 10);
+    assert_ne!(t.colors[1], t.colors[2]);
+    assert_eq!(scene.select(2).state, Some(99));
+    assert_eq!(scene.highlighted(&scene.select(2)), vec![2]);
+    assert!(
+        scene.labels.state(99).is_some(),
+        "the new state has a label"
+    );
+}

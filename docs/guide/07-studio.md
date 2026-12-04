@@ -354,6 +354,78 @@ gets a ⚔ counter showing how many it has:
 With several setups owning an army, choose which one at the top of the
 Army card.
 
+## States mode: moving provinces and new states
+
+Click **▦ States** in the map's toolbar (next to Setup and Army; one mode
+at a time) to change which province is in which state. The map switches
+to the States colours (each state its own colour) and shows province
+borders.
+
+- **Painting into a state.** Pick a state in the **Painting into** card
+  (search by name or number), or **Alt+click** one on the map. Then click a
+  province, or drag across several, to move them into it; the painted
+  state is outlined. One drag is one undo step, written as code when you
+  let go. **Esc** (or ×) stops painting; clicks select states again.
+- **What can't be painted.** Sea provinces belong to no state: the pointer
+  shows a crossed ring and a tooltip says why. Lakes can be painted like
+  land. A state of the game keeps at least one province (the game needs
+  every state number): the last one stays where it is, and a message says
+  so. Move another province in first, or merge the other way.
+- **New state.** **Shift+click** provinces to select them (Shift+click
+  again takes one out), then **New state from N provinces**; type a name
+  and press Enter or **Create**. The new state copies owner, controller,
+  cores, category and infrastructure from the state that gave it most of
+  its provinces; manpower, resources and factories stay where they were.
+  **New state** with nothing selected makes an empty state to paint into.
+  The Inspector then shows the new state's card, and the brush paints
+  into it.
+- **The state card.** A new state's card has its name, the same setup
+  fields as any state, its provinces, and **Merge into…**: its provinces go
+  to the state you pick, and the new state is removed. A state of the game
+  can't be emptied or merged away; its card says why.
+- **Victory points and province buildings move with their province**: the
+  cards show them in the state the province is in now.
+- **Province terrain.** In Setup and States mode, the province card's
+  **Terrain** is a dropdown (the terrains the map uses); ↺ puts back the
+  game's.
+- The Hierarchy's **States** list shows new states after the game's, as
+  *Kempen — 1082 · new*, and marks the game's states your mod changes
+  (*Flanders — 6 · changed*, with a dot).
+
+What you do is written as MARCH code:
+
+```
+setup State(6) { // Flanders
+    provinces += [Province(6446)]
+}
+
+state Kempen {
+    name = "Kempen"
+    provinces = [Province(11506), Province(9418)]
+    owner = BEL
+    cores += [BEL]
+    category = rural
+}
+
+province Province(11506) {
+    terrain = forest
+}
+```
+
+Moving a province back where the game has it removes every mention of
+it. A new state's number is the game's highest state number plus its
+place in your mod's list (in `march.ids.toml`), so numbers have no gaps;
+code refers to new states by name, never by number.
+
+**Files that clash with other mods.** The game reads only one
+`map/buildings.txt` (building positions), one `map/definition.csv`
+(province terrain) and one set of supply areas: a mod that changes them
+replaces the whole file. When your mod moves provinces, makes new states
+or changes terrain, the build writes these files whole (from the game's,
+with your changes), and another mod that also replaces them will clash
+with yours: only one of the two wins. History files of changed states and
+new states' files don't have this problem.
+
 ## Saving
 
 Edits stay in the Studio until you save: **Ctrl+S** saves the current

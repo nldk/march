@@ -27,7 +27,9 @@ pub use input::{
     Region, State, StateId,
 };
 pub use layered::{Layered, StateOverride};
-pub use map::{ColorMode, Map, Province, ProvinceRaster, Rect, UNOWNED_COLOR, WATER_COLOR};
+pub use map::{
+    ColorMode, Map, Province, ProvinceRaster, Rect, UNOWNED_COLOR, WATER_COLOR, state_color,
+};
 
 use std::fmt;
 use std::path::PathBuf;

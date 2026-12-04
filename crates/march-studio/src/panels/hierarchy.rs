@@ -10,6 +10,7 @@ use crate::seams::Workspace;
 use egui::{RichText, Ui};
 use march_edit::{DeclInfo, DeclPath, EditOp};
 use march_map::Map;
+use march_studio_inspector::model::state_setup::SetupWorld;
 use march_studio_ui::Selection;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -143,6 +144,8 @@ pub struct MapLists<'a> {
     /// The loaded map.
     pub map: Option<&'a Arc<Map>>,
     pub loading: bool,
+    /// The project's state code (new states, changed states).
+    pub world: Option<&'a SetupWorld>,
 }
 
 impl MapLists<'_> {
@@ -150,7 +153,59 @@ impl MapLists<'_> {
         shown: false,
         map: None,
         loading: false,
+        world: None,
     };
+}
+
+/// A row of the States list: id, name, and how the mod changes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StateRow {
+    pub id: u32,
+    pub name: String,
+    pub mark: StateMark,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StateMark {
+    Game,
+    /// The mod changes the game's state (setup or provinces).
+    Changed,
+    /// A state the mod adds.
+    New,
+}
+
+/// The States list: the game's states (`game`, sorted by name), marked
+/// when the mod changes them, then the mod's new states.
+pub fn state_rows(game: &[(u32, String)], world: Option<&SetupWorld>) -> Vec<StateRow> {
+    let mut rows: Vec<StateRow> = game
+        .iter()
+        .map(|(id, name)| StateRow {
+            id: *id,
+            name: name.clone(),
+            mark: if world.is_some_and(|w| w.is_changed(*id)) {
+                StateMark::Changed
+            } else {
+                StateMark::Game
+            },
+        })
+        .collect();
+    if let Some(w) = world {
+        let mut new: Vec<StateRow> = w
+            .setups
+            .new_states
+            .iter()
+            .filter_map(|n| {
+                Some(StateRow {
+                    id: w.new_state_id(&n.ident)?,
+                    name: n.name.clone().unwrap_or_else(|| n.ident.clone()),
+                    mark: StateMark::New,
+                })
+            })
+            .collect();
+        new.sort_by_key(|a| a.name.to_lowercase());
+        rows.extend(new);
+    }
+    rows
 }
 
 /// Nested declarations by parent.
@@ -693,10 +748,17 @@ fn map_group_ui(
     };
     let countries: Vec<&(String, String)> =
         countries.iter().filter(|(t, n)| matches([t, n])).collect();
-    let states: Vec<(u32, &str, String)> = states
-        .iter()
-        .map(|(id, n)| (*id, n.as_str(), id.to_string()))
-        .filter(|(_, n, id)| matches([n, id]))
+    let states: Vec<(StateRow, String)> = state_rows(states, map.world)
+        .into_iter()
+        .map(|r| {
+            let badge = match r.mark {
+                StateMark::Game => r.id.to_string(),
+                StateMark::Changed => format!("{} · changed", r.id),
+                StateMark::New => format!("{} · new", r.id),
+            };
+            (r, badge)
+        })
+        .filter(|(r, badge)| matches([&r.name, badge]))
         .collect();
     let mut toggle = None;
     for (list, icon, label, count) in [
@@ -775,18 +837,29 @@ fn map_group_ui(
                 }
             }
         } else {
-            for (id, name, id_text) in &states {
-                let sel = Selection::State(*id);
+            for (row, badge) in &states {
+                let id = row.id;
+                let sel = Selection::State(id);
                 let r = kit::list_row(
                     ui,
                     40.0,
                     *selection == sel,
                     icons::SQUARES_FOUR,
-                    name,
-                    Some(id_text),
-                    false,
+                    &row.name,
+                    Some(badge),
+                    row.mark != StateMark::Game,
                 )
-                .on_hover_text(format!("State {id}: double-click to show it on the map"));
+                .on_hover_text(match row.mark {
+                    StateMark::New => {
+                        format!(
+                            "New state {id}, added by the mod: double-click to show it on the map"
+                        )
+                    }
+                    StateMark::Changed => format!(
+                        "State {id}, changed by the mod: double-click to show it on the map"
+                    ),
+                    StateMark::Game => format!("State {id}: double-click to show it on the map"),
+                });
                 if r.double_clicked() {
                     actions.push(Action::ShowOnMap(sel));
                 } else if r.clicked() {

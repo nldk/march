@@ -128,7 +128,7 @@ impl SetupEnv {
             .documents()
             .map(|d| (d.path.as_path(), d.text.as_str()))
             .collect();
-        let mut w = SetupWorld::build(docs, Some(map));
+        let mut w = SetupWorld::build(docs, Some(map), None);
         w.editing = true;
         w
     }

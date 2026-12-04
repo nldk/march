@@ -279,8 +279,8 @@ fn resource_color(name: &str) -> [u8; 4] {
 /// A building's level in a province: its state's level plus what is built
 /// in the province itself.
 fn building_level(scene: &Scene, building: &str, province: ProvinceId) -> f64 {
-    let map = &*scene.map;
-    let Some(state) = map
+    let Some(state) = scene
+        .layered()
         .state_of(province)
         .and_then(|s| scene.layered().state(s))
     else {
@@ -354,10 +354,11 @@ pub fn colors(scene: &Scene, mode: MapMode) -> Vec<[u8; 4]> {
                 };
             }
         }
-        MapMode::States => out = map.palette(ColorMode::States),
+        MapMode::States => out = scene.layered().palette(ColorMode::States),
         MapMode::Terrain => {
             for p in map.provinces() {
-                out[p.id() as usize] = terrain_color(&p.def.terrain);
+                out[p.id() as usize] =
+                    terrain_color(scene.layered().terrain(p.id()).unwrap_or(&p.def.terrain));
             }
         }
         MapMode::StrategicRegions => {
@@ -377,7 +378,7 @@ pub fn colors(scene: &Scene, mode: MapMode) -> Vec<[u8; 4]> {
             let max = key.map_or(1.0, |k| building_max(scene, k)).max(1.0);
             for p in map.provinces().iter().filter(|p| !p.kind().is_water()) {
                 out[p.id() as usize] = match key {
-                    Some(k) if map.state_of(p.id()).is_some() => {
+                    Some(k) if scene.layered().state_of(p.id()).is_some() => {
                         quality((building_level(scene, k, p.id()) / max) as f32)
                     }
                     _ => NO_DATA,
@@ -392,7 +393,10 @@ pub fn colors(scene: &Scene, mode: MapMode) -> Vec<[u8; 4]> {
                 .map(|r| r.1)
                 .fold(1.0, f64::max);
             for p in map.provinces().iter().filter(|p| !p.kind().is_water()) {
-                let state = map.state_of(p.id()).and_then(|s| scene.layered().state(s));
+                let state = scene
+                    .layered()
+                    .state_of(p.id())
+                    .and_then(|s| scene.layered().state(s));
                 out[p.id() as usize] = match state.and_then(main_resource) {
                     Some((name, amount)) => {
                         let mut c = resource_color(name);
@@ -409,7 +413,7 @@ pub fn colors(scene: &Scene, mode: MapMode) -> Vec<[u8; 4]> {
                 let max = building_max(scene, b).max(1.0);
                 for p in map.provinces().iter().filter(|p| !p.kind().is_water()) {
                     let level = building_level(scene, b, p.id());
-                    out[p.id() as usize] = if map.state_of(p.id()).is_none() {
+                    out[p.id() as usize] = if scene.layered().state_of(p.id()).is_none() {
                         NO_DATA
                     } else if level <= 0.0 {
                         [70, 66, 62, 200]
@@ -578,7 +582,9 @@ pub fn legend(scene: &Scene, mode: MapMode) -> Legend {
         MapMode::Terrain => {
             let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
             for p in map.provinces().iter().filter(|p| !p.kind().is_water()) {
-                *counts.entry(p.def.terrain.as_str()).or_default() += 1;
+                *counts
+                    .entry(scene.layered().terrain(p.id()).unwrap_or(&p.def.terrain))
+                    .or_default() += 1;
             }
             let mut counts: Vec<_> = counts.into_iter().collect();
             counts.sort_by_key(|c| std::cmp::Reverse(c.1));
@@ -757,14 +763,16 @@ fn capitalise(s: &str) -> String {
 /// What the mode adds to the hover card for a province.
 pub fn detail(scene: &Scene, mode: MapMode, province: ProvinceId) -> Option<String> {
     let map = &*scene.map;
-    let state = map
+    let state = scene
+        .layered()
         .state_of(province)
         .and_then(|s| scene.layered().state(s));
     match mode {
         MapMode::Political | MapMode::States => None,
-        MapMode::Terrain => map
-            .province(province)
-            .map(|p| capitalise(&readable(&p.def.terrain))),
+        MapMode::Terrain => scene
+            .layered()
+            .terrain(province)
+            .map(|t| capitalise(&readable(t))),
         MapMode::StrategicRegions => scene
             .region(province)
             .map(|r| format!("Strategic region {} · {}", r.id, r.name)),

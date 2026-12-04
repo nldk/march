@@ -328,7 +328,7 @@ impl MapPicker {
             Base::Province => map
                 .province(province)
                 .map(|_| PickedItem::Province(province)),
-            Base::State => map.state_of(province).map(PickedItem::State),
+            Base::State => self.layered(map).state_of(province).map(PickedItem::State),
             Base::Country => self
                 .layered(map)
                 .owner_of(province)
@@ -475,7 +475,7 @@ impl MapPicker {
             if !dim && enforce {
                 dim = match self.base {
                     Base::Province => self.refusal(Some(map), &PickedItem::Province(id)).is_some(),
-                    Base::State => match map.state_of(id) {
+                    Base::State => match self.layered(map).state_of(id) {
                         Some(s) => *by_state.entry(s).or_insert_with(|| {
                             self.refusal(Some(map), &PickedItem::State(s)).is_some()
                         }),

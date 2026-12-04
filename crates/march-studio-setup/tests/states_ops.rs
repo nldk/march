@@ -1,0 +1,287 @@
+//! Studio part 5: what the States mode writes. A move puts a province in
+//! the target's list (`provinces += […]` of a game state's setup,
+//! `provinces = […]` of a new state) and takes it out of every other; a
+//! province moved back to its game state leaves no mention. New states copy
+//! owner, cores, category and infrastructure from the state that gave most
+//! of their provinces.
+
+use march_edit::EditOp;
+use march_map::{Map, MapInput, ProvinceDef, ProvinceKind, RgbImage, State};
+use march_studio_inspector::model::state_setup::{SetupWorld, Write};
+use march_studio_setup::states::{self, Target};
+use std::path::Path;
+
+const F: &str = "src/map.march";
+
+/// ```text
+/// 1 2 3 | 4 5 | 6     land; 7 sea below
+/// state 10 "Flanders" = {1, 2, 3} BEL, 11 "Wallonia" = {4, 5} BEL,
+/// state 12 "Holland" = {6} HOL
+/// ```
+fn map() -> Map {
+    let ids = [1u32, 2, 3, 4, 5, 6];
+    let color = |id: u32| [id as u8 * 20, 7, 9];
+    let mut pixels = Vec::new();
+    for _ in 0..2 {
+        for id in ids {
+            pixels.extend([color(id); 2]);
+        }
+    }
+    pixels.extend([color(7); 12]);
+    let def = |id: u32, kind| ProvinceDef {
+        id,
+        color: color(id),
+        kind,
+        coastal: None,
+        terrain: "plains".into(),
+        continent: 1,
+    };
+    let state = |id, name: &str, provinces: &[u32], owner: &str| State {
+        id,
+        key: format!("STATE_{id}"),
+        name: name.into(),
+        provinces: provinces.to_vec(),
+        owner: Some(owner.into()),
+        cores: vec![owner.into()],
+        manpower: 1000,
+        category: Some("city".into()),
+        buildings: [
+            ("infrastructure".to_string(), 3),
+            ("arms_factory".into(), 2),
+        ]
+        .into_iter()
+        .collect(),
+        ..State::default()
+    };
+    let mut provinces: Vec<ProvinceDef> =
+        ids.iter().map(|&id| def(id, ProvinceKind::Land)).collect();
+    provinces.push(def(7, ProvinceKind::Sea));
+    Map::build(MapInput {
+        image: RgbImage {
+            width: 12,
+            height: 3,
+            pixels,
+        },
+        provinces,
+        states: vec![
+            state(10, "Flanders", &[1, 2, 3], "BEL"),
+            state(11, "Wallonia", &[4, 5], "BEL"),
+            state(12, "Holland", &[6], "HOL"),
+        ],
+        ..MapInput::default()
+    })
+}
+
+fn world(text: &str, map: &Map) -> SetupWorld {
+    SetupWorld::build([(Path::new(F), text)], Some(map), None)
+}
+
+/// The text after writing `w` into `text` (the only file).
+fn written(text: &str, w: &Write, world: &SetupWorld, map: &Map) -> String {
+    let ops = w.ops(
+        &world.setups,
+        &|p| (p == Path::new(F)).then(|| text.to_owned()),
+        &|s| map.state(s).map(|s| s.name.clone()),
+    );
+    let mut out = text.to_owned();
+    for op in ops {
+        match op {
+            EditOp::ReplaceText {
+                start, end, text, ..
+            } => out.replace_range(start as usize..end as usize, &text),
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+    let (_, diags) = march_syntax::parse(march_diagnostics::FileId(0), &out);
+    assert!(diags.is_empty(), "{out}\n{diags:?}");
+    out
+}
+
+#[test]
+fn move_to_game_state_writes_plus_eq() {
+    let map = map();
+    let text = "// The map.\n";
+    let w = world(text, &map);
+    let moved = states::move_provinces(&w, &map, &[3, 2], &Target::Game(11));
+    assert!(moved.refused.is_empty());
+    let out = written(text, &moved.write, &w, &map);
+    assert_eq!(
+        out,
+        "// The map.\n\nsetup State(11) { // Wallonia\n    provinces += [Province(3), Province(2)]\n}\n"
+    );
+    // A second move adds to the same list.
+    let w2 = world(&out, &map);
+    let moved = states::move_provinces(&w2, &map, &[1], &Target::Game(11));
+    assert!(moved.refused.contains(&1), "the last province of Flanders");
+    let moved = states::move_provinces(&w2, &map, &[6], &Target::Game(11));
+    assert!(moved.refused.contains(&6), "the only province of Holland");
+    let w3 = world(&out, &map);
+    let back = states::move_provinces(&w3, &map, &[5], &Target::Game(10));
+    let out = written(&out, &back.write, &w3, &map);
+    assert!(
+        out.contains("setup State(10) { // Flanders\n    provinces += [Province(5)]\n}"),
+        "{out}"
+    );
+}
+
+#[test]
+fn move_back_home_removes_every_mention() {
+    let map = map();
+    let text = "setup State(11) {\n    provinces += [Province(3)]\n    owner = HOL\n}\n\n\
+        setup State(10) {\n    provinces -= [Province(3)]\n}\n\n\
+        state Kempen {\n    name = \"Kempen\"\n    provinces = [Province(3), Province(2)]\n}\n";
+    let w = world(text, &map);
+    let moved = states::move_provinces(&w, &map, &[3], &Target::Game(10));
+    let out = written(text, &moved.write, &w, &map);
+    assert_eq!(
+        out,
+        "setup State(11) {\n    owner = HOL\n}\n\n\
+         state Kempen {\n    name = \"Kempen\"\n    provinces = [Province(2)]\n}\n"
+    );
+    // Moving the last one home too: the new state keeps its declaration
+    // (an error to fix, or "Merge into…").
+    let w = world(&out, &map);
+    let moved = states::move_provinces(&w, &map, &[2], &Target::Game(10));
+    let out = written(&out, &moved.write, &w, &map);
+    assert_eq!(
+        out,
+        "setup State(11) {\n    owner = HOL\n}\n\nstate Kempen {\n    name = \"Kempen\"\n}\n"
+    );
+}
+
+/// A victory point written for a province goes with it: the state it
+/// leaves no longer mentions it.
+#[test]
+fn written_victory_points_follow_the_province() {
+    let map = map();
+    let text = "state Kempen {\n    name = \"Kempen\"\n    provinces = [Province(3), Province(2)]\n    \
+        victoryPoints {\n        Province(3) = 20\n    }\n}\n";
+    let w = world(text, &map);
+    let moved = states::move_provinces(&w, &map, &[3], &Target::Game(11));
+    let out = written(text, &moved.write, &w, &map);
+    assert_eq!(
+        out,
+        "state Kempen {\n    name = \"Kempen\"\n    provinces = [Province(2)]\n}\n\n\
+         setup State(11) { // Wallonia\n    provinces += [Province(3)]\n    \
+         victoryPoints {\n        Province(3) = 20\n    }\n}\n"
+    );
+    // Home again: the value goes with it into Flanders' setup (the game has
+    // no victory point there), Wallonia's setup is gone.
+    let w = world(&out, &map);
+    let moved = states::move_provinces(&w, &map, &[3], &Target::Game(10));
+    let out = written(&out, &moved.write, &w, &map);
+    assert_eq!(
+        out,
+        "state Kempen {\n    name = \"Kempen\"\n    provinces = [Province(2)]\n}\n\n\
+         setup State(10) { // Flanders\n    victoryPoints {\n        Province(3) = 20\n    }\n}\n"
+    );
+}
+
+#[test]
+fn move_between_new_states() {
+    let map = map();
+    let text = "state Kempen {\n    provinces = [Province(2), Province(3)]\n}\n\n\
+        state Limburg {\n    provinces = [Province(1)]\n}\n";
+    let w = world(text, &map);
+    let moved = states::move_provinces(&w, &map, &[3], &Target::New("Limburg".into()));
+    let out = written(text, &moved.write, &w, &map);
+    assert_eq!(
+        out,
+        "state Kempen {\n    provinces = [Province(2)]\n}\n\n\
+         state Limburg {\n    provinces = [Province(1), Province(3)]\n}\n"
+    );
+    // Sea provinces are not moved.
+    let moved = states::move_provinces(&w, &map, &[7], &Target::New("Limburg".into()));
+    assert_eq!(moved.refused, vec![7]);
+    assert!(moved.write.is_empty());
+}
+
+#[test]
+fn new_state_copies_from_main_donor() {
+    let map = map();
+    let text = "setup State(10) {\n    owner = HOL\n    cores += [HOL]\n}\n";
+    let w = world(text, &map);
+    // Two provinces from Flanders (as the mod starts it: HOL's), one from
+    // Wallonia: Flanders is the donor.
+    let (ident, moved) = states::new_state(&w, &map, "de kempen", &[2, 3, 4]);
+    assert_eq!(ident, "DeKempen");
+    assert!(moved.refused.is_empty());
+    let out = written(text, &moved.write, &w, &map);
+    assert_eq!(
+        out,
+        "setup State(10) {\n    owner = HOL\n    cores += [HOL]\n}\n\n\
+         state DeKempen {\n    name = \"de kempen\"\n    provinces = [Province(2), Province(3), Province(4)]\n    owner = HOL\n    cores += [BEL, HOL]\n    category = city\n    buildings {\n        infrastructure = 3\n    }\n}\n"
+    );
+    // No manpower, factories or resources are copied.
+    assert!(!out.contains("manpower") && !out.contains("arms_factory"));
+    // The name is made unique.
+    let w = world(&out, &map);
+    let (ident, _) = states::new_state(&w, &map, "De Kempen", &[1]);
+    assert_eq!(ident, "DeKempen2");
+}
+
+#[test]
+fn merge_new_state_removes_declaration() {
+    let map = map();
+    let text = "// head\n\nstate Kempen {\n    name = \"Kempen\"\n    provinces = [Province(3), Province(4)]\n    owner = BEL\n}\n";
+    let w = world(text, &map);
+    let write = states::merge_into(&w, &map, "Kempen", &Target::Game(10));
+    let out = written(text, &write, &w, &map);
+    assert_eq!(
+        out,
+        "// head\n\nsetup State(10) { // Flanders\n    provinces += [Province(4)]\n}\n"
+    );
+}
+
+#[test]
+fn terrain_set_and_reset() {
+    let map = map();
+    let text = "";
+    let w = world(text, &map);
+    let write = states::set_terrain(&w, &map, 4, Some("forest"));
+    let out = written(text, &write, &w, &map);
+    assert_eq!(out, "province Province(4) {\n    terrain = forest\n}\n");
+    let w = world(&out, &map);
+    assert_eq!(w.setups.terrain(4), Some("forest"));
+    let write = states::set_terrain(&w, &map, 4, Some("hills"));
+    let out2 = written(&out, &write, &w, &map);
+    assert_eq!(out2, "province Province(4) {\n    terrain = hills\n}\n");
+    // The game's terrain: nothing written.
+    let write = states::set_terrain(&w, &map, 4, Some("plains"));
+    assert_eq!(written(&out, &write, &w, &map), "");
+    let write = states::set_terrain(&w, &map, 4, None);
+    assert_eq!(written(&out, &write, &w, &map), "");
+}
+
+/// A new state named by its number is still written in its declaration,
+/// never as `setup State(n)` (E1398).
+#[test]
+fn moves_into_a_new_state_by_number_use_its_list() {
+    let map = map();
+    let text = "state Kempen {\n    provinces = [Province(2)]\n}\n";
+    let w = world(text, &map);
+    let id = w.new_state_id("Kempen").unwrap();
+    let moved = states::move_provinces(&w, &map, &[1], &Target::Game(id));
+    let out = written(text, &moved.write, &w, &map);
+    assert_eq!(
+        out,
+        "state Kempen {\n    provinces = [Province(2), Province(1)]\n}\n"
+    );
+}
+
+/// Merging into a new state named by its number: the same.
+#[test]
+fn merge_into_a_new_state_by_number_uses_its_list() {
+    let map = map();
+    let text = "state Kempen {\n    provinces = [Province(2)]\n}\n\n\
+        state Limburg {\n    provinces = [Province(1)]\n}\n";
+    let w = world(text, &map);
+    let id = w.new_state_id("Kempen").unwrap();
+    let write = states::merge_into(&w, &map, "Limburg", &Target::Game(id));
+    let out = written(text, &write, &w, &map);
+    assert!(!out.contains("setup State("), "{out}");
+    assert!(
+        out.contains("provinces = [Province(2), Province(1)]"),
+        "{out}"
+    );
+}
