@@ -285,8 +285,8 @@ pub struct StateLayout {
 
 impl StateLayout {
     /// The final provinces of a state: a game state's kept provinces in
-    /// the game's order, then the ones moved in (by province id); a new
-    /// state's in its listed order.
+    /// the game's order, then the ones it gained (moved in, or a lake that
+    /// was in no state; by province id); a new state's in its listed order.
     pub fn provinces_of(&self, map: &MapFacts, id: StateId) -> Vec<ProvinceId> {
         if let Some(n) = self.new_states.iter().find(|n| n.id == id) {
             return n.provinces.clone();
@@ -299,8 +299,8 @@ impl StateLayout {
             .copied()
             .filter(|p| self.state_of.get(p) == Some(&id))
             .collect();
-        for (p, _, to) in &self.moved {
-            if *to == id && !out.contains(p) {
+        for (p, s) in &self.state_of {
+            if *s == id && !out.contains(p) {
                 out.push(*p);
             }
         }

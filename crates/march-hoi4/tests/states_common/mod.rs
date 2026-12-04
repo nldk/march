@@ -208,6 +208,12 @@ pub const FLANDERS: &str = "state = {
 				naval_base = 3
 			}
 		}
+		if = {
+			limit = { has_dlc = \"La Resistance\" }
+			victory_points = {
+				6446 3
+			}
+		}
 		1939.1.1 = {
 			buildings = {
 				6446 = {
@@ -379,11 +385,17 @@ pub fn build(src: &str, game: GameData, install: Option<&std::path::Path>) -> Bu
     }
 }
 
-/// A game file of the fake install with the patches of `target` applied,
-/// as the build applies them.
-pub fn patched(text: &str, built: &Built, target: &march_ir::ir::PatchTarget) -> String {
+/// A game state's file with the patches of that state applied (by id, or
+/// by its file `history/states/<id>-…`), as the build applies them.
+pub fn patched(text: &str, built: &Built, state: u32) -> String {
+    use march_ir::ir::PatchTarget;
     let (mut nodes, _) = march_pdx::reader::read_script_verbatim(text, FileId(0));
-    for p in built.patches.iter().filter(|p| &p.target == target) {
+    let ours = |t: &PatchTarget| match t {
+        PatchTarget::State(id) => *id == state,
+        PatchTarget::File(f) => f.starts_with(&format!("history/states/{state}-")),
+        _ => false,
+    };
+    for p in built.patches.iter().filter(|p| ours(&p.target)) {
         march_build::game_patch::apply_file_patch(&mut nodes, p, &NoDlc);
     }
     march_pdx::write_script(&nodes)

@@ -23,7 +23,7 @@ fn moved_province_takes_vp_and_naval_base() {
     let new = &flat(&built.files["history/states/8-m_Kempen.txt"]);
     assert!(new.contains("6560 5"), "{new}");
     assert!(new.contains("naval_base = 3"), "{new}");
-    let flanders = flat(&patched(FLANDERS, &built, &PatchTarget::State(6)));
+    let flanders = flat(&patched(FLANDERS, &built, 6));
     assert!(!flanders.contains("6560"), "{flanders}");
     assert!(flanders.contains("516 30"), "{flanders}");
     assert!(flanders.contains("infrastructure = 3"), "{flanders}");
@@ -45,14 +45,14 @@ fn dated_province_building_moves_at_its_date() {
         Some(&install),
     );
     clean(&built.diagnostics);
-    let holland = flat(&patched(HOLLAND, &built, &PatchTarget::State(7)));
+    let holland = flat(&patched(HOLLAND, &built, 7));
     let at = holland
         .find("1939.1.1")
         .unwrap_or_else(|| panic!("{holland}\n{:#?}", built.patches));
     assert!(holland[at..].contains("6446"), "{holland}");
     assert!(holland[at..].contains("naval_base = 1"), "{holland}");
     assert!(holland.contains("11506 6446"), "{holland}");
-    let flanders = patched(FLANDERS, &built, &PatchTarget::State(6));
+    let flanders = patched(FLANDERS, &built, 6);
     assert!(!flanders.contains("6446"), "{flanders}");
     assert!(!flanders.contains("1939.1.1"), "{flanders}");
 }
@@ -145,7 +145,7 @@ fn real_game_moved_province_round_trip() {
             march_pdx::reader::read_script_verbatim(text, march_diagnostics::FileId(0));
         march_pdx::write_script(&nodes)
     };
-    let after = patched(text, &built, &PatchTarget::State(6));
+    let after = patched(text, &built, 6);
     // 6446 has no victory points or buildings in the game's state 6, so
     // only the province list differs, token for token.
     let (before, after) = (flat(&before), flat(&after));
@@ -171,4 +171,36 @@ fn real_game_moved_province_round_trip() {
 fn dirs_install() -> std::path::PathBuf {
     std::path::PathBuf::from(std::env::var("HOME").unwrap())
         .join(".local/share/Steam/steamapps/common/Hearts of Iron IV")
+}
+
+#[test]
+fn dlc_branch_victory_points_move_in_their_branch() {
+    let install = fake_install("dlc-branch");
+    let built = build(
+        "setup State(7) { provinces += [Province(6446)] }\n",
+        fake_game(),
+        Some(&install),
+    );
+    clean(&built.diagnostics);
+    let holland = flat(&patched(HOLLAND, &built, 7));
+    assert!(
+        holland.contains(
+            "if = { limit = { has_dlc = \"La Resistance\" } victory_points = { 6446 3 } }"
+        ),
+        "{holland}"
+    );
+    let flanders = flat(&patched(FLANDERS, &built, 6));
+    assert!(!flanders.contains("6446"), "{flanders}");
+}
+
+#[test]
+fn setup_of_a_new_state_is_e1398() {
+    let install = fake_install("new-setup");
+    let src = kempen("Province(6560)") + "setup State(8) { provinces += [Province(516)] }\n";
+    let built = build(&src, fake_game(), Some(&install));
+    assert!(
+        codes(&built.diagnostics).contains(&"E1398"),
+        "{:#?}",
+        built.diagnostics
+    );
 }

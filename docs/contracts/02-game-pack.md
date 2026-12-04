@@ -1678,7 +1678,8 @@ province is in is decided for the whole build at once:
 
 - `setup State(n) { provinces += [Province(p)]; provinces -= [...] }` —
   moves provinces into / out of a game state. `provinces = [...]` and
-  `provinces` inside `at` / `withDlc` are E1397.
+  `provinces` inside `at` / `withDlc` are E1397; a `setup` of one of the
+  mod's new states is E1398 (its setup goes in its `state`).
 - `state Kempen { name; provinces; category; … }` — a new state
   (`name ident`, `adds object State numbered`, §5): numbered after the
   game's highest state, named by its MARCH name wherever a `State` is
@@ -1690,19 +1691,24 @@ province is in is decided for the whole build at once:
 **Layout** (`crates/march-hoi4/src/states_layout.rs`): from the game's
 assignment (`history/states`, read through `BuildContext::game_files`), a
 province named in a new state or a `+=` goes there; a `-=` takes it out
-(and must be named elsewhere, unless it is a lake). Checked in
+(and must be named elsewhere, unless it is a lake). A province in no game
+state (most lakes) can be added to a state the same way. Checked in
 `check_all`: E1390–E1396, W1390, W1391 (contract 4). The map
 (`map/default.map`, the definitions, `provinces.bmp`, adjacencies) is read
 once per process.
 
 **Lowering** (`lower_all`, `crates/march-hoi4/src/states_lower.rs`):
 
-- each game state whose provinces changed: a `FilePatch` of its file:
+- each game state whose provinces changed: a `FilePatch` of the file the
+  layout read it from (`PatchTarget::File`, so a state a variant's mod adds
+  or renames is found):
   `Set provinces` within `["state"]`; for a province that left,
   `RemoveEverywhere victory_points` (first item the province) and
   `buildings.<p>`; for one that came, its victory points (`Raw`) and
   province buildings (`Set buildings.p.b`) from its old state's file, and
-  those in date blocks as `AppendDateBlock` of the same date;
+  those in date blocks as `AppendDateBlock` of the same date. Those in an
+  `if` / `else_if` / `else` branch go as an `if` whose `limit` is that
+  branch's (with `NOT` of the earlier branches' limits);
 - each new state: `history/states/<id>-<mod>_<Name>.txt` (`id`,
   `name = "STATE_<id>"`, `manpower`, `provinces`, `history` with the moved
   provinces' victory points and buildings, top level and dated), then its

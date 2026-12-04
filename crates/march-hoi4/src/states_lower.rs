@@ -40,7 +40,10 @@ fn scalar_is(v: &PdxValue, p: ProvinceId) -> bool {
     }
 }
 
-/// The victory points and buildings of province `p` in a state file.
+/// The victory points and buildings of province `p` in a state file: at
+/// the top of its history, in date blocks, and in `if` / `else_if` /
+/// `else` branches there (each copied as an `if` whose limit says when
+/// that branch runs).
 fn carried(file: &[PdxNode], p: ProvinceId) -> Carried {
     let mut out = Vec::new();
     let history = file
@@ -56,39 +59,96 @@ fn carried(file: &[PdxNode], p: ProvinceId) -> Carried {
             PdxValue::Block(b) => Some(b),
             _ => None,
         });
-    fn visit(n: &PdxNode, p: ProvinceId, date: &Option<String>, out: &mut Carried) {
-        let PdxValue::Block(body) = &n.value else {
-            return;
-        };
-        if n.key.eq_ignore_ascii_case("victory_points")
-            && body
-                .first()
-                .is_some_and(|f| f.key.is_empty() && scalar_is(&f.value, p))
-        {
-            out.push((date.clone(), n.clone()));
-        } else if n.key.eq_ignore_ascii_case("buildings") {
-            for c in body {
-                if c.key.trim() == p.to_string() {
-                    out.push((date.clone(), block("buildings", vec![c.clone()])));
-                }
-            }
-        }
-    }
     for body in history {
+        let mut top = Vec::new();
         for n in body {
             if is_date(&n.key) {
                 if let PdxValue::Block(inner) = &n.value {
-                    let date = Some(n.key.clone());
-                    for c in inner {
-                        visit(c, p, &date, &mut out);
-                    }
+                    let mut dated = Vec::new();
+                    collect(inner, p, &mut dated);
+                    out.extend(dated.into_iter().map(|d| (Some(n.key.clone()), d)));
                 }
             } else {
-                visit(n, p, &None, &mut out);
+                top.push(n.clone());
+            }
+        }
+        let mut found = Vec::new();
+        collect(&top, p, &mut found);
+        out.extend(found.into_iter().map(|d| (None, d)));
+    }
+    out
+}
+
+/// [`carried`] in one block of history effects.
+fn collect(nodes: &[PdxNode], p: ProvinceId, out: &mut Vec<PdxNode>) {
+    // The limits of the branches before this one in an `if` chain.
+    let mut before: Vec<Vec<PdxNode>> = Vec::new();
+    for n in nodes {
+        let key = n.key.to_ascii_lowercase();
+        let PdxValue::Block(body) = &n.value else {
+            before.clear();
+            continue;
+        };
+        match key.as_str() {
+            "if" | "else_if" | "else" => {
+                if key == "if" {
+                    before.clear();
+                }
+                let own: Vec<PdxNode> = body
+                    .iter()
+                    .find(|c| c.key.eq_ignore_ascii_case("limit"))
+                    .and_then(|c| match &c.value {
+                        PdxValue::Block(l) => Some(l.clone()),
+                        _ => None,
+                    })
+                    .unwrap_or_default();
+                let mut inner = Vec::new();
+                for c in body.iter().filter(|c| !c.key.eq_ignore_ascii_case("limit")) {
+                    own_node(c, p, &mut inner);
+                }
+                if !inner.is_empty() {
+                    let mut limit: Vec<PdxNode> =
+                        before.iter().map(|l| block("NOT", l.clone())).collect();
+                    if key != "else" {
+                        limit.extend(own.iter().cloned());
+                    }
+                    let mut b = vec![block("limit", limit)];
+                    b.extend(inner);
+                    out.push(block("if", b));
+                }
+                if key == "else" {
+                    before.clear();
+                } else {
+                    before.push(own);
+                }
+            }
+            _ => {
+                before.clear();
+                own_node(n, p, out);
             }
         }
     }
-    out
+}
+
+/// `victory_points = { p v }` itself, or `buildings = { p = { … } }` with
+/// only `p`'s block.
+fn own_node(n: &PdxNode, p: ProvinceId, out: &mut Vec<PdxNode>) {
+    let PdxValue::Block(body) = &n.value else {
+        return;
+    };
+    if n.key.eq_ignore_ascii_case("victory_points")
+        && body
+            .first()
+            .is_some_and(|f| f.key.is_empty() && scalar_is(&f.value, p))
+    {
+        out.push(n.clone());
+    } else if n.key.eq_ignore_ascii_case("buildings") {
+        for c in body {
+            if c.key.trim() == p.to_string() {
+                out.push(block("buildings", vec![c.clone()]));
+            }
+        }
+    }
 }
 
 /// Reads a game file's script (UTF-8, else Latin-1), without a BOM.
@@ -294,7 +354,11 @@ fn game_state_patch(
         }
     }
     FilePatch {
-        target: PatchTarget::State(id),
+        // The file the layout read (after a variant's mods).
+        target: match map.state_files.get(&id) {
+            Some((rel, _)) => PatchTarget::File(rel.clone()),
+            None => PatchTarget::State(id),
+        },
         steps,
         span,
     }

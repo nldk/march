@@ -15,6 +15,8 @@ use march_ir::{LoweringInput, LoweringOutput};
 /// `provinces = [...]` in a game state's setup, or `provinces` inside
 /// `at` / `withDlc` (a state's provinces are not history).
 pub(crate) const PROVINCES_ASSIGN: &str = "E1397";
+/// `setup State(n)` of one of the mod's new states.
+pub(crate) const NEW_STATE_SETUP: &str = "E1398";
 
 pub(crate) struct StatesHook;
 
@@ -36,6 +38,20 @@ impl LoweringHook for StatesHook {
             "setup" if !state_setup => crate::setup::SetupHook.lower(input),
             "setup" => {
                 let mut errors = Vec::new();
+                let new = input
+                    .build
+                    .game_object("State", &decl.generated_id)
+                    .is_some_and(|o| o.contains_key("mod_object"));
+                if new {
+                    return Err(vec![Diagnostic::error(
+                        NEW_STATE_SETUP,
+                        format!(
+                            "state {} is one of the mod's new states: its setup goes in its `state` declaration",
+                            decl.generated_id
+                        ),
+                        decl.span,
+                    )]);
+                }
                 provinces_ops(decl, true, &mut errors);
                 if !errors.is_empty() {
                     return Err(errors);

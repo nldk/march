@@ -3,7 +3,8 @@
 //!
 //! ```text
 //! state 1: 1 2 3      state 2: 4 5 6 (6 a lake)      7 sea
-//! touching: 1-2 2-3 3-4 4-5 5-6, 3-7
+//! 8 a lake in no state
+//! touching: 1-2 2-3 3-4 4-5 5-6, 3-7, 6-8
 //! ```
 
 mod states_common;
@@ -14,10 +15,10 @@ use states_common::*;
 use std::collections::{BTreeMap, BTreeSet};
 
 fn map() -> MapFacts {
-    let kinds = (1..=7)
+    let kinds = (1..=8)
         .map(|p| {
             let k = match p {
-                6 => ProvinceKind::Lake,
+                6 | 8 => ProvinceKind::Lake,
                 7 => ProvinceKind::Sea,
                 _ => ProvinceKind::Land,
             };
@@ -25,7 +26,7 @@ fn map() -> MapFacts {
         })
         .collect();
     let mut neighbours: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
-    for (a, b) in [(1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (3, 7)] {
+    for (a, b) in [(1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (3, 7), (6, 8)] {
         neighbours.entry(a).or_default().push(b);
         neighbours.entry(b).or_default().push(a);
     }
@@ -47,6 +48,7 @@ fn game() -> march_gamepack::GameData {
             (4, false),
             (5, false),
             (6, true),
+            (8, true),
         ],
     )
 }
@@ -227,4 +229,12 @@ fn the_build_checks_the_layout_on_its_game_files() {
         "{:#?}",
         built.diagnostics
     );
+}
+
+#[test]
+fn stateless_lake_joins_a_state() {
+    let (l, codes) = layout("setup State(2) { provinces += [Province(8)] }\n");
+    assert!(codes.is_empty(), "{codes:?}");
+    assert_eq!(l.provinces_of(&map(), 2), [4, 5, 6, 8]);
+    assert!(l.changed.contains(&2));
 }

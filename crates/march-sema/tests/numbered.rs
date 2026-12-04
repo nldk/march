@@ -208,3 +208,25 @@ fn same_name_twice_is_an_error() {
     assert!(!errors(&out).is_empty(), "{:#?}", out.diagnostics);
     assert_eq!(out.numbered.len(), 1);
 }
+
+/// A declaration inactive in this variant keeps its place in the list, so
+/// building another variant does not reorder the numbers.
+#[test]
+fn inactive_declarations_keep_their_place() {
+    let stored =
+        IdRegistry::load("[numbered]\nState = [\"map::Kempen\", \"map::NewLimburg\"]\n").unwrap();
+    let src = "@if(mod(\"other\"))\nregion Kempen { name = \"Kempen\" }\nregion NewLimburg { name = \"x\" }\n";
+    let out = check(&inp(&[("map", src)], game(10), stored));
+    assert_clean(&out);
+    assert_eq!(numbers(&out), [("map::NewLimburg".to_owned(), 11)]);
+    assert_eq!(
+        out.ids.numbered_keys("State"),
+        ["map::Kempen".to_owned(), "map::NewLimburg".to_owned()]
+    );
+    // Building the variant where both are active again: same order.
+    let out = check(&inp(&[("map", src)], game(10), out.ids.clone()));
+    assert_eq!(
+        out.ids.numbered_keys("State"),
+        ["map::Kempen".to_owned(), "map::NewLimburg".to_owned()]
+    );
+}

@@ -321,6 +321,7 @@ registry, 09 project/manifest, 10 assets, 11 checks/lints, 12 code generation.
 | E1395 | HOI4 `state`: a new state without `category` | 2 §8.3 |
 | E1396 | HOI4 `province`: a province given its terrain twice | 2 §8.3 |
 | E1397 | HOI4 `setup State(n)`: `provinces = [...]` (only `+=` / `-=`), or `provinces` inside `at` / `withDlc` | 2 §8.3 |
+| E1398 | HOI4 `setup State(n)` of one of the mod's new states (its setup goes in its `state` declaration) | 2 §8.3 |
 | W1390 | HOI4 state layout: the provinces of a changed or new state do not all touch | 2 §8.3 |
 | W1391 | HOI4 `state`: a new state without `owner` | 2 §8.3 |
 | E1360 | HOI4 `ideology`: no colour, or a colour that is not three values 0–255 | 2 §7 |

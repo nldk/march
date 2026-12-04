@@ -28,8 +28,11 @@ use std::collections::{BTreeMap, HashSet};
 /// ([`crate::game_index::GameIndex::has_kind`] ignores such objects).
 pub const MOD_OBJECT: &str = "mod_object";
 
-/// One active numbered declaration, before numbering.
+/// One numbered declaration, before numbering.
 pub(crate) struct Planned {
+    /// Active in this build (`@if`, `@debugOnly`): only active ones are
+    /// numbered, but every one keeps its place in the list.
+    pub active: bool,
     pub kind: String,
     pub key: String,
     pub name: String,
@@ -108,8 +111,8 @@ fn display_name(g: &GenericDecl) -> Option<String> {
 }
 
 impl<'a> Checker<'a> {
-    /// The active top-level declarations of numbered constructs, in source
-    /// order (module order, then position). Runs the phases that decide
+    /// The top-level declarations of numbered constructs, active or not,
+    /// in source order (module order, then position). Runs the phases that decide
     /// what is active (schemas, modules, imports); its diagnostics are not
     /// kept (the real check reports them).
     pub(crate) fn numbered_plan(&mut self) -> Vec<Planned> {
@@ -134,9 +137,7 @@ impl<'a> Checker<'a> {
             let Some(DeclName::Ident(name)) = &g.name else {
                 continue;
             };
-            if !self.conds_active(&w.conds) {
-                continue;
-            }
+            let active = self.conds_active(&w.conds);
             let path = self.modules[w.module].path.clone();
             let renamed_from = find_attr(w.attrs, "renamedFrom")
                 .and_then(path_arg)
@@ -145,6 +146,7 @@ impl<'a> Checker<'a> {
                     n => format!("{}::{}", old[..n - 1].join("."), old[n - 1]),
                 });
             out.push(Planned {
+                active,
                 kind,
                 key: format!("{path}::{}", name.text),
                 name: name.text.clone(),
@@ -180,7 +182,23 @@ fn assign(ids: &mut IdRegistry, game: &GameData, planned: &[Planned]) -> Vec<Num
                 keys.push(p.key.clone());
             }
         }
-        let places: BTreeMap<String, u32> = ids.numbered(kind, &keys).into_iter().collect();
+        // Places in the list, counting only the keys active in this build
+        // (an inactive one keeps its place for the builds where it is).
+        let active: HashSet<&str> = decls
+            .iter()
+            .filter(|p| p.active)
+            .map(|p| p.key.as_str())
+            .collect();
+        let mut rank = 0;
+        let places: BTreeMap<String, u32> = ids
+            .numbered(kind, &keys)
+            .into_iter()
+            .filter(|(k, _)| active.contains(k.as_str()))
+            .map(|(k, _)| {
+                rank += 1;
+                (k, rank)
+            })
+            .collect();
         let base = game.objects.get(kind).and_then(|objs| {
             objs.iter()
                 .filter(|o| !o.props.contains_key(MOD_OBJECT))
@@ -189,7 +207,7 @@ fn assign(ids: &mut IdRegistry, game: &GameData, planned: &[Planned]) -> Vec<Num
         });
         let mut seen = HashSet::new();
         for p in decls {
-            if !seen.insert(p.key.as_str()) {
+            if !p.active || !seen.insert(p.key.as_str()) {
                 continue;
             }
             let place = places.get(&p.key).copied().unwrap_or_default();
@@ -215,7 +233,7 @@ pub(crate) fn check(input: &CheckInput, pack: &dyn GamePack) -> CheckOutput {
         return Checker::new(input, pack).run();
     }
     let planned = Checker::new(input, pack).numbered_plan();
-    if planned.is_empty() {
+    if !planned.iter().any(|p| p.active) {
         return Checker::new(input, pack).run();
     }
     let mut ids = input.ids.clone();
