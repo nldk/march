@@ -166,3 +166,74 @@ fn apply_all_is_all_or_nothing() {
             .is_some()
     );
 }
+
+/// One gesture over several files is one undo step: undoing it in any of
+/// its files undoes it in all of them, and redo brings all back.
+#[test]
+fn apply_all_over_two_files_undoes_together() {
+    let b = std::path::Path::new("src/b.march");
+    let (_tmp, mut ws) = project(&[("src/main.march", SRC), ("src/b.march", "const B = 1\n")]);
+    // An earlier edit of b alone stays when the group is undone.
+    ws.apply(EditOp::ReplaceText {
+        file: b.into(),
+        start: 0,
+        end: 0,
+        text: "// b\n".into(),
+    })
+    .unwrap();
+    let b_before = text(&ws, "src/b.march");
+    ws.apply_all(vec![
+        time("5 days"),
+        EditOp::ReplaceText {
+            file: b.into(),
+            start: 0,
+            end: 0,
+            text: "// group\n".into(),
+        },
+    ])
+    .unwrap();
+    let (main_after, b_after) = (main_text(&ws), text(&ws, "src/b.march"));
+    assert!(ws.undo(b));
+    assert_eq!(main_text(&ws), SRC, "the other file too");
+    assert_eq!(text(&ws, "src/b.march"), b_before);
+    assert!(!ws.can_undo(&main_file()));
+    assert!(ws.redo(&main_file()));
+    assert_eq!(main_text(&ws), main_after);
+    assert_eq!(text(&ws, "src/b.march"), b_after, "redo brings both back");
+    // Undone from the other file: the same.
+    assert!(ws.undo(&main_file()));
+    assert_eq!(text(&ws, "src/b.march"), b_before);
+    assert_eq!(main_text(&ws), SRC);
+    // The earlier edit of b is its own step.
+    assert!(ws.undo(b));
+    assert_eq!(text(&ws, "src/b.march"), "const B = 1\n");
+}
+
+/// A file edited after the gesture keeps that edit: undoing the gesture
+/// from another file leaves it alone.
+#[test]
+fn group_undo_skips_a_file_edited_since() {
+    let b = std::path::Path::new("src/b.march");
+    let (_tmp, mut ws) = project(&[("src/main.march", SRC), ("src/b.march", "const B = 1\n")]);
+    ws.apply_all(vec![
+        time("5 days"),
+        EditOp::ReplaceText {
+            file: b.into(),
+            start: 0,
+            end: 0,
+            text: "// group\n".into(),
+        },
+    ])
+    .unwrap();
+    ws.apply(EditOp::ReplaceText {
+        file: b.into(),
+        start: 0,
+        end: 0,
+        text: "// later\n".into(),
+    })
+    .unwrap();
+    let b_now = text(&ws, "src/b.march");
+    assert!(ws.undo(&main_file()));
+    assert_eq!(main_text(&ws), SRC);
+    assert_eq!(text(&ws, "src/b.march"), b_now, "b's later edit stays");
+}

@@ -1,4 +1,6 @@
 //! Per-file undo/redo: each entry is one text replacement and its inverse.
+//! Entries of one gesture over several files share a group id, so the
+//! workspace can undo and redo them together.
 
 use std::time::{Duration, Instant};
 
@@ -63,20 +65,23 @@ struct Entry {
     change: Change,
     at: Instant,
     typing: bool,
+    /// The gesture over several files this entry belongs to.
+    group: Option<u64>,
 }
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct History {
     undo: Vec<Entry>,
-    redo: Vec<Change>,
+    redo: Vec<(Change, Option<u64>)>,
 }
 
 impl History {
     /// Records an applied change; clears redo. `typing` entries coalesce.
-    pub fn record(&mut self, change: Change, typing: bool) {
+    pub fn record(&mut self, change: Change, typing: bool, group: Option<u64>) {
         self.redo.clear();
         let now = Instant::now();
         if typing
+            && group.is_none()
             && change.old.is_empty()
             && let Some(last) = self.undo.last_mut()
             && last.typing
@@ -91,23 +96,35 @@ impl History {
             change,
             at: now,
             typing,
+            group,
         });
+    }
+
+    /// The group of the entry [`History::undo`] would undo.
+    pub fn undo_group(&self) -> Option<u64> {
+        self.undo.last()?.group
+    }
+
+    /// The group of the entry [`History::redo`] would redo.
+    pub fn redo_group(&self) -> Option<u64> {
+        self.redo.last()?.1
     }
 
     /// The change to apply to undo the last entry (moved to redo).
     pub fn undo(&mut self) -> Option<Change> {
         let e = self.undo.pop()?;
-        self.redo.push(e.change.clone());
+        self.redo.push((e.change.clone(), e.group));
         Some(e.change.inverse())
     }
 
     /// The change to apply to redo (moved back to undo).
     pub fn redo(&mut self) -> Option<Change> {
-        let c = self.redo.pop()?;
+        let (c, group) = self.redo.pop()?;
         self.undo.push(Entry {
             change: c.clone(),
             at: Instant::now(),
             typing: false,
+            group,
         });
         Some(c)
     }

@@ -289,6 +289,14 @@ impl MapPanel {
         }
     }
 
+    /// The state-wide building that is a state's infrastructure, from the
+    /// game's pack info (`None`: the game has none): the Supply mode shows
+    /// it, the States mode's new states copy it.
+    pub fn set_infrastructure_building(&mut self, building: Option<&str>) {
+        self.view.set_infrastructure(building.map(str::to_owned));
+        self.states.infrastructure = building.map(str::to_owned);
+    }
+
     /// Switches the editing mode (one layer at a time; each takes the
     /// map's overlay slot when it comes on).
     pub fn set_edit(&mut self, edit: MapEdit) {

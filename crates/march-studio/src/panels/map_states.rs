@@ -17,6 +17,7 @@ use crate::panels::map_setup::{self, SetupMode};
 use egui::{Color32, RichText, Sense, Stroke, Ui, vec2};
 use march_map::{Layered, ProvinceId, ProvinceKind, StateId};
 use march_studio_inspector::model::state_setup::{SetupWorld, Write};
+use march_studio_map::card::readable;
 use march_studio_map::style::MapStyle;
 use march_studio_map::{MapMode, MapView, ProvinceEvent, ProvinceTool, SharedProvinceTool};
 use march_studio_setup::states::{self, Target};
@@ -66,6 +67,10 @@ pub struct StatesMode {
     marked: Option<Vec<ProvinceId>>,
     search: String,
     card_rect: Option<egui::Rect>,
+    /// The building a new state copies from the state that gave most of
+    /// its provinces, besides owner, cores and category (the game's pack
+    /// info names it).
+    pub infrastructure: Option<String>,
 }
 
 impl StatesMode {
@@ -226,6 +231,8 @@ impl StatesMode {
                     }
                     None => self.selected.push(p),
                 },
+                // Esc closes the name prompt first, then stops painting.
+                ProvinceEvent::Stop if self.naming.is_some() => self.naming = None,
                 ProvinceEvent::Stop => self.painting = None,
             }
         }
@@ -260,13 +267,25 @@ impl StatesMode {
             return;
         }
         let world = setup.world().clone();
-        let (ident, moved) = states::new_state(&world, &map, &name, &provinces);
+        let (ident, moved) = states::new_state(
+            &world,
+            &map,
+            &name,
+            &provinces,
+            self.infrastructure.as_deref(),
+        );
         if moved.write.is_empty() {
-            cx.toasts
-                .warning("None of these provinces can go into a new state.".to_owned());
+            cx.toasts.warning(format!(
+                "No new state was made: {}.",
+                why_left_out(&map, &moved.refused)
+            ));
             return;
         }
+        let left_out = left_out(&map, &moved.refused, provinces.len());
         self.write(ui, cx, view, setup, &moved.write);
+        if let Some(l) = left_out {
+            cx.toasts.warning(format!("{name}: {l}"));
+        }
         self.selected.clear();
         self.painting = Some(Target::New(ident.clone()));
         // The Inspector shows the new state.
@@ -420,6 +439,11 @@ impl StatesMode {
                                     n => format!("New state from {n} provinces"),
                                 };
                                 ui.label(RichText::new(what).font(theme.strong_font(12.0)).color(p.text));
+                                // Esc in the field cancels the prompt (not
+                                // the painting).
+                                if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+                                    cancel = true;
+                                }
                                 let resp = widgets::text_input(ui, name, "Name of the new state");
                                 if self.focus_name {
                                     resp.request_focus();
@@ -454,11 +478,18 @@ impl StatesMode {
                                     };
                                     if widgets::secondary_button(ui, Some(icons::PLUS), &text)
                                         .on_hover_text(if n == 0 {
-                                            "A new, empty state to paint provinces into"
+                                            "A new, empty state to paint provinces into".to_owned()
                                         } else {
-                                            "A new state of the selected provinces (owner, cores, \
-                                             category and infrastructure from the state that \
-                                             gave most of them)"
+                                            let infra = self
+                                                .infrastructure
+                                                .as_deref()
+                                                .map(|b| format!(" and {}", readable(b)))
+                                                .unwrap_or_default();
+                                            format!(
+                                                "A new state of the selected provinces (owner, \
+                                                 cores, category{infra} from the state that \
+                                                 gave most of them)"
+                                            )
                                         })
                                         .clicked()
                                     {
@@ -519,6 +550,63 @@ impl StatesMode {
     pub fn card_rect(&self) -> Option<egui::Rect> {
         self.card_rect.filter(|_| self.overlay_on)
     }
+}
+
+/// Why some of `total` provinces stayed where they were (`None`: none
+/// did): "2 of the 3 provinces were left out: 1 is sea …".
+pub fn left_out(map: &march_map::Map, refused: &[ProvinceId], total: usize) -> Option<String> {
+    if refused.is_empty() {
+        return None;
+    }
+    let n = refused.len();
+    let what = if total == 1 {
+        "The province was left out".to_owned()
+    } else {
+        format!(
+            "{n} of the {total} provinces {} left out",
+            if n == 1 { "was" } else { "were" }
+        )
+    };
+    Some(format!("{what}: {}.", why_left_out(map, refused)))
+}
+
+/// Why `refused` stayed where they were: "1 is sea (…); 2 would leave a
+/// state of the game empty (…)". Lakes are refused only when a new state
+/// would have nothing else.
+pub fn why_left_out(map: &march_map::Map, refused: &[ProvinceId]) -> String {
+    let count = |kind: ProvinceKind| {
+        refused
+            .iter()
+            .filter(|p| map.province(**p).is_some_and(|q| q.kind() == kind))
+            .count()
+    };
+    let (sea, lakes) = (count(ProvinceKind::Sea), count(ProvinceKind::Lake));
+    let unknown = refused
+        .iter()
+        .filter(|p| map.province(**p).is_none())
+        .count();
+    let last = refused.len() - sea - lakes - unknown;
+    let is = |n: usize| if n == 1 { "is" } else { "are" };
+    let mut why = Vec::new();
+    if sea > 0 {
+        why.push(format!("{sea} {} sea (sea is in no state)", is(sea)));
+    }
+    if lakes > 0 {
+        why.push(format!(
+            "{lakes} {} (a new state needs a land province)",
+            if lakes == 1 { "is a lake" } else { "are lakes" }
+        ));
+    }
+    if last > 0 {
+        why.push(format!(
+            "{last} would leave a state of the game empty (the game needs every \
+             state number)"
+        ));
+    }
+    if unknown > 0 {
+        why.push(format!("{unknown} {} not on the map", is(unknown)));
+    }
+    why.join("; ")
 }
 
 /// The painted state: a colour swatch, its name and a caret.

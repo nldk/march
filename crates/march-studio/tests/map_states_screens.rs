@@ -168,5 +168,58 @@ fn map_states_screenshots() {
         h.state_mut().project_mut().unwrap().selection = Selection::State(6);
         h.run_steps(10);
         shot(&mut h, &format!("states-new-{t}"));
+
+        // Created with provinces that can't move (a sea province, a
+        // one-province state's only one): the toast says which.
+        let (sea, only) = {
+            let p = h.state().project().unwrap();
+            let map = p.map_panel().map().unwrap().clone();
+            let sea = map
+                .provinces()
+                .iter()
+                .find(|q| q.kind() == march_map::ProvinceKind::Sea)
+                .map(|q| q.id())
+                .expect("a sea province");
+            let only = map
+                .states()
+                .find(|s| s.provinces.len() == 1 && s.owner.as_deref() == Some("HOL"))
+                .or_else(|| map.states().find(|s| s.provinces.len() == 1))
+                .map(|s| s.provinces[0])
+                .expect("a one-province state");
+            (sea, only)
+        };
+        {
+            let panel = h.state_mut().project_mut().unwrap().map_panel_mut();
+            let states = panel.states_mut();
+            let mut provinces: Vec<u32> = rest.iter().take(2).copied().collect();
+            provinces.extend([sea, only]);
+            states.naming = Some(("Antwerpen".into(), provinces));
+        }
+        h.run_steps(4);
+        use egui_kittest::kittest::Queryable;
+        h.get_by_label("Create").click();
+        h.run_steps(4);
+        shot(&mut h, &format!("states-left-out-{t}"));
+
+        // Only a lake: no new state, and the message says why.
+        let lake = {
+            let p = h.state().project().unwrap();
+            let map = p.map_panel().map().unwrap().clone();
+            map.provinces()
+                .iter()
+                .find(|q| {
+                    q.kind() == march_map::ProvinceKind::Lake && map.state_of(q.id()).is_some()
+                })
+                .map(|q| q.id())
+                .expect("a lake in a state")
+        };
+        {
+            let panel = h.state_mut().project_mut().unwrap().map_panel_mut();
+            panel.states_mut().naming = Some(("Meer".into(), vec![lake]));
+        }
+        h.run_steps(4);
+        h.get_by_label("Create").click();
+        h.run_steps(4);
+        shot(&mut h, &format!("states-lake-{t}"));
     }
 }

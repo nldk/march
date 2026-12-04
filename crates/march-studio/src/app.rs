@@ -228,7 +228,7 @@ impl Studio {
         let game_install = setup.game_install;
         let default_mod_dir = pack.default_mod_dir(Os::current());
         let error_log = march_build::checks::error_log_path(&*pack);
-        let map = MapPanel::new(&root, pack.clone(), game_install.clone());
+        let mut map = MapPanel::new(&root, pack.clone(), game_install.clone());
         let mut ws = Workspace::open(&root, pack).map_err(|e| describe(&e))?;
         ws.set_game_source(GameSource::Install(game_install.clone()));
         let mut variants = vec![DEFAULT_VARIANT.to_owned()];
@@ -249,6 +249,9 @@ impl Studio {
             console.push(LineKind::Warning, format!("note: {note}"));
         }
         let info = studio_info(&game);
+        map.set_infrastructure_building(
+            Some(info.infrastructure_building).filter(|b| !b.is_empty()),
+        );
         if game_install.is_none() {
             console.push(
                 LineKind::Warning,

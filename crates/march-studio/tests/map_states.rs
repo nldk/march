@@ -22,31 +22,40 @@ const STATES_FILE: &str = "src/map.march";
 const START: &str = "// The states.\n";
 
 fn map_project(text: &str) -> tempfile::TempDir {
+    map_project_with(text, &[])
+}
+
+/// A project with the states file and `more` files.
+fn map_project_with(text: &str, more: &[(&str, &str)]) -> tempfile::TempDir {
     let toml = format!(
         "[mod]\nname = \"Map Mod\"\nid = \"mapmod\"\nversion = \"1.0.0\"\ngame = \"{MAP_GAME}\"\ngame_version = \"1.*\"\n"
     );
-    project(&[
+    let mut files = vec![
         ("mod.toml", toml.as_str()),
         (
             "src/main.march",
             "event Hello for Country {\n    title = \"Hi\"\n}\n",
         ),
         (STATES_FILE, text),
-    ])
+    ];
+    files.extend_from_slice(more);
+    project(&files)
 }
 
 /// Opens the map in States mode.
 fn open_states(dir: &Path) -> Harness<'static, Studio> {
+    open_states_on(dir, loaded_map())
+}
+
+/// Opens `map` in States mode.
+fn open_states_on(dir: &Path, map: march_studio_map::Loaded) -> Harness<'static, Studio> {
     let mut s = Studio::new(
         Settings::default(),
         RecentProjects::default(),
         toolchain().0,
     );
     s.open_project(dir).unwrap();
-    s.project_mut()
-        .unwrap()
-        .map_panel_mut()
-        .set_loaded(loaded_map());
+    s.project_mut().unwrap().map_panel_mut().set_loaded(map);
     let mut h = Harness::builder()
         .with_size([1600.0, 1200.0])
         .with_accessibility_check(false)
@@ -420,4 +429,141 @@ fn province_card_terrain_dropdown_writes_and_resets() {
     assert!(ws.undo(Path::new(STATES_FILE)));
     let t = ws.document(Path::new(STATES_FILE)).unwrap().text.clone();
     assert!(t.contains("terrain = forest"), "{t}");
+}
+
+/// A drag that edits two files (out of a new state in one, into a game
+/// state's setup in another) is one undo step: one undo restores both
+/// files and the map.
+#[test]
+fn gesture_over_two_files_is_one_undo_step() {
+    const KEMPEN: &str = "// The states.\n\nstate Kempen {\n    name = \"Kempen\"\n    provinces = [Province(1), Province(2)]\n}\n";
+    const OTHER: &str = "src/other.march";
+    const HOLLAND: &str = "setup State(12) {\n    manpower = 5\n}\n";
+    let p = map_project_with(KEMPEN, &[(OTHER, HOLLAND)]);
+    let mut h = open_states(p.path());
+    paint_into(&mut h, Some(Target::Game(12)));
+    let a = province_pos(&h, 2);
+    drag(&mut h, &[a], Modifiers::NONE);
+    assert!(
+        text(&h).contains("provinces = [Province(1)]"),
+        "{}",
+        text(&h)
+    );
+    let other = |h: &Harness<'_, Studio>| {
+        let ws = &h.state().project().unwrap().ws;
+        ws.document(Path::new(OTHER)).unwrap().text.clone()
+    };
+    assert!(
+        other(&h).contains("provinces += [Province(2)]"),
+        "{}",
+        other(&h)
+    );
+    assert_eq!(state_of(&h, 2), Some(12));
+    {
+        let ws = &mut h.state_mut().project_mut().unwrap().ws;
+        assert!(ws.undo(Path::new(STATES_FILE)));
+        assert!(
+            !ws.can_undo(Path::new(OTHER)),
+            "undone in the other file too"
+        );
+    }
+    assert_eq!(text(&h), KEMPEN);
+    assert_eq!(other(&h), HOLLAND);
+    h.run_steps(3);
+    assert_eq!(state_of(&h, 2), Some(13));
+}
+
+fn naming(h: &Harness<'_, Studio>) -> bool {
+    let panel = h.state().project().unwrap().map_panel();
+    panel.states().naming.is_some()
+}
+
+/// Esc while typing a new state's name cancels the name prompt and keeps
+/// painting; the next Esc stops painting.
+#[test]
+fn esc_while_naming_cancels_the_name_only() {
+    let p = map_project(START);
+    let mut h = open_states(p.path());
+    paint_into(&mut h, Some(Target::Game(12)));
+    h.get_by_label("New state").click();
+    h.run_steps(3);
+    h.event(Event::Text("Kem".into()));
+    h.run_steps(2);
+    assert!(naming(&h));
+    h.key_press(Key::Escape);
+    h.run_steps(3);
+    assert!(!naming(&h), "the prompt is gone");
+    assert_eq!(painting(&h), Some(Target::Game(12)), "still painting");
+    assert_eq!(text(&h), START);
+    h.key_press(Key::Escape);
+    h.run_steps(3);
+    assert_eq!(painting(&h), None);
+    // Without painting, Esc cancels the prompt too.
+    h.get_by_label("New state").click();
+    h.run_steps(3);
+    assert!(naming(&h));
+    h.key_press(Key::Escape);
+    h.run_steps(3);
+    assert!(!naming(&h));
+}
+
+/// "New state from N provinces" says how many provinces it left out, and
+/// why.
+#[test]
+fn new_state_says_which_provinces_were_left_out() {
+    let p = map_project(START);
+    let mut h = open_states(p.path());
+    // Flanders' 1, Wallonia's only province 3, the sea 5.
+    h.state_mut()
+        .project_mut()
+        .unwrap()
+        .map_panel_mut()
+        .states_mut()
+        .selected = vec![1, 3, 5];
+    h.run_steps(2);
+    h.get_by_label_contains("New state from 3 provinces")
+        .click();
+    h.run_steps(3);
+    h.event(Event::Text("Kempen".into()));
+    h.run_steps(2);
+    h.get_by_label("Create").click();
+    h.run_steps(4);
+    let t = text(&h);
+    assert!(t.contains("    provinces = [Province(1)]\n"), "{t}");
+    h.get_by_label_contains("2 of the 3 provinces were left out");
+    h.get_by_label_contains("1 is sea");
+    h.get_by_label_contains("1 would leave a state of the game empty");
+}
+
+/// A new state of only lakes is an error (E1393): it is not written, and
+/// the message says why.
+#[test]
+fn new_state_of_only_lakes_is_refused_with_a_message() {
+    let p = map_project(START);
+    // Holland's province 4 is a lake here.
+    let mut input = march_studio::testing::map_input();
+    for d in &mut input.provinces {
+        if d.id == 4 {
+            d.kind = march_map::ProvinceKind::Lake;
+        }
+    }
+    let mut loaded = loaded_map();
+    loaded.map = std::sync::Arc::new(march_map::Map::build(input));
+    let mut h = open_states_on(p.path(), loaded);
+    h.state_mut()
+        .project_mut()
+        .unwrap()
+        .map_panel_mut()
+        .states_mut()
+        .selected = vec![4];
+    h.run_steps(2);
+    h.get_by_label_contains("New state from 1 province").click();
+    h.run_steps(3);
+    h.event(Event::Text("Meer".into()));
+    h.run_steps(2);
+    h.get_by_label("Create").click();
+    h.run_steps(4);
+    assert_eq!(text(&h), START, "nothing written");
+    h.get_by_label_contains("No new state");
+    h.get_by_label_contains("1 is a lake (a new state needs a land province)");
 }

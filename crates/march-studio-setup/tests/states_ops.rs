@@ -12,10 +12,13 @@ use march_studio_setup::states::{self, Target};
 use std::path::Path;
 
 const F: &str = "src/map.march";
+/// The building that is a state's infrastructure in this map's data (the
+/// Studio is told by the game's pack info).
+const INFRA: Option<&str> = Some("infrastructure");
 
 /// ```text
-/// 1 2 3 | 4 5 | 6     land; 7 sea below
-/// state 10 "Flanders" = {1, 2, 3} BEL, 11 "Wallonia" = {4, 5} BEL,
+/// 1 2 3 | 4 5 | 6     land; 8 lake under 1, 7 sea below the rest
+/// state 10 "Flanders" = {1, 2, 3, 8} BEL, 11 "Wallonia" = {4, 5} BEL,
 /// state 12 "Holland" = {6} HOL
 /// ```
 fn map() -> Map {
@@ -27,7 +30,8 @@ fn map() -> Map {
             pixels.extend([color(id); 2]);
         }
     }
-    pixels.extend([color(7); 12]);
+    pixels.extend([color(8); 2]);
+    pixels.extend([color(7); 10]);
     let def = |id: u32, kind| ProvinceDef {
         id,
         color: color(id),
@@ -56,6 +60,7 @@ fn map() -> Map {
     let mut provinces: Vec<ProvinceDef> =
         ids.iter().map(|&id| def(id, ProvinceKind::Land)).collect();
     provinces.push(def(7, ProvinceKind::Sea));
+    provinces.push(def(8, ProvinceKind::Lake));
     Map::build(MapInput {
         image: RgbImage {
             width: 12,
@@ -64,7 +69,7 @@ fn map() -> Map {
         },
         provinces,
         states: vec![
-            state(10, "Flanders", &[1, 2, 3], "BEL"),
+            state(10, "Flanders", &[1, 2, 3, 8], "BEL"),
             state(11, "Wallonia", &[4, 5], "BEL"),
             state(12, "Holland", &[6], "HOL"),
         ],
@@ -203,7 +208,7 @@ fn new_state_copies_from_main_donor() {
     let w = world(text, &map);
     // Two provinces from Flanders (as the mod starts it: HOL's), one from
     // Wallonia: Flanders is the donor.
-    let (ident, moved) = states::new_state(&w, &map, "de kempen", &[2, 3, 4]);
+    let (ident, moved) = states::new_state(&w, &map, "de kempen", &[2, 3, 4], INFRA);
     assert_eq!(ident, "DeKempen");
     assert!(moved.refused.is_empty());
     let out = written(text, &moved.write, &w, &map);
@@ -216,8 +221,20 @@ fn new_state_copies_from_main_donor() {
     assert!(!out.contains("manpower") && !out.contains("arms_factory"));
     // The name is made unique.
     let w = world(&out, &map);
-    let (ident, _) = states::new_state(&w, &map, "De Kempen", &[1]);
+    let (ident, _) = states::new_state(&w, &map, "De Kempen", &[1], INFRA);
     assert_eq!(ident, "DeKempen2");
+}
+
+/// Without an infrastructure building named (a game without one), a new
+/// state copies no building.
+#[test]
+fn new_state_copies_no_building_without_an_infrastructure() {
+    let map = map();
+    let w = world("", &map);
+    let (_, moved) = states::new_state(&w, &map, "Kempen", &[2], None);
+    let out = written("", &moved.write, &w, &map);
+    assert!(out.contains("owner = BEL"), "{out}");
+    assert!(!out.contains("buildings"), "{out}");
 }
 
 #[test]
@@ -283,5 +300,220 @@ fn merge_into_a_new_state_by_number_uses_its_list() {
     assert!(
         out.contains("provinces = [Province(2), Province(1)]"),
         "{out}"
+    );
+}
+
+/// A name with quotes and backslashes is written as a MARCH string once,
+/// read back as typed, and left as it is by later writes.
+#[test]
+fn names_with_quotes_and_backslashes_round_trip() {
+    let map = map();
+    let name = r#"Gent "Oost" \ Zuid"#;
+    let (ident, moved) = states::new_state(&world("", &map), &map, name, &[2], INFRA);
+    let out = written("", &moved.write, &world("", &map), &map);
+    assert!(
+        out.contains(r#"    name = "Gent \"Oost\" \\ Zuid""#),
+        "{out}"
+    );
+    let w = world(&out, &map);
+    let s = w.setups.new_state(&ident).unwrap();
+    assert_eq!(s.name.as_deref(), Some(name), "read back as typed");
+    // A later write of the declaration (a move) leaves the name alone.
+    let moved = states::move_provinces(&w, &map, &[1], &Target::New(ident.clone()));
+    let out2 = written(&out, &moved.write, &w, &map);
+    assert!(
+        out2.contains(r#"    name = "Gent \"Oost\" \\ Zuid""#),
+        "{out2}"
+    );
+    // The card writing the same name again: nothing changes.
+    let w2 = world(&out2, &map);
+    let mut d = w2.setups.new_state(&ident).unwrap().decl();
+    d.name = Some(name.to_owned());
+    let mut write = Write::default();
+    write.new_states.insert(ident.clone(), Some(d));
+    assert_eq!(written(&out2, &write, &w2, &map), out2);
+}
+
+/// A list written one item per line keeps that layout and its comments:
+/// only the items moved are added or taken out.
+#[test]
+fn multi_line_lists_keep_their_layout_and_comments() {
+    let map = map();
+    let text = "state Kempen {\n    name = \"Kempen\"\n    provinces = [\n        Province(2), // Turnhout\n        // the east\n        Province(3),\n    ]\n}\n\n\
+        setup State(11) {\n    provinces += [\n        Province(1) // Mol\n    ]\n}\n";
+    let w = world(text, &map);
+    // 3 leaves Kempen (its line goes, the comment above stays); 6 can't
+    // move (Holland's last); 4 into Kempen gets a line of its own.
+    let moved = states::move_provinces(&w, &map, &[4], &Target::New("Kempen".into()));
+    let out = written(text, &moved.write, &w, &map);
+    assert_eq!(
+        out,
+        "state Kempen {\n    name = \"Kempen\"\n    provinces = [\n        Province(2), // Turnhout\n        // the east\n        Province(3),\n        Province(4),\n    ]\n}\n\n\
+         setup State(11) {\n    provinces += [\n        Province(1) // Mol\n    ]\n}\n"
+    );
+    let w = world(&out, &map);
+    let moved = states::move_provinces(&w, &map, &[3], &Target::Game(11));
+    let out = written(&out, &moved.write, &w, &map);
+    assert_eq!(
+        out,
+        "state Kempen {\n    name = \"Kempen\"\n    provinces = [\n        Province(2), // Turnhout\n        // the east\n        Province(4),\n    ]\n}\n\n\
+         setup State(11) {\n    provinces += [\n        Province(1), // Mol\n        Province(3)\n    ]\n}\n"
+    );
+    // The last item of a list without a trailing comma goes: the one
+    // before loses its comma.
+    let w = world(&out, &map);
+    let moved = states::move_provinces(&w, &map, &[3], &Target::New("Kempen".into()));
+    let out = written(&out, &moved.write, &w, &map);
+    assert!(
+        out.contains("    provinces += [\n        Province(1) // Mol\n    ]\n"),
+        "{out}"
+    );
+    assert!(
+        out.contains("        Province(4),\n        Province(3),\n    ]"),
+        "{out}"
+    );
+}
+
+/// One-line lists stay on one line, comments inside them kept.
+#[test]
+fn one_line_lists_keep_their_comments() {
+    let map = map();
+    let text = "state Kempen {\n    provinces = [Province(2) /* Turnhout */, Province(3)]\n}\n";
+    let w = world(text, &map);
+    let moved = states::move_provinces(&w, &map, &[3], &Target::Game(10));
+    let out = written(text, &moved.write, &w, &map);
+    assert_eq!(
+        out,
+        "state Kempen {\n    provinces = [Province(2) /* Turnhout */]\n}\n"
+    );
+    let w = world(&out, &map);
+    let moved = states::move_provinces(&w, &map, &[4], &Target::New("Kempen".into()));
+    let out = written(&out, &moved.write, &w, &map);
+    assert_eq!(
+        out,
+        "state Kempen {\n    provinces = [Province(2) /* Turnhout */, Province(4)]\n}\n"
+    );
+}
+
+/// Two declarations of one state in a file: only the first (the one read
+/// as the state's) is written.
+#[test]
+fn duplicate_declarations_only_the_first_is_written() {
+    let map = map();
+    let text = "setup State(11) {\n    owner = HOL\n}\n\nsetup State(11) {\n    owner = GER\n}\n\n\
+        state Kempen {\n    provinces = [Province(2)]\n}\n\nstate Kempen {\n    provinces = [Province(1)]\n}\n\n\
+        province Province(4) {\n    terrain = forest\n}\n\nprovince Province(4) {\n    terrain = hills\n}\n";
+    let w = world(text, &map);
+    assert_eq!(w.setups.states[&11].changes.owner.as_deref(), Some("HOL"));
+    let moved = states::move_provinces(&w, &map, &[3], &Target::Game(11));
+    let out = written(text, &moved.write, &w, &map);
+    assert!(
+        out.contains("setup State(11) {\n    owner = HOL\n    provinces += [Province(3)]\n}\n\nsetup State(11) {\n    owner = GER\n}\n"),
+        "{out}"
+    );
+    let moved = states::move_provinces(&w, &map, &[3], &Target::New("Kempen".into()));
+    let out = written(text, &moved.write, &w, &map);
+    assert!(
+        out.contains("state Kempen {\n    provinces = [Province(2), Province(3)]\n}\n\nstate Kempen {\n    provinces = [Province(1)]\n}\n"),
+        "{out}"
+    );
+    let write = states::set_terrain(&w, &map, 4, Some("jungle"));
+    let out = written(text, &write, &w, &map);
+    assert!(
+        out.contains("terrain = jungle\n}\n\nprovince Province(4) {\n    terrain = hills\n}\n"),
+        "{out}"
+    );
+}
+
+/// Merging a new state away takes its attributes with it.
+#[test]
+fn merge_removes_the_declarations_attributes() {
+    let map = map();
+    let text = "// head\n\n@deprecated(\"old\")\n@debugOnly\nstate Kempen {\n    provinces = [Province(3)]\n}\n\n// tail\n";
+    let w = world(text, &map);
+    let write = states::merge_into(&w, &map, "Kempen", &Target::Game(10));
+    let out = written(text, &write, &w, &map);
+    assert_eq!(out, "// head\n\n// tail\n");
+}
+
+/// A new state of only lakes is an error (E1393): it is refused, nothing
+/// written. With a land province the lake goes along. A lake is never the
+/// province a game state keeps.
+#[test]
+fn new_state_of_only_lakes_is_refused() {
+    let map = map();
+    let w = world("", &map);
+    let (_, moved) = states::new_state(&w, &map, "Meer", &[8], INFRA);
+    assert!(moved.write.is_empty());
+    assert_eq!(moved.refused, vec![8]);
+    let (_, moved) = states::new_state(&w, &map, "Meer", &[8, 2], INFRA);
+    assert!(moved.refused.is_empty());
+    let out = written("", &moved.write, &w, &map);
+    assert!(
+        out.contains("provinces = [Province(8), Province(2)]"),
+        "{out}"
+    );
+    // Flanders' land goes but for one; its lake doesn't count.
+    let moved = states::move_provinces(&w, &map, &[1, 2, 3, 8], &Target::Game(11));
+    assert_eq!(moved.refused, vec![3]);
+}
+
+/// Province buildings, and victory points and province buildings in `at`
+/// / `withDlc` sections, go with their province (E1324: no state keeps
+/// entries for a province it lost), and come back with it.
+#[test]
+fn moved_province_takes_its_buildings_and_section_entries() {
+    let map = map();
+    let text = "setup State(10) {\n    owner = HOL\n    provinceBuildings Province(2) { naval_base = 3 }\n    \
+        at 1939.1.1 {\n        victoryPoints {\n            Province(2) = 5\n            Province(1) = 2\n        }\n    }\n    \
+        withDlc \"Arms Against Tyranny\" {\n        provinceBuildings Province(2) {\n            bunker = 1\n        }\n    }\n}\n";
+    let w = world(text, &map);
+    let moved = states::move_provinces(&w, &map, &[2], &Target::Game(11));
+    let out = written(text, &moved.write, &w, &map);
+    assert_eq!(
+        out,
+        "setup State(10) {\n    owner = HOL\n    at 1939.1.1 {\n        victoryPoints {\n            Province(1) = 2\n        }\n    }\n}\n\n\
+         setup State(11) { // Wallonia\n    provinces += [Province(2)]\n    provinceBuildings Province(2) { naval_base = 3 }\n    \
+         at 1939.1.1 {\n        victoryPoints {\n            Province(2) = 5\n        }\n    }\n    \
+         withDlc \"Arms Against Tyranny\" {\n        provinceBuildings Province(2) {\n            bunker = 1\n        }\n    }\n}\n"
+    );
+    // Home again: back into Flanders' setup (into its `at` section), and
+    // Wallonia's setup, now empty, goes.
+    let w = world(&out, &map);
+    let moved = states::move_provinces(&w, &map, &[2], &Target::Game(10));
+    let back = written(&out, &moved.write, &w, &map);
+    assert_eq!(
+        back,
+        "setup State(10) {\n    owner = HOL\n    at 1939.1.1 {\n        victoryPoints {\n            Province(1) = 2\n            Province(2) = 5\n        }\n    }\n    \
+         provinceBuildings Province(2) { naval_base = 3 }\n    \
+         withDlc \"Arms Against Tyranny\" {\n        provinceBuildings Province(2) {\n            bunker = 1\n        }\n    }\n}\n"
+    );
+}
+
+/// The same out of a new state, into a new state; a section left empty
+/// goes.
+#[test]
+fn new_states_pass_their_section_entries_on() {
+    let map = map();
+    let text = "state Kempen {\n    name = \"Kempen\"\n    provinces = [Province(2), Province(3)]\n    \
+        at 1939.1.1 { victoryPoints { Province(2) = 5 } }\n}\n\n\
+        state Limburg {\n    name = \"Limburg\"\n    provinces = [Province(1)]\n}\n";
+    let w = world(text, &map);
+    let moved = states::move_provinces(&w, &map, &[2], &Target::New("Limburg".into()));
+    let out = written(text, &moved.write, &w, &map);
+    assert_eq!(
+        out,
+        "state Kempen {\n    name = \"Kempen\"\n    provinces = [Province(3)]\n}\n\n\
+         state Limburg {\n    name = \"Limburg\"\n    provinces = [Province(1), Province(2)]\n    \
+         at 1939.1.1 {\n        victoryPoints {\n            Province(2) = 5\n        }\n    }\n}\n"
+    );
+    // Merging Limburg into Kempen carries them back.
+    let w = world(&out, &map);
+    let write = states::merge_into(&w, &map, "Limburg", &Target::New("Kempen".into()));
+    let out = written(&out, &write, &w, &map);
+    assert_eq!(
+        out,
+        "state Kempen {\n    name = \"Kempen\"\n    provinces = [Province(3), Province(1), Province(2)]\n    \
+         at 1939.1.1 {\n        victoryPoints {\n            Province(2) = 5\n        }\n    }\n}\n"
     );
 }

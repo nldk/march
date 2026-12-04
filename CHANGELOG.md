@@ -616,6 +616,23 @@ stop with E0906.
   answers `state_of`, borders and outlines from it); overlay seam
   `march_studio_map::ProvinceTool`; ops in
   `march_studio_inspector::model::state_ops`.
+- States mode polish: one gesture over several files is one undo step in
+  all of them (`Workspace::apply_all` groups its entries; undo/redo in any
+  of the files steps the others); list edits keep the list's layout and
+  comments (one item per line stays one per line); state names with `"`
+  or `\` round-trip; Esc in the name prompt closes it and keeps painting;
+  **New state from N provinces** says how many provinces it left out and
+  why; of duplicate declarations only the first (the live one) is
+  written; **Merge into…** removes the declaration's `@attributes` too;
+  the terrain dropdown's list is made once per map. The infrastructure
+  building comes from the Studio's pack registry
+  (`StudioPackInfo::infrastructure_building`; also used by the Supply
+  mode), a new state's name key follows the map data's key format: no
+  game's names in the Studio crates. A moved province takes its
+  `provinceBuildings` entry and its victory points and province buildings
+  in `at` / `withDlc` sections from the declaration it left to the one it
+  joins (never E1324); a game state keeps a land province, and a new state
+  of only lakes is refused with a message (never E1392 / E1393).
 
 ### Showcase
 
