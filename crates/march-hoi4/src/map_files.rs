@@ -5,7 +5,7 @@
 //! of these files clash (the later one wins whole).
 
 use crate::states_layout::{MapFacts, StateLayout};
-use march_map::{ProvinceId, StateId};
+use march_map::{ProvinceId, ProvinceKind, StateId};
 use march_pdx::{PdxNode, PdxValue};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -54,8 +54,9 @@ impl Line {
 /// lines each game state has of a per-state type (`air_base` 1,
 /// `arms_factory` 6, …): extra lines that moved in go, missing ones are
 /// copied from the state it took most provinces from (for a game state
-/// that lost some: its own) and put at the centre of its largest
-/// province. `None` when nothing changed.
+/// that lost some: its own) and put at the centres of its provinces,
+/// largest first and in turn (not on its lakes). `None` when nothing
+/// changed.
 pub fn buildings(text: &str, map: &MapFacts, layout: &StateLayout) -> Option<String> {
     let raster = map.raster.as_ref()?;
     let game_state = map.state_of();
@@ -155,15 +156,24 @@ pub fn buildings(text: &str, map: &MapFacts, layout: &StateLayout) -> Option<Str
                 let Some(donor) = layout.main_donor(*s) else {
                     continue;
                 };
-                let Some(at) = layout
+                // The centres of its provinces, largest first (ties: the
+                // lowest id); the missing lines take them in turn.
+                let mut spots: Vec<(u32, ProvinceId, [u32; 2])> = layout
                     .provinces_of(map, *s)
                     .into_iter()
-                    .filter_map(|p| centres.get(&p).map(|c| (*c, p)))
-                    .max_by_key(|((pixels, _), p)| (*pixels, std::cmp::Reverse(*p)))
-                    .map(|((_, at), _)| at)
-                else {
+                    .filter_map(|p| centres.get(&p).map(|(n, at)| (*n, p, *at)))
+                    .collect();
+                spots.sort_by_key(|(n, p, _)| (std::cmp::Reverse(*n), *p));
+                // Not on its lakes (every state has land: E1392, E1393).
+                if spots
+                    .iter()
+                    .any(|(_, p, _)| map.kinds.get(p) == Some(&ProvinceKind::Land))
+                {
+                    spots.retain(|(_, p, _)| map.kinds.get(p) != Some(&ProvinceKind::Lake));
+                }
+                if spots.is_empty() {
                     continue;
-                };
+                }
                 let sources: Vec<&Line> = original
                     .iter()
                     .flatten()
@@ -173,6 +183,7 @@ pub fn buildings(text: &str, map: &MapFacts, layout: &StateLayout) -> Option<Str
                     let Some(src) = sources.get(k % sources.len().max(1)) else {
                         break;
                     };
+                    let at = spots[k % spots.len()].2;
                     let mut copy = (*src).clone();
                     copy.state = *s;
                     copy.x = at[0] as f64 + 0.5;

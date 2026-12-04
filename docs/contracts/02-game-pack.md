@@ -1738,8 +1738,9 @@ writing one of them clash: the later one wins):
   then has exactly the game's per-state count of each type every game
   state has the same number of (`air_base` 1, `arms_factory` 6, …):
   extra lines that moved in go; missing ones are copied from the state it
-  took most provinces from (a game state: its own) to the centre of its
-  largest province. First line: a `#` comment naming the game version.
+  took most provinces from (a game state: its own) to the centres of its
+  provinces, largest first and in turn (the second missing line of a type
+  goes to the second largest, …; lakes only when the state has no land). First line: a `#` comment naming the game version.
 - the definitions file (`map/definition.csv`): the terrain column of each
   `province`.
 - `map/supplyareas/*`: a new state joins the area of the state it took most

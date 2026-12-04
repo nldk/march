@@ -78,6 +78,44 @@ fn new_state_gets_per_state_lines() {
     assert!(flat(area).contains("states = { 6 7 8 }"), "{area}");
 }
 
+/// Missing lines of one type go to the centres of the state's largest
+/// provinces in turn, not all on one pixel.
+#[test]
+fn missing_lines_spread_over_the_largest_provinces() {
+    let install = fake_install("bld-spread");
+    let built = build(
+        &kempen("Province(6560), Province(6446)"),
+        fake_game(),
+        Some(&install),
+    );
+    clean(&built.diagnostics);
+    let b = &built.files["map/buildings.txt"];
+    assert_eq!(counts(b)[&(8, "arms_factory".into())], 2, "{b}");
+    // 6446 (4 pixels) first, then 6560 (2 pixels).
+    assert!(b.contains("8;arms_factory;4.50;10.00;2.50"), "{b}");
+    assert!(b.contains("8;arms_factory;6.50;10.00;2.50"), "{b}");
+    assert!(b.contains("8;air_base;4.50;10.00;2.50"), "{b}");
+}
+
+/// A lake of the state gets no building lines.
+#[test]
+fn missing_lines_stay_off_lakes() {
+    let install = fake_install("bld-lake");
+    let built = build(
+        &kempen("Province(12000), Province(6560)"),
+        fake_game(),
+        Some(&install),
+    );
+    clean(&built.diagnostics);
+    let b = &built.files["map/buildings.txt"];
+    assert_eq!(counts(b)[&(8, "arms_factory".into())], 2, "{b}");
+    assert_eq!(
+        b.matches("8;arms_factory;6.50;10.00;2.50").count(),
+        2,
+        "{b}"
+    );
+}
+
 #[test]
 fn definition_terrain_replaced_only_there() {
     let install = fake_install("definition");
