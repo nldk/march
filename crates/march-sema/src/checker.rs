@@ -80,6 +80,8 @@ pub(crate) struct Checker<'a> {
     pub syms: crate::symbols::Recorder,
     /// `input.game`, indexed.
     pub game: crate::game_index::GameIndexRef<'a>,
+    /// Numbered mod objects added to the game data (`crate::numbered`).
+    pub numbered: Vec<march_project::ids::NumberedObject>,
     /// The game object a standalone condition is about
     /// ([`crate::filter::GameQuery::matches`]): outside any scope, bare
     /// names are its members and `this` is it. Never set while checking.
@@ -154,6 +156,7 @@ impl<'a> Checker<'a> {
             temporaries: Default::default(),
             syms: Default::default(),
             game,
+            numbered: Vec::new(),
             subject: None,
         }
     }
@@ -225,6 +228,7 @@ impl<'a> Checker<'a> {
             loc: self.out_loc,
             files,
             ids: self.ids,
+            numbered: self.numbered,
             constructs: self.schemas.registry.iter().cloned().collect(),
             allows: self.allows,
             externals: self.externals,

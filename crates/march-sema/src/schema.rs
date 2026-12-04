@@ -26,6 +26,9 @@ pub(crate) struct SchemaInfo<'a> {
     /// `scopes by object`: the body's scopes come from the pack data of
     /// the object naming the declaration (`crate::decl`, contract 2 §4.10).
     pub scopes_by_object: bool,
+    /// `adds object T numbered`: `T`, the kind of game object each
+    /// declaration becomes (`crate::numbered`).
+    pub adds_numbered: Option<String>,
 }
 
 impl SchemaInfo<'_> {
@@ -207,13 +210,38 @@ impl<'a> Checker<'a> {
         };
         let mut defaults = HashMap::new();
         let mut scopes_by_object = None;
+        let mut adds_numbered = None;
         for e in &c.entries {
             match &e.kind {
+                SchemaEntryKind::AddsObject { kind, numbered } => {
+                    if !*numbered {
+                        self.error(
+                            codes::NOT_ALLOWED,
+                            format!(
+                                "only numbered objects can be added: `adds object {} numbered`",
+                                kind.text
+                            ),
+                            e.span,
+                        );
+                    } else if !self.is_scope_type(&kind.text) {
+                        self.error(
+                            codes::UNKNOWN_NAME,
+                            format!(
+                                "`adds object` needs a scope type of the game objects, `{}` is none",
+                                kind.text
+                            ),
+                            kind.span,
+                        );
+                    } else {
+                        adds_numbered = Some((kind.text.clone(), e.span));
+                    }
+                }
                 SchemaEntryKind::ScopesByObject => scopes_by_object = Some(e.span),
                 SchemaEntryKind::Name(n) => {
                     schema.name = match n {
                         SchemaName::IdNumeric => NameKind::IdNumeric,
                         SchemaName::IdPrefixed => NameKind::IdPrefixed,
+                        SchemaName::Ident => NameKind::Ident,
                         SchemaName::Text => NameKind::Text,
                         SchemaName::TextOptional => NameKind::TextOptional,
                         SchemaName::None => NameKind::None,
@@ -356,11 +384,21 @@ impl<'a> Checker<'a> {
                 span,
             );
         }
+        if let Some((_, span)) = &adds_numbered
+            && schema.name != NameKind::Ident
+        {
+            self.error(
+                codes::TYPE_MISMATCH,
+                "`adds object … numbered` needs the declarations to be named by a plain identifier: `name ident`",
+                *span,
+            );
+        }
         SchemaInfo {
             schema,
             defaults,
             module,
             scopes_by_object: scopes_by_object.is_some(),
+            adds_numbered: adds_numbered.map(|(k, _)| k),
         }
     }
 

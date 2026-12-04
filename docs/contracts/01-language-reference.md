@@ -434,7 +434,8 @@ declare constructs in v1).
 
 ```
 construct_decl  = "construct" ident [ "for" ( "scope" | type ) ] "{" { schema_entry } "}" ;
-schema_entry    = "name" ( "id" ( "numeric" | "prefixed" ) | "text" | "none" | "object" type )
+schema_entry    = "name" ( "id" ( "numeric" | "prefixed" ) | "ident" | "text" | "none" | "object" type )
+                | "adds" "object" type "numbered"       (each declaration is a new game object, contract 2 §5)
                 | "form" "extend"                       (the schema of `extend keyword …`, §9.2)
                 | "defines" ident                       (reference kind, e.g. Focus)
                 | "field" ident ":" type [ "=" expr ]   (no default → required)
@@ -453,6 +454,17 @@ schema_entry    = "name" ( "id" ( "numeric" | "prefixed" ) | "text" | "none" | "
 
 - `name id numeric` — gets a numeric ID `<mod_id>.<n>` (events).
 - `name id prefixed` — gets a prefixed name `<mod_id>__<Name>` (focuses).
+- `name ident` — a plain identifier, used as written as the generated ID
+  (no prefix); with `adds object T numbered` the generated ID is the
+  object's number (below).
+- `adds object T numbered` — each declaration is a new game object of the
+  scope type `T` (HOI4 `state Kempen { … }` adds a `State`), numbered
+  after the game's own, without gaps (contract 2 §5, contract 3 §4). Needs
+  `name ident` (E0302 otherwise). The declaration's name then names the
+  object everywhere a `T` is expected, in every module without an import,
+  like a predeclared game object name (`capital = Kempen`), and its number
+  works too (`State(1082)`). Such declarations are top-level only (E0607)
+  and take no `@id` (E0704: a pinned number could leave a gap).
 - `name text` — the name is display text (option `"Good"`).
 - `name text optional` — display text that may be left out (`division "1e Infanterie" { … }` and `division { … }`); without one the ID is `<parent id>.<keyword><n>` and there is no loc entry.
 - `name object T` — the name is a value of the enum `T`, usually backed by

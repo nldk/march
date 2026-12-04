@@ -582,6 +582,28 @@ part capitalised: `Île-de-France` → `IleDeFrance`) that is unique among all
 states and is not a country tag has prop `march_name`; the checker
 predeclares that name as the constant `State(<id>)`.
 
+**Numbered mod objects** (`adds object T numbered`, contract 1 §8.4). The
+checker adds each active top-level declaration of such a construct to
+`GameData::objects[T]` before checking anything, as `GameObject { id:
+"<number>", name: <its plain `name = "…"` field, else its identifier>,
+props: { march_name: <identifier>, mod_object: "yes" } }`
+(`march_sema::numbered_props`), so its name resolves like a predeclared
+game object name, `T(<number>)` exists, and comptime lists (`states`)
+include it. Its number is the highest numeric id of `T` among the game's
+own objects in that build's game data plus its 1-based place in
+`march.ids.toml`'s `[numbered]` list for `T` (contract 3 §4); its
+`IrDecl::generated_id` is that number. Which declarations are active
+(`@if`, `@debugOnly`) is decided before numbering, so each variant numbers
+its own build. Lowering hooks see the objects in `BuildContext::objects`
+with the same props when `T` is one of `hook_objects()`. Without game
+objects of `T` (degraded mode) the number is only the place in the list:
+the declaration gets W0301, an object kind with only mod objects counts as
+unchecked (`State(6)` stays W0301), and a build that writes output stops
+with **E0705**. `CheckOutput::numbered` / `CompileResult::numbered`
+(`march_project::ids::NumberedObject { kind, key, name, number, span,
+degraded }`) list them; the build records them in `<mod_id>.ids.json` and
+warns (**W0705**) when one's number differs from the last build's.
+
 **Construct body convention.** A construct with `body: effect` (or
 `trigger`) gets its loose statements in `IrDecl::blocks["body"]`. Children of
 a declaration are lowered by the parent's hook: code generation calls hooks

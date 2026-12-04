@@ -191,10 +191,17 @@ pub fn build_checked(
             env,
         );
         diagnostics.extend(diags);
+        let mut saved = saved;
+        saved.numbered = numbered_record(&result.numbered);
+        let record = out_dir.join(march_check::build_ids_file_name(mod_id, variant.debug));
+        diagnostics.extend(numbers_changed(&record, &result.numbered));
         files.insert(
             march_check::build_ids_file_name(mod_id, variant.debug),
             saved.to_json().into_bytes(),
         );
+    }
+    if mode != BuildMode::Check {
+        diagnostics.extend(unnumbered(&result.numbered));
     }
     // `march test`: only debug builds contain the test runner.
     if variant.debug
@@ -340,4 +347,72 @@ fn remove_stale(
         fs::remove_dir(dir).map_err(BuildError::io(dir))?;
     }
     Ok(empty)
+}
+
+/// `<mod_id>.ids.json`'s `numbered`: kind → key → number (objects that got
+/// a number; contract 3 §4).
+fn numbered_record(
+    numbered: &[march_project::ids::NumberedObject],
+) -> BTreeMap<String, BTreeMap<String, u32>> {
+    let mut out: BTreeMap<String, BTreeMap<String, u32>> = BTreeMap::new();
+    for o in numbered.iter().filter(|o| !o.degraded) {
+        out.entry(o.kind.clone())
+            .or_default()
+            .insert(o.key.clone(), o.number);
+    }
+    out
+}
+
+/// W0705 for each numbered object whose number differs from the one the
+/// last build of this kind recorded at `record`.
+fn numbers_changed(
+    record: &Path,
+    numbered: &[march_project::ids::NumberedObject],
+) -> Vec<Diagnostic> {
+    let Some(previous) = std::fs::read_to_string(record)
+        .ok()
+        .and_then(|t| march_check::SavedIds::from_json(&t).ok())
+    else {
+        return Vec::new();
+    };
+    numbered
+        .iter()
+        .filter(|o| !o.degraded)
+        .filter_map(|o| {
+            let before = *previous.numbered.get(&o.kind)?.get(&o.key)?;
+            (before != o.number).then(|| {
+                Diagnostic::warning(
+                    codes::NUMBER_CHANGED,
+                    format!(
+                        "{} `{}` is number {} in this build, {before} in the last one: saves made before do not match",
+                        o.kind, o.name, o.number
+                    ),
+                    o.span,
+                )
+                .with_help(format!(
+                    "{} numbers follow the mod's list after the game's own, without gaps: removing or adding one before it, or a game update that adds {}s, moves it",
+                    o.kind, o.kind
+                ))
+            })
+        })
+        .collect()
+}
+
+/// E0705 for each numbered object the build could not number (no game data).
+fn unnumbered(numbered: &[march_project::ids::NumberedObject]) -> Vec<Diagnostic> {
+    numbered
+        .iter()
+        .filter(|o| o.degraded)
+        .map(|o| {
+            Diagnostic::error(
+                codes::NUMBERED_WITHOUT_GAME,
+                format!(
+                    "{} `{}` needs the game's data to get its number (after the game's {}s), and none was read",
+                    o.kind, o.name, o.kind
+                ),
+                o.span,
+            )
+            .with_help("pass `--game-dir <game folder>` (or set MARCH_GAME_DIR) so the build can read the game's data")
+        })
+        .collect()
 }

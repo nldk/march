@@ -61,3 +61,51 @@ fn entries_lists_every_key_with_its_id() {
     let entries: Vec<(&str, u32)> = reg.entries().collect();
     assert_eq!(entries, [("m::A", 1), ("m::B", 2)]);
 }
+
+fn keys(list: &[&str]) -> Vec<String> {
+    list.iter().map(|s| (*s).to_owned()).collect()
+}
+
+#[test]
+fn numbered_keeps_order_drops_removed_appends_new() {
+    let mut reg = IdRegistry::load("[numbered]\nState = [\"m::A\", \"m::B\", \"m::C\"]\n").unwrap();
+    assert_eq!(
+        reg.numbered("State", &keys(&["m::C", "m::A", "m::D"])),
+        vec![
+            ("m::A".to_owned(), 1),
+            ("m::C".to_owned(), 2),
+            ("m::D".to_owned(), 3)
+        ]
+    );
+    assert_eq!(reg.numbered_keys("State"), ["m::A", "m::C", "m::D"]);
+    let text = reg.to_toml();
+    assert!(
+        text.contains("[numbered]\nState = [\"m::A\", \"m::C\", \"m::D\"]"),
+        "{text}"
+    );
+    assert_eq!(IdRegistry::load(&text).unwrap(), reg);
+    // The event counter is untouched by numbered lists.
+    assert_eq!(reg.assign("m::Event"), 1);
+}
+
+#[test]
+fn numbered_renamed_from_keeps_place() {
+    let mut reg = IdRegistry::load("[numbered]\nState = [\"m::A\", \"m::B\", \"m::C\"]\n").unwrap();
+    assert!(reg.rename_numbered("State", "m::B", "m::Bee"));
+    assert!(!reg.rename_numbered("State", "m::Missing", "m::X"));
+    assert_eq!(
+        reg.numbered("State", &keys(&["m::A", "m::Bee", "m::C"])),
+        vec![
+            ("m::A".to_owned(), 1),
+            ("m::Bee".to_owned(), 2),
+            ("m::C".to_owned(), 3)
+        ]
+    );
+}
+
+#[test]
+fn numbered_empty_list_leaves_no_section() {
+    let mut reg = IdRegistry::load("[numbered]\nState = [\"m::A\"]\n").unwrap();
+    assert!(reg.numbered("State", &[]).is_empty());
+    assert!(!reg.to_toml().contains("numbered"), "{}", reg.to_toml());
+}

@@ -3,7 +3,9 @@
 //! See `docs/contracts/04-core-interfaces.md`.
 
 pub mod construct;
+pub mod game_files;
 pub mod ir;
 pub mod types;
 
+pub use game_files::GameFiles;
 pub use ir::{BuildContext, LoweringInput, LoweringOutput, OutputFile};

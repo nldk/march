@@ -430,11 +430,13 @@ impl Parser<'_> {
                     return Ok(SchemaEntryKind::Name(SchemaName::Text));
                 } else if self.is_word("none") {
                     SchemaName::None
+                } else if self.is_word("ident") {
+                    SchemaName::Ident
                 } else if self.is_word("object") {
                     self.bump();
                     return Ok(SchemaEntryKind::Name(SchemaName::Object(self.ident()?)));
                 } else {
-                    self.expected("`id`, `text`, `none` or `object`");
+                    self.expected("`id`, `ident`, `text`, `none` or `object`");
                     return Err(());
                 };
                 self.bump();
@@ -545,6 +547,16 @@ impl Parser<'_> {
                 self.bump();
                 self.expect(TokenKind::Kw(Keyword::Extend))?;
                 SchemaEntryKind::FormExtend
+            }
+            "adds" => {
+                self.bump();
+                self.expect_word("object")?;
+                let kind = self.ident()?;
+                let numbered = self.same_line(0) && self.is_word("numbered");
+                if numbered {
+                    self.bump();
+                }
+                SchemaEntryKind::AddsObject { kind, numbered }
             }
             "scopes" => {
                 self.bump();

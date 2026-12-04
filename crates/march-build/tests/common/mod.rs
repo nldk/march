@@ -205,6 +205,8 @@ pub struct FakeCompiler {
     pub program: Option<Program>,
     /// `CompileResult::loc`.
     pub loc: Option<march_pdx::LocFile>,
+    /// `CompileResult::numbered`.
+    pub numbered: Vec<march_project::ids::NumberedObject>,
 }
 
 impl Compiler for FakeCompiler {
@@ -240,6 +242,7 @@ impl Compiler for FakeCompiler {
             result.ids = Some(ids);
         }
         result.program = self.program.clone();
+        result.numbered = self.numbered.clone();
         let _ = SourceMap::default();
         result
     }

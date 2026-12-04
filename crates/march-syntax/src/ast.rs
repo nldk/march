@@ -222,6 +222,10 @@ pub enum ConstructFor {
 pub enum SchemaName {
     IdNumeric,
     IdPrefixed,
+    /// `name ident`: a plain identifier, used as written (no prefix, no
+    /// event number). With `adds object T numbered` the generated ID is the
+    /// object's number.
+    Ident,
     Text,
     /// `name text optional`: display text that may be left out
     /// (`division "1e" { }` or `division { }`).
@@ -329,6 +333,12 @@ pub enum SchemaEntryKind {
     /// typed with the scopes the game pack's data gives the named object
     /// (`this`, `root`, `from` and named aliases).
     ScopesByObject,
+    /// `adds object T numbered`: each declaration becomes a game object of
+    /// kind `T`, numbered after the game's own (contract 2 §5).
+    AddsObject {
+        kind: Ident,
+        numbered: bool,
+    },
 }
 
 // ---------------------------------------------------------------------------

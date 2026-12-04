@@ -4,7 +4,7 @@
 //! so every lookup here is a hash lookup, never a scan or a copy.
 
 use march_gamepack::{GameData, GameObject, data::PackData};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 pub(crate) struct GameIndex<'a> {
     /// Objects of each kind in game order (`states` lists them).
@@ -16,6 +16,9 @@ pub(crate) struct GameIndex<'a> {
     scope_of: HashMap<&'a str, &'a str>,
     /// `march_name` property → (kind, id) of every object with it.
     named: HashMap<&'a str, Vec<(&'a str, &'a str)>>,
+    /// Kinds with at least one object of the game itself (not only the
+    /// mod's numbered objects, prop [`crate::MOD_OBJECT`]).
+    game_kinds: HashSet<&'a str>,
 }
 
 impl<'a> GameIndex<'a> {
@@ -26,12 +29,19 @@ impl<'a> GameIndex<'a> {
             by_id: HashMap::new(),
             scope_of: HashMap::new(),
             named: HashMap::new(),
+            game_kinds: HashSet::new(),
         };
         for (kind, objs) in &game.objects {
             let kind = kind.as_str();
             index.lists.insert(kind, objs);
             let ids = index.by_id.entry(kind).or_default();
             let scope = is_scope(kind);
+            if objs
+                .iter()
+                .any(|o| !o.props.contains_key(crate::MOD_OBJECT))
+            {
+                index.game_kinds.insert(kind);
+            }
             for o in objs {
                 // The first object with an id wins, like a front-to-back search.
                 ids.entry(o.id.as_str()).or_insert(o);
@@ -55,9 +65,10 @@ impl<'a> GameIndex<'a> {
         self.lists.get(kind).copied().unwrap_or_default()
     }
 
-    /// The game has objects of `kind` (else `kind` is unchecked: degraded mode).
+    /// The game has objects of `kind` (else `kind` is unchecked: degraded
+    /// mode). The mod's numbered objects alone do not count.
     pub fn has_kind(&self, kind: &str) -> bool {
-        !self.list(kind).is_empty()
+        self.game_kinds.contains(kind)
     }
 
     pub fn get(&self, kind: &str, id: &str) -> Option<&'a GameObject> {
