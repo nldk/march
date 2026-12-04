@@ -1130,7 +1130,9 @@ effect claimIt() { Kempen.addCoreOf(NED) }
 
 A new state takes everything a state's `setup` takes (see
 [Starting positions](#starting-positions)), plus its `name` and its
-`provinces`. A province is in exactly one state: listing it in a new state
+`provinces`. Its list is written whole: `provinces -= [...]` in a new
+state is an error (E1399). Without `name` the build warns (W1393) and the
+game shows its MARCH name (`Kempen`). A province is in exactly one state: listing it in a new state
 takes it out of the state it was in, **with its victory points and
 province buildings**, including those the game adds at a later date.
 
@@ -1143,6 +1145,11 @@ setup State(6) { provinces -= [Province(3576)] }
 setup State(7) { provinces += [Province(3576)] }
 ```
 
+A `-=` of a province the state does not hold takes nothing out; the build
+warns and names the state the province is in (W1392). Victory points and
+province buildings follow their province: giving them in a state the
+province has left is an error that says where it is now (E1324).
+
 `provinces = [...]` is not allowed on a game state (E1397): the game needs
 every state number, so a game state keeps at least one province (E1392).
 A province's terrain is a `province` change:
@@ -1151,10 +1158,15 @@ A province's terrain is a `province` change:
 province Province(6446) { terrain = forest }
 ```
 
+Land provinces take land categories and sea and lake provinces water ones
+(`ocean`, `lakes`); the other way round is an error (E1323).
+
 The build checks the whole map at once: a province in two states (E1390),
 a land province in none (E1391), a sea province in a state (E1394), a new
 state without provinces (E1393) or `category` (E1395), and warns when a
-state's provinces do not touch (W1390) or a new state has no owner
+new state's provinces do not touch, or a change splits a game state
+(W1390: a state the game itself splits, like one with islands, is only
+warned about when the mod splits it further), or a new state has no owner
 (W1391). It writes the changed state files, the new ones, and the map files
 that follow the states: `map/buildings.txt` (every state keeps one air
 base, one radar, six factory slots, …), `map/definition.csv` (terrain) and

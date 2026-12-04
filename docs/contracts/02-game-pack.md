@@ -1693,7 +1693,16 @@ assignment (`history/states`, read through `BuildContext::game_files`), a
 province named in a new state or a `+=` goes there; a `-=` takes it out
 (and must be named elsewhere, unless it is a lake). A province in no game
 state (most lakes) can be added to a state the same way. Checked in
-`check_all`: E1390–E1396, W1390, W1391 (contract 4). The map
+`check_all`: E1390–E1396, E1399, E1323, E1324, W1390–W1393 (contract 4):
+a `-=` of a province the state does not hold (W1392, naming where it is),
+`-=` in a new state (E1399), a new state without `name` (W1393: its MARCH
+name becomes `STATE_<id>`), terrain of the wrong kind (E1323: water
+categories, `is_water = yes` in `common/terrain` or used by the
+definitions' sea and lake provinces, only on sea and lake provinces),
+victory points or province buildings given in a state for a province that
+ends in another (E1324). W1390 compares groups of touching provinces with
+the game's: a game state the game already splits (islands) warns only when
+the mod splits it further. The map
 (`map/default.map`, the definitions, `provinces.bmp`, adjacencies) is read
 once per process.
 

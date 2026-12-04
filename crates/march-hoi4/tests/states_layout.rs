@@ -238,3 +238,214 @@ fn stateless_lake_joins_a_state() {
     assert_eq!(l.provinces_of(&map(), 2), [4, 5, 6, 8]);
     assert!(l.changed.contains(&2));
 }
+
+/// Resolves `src` (checked clean against `game`) on `map`; the
+/// diagnostics' codes and messages.
+fn resolve_on(
+    map: &MapFacts,
+    src: &str,
+    game: march_gamepack::GameData,
+) -> (StateLayout, Vec<(String, String)>) {
+    let checked = check(&[("map", src)], game);
+    clean(&checked.diagnostics);
+    let decls: Vec<&march_ir::ir::IrDecl> = checked.decls.iter().map(|(d, _)| d).collect();
+    let (layout, diags) = resolve(map, &decls);
+    let out = diags
+        .iter()
+        .map(|d| (d.code.to_string(), d.message.clone()))
+        .collect();
+    (layout, out)
+}
+
+#[test]
+fn minus_of_a_province_the_state_does_not_hold_is_w1392() {
+    let (l, diags) = resolve_on(
+        &map(),
+        "setup State(1) { provinces -= [Province(4)] }\n",
+        game(),
+    );
+    assert_eq!(diags.len(), 1, "{diags:?}");
+    assert_eq!(diags[0].0, "W1392");
+    assert!(diags[0].1.contains("state 2"), "{diags:?}");
+    assert_eq!(l.state_of[&4], 2);
+    assert!(l.is_empty(), "{l:#?}");
+}
+
+#[test]
+fn minus_of_a_lake_in_no_state_is_w1392() {
+    let (_, diags) = resolve_on(
+        &map(),
+        "setup State(2) { provinces -= [Province(8)] }\n",
+        game(),
+    );
+    assert_eq!(diags.len(), 1, "{diags:?}");
+    assert_eq!(diags[0].0, "W1392");
+    assert!(diags[0].1.contains("no state"), "{diags:?}");
+}
+
+#[test]
+fn minus_in_a_new_state_is_e1399() {
+    let src = new_state(
+        "Kempen",
+        &[3],
+        "    provinces -= [Province(2)]\n    category = rural\n    owner = BEL\n",
+    );
+    let (_, codes) = layout(&src);
+    assert_eq!(codes, ["E1399"]);
+}
+
+#[test]
+fn new_state_without_name_is_w1393() {
+    let src =
+        "state Kempen {\n    provinces = [Province(3)]\n    category = rural\n    owner = BEL\n}\n";
+    let (_, codes) = layout(src);
+    assert_eq!(codes, ["W1393"]);
+}
+
+/// [`map`] with province 9, an island of state 1 touching nothing.
+fn island_map() -> MapFacts {
+    let mut m = map();
+    m.kinds.insert(9, ProvinceKind::Land);
+    m.states.get_mut(&1).unwrap().push(9);
+    m
+}
+
+fn island_game() -> march_gamepack::GameData {
+    game_with(
+        &[(1, &[1, 2, 3, 9]), (2, &[4, 5, 6])],
+        &[
+            (1, false),
+            (2, false),
+            (3, false),
+            (4, false),
+            (5, false),
+            (6, true),
+            (8, true),
+            (9, false),
+        ],
+    )
+}
+
+#[test]
+fn a_state_the_game_already_splits_is_not_w1390() {
+    let (_, diags) = resolve_on(
+        &island_map(),
+        "setup State(1) { provinces -= [Province(3)] }\nsetup State(2) { provinces += [Province(3)] }\n",
+        island_game(),
+    );
+    assert!(diags.is_empty(), "{diags:?}");
+}
+
+#[test]
+fn splitting_a_split_state_further_is_w1390() {
+    let (_, diags) = resolve_on(&island_map(), &full("Kempen", &[2]), island_game());
+    let codes: Vec<&str> = diags.iter().map(|d| d.0.as_str()).collect();
+    assert_eq!(codes, ["W1390"], "{diags:?}");
+    assert!(diags[0].1.contains("state 1"), "{diags:?}");
+}
+
+/// [`map`] knowing which terrain is water.
+fn terrain_map() -> MapFacts {
+    let mut m = map();
+    m.water_terrain = ["ocean".to_string(), "lakes".to_string()].into();
+    m
+}
+
+#[test]
+fn water_terrain_on_land_is_e1340() {
+    let (_, diags) = resolve_on(
+        &terrain_map(),
+        "province Province(1) { terrain = lakes }\n",
+        game(),
+    );
+    let codes: Vec<&str> = diags.iter().map(|d| d.0.as_str()).collect();
+    assert_eq!(codes, ["E1323"], "{diags:?}");
+}
+
+#[test]
+fn land_terrain_on_a_lake_is_e1340() {
+    let (_, diags) = resolve_on(
+        &terrain_map(),
+        "province Province(6) { terrain = forest }\n",
+        game(),
+    );
+    let codes: Vec<&str> = diags.iter().map(|d| d.0.as_str()).collect();
+    assert_eq!(codes, ["E1323"], "{diags:?}");
+}
+
+#[test]
+fn land_terrain_at_sea_is_e1340() {
+    let game = game_with(&[(1, &[1, 2, 3]), (2, &[4, 5, 6])], &[]);
+    let (_, diags) = resolve_on(
+        &terrain_map(),
+        "province Province(7) { terrain = hills }\n",
+        game,
+    );
+    let codes: Vec<&str> = diags.iter().map(|d| d.0.as_str()).collect();
+    assert_eq!(codes, ["E1323"], "{diags:?}");
+}
+
+#[test]
+fn matching_terrain_is_fine() {
+    let (l, diags) = resolve_on(
+        &terrain_map(),
+        "province Province(1) { terrain = hills }\nprovince Province(6) { terrain = lakes }\n",
+        game(),
+    );
+    assert!(diags.is_empty(), "{diags:?}");
+    assert_eq!(l.terrain.len(), 2);
+}
+
+#[test]
+fn victory_points_of_a_province_that_left_are_e1341() {
+    let src = full("Kempen", &[3]) + "setup State(1) { victoryPoints { Province(3) = 5 } }\n";
+    let (_, diags) = resolve_on(&map(), &src, game());
+    let codes: Vec<&str> = diags.iter().map(|d| d.0.as_str()).collect();
+    assert_eq!(codes, ["E1324"], "{diags:?}");
+    assert!(diags[0].1.contains("state 3"), "{diags:?}");
+}
+
+#[test]
+fn victory_points_of_a_province_that_left_in_a_section_are_e1341() {
+    let src = full("Kempen", &[3])
+        + "setup State(1) { at 1939.1.1 { victoryPoints { Province(3) = 5 } } }\n";
+    let (_, diags) = resolve_on(&map(), &src, game());
+    let codes: Vec<&str> = diags.iter().map(|d| d.0.as_str()).collect();
+    assert_eq!(codes, ["E1324"], "{diags:?}");
+}
+
+#[test]
+fn victory_points_of_own_and_new_provinces_are_fine() {
+    let src = full("Kempen", &[1])
+        + "setup State(1) { victoryPoints { Province(2) = 5 } }\nsetup State(2) { provinces += [Province(3)]\n victoryPoints { Province(3) = 3 } }\n";
+    let (_, diags) = resolve_on(&map(), &src, game());
+    assert!(diags.is_empty(), "{diags:?}");
+}
+
+#[test]
+fn the_build_knows_water_terrain_from_the_game_files() {
+    let install = fake_install("water-terrain");
+    write_tree(
+        &install,
+        &[(
+            "common/terrain/00_terrain.txt",
+            b"categories = {\n\tplains = { }\n\twater_fjords = { is_water = yes }\n}\n",
+        )],
+    );
+    let mut game = fake_game();
+    game.objects
+        .get_mut("Terrain")
+        .unwrap()
+        .push(obj("water_fjords", &[]));
+    // `lakes` from the definitions (a lake province has it), `water_fjords`
+    // from common/terrain.
+    for t in ["lakes", "water_fjords"] {
+        let src = format!("province Province(6446) {{ terrain = {t} }}\n");
+        let built = build(&src, game.clone(), Some(&install));
+        assert!(
+            codes(&built.diagnostics).contains(&"E1323"),
+            "{t}: {:#?}",
+            built.diagnostics
+        );
+    }
+}

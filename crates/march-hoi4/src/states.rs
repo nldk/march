@@ -72,7 +72,7 @@ impl LoweringHook for StatesHook {
         }
     }
 
-    /// The layout's checks (E1390–E1396, W1390, W1391), on the map as the
+    /// The layout's checks (E1390–E1396, E1399, E1323, E1324, W1390–W1393), on the map as the
     /// build sees the game files; without an install, the checks that need
     /// no map.
     fn check_all(&self, decls: &[&IrDecl], build: &BuildContext) -> Vec<Diagnostic> {

@@ -257,6 +257,13 @@ stop with E0906.
   and, whole and only when changed, `map/buildings.txt` (every state keeps
   the game's per-state building positions), `map/definition.csv` and the
   supply areas.
+  Further checks: W1392 a `provinces -=` of a province the state does not
+  hold (names where it is), E1399 `provinces -=` in a new state, W1393 a
+  new state without `name` (its MARCH name is written as `STATE_<id>`),
+  E1323 water terrain on land or land terrain on sea and lakes, E1324
+  victory points or province buildings given in a state the province has
+  left (names where it is now). W1390 no longer warns about states the
+  game itself splits (islands), only when the mod splits one further.
 - Starting armies (Studio part 4): `army { … }` inside `setup BEL { … }`
   with division templates (at most 5×5 regiments and 5 support companies,
   E1340), divisions (named, or by `nameOrder` from the names group), air
