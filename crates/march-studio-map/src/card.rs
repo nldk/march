@@ -45,12 +45,16 @@ pub fn hover_card(scene: &Scene, mode: MapMode, province: ProvinceId) -> Option<
     } else {
         "Land"
     };
-    let mut prov_line = format!("{province} · {}", readable(&p.def.terrain));
+    let mut prov_line = format!(
+        "{province} · {}",
+        readable(scene.layered().terrain(province).unwrap_or(&p.def.terrain))
+    );
     if p.coastal && !p.kind().is_water() {
         prov_line.push_str(" · coastal");
     }
     let mut rows = Vec::new();
-    let state = map
+    let state = scene
+        .layered()
         .state_of(province)
         .and_then(|s| scene.layered().state(s));
     let title = match state {

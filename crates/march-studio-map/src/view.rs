@@ -364,8 +364,9 @@ impl MapView {
     /// Selects a state (by its first province).
     pub fn select_state(&mut self, state: StateId) {
         let first = self
-            .map()
-            .and_then(|m| m.state(state))
+            .scene
+            .as_ref()
+            .and_then(|sc| sc.layered().state(state))
             .and_then(|s| s.provinces.first().copied());
         if let Some(p) = first {
             self.select_province(p);
@@ -886,7 +887,7 @@ impl MapView {
         let map = &scene.map;
         let zoom = self.camera.zoom;
         let (hover_state, hover_province) = match self.hovered {
-            Some(p) => match map.state_of(p) {
+            Some(p) => match scene.layered().state_of(p) {
                 Some(s) if map.province(p).is_some_and(|q| !q.kind().is_water()) => (s, 0),
                 _ => (0, p),
             },
@@ -1501,8 +1502,8 @@ impl MapView {
     ) {
         // The hovered province's owner's flag.
         let owner = self.scene.as_ref().and_then(|scene| {
-            let map = &scene.map;
-            let state = scene.layered().state(map.state_of(self.hovered?)?)?;
+            let layered = scene.layered();
+            let state = layered.state(layered.state_of(self.hovered?)?)?;
             state.owner.clone()
         });
         let flag = owner.and_then(|tag| self.flags.get(ui.ctx(), &tag));

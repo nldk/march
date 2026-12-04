@@ -47,48 +47,18 @@ pub struct Border {
 }
 
 impl Map {
-    fn is_water(&self, p: ProvinceId) -> bool {
-        self.province(p).is_none_or(|p| p.kind().is_water())
-    }
-
     /// What the boundary between two provinces separates.
     pub fn border_kind(&self, a: ProvinceId, b: ProvinceId) -> BorderKind {
-        if self.is_water(a) != self.is_water(b) {
-            BorderKind::Coast
-        } else if self.owner_of(a) != self.owner_of(b) {
-            BorderKind::Country
-        } else if self.state_of(a) != self.state_of(b) {
-            BorderKind::State
-        } else {
-            BorderKind::Province
-        }
+        crate::Layered::new(self, None).border_kind(a, b)
     }
 
     /// Every boundary between two provinces, sorted by province pair.
     pub fn borders(&self) -> Vec<Border> {
-        let mut out = Vec::with_capacity(self.edges.len());
-        let mut last: Option<(ProvinceId, ProvinceId, BorderKind)> = None;
-        for e in &self.edges {
-            let kind = match last {
-                Some((a, b, k)) if (a, b) == (e.a, e.b) => k,
-                _ => {
-                    let k = self.border_kind(e.a, e.b);
-                    last = Some((e.a, e.b, k));
-                    k
-                }
-            };
-            out.push(Border {
-                a: e.a,
-                b: e.b,
-                segment: e.segment,
-                kind,
-            });
-        }
-        out
+        crate::Layered::new(self, None).borders()
     }
 
     /// Segments with exactly one side in the set `inside` says.
-    fn outline(&self, inside: impl Fn(ProvinceId) -> bool) -> Vec<crate::Segment> {
+    pub(crate) fn outline(&self, inside: impl Fn(ProvinceId) -> bool) -> Vec<crate::Segment> {
         self.edges
             .iter()
             .filter(|e| inside(e.a) != inside(e.b))
@@ -99,14 +69,11 @@ impl Map {
     /// The outline of a state (boundaries with any other province; the edge
     /// of the map is not included).
     pub fn state_outline(&self, id: StateId) -> Vec<Segment> {
-        if self.state(id).is_none() {
-            return Vec::new();
-        }
-        self.outline(|p| self.state_of(p) == Some(id))
+        crate::Layered::new(self, None).state_outline(id)
     }
 
     /// The outline of every state `tag` owns.
     pub fn country_outline(&self, tag: &str) -> Vec<Segment> {
-        self.outline(|p| self.owner_of(p) == Some(tag))
+        crate::Layered::new(self, None).country_outline(tag)
     }
 }

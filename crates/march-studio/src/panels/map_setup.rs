@@ -169,6 +169,7 @@ impl SetupMode {
                 }
                 _ => self.world.effective.clone(),
             };
+            self.tool.lock().expect("tool state").over = Some(over.clone());
             view.set_state_override(Some(over));
             self.shown = Some(key);
         }
@@ -222,7 +223,7 @@ impl SetupMode {
                     let owner = self
                         .world
                         .effective
-                        .get(&s)
+                        .get(s)
                         .and_then(|st| st.owner.clone())
                         .or_else(|| view.map()?.state(s)?.owner.clone());
                     if let Some(o) = owner {

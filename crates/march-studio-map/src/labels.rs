@@ -103,7 +103,7 @@ impl Labels {
         let moments = Moments::of(map);
         Labels {
             countries: country_spots(Layered::new(map, None), &moments),
-            states: state_spots(map),
+            states: state_spots(Layered::new(map, None)),
         }
     }
 
@@ -118,10 +118,11 @@ impl Labels {
 }
 
 /// Where state names go (they do not depend on who owns what).
-pub fn state_spots(map: &Map) -> Vec<LabelSpot> {
+pub fn state_spots(layered: Layered<'_>) -> Vec<LabelSpot> {
+    let map = layered.map;
     let mut states = Vec::new();
-    for s in map.states() {
-        let Some([x, y]) = map.state_label(s.id) else {
+    for s in layered.states() {
+        let Some([x, y]) = layered.state_label(s.id) else {
             continue;
         };
         let mut bbox = None;
@@ -264,7 +265,7 @@ fn country_blobs(layered: Layered<'_>, moments: &[[f64; 3]], tag: &str) -> Optio
     };
     // Core states of `tag` in a piece.
     let cores = |g: &Vec<ProvinceId>| -> usize {
-        let mut states: Vec<StateId> = g.iter().filter_map(|&p| map.state_of(p)).collect();
+        let mut states: Vec<StateId> = g.iter().filter_map(|&p| layered.state_of(p)).collect();
         states.sort_unstable();
         states.dedup();
         states
@@ -278,7 +279,7 @@ fn country_blobs(layered: Layered<'_>, moments: &[[f64; 3]], tag: &str) -> Optio
     let capital = map
         .country(tag)
         .and_then(|c| c.capital)
-        .and_then(|s| map.state(s))
+        .and_then(|s| layered.state(s))
         .and_then(|s| s.provinces.iter().find(|p| component.contains_key(p)))
         .map(|p| component[p]);
     let home = capital.unwrap_or_else(|| {
