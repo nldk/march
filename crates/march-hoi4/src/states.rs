@@ -6,9 +6,10 @@
 //! Province membership is decided for the whole build at once (one
 //! [`StateLayout`], checked in `check_all`) and written by `lower_all`.
 
+use crate::states_layout::{MapFacts, resolve};
 use march_diagnostics::Diagnostic;
 use march_gamepack::LoweringHook;
-use march_ir::ir::{EntryOp, IrBlock, IrDecl};
+use march_ir::ir::{BuildContext, EntryOp, IrBlock, IrDecl};
 use march_ir::{LoweringInput, LoweringOutput};
 
 /// `provinces = [...]` in a game state's setup, or `provinces` inside
@@ -48,6 +49,27 @@ impl LoweringHook for StatesHook {
             _ => Ok(LoweringOutput::default()),
         }
     }
+
+    /// The layout's checks (E1390–E1396, W1390, W1391), on the map as the
+    /// build sees the game files; without an install, the checks that need
+    /// no map.
+    fn check_all(&self, decls: &[&IrDecl], build: &BuildContext) -> Vec<Diagnostic> {
+        if !touches_layout(decls) {
+            return Vec::new();
+        }
+        let map = MapFacts::cached(&build.game_files);
+        let empty = MapFacts::default();
+        resolve(map.as_deref().unwrap_or(&empty), decls).1
+    }
+}
+
+/// Whether the declarations change provinces or terrain at all.
+pub(crate) fn touches_layout(decls: &[&IrDecl]) -> bool {
+    decls.iter().any(|d| match d.construct.as_str() {
+        "state" | "province" => true,
+        "setup" => d.blocks.contains_key("provinces") || d.fields.contains_key("provinces"),
+        _ => false,
+    })
 }
 
 /// E1397: in a game state's setup `provinces` takes only `+=` / `-=`; in

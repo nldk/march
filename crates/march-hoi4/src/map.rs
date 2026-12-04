@@ -216,7 +216,7 @@ pub(crate) fn read_definitions(path: &Path, warnings: &mut Vec<MapWarning>) -> V
 }
 
 /// `adjacencies.csv`: `From;To;Type;Through;…`, ended by a `-1` line.
-fn read_adjacencies(path: &Path, warnings: &mut Vec<MapWarning>) -> Vec<Adjacency> {
+pub(crate) fn read_adjacencies(path: &Path, warnings: &mut Vec<MapWarning>) -> Vec<Adjacency> {
     let Some(text) = read_text(path) else {
         return Vec::new();
     };

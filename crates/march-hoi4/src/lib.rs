@@ -27,6 +27,7 @@ pub mod preview;
 mod setup;
 mod spirit;
 pub mod states;
+pub mod states_layout;
 pub mod start;
 mod tech_data;
 mod technology;
