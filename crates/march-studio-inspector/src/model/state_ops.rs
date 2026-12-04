@@ -109,21 +109,30 @@ impl<'a> Work<'a> {
                 }
                 *left -= 1;
             }
-            self.forget(p);
+            // A victory point written for it goes with it (unless it is
+            // the game's: then nothing needs writing).
+            let vp = self.forget(p).filter(|v| *v != self.game_vp(p));
             let home = self.map.state_of(p);
             match to {
-                Target::Game(s) if Some(*s) == home => {}
                 Target::Game(s) => {
                     let ch = self.game.entry(*s).or_default();
-                    if !ch.provinces_add.contains(&p) {
+                    if Some(*s) != home && !ch.provinces_add.contains(&p) {
                         ch.provinces_add.push(p);
                     }
-                    self.touched_game.insert(*s);
+                    if let Some(v) = vp {
+                        ch.victory_points.insert(p, v);
+                    }
+                    if Some(*s) != home || vp.is_some() {
+                        self.touched_game.insert(*s);
+                    }
                 }
                 Target::New(i) => {
                     let d = self.new.entry(i.clone()).or_default();
                     if !d.provinces.contains(&p) {
                         d.provinces.push(p);
+                    }
+                    if let Some(v) = vp {
+                        d.changes.victory_points.insert(p, v);
                     }
                     self.touched_new.insert(i.clone());
                 }
@@ -131,23 +140,39 @@ impl<'a> Work<'a> {
         }
     }
 
-    /// Takes every mention of `p` out of the lists.
-    fn forget(&mut self, p: ProvinceId) {
+    /// Takes every mention of `p` out of the lists, and out of the victory
+    /// points written for it; the value written last, if any.
+    fn forget(&mut self, p: ProvinceId) -> Option<f64> {
+        let mut vp = None;
         for (id, ch) in &mut self.game {
             let before = ch.provinces_add.len() + ch.provinces_remove.len();
             ch.provinces_add.retain(|q| *q != p);
             ch.provinces_remove.retain(|q| *q != p);
-            if ch.provinces_add.len() + ch.provinces_remove.len() != before {
+            let had_vp = ch.victory_points.remove(&p);
+            if ch.provinces_add.len() + ch.provinces_remove.len() != before || had_vp.is_some() {
                 self.touched_game.insert(*id);
             }
+            vp = had_vp.or(vp);
         }
         for (ident, d) in &mut self.new {
             let before = d.provinces.len();
             d.provinces.retain(|q| *q != p);
-            if d.provinces.len() != before {
+            let had_vp = d.changes.victory_points.remove(&p);
+            if d.provinces.len() != before || had_vp.is_some() {
                 self.touched_new.insert(ident.clone());
             }
+            vp = had_vp.or(vp);
         }
+        vp
+    }
+
+    /// The game's victory points of province `p` (0 without any).
+    fn game_vp(&self, p: ProvinceId) -> f64 {
+        self.map
+            .state_of(p)
+            .and_then(|s| self.map.state(s))
+            .and_then(|s| s.victory_points.iter().find(|v| v.0 == p))
+            .map_or(0.0, |v| v.1)
     }
 
     fn write(self) -> Write {

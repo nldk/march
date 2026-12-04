@@ -191,6 +191,26 @@ fn drag_moves_provinces_one_undo_step() {
     assert_eq!(state_of(&h, 1), Some(10));
 }
 
+/// The painted state stays drawn as selected when the selection changes
+/// (a Hierarchy row, a click, the Inspector).
+#[test]
+fn painted_state_stays_marked_when_the_selection_changes() {
+    let p = map_project(START);
+    let mut h = open_states(p.path());
+    paint_into(&mut h, Some(Target::Game(11)));
+    let marked = |h: &Harness<'_, Studio>| {
+        let view = h.state().project().unwrap().map_panel().view();
+        view.marked().map(<[u32]>::to_vec)
+    };
+    assert_eq!(marked(&h), Some(vec![3]));
+    h.state_mut().project_mut().unwrap().selection = Selection::State(12);
+    h.run_steps(4);
+    assert_eq!(marked(&h), Some(vec![3]));
+    let a = province_pos(&h, 1);
+    drag(&mut h, &[a], Modifiers::SHIFT);
+    assert_eq!(marked(&h), Some(vec![3]));
+}
+
 #[test]
 fn drag_over_several_provinces_is_one_edit_and_keeps_game_states() {
     let p = map_project(START);

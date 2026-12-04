@@ -980,12 +980,31 @@ fn list_items(v: &str) -> Vec<String> {
         .and_then(|x| x.strip_suffix(']'))
         .unwrap_or(v);
     let masked = String::from_utf8(code_mask(inner)).unwrap_or_default();
-    masked
-        .split([',', ' ', '\n', '\t', '\r'])
-        .map(str::trim)
-        .filter(|t| !t.is_empty())
-        .map(str::to_owned)
-        .collect()
+    // Items are separated by commas outside parentheses; a call keeps its
+    // spaces (`Province( 6446 )`), plain names split on whitespace too.
+    let mut items = Vec::new();
+    let (mut depth, mut start) = (0i32, 0);
+    let mut push = |item: &str| {
+        let item = item.trim();
+        if item.contains('(') {
+            items.push(item.split_whitespace().collect::<String>());
+        } else {
+            items.extend(item.split_whitespace().map(str::to_owned));
+        }
+    };
+    for (i, c) in masked.char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            ',' if depth == 0 => {
+                push(&masked[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    push(&masked[start..]);
+    items
 }
 
 fn number(v: &str) -> Option<f64> {

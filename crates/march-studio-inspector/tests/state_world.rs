@@ -119,6 +119,17 @@ fn reads_moves_new_states_and_terrain() {
     assert!(w.is_changed(10) && w.is_changed(11) && !w.is_changed(12));
 }
 
+/// Province lists read as the language reads them, spaces included.
+#[test]
+fn province_lists_with_spaces() {
+    let map = map();
+    let text = "setup State(11) {\n    provinces += [Province( 2 ), Province (3) /* Ghent */]\n}\n\n\
+        state Kempen {\n    provinces = [\n        Province(6),\n    ]\n}\n";
+    let w = world(&[("src/map.march", text)], &map);
+    assert_eq!(w.changes(11).provinces_add, vec![2, 3]);
+    assert_eq!(w.setups.new_state("Kempen").unwrap().provinces, vec![6]);
+}
+
 /// The state cards show victory points where the provinces are now.
 #[test]
 fn cards_show_victory_points_with_their_province() {

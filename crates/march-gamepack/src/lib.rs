@@ -67,7 +67,7 @@ pub trait LoweringHook: Send + Sync {
     }
 
     /// Output that comes from every top-level declaration this hook
-    /// lowers together rather than from one (HOI4: the state layout, which
+    /// lowers together rather than from one (e.g. a game's state layout, which
     /// rewrites state files and whole map files): files, localisation and
     /// game-file patches, merged like a lowering's output. Called once per
     /// hook by code generation, after [`LoweringHook::check_all`] and

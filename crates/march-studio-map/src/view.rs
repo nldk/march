@@ -416,6 +416,11 @@ impl MapView {
         }
     }
 
+    /// The provinces drawn as selected instead of the selection.
+    pub fn marked(&self) -> Option<&[ProvinceId]> {
+        self.marked.as_deref()
+    }
+
     /// Dims the provinces whose id is `true` (`None`: nothing dimmed).
     pub fn set_dimmed(&mut self, dimmed: Option<Arc<Vec<bool>>>) {
         let same = match (&self.dimmed, &dimmed) {

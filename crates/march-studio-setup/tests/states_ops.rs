@@ -149,6 +149,34 @@ fn move_back_home_removes_every_mention() {
     );
 }
 
+/// A victory point written for a province goes with it: the state it
+/// leaves no longer mentions it.
+#[test]
+fn written_victory_points_follow_the_province() {
+    let map = map();
+    let text = "state Kempen {\n    name = \"Kempen\"\n    provinces = [Province(3), Province(2)]\n    \
+        victoryPoints {\n        Province(3) = 20\n    }\n}\n";
+    let w = world(text, &map);
+    let moved = states::move_provinces(&w, &map, &[3], &Target::Game(11));
+    let out = written(text, &moved.write, &w, &map);
+    assert_eq!(
+        out,
+        "state Kempen {\n    name = \"Kempen\"\n    provinces = [Province(2)]\n}\n\n\
+         setup State(11) { // Wallonia\n    provinces += [Province(3)]\n    \
+         victoryPoints {\n        Province(3) = 20\n    }\n}\n"
+    );
+    // Home again: the value goes with it into Flanders' setup (the game has
+    // no victory point there), Wallonia's setup is gone.
+    let w = world(&out, &map);
+    let moved = states::move_provinces(&w, &map, &[3], &Target::Game(10));
+    let out = written(&out, &moved.write, &w, &map);
+    assert_eq!(
+        out,
+        "state Kempen {\n    name = \"Kempen\"\n    provinces = [Province(2)]\n}\n\n\
+         setup State(10) { // Flanders\n    victoryPoints {\n        Province(3) = 20\n    }\n}\n"
+    );
+}
+
 #[test]
 fn move_between_new_states() {
     let map = map();

@@ -135,12 +135,17 @@ impl StatesMode {
                 .map(|st| st.provinces.clone()),
             _ => None,
         };
-        if provinces != self.marked {
-            if provinces.is_some() || self.marked.is_some() {
-                view.set_marked(provinces.clone());
+        // Compared with the view's marks, not ours: a selection change
+        // clears them (`MapPanel::apply`), and the painted state comes back.
+        match &provinces {
+            Some(p) if view.marked() != Some(p.as_slice()) => view.set_marked(provinces.clone()),
+            // Stopped painting: take away our marks (not a multi-selection's).
+            None if self.marked.is_some() && view.marked() == self.marked.as_deref() => {
+                view.set_marked(None)
             }
-            self.marked = provinces;
+            _ => {}
         }
+        self.marked = provinces;
     }
 
     /// Writes `w` (one edit per file) and shows the result at once.
