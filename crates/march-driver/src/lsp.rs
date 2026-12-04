@@ -233,7 +233,11 @@ impl Semantics for SemaSemantics {
         let checked: BTreeSet<FileId> = files.iter().map(|f| f.id).collect();
         let mut out = march_sema::check(&input, pack);
         self.last = Some(Arc::new(std::mem::take(&mut out.symbols)));
-        if out.numbered.is_empty() {
+        if let Some(game) = out.game.take() {
+            // The game data after the program's declarations (a mod's
+            // state layout), numbered objects included.
+            self.checked_games.insert(pack.id().to_owned(), game);
+        } else if out.numbered.is_empty() {
             self.checked_games.remove(pack.id());
         } else {
             let game = march_sema::with_numbered(&input.game, &out.numbered);

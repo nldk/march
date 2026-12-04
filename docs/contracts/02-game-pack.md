@@ -604,6 +604,20 @@ with **E0705**. `CheckOutput::numbered` / `CompileResult::numbered`
 degraded }`) list them; the build records them in `<mod_id>.ids.json` and
 warns (**W0705**) when one's number differs from the last build's.
 
+**Game data after the declarations.** After checking (with the numbered
+objects added), the checker gives the pack the game data it used and the
+program's top-level declarations
+(`GamePack::game_after_declarations(&GameData, &[&IrDecl]) ->
+Option<GameData>`, default `None`). `Some(data)` means the declarations
+change what compile-time code should read; the program is then checked
+again with `data` (same ids and numbered objects) and that second check is
+the result, with `CheckOutput::game = Some(data)` for editors (completion
+and hover read it instead of `with_numbered`). The hook is called once per
+check; it returns `None` when nothing changes, so a program without such
+declarations is checked once. HOI4: the state layout (§8.3), so
+`Province(6446).state` is the state the province ends in and a changed or
+new state's `coastal` / `continent` follow its provinces.
+
 **Construct body convention.** A construct with `body: effect` (or
 `trigger`) gets its loose statements in `IrDecl::blocks["body"]`. Children of
 a declaration are lowered by the parent's hook: code generation calls hooks
@@ -642,6 +656,10 @@ pub trait GamePack: Send + Sync {
     /// `PartyIdeology`, `SubIdeology` for E1361) or place one (`Technology`,
     /// `TechFolder`, `VisibleTechnology`, `SubUnit`, `UnitCategory`).
     fn hook_objects(&self) -> &[&str] { &[] }
+    /// The game data as the program's declarations leave it, for
+    /// compile-time reads (§5, "Game data after the declarations").
+    fn game_after_declarations(&self, game: &GameData, decls: &[&IrDecl])
+        -> Option<GameData> { None }
     /// Descriptor `key=value` entries the launcher adds and `march install`
     /// keeps (HOI4: `remote_file_id`; contract 3 §6).
     fn descriptor_preserved_keys(&self) -> &[&str] { &[] }
@@ -1693,7 +1711,19 @@ assignment (`history/states`, read through `BuildContext::game_files`), a
 province named in a new state or a `+=` goes there; a `-=` takes it out
 (and must be named elsewhere, unless it is a lake). A province in no game
 state (most lakes) can be added to a state the same way. Checked in
-`check_all`: E1390–E1396, W1390, W1391 (contract 4). The map
+`check_all`: E1390–E1396, E1399, E1323, E1324, W1390–W1393 (contract 4):
+a `-=` of a province the state does not hold (W1392, naming where it is),
+`-=` in a new state (E1399), a new state without `name` (W1393: its MARCH
+name becomes `STATE_<id>`), terrain of the wrong kind (E1323: water
+categories, `is_water = yes` in `common/terrain` or used by the
+definitions' sea and lake provinces, only on sea and lake provinces),
+victory points or province buildings given in a state for a province that
+ends in another (E1324), a state left with or made of only lakes (E1392,
+E1393: the game has none, and nothing could be built or moved there; every
+land province is in a game state, so every state then has a state to copy
+building positions from). W1390 compares groups of touching provinces with
+the game's: a game state the game already splits (islands) warns only when
+the mod splits it further. The map
 (`map/default.map`, the definitions, `provinces.bmp`, adjacencies) is read
 once per process.
 
@@ -1726,8 +1756,10 @@ writing one of them clash: the later one wins):
   then has exactly the game's per-state count of each type every game
   state has the same number of (`air_base` 1, `arms_factory` 6, …):
   extra lines that moved in go; missing ones are copied from the state it
-  took most provinces from (a game state: its own) to the centre of its
-  largest province. First line: a `#` comment naming the game version.
+  took most provinces from (a game state: its own) to the centres of its
+  provinces, largest first and in turn (the second missing line of a type
+  goes to the second largest, …; lakes only when the state has no land).
+  No header line (the game's own file has none).
 - the definitions file (`map/definition.csv`): the terrain column of each
   `province`.
 - `map/supplyareas/*`: a new state joins the area of the state it took most

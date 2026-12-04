@@ -412,13 +412,14 @@ fn new_state_file(
         .cloned()
         .unwrap_or_else(|| "State".into());
     let mut out_loc = setup.loc;
-    if let Some((text, span)) = field_text(decl, loc, "name") {
-        out_loc.push(IrLoc {
-            key: format!("STATE_{id}"),
-            text,
-            span,
-        });
-    }
+    // Without `name` (W1393) the MARCH name, so the game shows a name
+    // rather than `STATE_<id>`.
+    let (text, span) = field_text(decl, loc, "name").unwrap_or((name.clone(), decl.span));
+    out_loc.push(IrLoc {
+        key: format!("STATE_{id}"),
+        text,
+        span,
+    });
     Ok((
         OutputFile {
             path: format!("history/states/{id}-{mod_id}_{name}.txt"),

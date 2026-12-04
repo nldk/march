@@ -150,6 +150,11 @@ pub struct CheckOutput {
     /// The numbered mod objects (contract 2 §5) this check added to the
     /// game data, in source order per kind.
     pub numbered: Vec<march_project::ids::NumberedObject>,
+    /// The game data the check read when the pack changed it after the
+    /// program's declarations ([`GamePack::game_after_declarations`];
+    /// numbered objects included), for editors; `None`: the input's game
+    /// data with [`CheckOutput::numbered`] added ([`with_numbered`]).
+    pub game: Option<std::sync::Arc<march_gamepack::GameData>>,
     /// Construct schemas of the game pack (see [`CheckOutput::construct_registry`]).
     pub constructs: Vec<ConstructSchema>,
     /// Every `@allow(…)` on an active item, declaration or function.

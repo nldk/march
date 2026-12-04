@@ -91,6 +91,26 @@ fn new_state_file_and_loc() {
 }
 
 #[test]
+fn new_state_without_name_is_localised_with_its_march_name() {
+    let install = fake_install("no-name");
+    let src = "state NewKempen {\n    provinces = [Province(6446)]\n    category = rural\n    owner = BEL\n}\n";
+    let built = build(src, fake_game(), Some(&install));
+    clean(&built.diagnostics);
+    assert!(
+        codes(&built.diagnostics).contains(&"W1393"),
+        "{:#?}",
+        built.diagnostics
+    );
+    let loc = built
+        .files
+        .iter()
+        .find(|(p, _)| p.starts_with("localisation/"))
+        .map(|(_, t)| t.as_str())
+        .unwrap_or_else(|| panic!("{:?}", built.files.keys()));
+    assert!(loc.contains("STATE_8:0 \"NewKempen\""), "{loc}");
+}
+
+#[test]
 fn province_back_home_writes_nothing() {
     let install = fake_install("back-home");
     let built = build(
