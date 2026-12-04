@@ -56,12 +56,7 @@ impl Line {
 /// copied from the state it took most provinces from (for a game state
 /// that lost some: its own) and put at the centre of its largest
 /// province. `None` when nothing changed.
-pub fn buildings(
-    text: &str,
-    map: &MapFacts,
-    layout: &StateLayout,
-    version: &str,
-) -> Option<String> {
+pub fn buildings(text: &str, map: &MapFacts, layout: &StateLayout) -> Option<String> {
     let raster = map.raster.as_ref()?;
     let game_state = map.state_of();
     let mut lines: Vec<Option<Line>> = text.lines().map(Line::parse).collect();
@@ -190,9 +185,9 @@ pub fn buildings(
         }
     }
 
-    let mut out = format!(
-        "# Written by MARCH from the game's map/buildings.txt (game version {version}): states changed provinces.\n"
-    );
+    // No header line: the game's own file has no comments, and nothing
+    // says its reader skips them.
+    let mut out = String::new();
     let mut changed = !appended.is_empty();
     for (i, text) in raw.iter().enumerate() {
         match (&lines[i], &original[i]) {
@@ -300,15 +295,11 @@ pub(crate) fn files(
     };
     let mut out = Vec::new();
     let moved = !layout.changed.is_empty() || !layout.new_states.is_empty();
-    if moved && let Some(text) = read("map/buildings.txt") {
-        let version = game
-            .install
-            .as_deref()
-            .and_then(|i| crate::docs::game_version(i).ok().flatten())
-            .unwrap_or_else(|| "unknown".into());
-        if let Some(t) = buildings(&text, map, layout, &version) {
-            out.push(whole("map/buildings.txt".into(), t));
-        }
+    if moved
+        && let Some(text) = read("map/buildings.txt")
+        && let Some(t) = buildings(&text, map, layout)
+    {
+        out.push(whole("map/buildings.txt".into(), t));
     }
     if !layout.terrain.is_empty() {
         let name = if map.definitions.is_empty() {

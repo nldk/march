@@ -64,7 +64,7 @@ setups, compiled to changes on top of the game's files.
   nobody else has them) and `STATE_<id>` localisation.
 - `map/buildings.txt` and `map/definition.csv` → written whole (the game
   reads only one of each), from the game's (after variant mods) with the
-  changes applied; the file header names the game version it came from.
+  changes applied (no header line: the game's file has none).
 
 **Studio:**
 - The Map tab gets a third mode next to Setup and Army: **▦ States** (one

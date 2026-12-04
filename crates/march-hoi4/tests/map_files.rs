@@ -34,8 +34,7 @@ fn buildings_follow_moved_province() {
     );
     clean(&built.diagnostics);
     let b = &built.files["map/buildings.txt"];
-    assert!(b.starts_with("# "), "{b}");
-    assert!(b.contains("9.9.9"), "{b}");
+    assert!(!b.contains('#'), "no comment lines: {b}");
     assert!(b.contains("7;bunker;6.40;10.00;1.50;0.00;0"), "{b}");
     // The floating harbour at sea follows the province next to it.
     assert!(b.contains("7;floating_harbor;7.50"), "{b}");
