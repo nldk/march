@@ -299,3 +299,35 @@ event E for Country BEL {{
     let (_, diags) = check(&[("map", &src)], game());
     clean(&diags);
 }
+
+/// Compile-time reads see the mod's layout: a province's `state` is the
+/// state it ends in (a new state, or a game state it moved into), and a
+/// state's `coastal` follows its provinces.
+#[test]
+fn compile_time_reads_see_the_mods_layout() {
+    let mut game = game();
+    for p in game.objects.get_mut("Province").unwrap() {
+        let coastal = if p.id == "6446" { "yes" } else { "no" };
+        p.props.insert("coastal".into(), coastal.into());
+    }
+    let src = format!(
+        "{KEMPEN}
+setup State(7) {{ provinces += [Province(6560)] }}
+static assert(Province(6446).state.id == 11)
+static assert(Province(6446).state == Kempen)
+static assert(Province(6560).state.id == 7)
+static assert(Province(9999).state.id == 7)
+static assert(Kempen.coastal)
+"
+    );
+    let (_, diags) = check(&[("map", &src)], game);
+    clean(&diags);
+}
+
+/// Without layout changes the game's data is read as it is.
+#[test]
+fn compile_time_reads_without_changes_see_the_game() {
+    let src = "static assert(Province(6446).state.id == 6)\n";
+    let (_, diags) = check(&[("map", src)], game());
+    clean(&diags);
+}

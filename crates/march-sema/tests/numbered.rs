@@ -230,3 +230,95 @@ fn inactive_declarations_keep_their_place() {
         ["map::Kempen".to_owned(), "map::NewLimburg".to_owned()]
     );
 }
+
+/// The test pack with `game_after_declarations`: each `region` gives
+/// state 1 to HOL (and the region itself an owner prop `HOL`).
+struct AfterPack(march_hoi4::Hoi4Pack);
+
+impl march_gamepack::GamePack for AfterPack {
+    fn id(&self) -> &str {
+        self.0.id()
+    }
+    fn data(&self) -> &march_gamepack::data::PackData {
+        self.0.data()
+    }
+    fn lib_dir(&self) -> &std::path::Path {
+        self.0.lib_dir()
+    }
+    fn hook(&self, name: &str) -> Option<&dyn march_gamepack::LoweringHook> {
+        self.0.hook(name)
+    }
+    fn descriptor(
+        &self,
+        manifest: &march_project::Manifest,
+        mod_dir: &std::path::Path,
+    ) -> Vec<(std::path::PathBuf, Vec<u8>)> {
+        self.0.descriptor(manifest, mod_dir)
+    }
+    fn default_mod_dir(&self, os: march_gamepack::Os) -> Option<std::path::PathBuf> {
+        self.0.default_mod_dir(os)
+    }
+    fn detect_install(&self) -> Option<std::path::PathBuf> {
+        None
+    }
+    fn load_game(
+        &self,
+        install: Option<&std::path::Path>,
+    ) -> Result<GameData, march_gamepack::data::PackError> {
+        self.0.load_game(install)
+    }
+    fn output_path(&self, kind: &march_gamepack::OutputKind, mod_id: &str) -> String {
+        self.0.output_path(kind, mod_id)
+    }
+    fn variables(&self) -> &march_gamepack::VariableSyntax {
+        self.0.variables()
+    }
+    fn compare_ops(&self) -> &[march_pdx::PdxOp] {
+        self.0.compare_ops()
+    }
+    fn game_after_declarations(
+        &self,
+        game: &GameData,
+        decls: &[&march_ir::ir::IrDecl],
+    ) -> Option<GameData> {
+        let regions: Vec<&str> = decls
+            .iter()
+            .filter(|d| d.construct == "region")
+            .map(|d| d.generated_id.as_str())
+            .collect();
+        if regions.is_empty() {
+            return None;
+        }
+        let mut game = game.clone();
+        for s in game.objects.get_mut("State").unwrap() {
+            if s.id == "1" || regions.contains(&s.id.as_str()) {
+                s.props.insert("owner".into(), "HOL".into());
+            }
+        }
+        Some(game)
+    }
+}
+
+/// Compile-time reads see the game data as the pack gives it after the
+/// program's declarations (the numbered ones included).
+#[test]
+fn compile_time_reads_see_the_game_after_the_declarations() {
+    let pack = AfterPack(pack());
+    let src = "region Kempen { name = \"Kempen\" }\nstatic assert(State(1).owner == HOL)\nstatic assert(Kempen.owner == HOL)\nstatic assert(State(2).owner == BEL)\n";
+    let out = march_sema::check(
+        &inp(&[("map", src)], game(10), IdRegistry::default()),
+        &pack,
+    );
+    assert_clean(&out);
+    assert_eq!(numbers(&out), [("map::Kempen".to_owned(), 11)]);
+    let after = out.game.as_ref().expect("the changed game data");
+    assert!(after.objects["State"].iter().any(|s| s.id == "11"));
+    // Nothing changed: checked once, with the game's data.
+    let src = "static assert(State(1).owner == BEL)\n";
+    let out = march_sema::check(
+        &inp(&[("map", src)], game(10), IdRegistry::default()),
+        &pack,
+    );
+    assert_clean(&out);
+    assert!(out.game.is_none());
+}

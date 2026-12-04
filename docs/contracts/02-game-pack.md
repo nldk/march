@@ -604,6 +604,20 @@ with **E0705**. `CheckOutput::numbered` / `CompileResult::numbered`
 degraded }`) list them; the build records them in `<mod_id>.ids.json` and
 warns (**W0705**) when one's number differs from the last build's.
 
+**Game data after the declarations.** After checking (with the numbered
+objects added), the checker gives the pack the game data it used and the
+program's top-level declarations
+(`GamePack::game_after_declarations(&GameData, &[&IrDecl]) ->
+Option<GameData>`, default `None`). `Some(data)` means the declarations
+change what compile-time code should read; the program is then checked
+again with `data` (same ids and numbered objects) and that second check is
+the result, with `CheckOutput::game = Some(data)` for editors (completion
+and hover read it instead of `with_numbered`). The hook is called once per
+check; it returns `None` when nothing changes, so a program without such
+declarations is checked once. HOI4: the state layout (§8.3), so
+`Province(6446).state` is the state the province ends in and a changed or
+new state's `coastal` / `continent` follow its provinces.
+
 **Construct body convention.** A construct with `body: effect` (or
 `trigger`) gets its loose statements in `IrDecl::blocks["body"]`. Children of
 a declaration are lowered by the parent's hook: code generation calls hooks
@@ -642,6 +656,10 @@ pub trait GamePack: Send + Sync {
     /// `PartyIdeology`, `SubIdeology` for E1361) or place one (`Technology`,
     /// `TechFolder`, `VisibleTechnology`, `SubUnit`, `UnitCategory`).
     fn hook_objects(&self) -> &[&str] { &[] }
+    /// The game data as the program's declarations leave it, for
+    /// compile-time reads (§5, "Game data after the declarations").
+    fn game_after_declarations(&self, game: &GameData, decls: &[&IrDecl])
+        -> Option<GameData> { None }
     /// Descriptor `key=value` entries the launcher adds and `march install`
     /// keeps (HOI4: `remote_file_id`; contract 3 §6).
     fn descriptor_preserved_keys(&self) -> &[&str] { &[] }
@@ -1740,7 +1758,8 @@ writing one of them clash: the later one wins):
   extra lines that moved in go; missing ones are copied from the state it
   took most provinces from (a game state: its own) to the centres of its
   provinces, largest first and in turn (the second missing line of a type
-  goes to the second largest, …; lakes only when the state has no land). First line: a `#` comment naming the game version.
+  goes to the second largest, …; lakes only when the state has no land).
+  No header line (the game's own file has none).
 - the definitions file (`map/definition.csv`): the terrain column of each
   `province`.
 - `map/supplyareas/*`: a new state joins the area of the state it took most

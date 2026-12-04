@@ -229,6 +229,7 @@ impl<'a> Checker<'a> {
             files,
             ids: self.ids,
             numbered: self.numbered,
+            game: None,
             constructs: self.schemas.registry.iter().cloned().collect(),
             allows: self.allows,
             externals: self.externals,

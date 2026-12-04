@@ -266,22 +266,60 @@ fn assign(ids: &mut IdRegistry, game: &GameData, planned: &[Planned]) -> Vec<Num
 
 /// [`crate::check`]'s work: numbers the program's numbered declarations,
 /// adds them to the game data and checks with it.
+///
+/// Then the pack may change the game data after the program's
+/// declarations ([`GamePack::game_after_declarations`]: a mod's new
+/// states and moved provinces); if it does, the program is checked again
+/// with that data, so compile-time reads (`Province(6446).state`) see it.
 pub(crate) fn check(input: &CheckInput, pack: &dyn GamePack) -> CheckOutput {
     let keywords = numbered_keywords(input);
-    if keywords.is_empty() || !declares_any(input, &keywords) {
-        return Checker::new(input, pack).run();
-    }
-    let planned = Checker::new(input, pack).numbered_plan();
+    let planned = if keywords.is_empty() || !declares_any(input, &keywords) {
+        Vec::new()
+    } else {
+        Checker::new(input, pack).numbered_plan()
+    };
     if !planned.iter().any(|p| p.active) {
-        return Checker::new(input, pack).run();
+        let out = Checker::new(input, pack).run();
+        return after_declarations(input, pack, &input.game, &input.ids, Vec::new(), out);
     }
     let mut ids = input.ids.clone();
     let numbered = assign(&mut ids, &input.game, &planned);
     let game = with_numbered(&input.game, &numbered);
     let mut checker = Checker::with_game(input, pack, &game);
-    checker.ids = ids;
+    checker.ids = ids.clone();
+    checker.numbered = numbered.clone();
+    let out = checker.run();
+    after_declarations(input, pack, &game, &ids, numbered, out)
+}
+
+/// [`check`]'s second pass: `out` (checked with `game`, `ids` and
+/// `numbered`), or the program checked again with the game data the pack
+/// gives after its declarations.
+fn after_declarations(
+    input: &CheckInput,
+    pack: &dyn GamePack,
+    game: &GameData,
+    ids: &IdRegistry,
+    numbered: Vec<NumberedObject>,
+    out: CheckOutput,
+) -> CheckOutput {
+    let decls: Vec<&march_ir::ir::IrDecl> = out
+        .items
+        .iter()
+        .filter_map(|i| match i {
+            march_codegen::Item::Decl { decl, .. } => Some(decl),
+            _ => None,
+        })
+        .collect();
+    let Some(after) = pack.game_after_declarations(game, &decls) else {
+        return out;
+    };
+    let mut checker = Checker::with_game(input, pack, &after);
+    checker.ids = ids.clone();
     checker.numbered = numbered;
-    checker.run()
+    let mut out = checker.run();
+    out.game = Some(std::sync::Arc::new(after));
+    out
 }
 
 /// `game` with the numbered mod objects of a check

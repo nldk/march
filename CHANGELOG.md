@@ -266,6 +266,9 @@ stop with E0906.
   only lakes. Missing building positions of one type are spread over the
   centres of a state's largest provinces instead of one pixel. W1390 no longer warns about states the
   game itself splits (islands), only when the mod splits one further.
+  Compile-time reads see the mod's layout: `Province(6446).state` is the
+  state the province ends in, and a changed or new state's `coastal`
+  follows its provinces (packs: `GamePack::game_after_declarations`).
 - Starting armies (Studio part 4): `army { … }` inside `setup BEL { … }`
   with division templates (at most 5×5 regiments and 5 support companies,
   E1340), divisions (named, or by `nameOrder` from the names group), air

@@ -275,6 +275,11 @@ impl GamePack for Hoi4Pack {
         }
     }
 
+    /// The mod's state layout: provinces' `state`, states' `coastal`.
+    fn game_after_declarations(&self, game: &GameData, decls: &[&IrDecl]) -> Option<GameData> {
+        states::game_after(game, decls)
+    }
+
     fn output_path(&self, kind: &OutputKind, mod_id: &str) -> String {
         match kind {
             OutputKind::ScriptedEffects => format!("common/scripted_effects/{mod_id}_effects.txt"),

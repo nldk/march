@@ -1174,6 +1174,11 @@ base, one radar, six factory slots, …), `map/definition.csv` (terrain) and
 the supply areas. Those map files are written whole, so two mods that both
 change states clash.
 
+Compile-time code sees the map as the mod draws it:
+`Province(6446).state` is `Kempen` once Kempen lists it (and `State(7)`
+once `setup State(7)` takes it with `+=`), and a changed or new state's
+`coastal` follows its provinces.
+
 **Numbers stay put.** The numbers of new states are kept in
 `march.ids.toml` under `[numbered]`, in order: removing a state moves the
 later ones down (no gaps), and the build warns (W0705) when a number
