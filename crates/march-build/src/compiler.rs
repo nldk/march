@@ -52,6 +52,10 @@ pub struct CompileResult {
     /// after the variant's mods), applies the steps and writes the whole
     /// file under its own path (contract 3 §6).
     pub patches: Vec<march_ir::ir::FilePatch>,
+    /// The numbered mod objects of this build (contract 2 §5): recorded in
+    /// `<mod_id>.ids.json` (`numbered`), W0705 when a number changed since
+    /// the last build, E0705 when one could not be numbered (no game data).
+    pub numbered: Vec<march_project::ids::NumberedObject>,
 }
 
 /// What the asset stage built from `icons/` and `flags/` before compiling

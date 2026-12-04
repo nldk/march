@@ -65,6 +65,23 @@ pub trait LoweringHook: Send + Sync {
     fn check_all(&self, _decls: &[&IrDecl], _build: &BuildContext) -> Vec<Diagnostic> {
         Vec::new()
     }
+
+    /// Output that comes from every top-level declaration this hook
+    /// lowers together rather than from one (HOI4: the state layout, which
+    /// rewrites state files and whole map files): files, localisation and
+    /// game-file patches, merged like a lowering's output. Called once per
+    /// hook by code generation, after [`LoweringHook::check_all`] and
+    /// before the declarations are lowered one by one; errors fail the
+    /// build (warnings belong in `check_all`).
+    /// Each declaration comes with the checker's localisation of it
+    /// (`String` fields are keys into it).
+    fn lower_all(
+        &self,
+        _decls: &[(&IrDecl, &[march_ir::ir::IrLoc])],
+        _build: &BuildContext,
+    ) -> Result<LoweringOutput, Vec<Diagnostic>> {
+        Ok(LoweringOutput::default())
+    }
 }
 
 /// Files the core writes that are not owned by a construct.
@@ -159,6 +176,7 @@ impl GameData {
             game_data: !self.objects.is_empty(),
             objects: std::sync::Arc::new(self.facts(pack.hook_objects())),
             declared: Default::default(),
+            game_files: Default::default(),
         }
     }
 

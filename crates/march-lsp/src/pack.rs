@@ -243,7 +243,8 @@ fn construct_info(c: &ast::ConstructDecl, doc: String) -> ConstructInfo {
             | SchemaEntryKind::Layout
             | SchemaEntryKind::Lower(_)
             | SchemaEntryKind::From(_)
-            | SchemaEntryKind::ScopesByObject => {}
+            | SchemaEntryKind::ScopesByObject
+            | SchemaEntryKind::AddsObject { .. } => {}
         }
     }
     info

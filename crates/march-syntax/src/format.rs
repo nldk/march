@@ -560,6 +560,7 @@ impl<'a> Formatter<'a> {
             SchemaEntryKind::Name(n) => match n {
                 SchemaName::IdNumeric => "name id numeric".into(),
                 SchemaName::IdPrefixed => "name id prefixed".into(),
+                SchemaName::Ident => "name ident".into(),
                 SchemaName::Text => "name text".into(),
                 SchemaName::TextOptional => "name text optional".into(),
                 SchemaName::None => "name none".into(),
@@ -623,6 +624,13 @@ impl<'a> Formatter<'a> {
             SchemaEntryKind::From(f) => format!("from {}", f.text),
             SchemaEntryKind::FormExtend => "form extend".into(),
             SchemaEntryKind::ScopesByObject => "scopes by object".into(),
+            SchemaEntryKind::AddsObject { kind, numbered } => {
+                let mut s = format!("adds object {}", kind.text);
+                if *numbered {
+                    s.push_str(" numbered");
+                }
+                s
+            }
             SchemaEntryKind::Lower(LowerWith::Comptime(p)) => {
                 format!("lower with comptime fn {}", path(p))
             }

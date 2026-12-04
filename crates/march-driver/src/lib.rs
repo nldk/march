@@ -136,12 +136,48 @@ fn module_of(project: &Project, file: &SourceFile) -> Option<(String, NameOrigin
     }
 }
 
-/// Reads the game data; on failure, empty data plus a W0903 warning.
-pub fn load_game_data(pack: &dyn GamePack, game: &GameSource) -> (GameData, Vec<Diagnostic>) {
-    let install = match game {
+/// The install folder `game` names (detected for [`GameSource::Detect`]).
+pub fn install_of(pack: &dyn GamePack, game: &GameSource) -> Option<PathBuf> {
+    match game {
         GameSource::Detect => pack.detect_install(),
         GameSource::Install(dir) => dir.clone(),
+    }
+}
+
+/// The game's files a build of `variant` reads (`BuildContext::game_files`):
+/// the install, then the folders of the variant's `[mods]` that are
+/// installed, in `mod.toml` order.
+pub fn game_files(
+    project: &Project,
+    variant: &Variant,
+    pack: &dyn GamePack,
+    install: Option<PathBuf>,
+) -> march_ir::GameFiles {
+    use march_build::mods::{ModSearch, check_mods, workshop_dirs_for_install};
+    let mods = if variant.mods.is_empty() {
+        Vec::new()
+    } else {
+        let search = ModSearch {
+            workshop_dirs: install
+                .as_deref()
+                .map(workshop_dirs_for_install)
+                .unwrap_or_default(),
+            mod_dir: pack.default_mod_dir(march_gamepack::Os::current()),
+            app_id: pack.steam_app_id(),
+        };
+        check_mods(project, &search)
+            .0
+            .into_iter()
+            .filter(|m| variant.includes(&m.key))
+            .filter_map(|m| m.location)
+            .collect()
     };
+    march_ir::GameFiles::new(install, mods)
+}
+
+/// Reads the game data; on failure, empty data plus a W0903 warning.
+pub fn load_game_data(pack: &dyn GamePack, game: &GameSource) -> (GameData, Vec<Diagnostic>) {
+    let install = install_of(pack, game);
     match pack.load_game(install.as_deref()) {
         Ok(data) => (data, Vec::new()),
         Err(e) => {
@@ -173,6 +209,31 @@ pub fn build_context(
     game: &GameData,
 ) -> march_ir::BuildContext {
     game.build_context(pack, project.manifest.r#mod.requires_dlc.clone())
+}
+
+/// Adds the numbered mod objects of a check (contract 2 §5) to the game
+/// objects hooks read, with the props the checker gave them
+/// (`march_sema::numbered_props`), for the kinds the pack's hooks read.
+pub fn add_numbered(
+    build: &mut march_ir::BuildContext,
+    numbered: &[march_project::ids::NumberedObject],
+    pack: &dyn GamePack,
+) {
+    let kinds = pack.hook_objects();
+    let mut wanted = numbered
+        .iter()
+        .filter(|o| kinds.contains(&o.kind.as_str()))
+        .peekable();
+    if wanted.peek().is_none() {
+        return;
+    }
+    let objects = std::sync::Arc::make_mut(&mut build.objects);
+    for o in wanted {
+        objects
+            .entry(o.kind.clone())
+            .or_default()
+            .insert(o.number.to_string(), march_sema::numbered_props(o));
+    }
 }
 
 /// Code generation input of a checked program with the build's context.
@@ -282,11 +343,12 @@ pub fn check_project_full(
     game: GameData,
     assets: &BuiltAssets,
 ) -> Checked {
-    let build = build_context(project, pack, &game);
+    let mut build = build_context(project, pack, &game);
     let mut checked = check_project(project, variant, pack, game, assets);
     if checked.has_errors() {
         return checked;
     }
+    add_numbered(&mut build, &checked.output.numbered, pack);
     let mod_id = &project.manifest.r#mod.id;
     let out = &checked.output;
     let generated = march_codegen::generate(
@@ -342,15 +404,18 @@ impl Driver {
         assets: &BuiltAssets,
     ) -> CompileResult {
         let (game, game_diags) = load_game_data(pack, &self.game);
-        let build = build_context(project, pack, &game);
+        let mut build = build_context(project, pack, &game);
+        build.game_files = game_files(project, variant, pack, install_of(pack, &self.game));
         let mut checked = check_project(project, variant, pack, game, assets);
         checked.diagnostics.splice(0..0, game_diags);
         let mod_id = &project.manifest.r#mod.id;
         let mut result = CompileResult {
             diagnostics: checked.all_diagnostics(),
             ids: Some(checked.output.ids.clone()),
+            numbered: checked.output.numbered.clone(),
             ..CompileResult::default()
         };
+        add_numbered(&mut build, &checked.output.numbered, pack);
         if checked.has_errors() {
             return result;
         }

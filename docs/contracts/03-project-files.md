@@ -195,6 +195,32 @@ next = 3
 - Event ID = `<mod_id>.<number>`, e.g. `belgium_rework.2`. The namespace line
   `add_namespace = belgium_rework` is emitted in every event file.
 
+**`[numbered]` — numbered mod objects.** A construct that `adds object T
+numbered` (HOI4: a mod's new `state`) gives its declarations numbers after
+the game's own, which the game needs without gaps. They are not taken
+from `next`; each kind has its own ordered list:
+
+```toml
+[numbered]
+State = ["map::Kempen", "map::NewLimburg"]
+```
+
+- Keys as above (`<module path>::<Name>`); `@renamedFrom(Old)` puts the
+  new key in the old one's place.
+- A build keeps the stored order of the keys it still declares, drops the
+  ones it no longer declares and appends new ones in source order
+  (`IdRegistry::numbered`). Number = the build's highest game id of that
+  kind (after the variant's mods, as its game data has them) + the 1-based
+  place: removing an object moves the later ones down, a game update that
+  adds states moves them all up. Code names the objects by name, so
+  nothing in the mod changes.
+- No `@id` pins (E0704): a pinned number could leave a gap.
+- `target/<variant>/<mod_id>.ids.json` records each build's numbers
+  (`"numbered": { "State": { "map::Kempen": 1082 } }`); a build whose
+  number for a key differs from the last build's warns **W0705** (saves
+  made before do not match). Without game data a build that writes output
+  stops with **E0705**.
+
 ## 5. Generated names
 
 | What | Format | Example |
@@ -280,5 +306,6 @@ both with forward slashes; `out_line` 1-based; `src_*` byte offsets. Used by the
 ## 8. Diagnostic codes used here
 
 E0701 generated-name collision, E0702 pinned ID already used, E0703 empty
-generated name, W0702 stale ID entry, W0902 installed game version not
+generated name, E0705 numbered object without game data, W0702 stale ID
+entry, W0705 numbered object's number changed since the last build, W0902 installed game version not
 covered by `game_version`, E1001–E1006 / W1001–W1005 assets and translations.

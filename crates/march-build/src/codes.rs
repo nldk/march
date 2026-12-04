@@ -31,3 +31,9 @@ pub const SETUP_OWNER_WITHOUT_CORE: &str = "W0905";
 pub const MOD_NOT_INSTALLED: &str = "W0901";
 /// The installed game's version is not covered by `mod.game_version`.
 pub const GAME_VERSION_MISMATCH: &str = "W0902";
+/// A numbered mod object (a new state) in a build that writes output,
+/// without game data to number it after the game's own (contract 2 §5).
+pub const NUMBERED_WITHOUT_GAME: &str = "E0705";
+/// A numbered mod object got another number than in the last build: saves
+/// made before do not match (contract 3 §4).
+pub const NUMBER_CHANGED: &str = "W0705";

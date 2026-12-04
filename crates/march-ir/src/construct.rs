@@ -21,6 +21,9 @@ pub enum ForKind {
 pub enum NameKind {
     IdNumeric,
     IdPrefixed,
+    /// `name ident`: a plain identifier, the generated ID as written; for a
+    /// construct that `adds object T numbered`, the object's number.
+    Ident,
     Text,
     /// `name text optional`: like `Text`, but the name may be left out.
     TextOptional,
