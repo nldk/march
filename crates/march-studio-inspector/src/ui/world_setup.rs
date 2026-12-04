@@ -189,7 +189,7 @@ fn snapshot(env: &dyn InspectorEnv, world: &SetupWorld) -> HashMap<PathBuf, Stri
         .collect()
 }
 
-/// Writes one card edit (one undo step per file).
+/// Writes one card edit (one undo step).
 fn commit(
     env: &mut dyn InspectorEnv,
     map: &Map,
@@ -201,7 +201,7 @@ fn commit(
     commit_write(env, map, world, &w);
 }
 
-/// Writes `w` (one undo step per file).
+/// Writes `w` (one undo step).
 pub(crate) fn commit_write(env: &mut dyn InspectorEnv, map: &Map, world: &SetupWorld, w: &Write) {
     if w.is_empty() {
         return;

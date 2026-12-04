@@ -19,7 +19,8 @@
 //! errors than before is refused ([`EditError::Invalid`]), as is an edit of
 //! a declaration that has a parse error ([`EditError::Broken`]).
 //! [`EditOp::ReplaceText`] (code boxes) is the exception: it may leave the
-//! file broken. Each edit is one undo step per file.
+//! file broken. Each edit is one undo step; [`Workspace::apply_all`] over
+//! several files is one undo step in all of them.
 //!
 //! # Checking
 //!
@@ -215,6 +216,8 @@ pub struct Workspace {
     libs: Vec<LibFile>,
     schemas: HashMap<String, schema::Schema>,
     next_file: u32,
+    /// The last group id given to a gesture over several files.
+    last_group: u64,
     /// Bumped on every text change; documents carry the value of their
     /// last change, snapshots the value they checked.
     generation: u64,
@@ -241,6 +244,7 @@ impl Workspace {
             docs: Vec::new(),
             libs: Vec::new(),
             next_file: 0,
+            last_group: 0,
             generation: 0,
             watch: None,
             queued: Vec::new(),
@@ -366,8 +370,10 @@ impl Workspace {
     }
 
     /// Applies `ops` in order, each to the text the ones before it left, as
-    /// one gesture: one undo step per file it changes (never merged with
-    /// typing). All or nothing: when one op fails, no document changes.
+    /// one gesture: one undo step (never merged with typing). When it
+    /// changes several files, undoing or redoing it in any of them does it
+    /// in all of them (except a file edited since, whose later edits stay).
+    /// All or nothing: when one op fails, no document changes.
     /// `AddDecl` without a parent may create a new file; `RenameDecl` is
     /// not supported here (use [`Workspace::apply`]).
     pub fn apply_all(&mut self, ops: Vec<EditOp>) -> Result<(), EditError> {
@@ -420,23 +426,70 @@ impl Workspace {
             let new = ops::apply(&cx, op, None)?;
             scratch[slot].1 = new;
         }
+        let changed = scratch
+            .iter()
+            .filter(|(file, text, _)| {
+                self.doc_index(file)
+                    .is_none_or(|i| self.docs[i].text != *text)
+            })
+            .count();
+        let group = (changed > 1).then(|| {
+            self.last_group += 1;
+            self.last_group
+        });
         for (file, text, created) in scratch {
             if created {
                 self.insert_doc(file.clone(), String::new(), None);
             }
             let idx = self.doc_index(&file).expect("document exists");
             if text != self.docs[idx].text {
-                self.commit(idx, text, false);
+                self.commit_in(idx, text, false, group);
             }
         }
         Ok(())
     }
 
+    /// Undoes the last edit of `file`; a gesture over several files is
+    /// undone in all of them.
     pub fn undo(&mut self, file: &Path) -> bool {
-        self.step(file, true)
+        self.step_group(file, true)
     }
+    /// Redoes the last undone edit of `file`; a gesture over several files
+    /// is redone in all of them.
     pub fn redo(&mut self, file: &Path) -> bool {
-        self.step(file, false)
+        self.step_group(file, false)
+    }
+
+    /// [`Workspace::step`], and the same for every other file whose next
+    /// step belongs to the same gesture.
+    fn step_group(&mut self, file: &Path, undo: bool) -> bool {
+        let group = self.document(file).and_then(|d| {
+            if undo {
+                d.history.undo_group()
+            } else {
+                d.history.redo_group()
+            }
+        });
+        let done = self.step(file, undo);
+        if let (true, Some(g)) = (done, group) {
+            let others: Vec<PathBuf> = self
+                .docs
+                .iter()
+                .filter(|d| {
+                    let next = if undo {
+                        d.history.undo_group()
+                    } else {
+                        d.history.redo_group()
+                    };
+                    next == Some(g)
+                })
+                .map(|d| d.path.clone())
+                .collect();
+            for f in others {
+                self.step(&f, undo);
+            }
+        }
+        done
     }
 
     /// Whether [`Workspace::undo`] would do something for `file`.
@@ -701,9 +754,14 @@ impl Workspace {
     }
 
     fn commit(&mut self, idx: usize, new: String, typing: bool) {
+        self.commit_in(idx, new, typing, None);
+    }
+
+    /// [`Workspace::commit`] as part of gesture `group` (several files).
+    fn commit_in(&mut self, idx: usize, new: String, typing: bool, group: Option<u64>) {
         let doc = &mut self.docs[idx];
         let change = history::Change::diff(&doc.text, &new);
-        doc.history.record(change, typing);
+        doc.history.record(change, typing, group);
         self.generation += 1;
         doc.set_text(new, self.generation);
     }

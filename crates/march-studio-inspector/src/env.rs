@@ -27,7 +27,8 @@ pub trait InspectorEnv {
     /// Names usable as a reference of `kind` (`Focus`, `Event`, `Flag`).
     fn refs_of_kind(&self, kind: &str) -> Vec<String>;
     fn apply(&mut self, op: EditOp) -> Result<(), EditError>;
-    /// Applies several edits as one gesture (one undo step per file; the
+    /// Applies several edits as one gesture (one undo step, over every file
+    /// it changes; the
     /// Studio's `Workspace::apply_all`). Default: one after the other.
     fn apply_all(&mut self, ops: Vec<EditOp>) -> Result<(), EditError> {
         for op in ops {

@@ -22,17 +22,24 @@ const STATES_FILE: &str = "src/map.march";
 const START: &str = "// The states.\n";
 
 fn map_project(text: &str) -> tempfile::TempDir {
+    map_project_with(text, &[])
+}
+
+/// A project with the states file and `more` files.
+fn map_project_with(text: &str, more: &[(&str, &str)]) -> tempfile::TempDir {
     let toml = format!(
         "[mod]\nname = \"Map Mod\"\nid = \"mapmod\"\nversion = \"1.0.0\"\ngame = \"{MAP_GAME}\"\ngame_version = \"1.*\"\n"
     );
-    project(&[
+    let mut files = vec![
         ("mod.toml", toml.as_str()),
         (
             "src/main.march",
             "event Hello for Country {\n    title = \"Hi\"\n}\n",
         ),
         (STATES_FILE, text),
-    ])
+    ];
+    files.extend_from_slice(more);
+    project(&files)
 }
 
 /// Opens the map in States mode.
@@ -420,4 +427,46 @@ fn province_card_terrain_dropdown_writes_and_resets() {
     assert!(ws.undo(Path::new(STATES_FILE)));
     let t = ws.document(Path::new(STATES_FILE)).unwrap().text.clone();
     assert!(t.contains("terrain = forest"), "{t}");
+}
+
+/// A drag that edits two files (out of a new state in one, into a game
+/// state's setup in another) is one undo step: one undo restores both
+/// files and the map.
+#[test]
+fn gesture_over_two_files_is_one_undo_step() {
+    const KEMPEN: &str = "// The states.\n\nstate Kempen {\n    name = \"Kempen\"\n    provinces = [Province(1), Province(2)]\n}\n";
+    const OTHER: &str = "src/other.march";
+    const HOLLAND: &str = "setup State(12) {\n    manpower = 5\n}\n";
+    let p = map_project_with(KEMPEN, &[(OTHER, HOLLAND)]);
+    let mut h = open_states(p.path());
+    paint_into(&mut h, Some(Target::Game(12)));
+    let a = province_pos(&h, 2);
+    drag(&mut h, &[a], Modifiers::NONE);
+    assert!(
+        text(&h).contains("provinces = [Province(1)]"),
+        "{}",
+        text(&h)
+    );
+    let other = |h: &Harness<'_, Studio>| {
+        let ws = &h.state().project().unwrap().ws;
+        ws.document(Path::new(OTHER)).unwrap().text.clone()
+    };
+    assert!(
+        other(&h).contains("provinces += [Province(2)]"),
+        "{}",
+        other(&h)
+    );
+    assert_eq!(state_of(&h, 2), Some(12));
+    {
+        let ws = &mut h.state_mut().project_mut().unwrap().ws;
+        assert!(ws.undo(Path::new(STATES_FILE)));
+        assert!(
+            !ws.can_undo(Path::new(OTHER)),
+            "undone in the other file too"
+        );
+    }
+    assert_eq!(text(&h), KEMPEN);
+    assert_eq!(other(&h), HOLLAND);
+    h.run_steps(3);
+    assert_eq!(state_of(&h, 2), Some(13));
 }

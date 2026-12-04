@@ -1684,7 +1684,7 @@ impl Write {
         self.states.insert(state, None);
     }
 
-    /// The edits: one per file changed (one undo step each with
+    /// The edits: one per file changed (together one undo step with
     /// `Workspace::apply_all`). `text` gives a file's current text;
     /// `name` a state's name for the comment on a new declaration.
     pub fn ops(
